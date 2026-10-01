@@ -1,0 +1,84 @@
+# Tour subflow: capture Settings top-to-bottom, the expanded local conduit
+# card (Android), the appearance picker, and the signed-out Account page
+# (13x/14x screenshots).
+#
+# Known gaps (no stable selectors today, see tour.yaml header): the personal
+# pairing row, rewards rows, and the diagnostic send state are captured only
+# as part of the scrolled settings screenshots, not opened.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: settings
+# The editable conduit alias sits at the top of Settings.
+- extendedWaitUntil:
+      visible:
+          id: "alias-trigger"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: 130-settings-top
+
+# Local conduit settings card (Android only): expand, capture, collapse.
+- runFlow:
+      when:
+          platform: Android
+          visible:
+              id: "settings-local-expand"
+      commands:
+          - tapOn:
+                id: "settings-local-expand"
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-save"
+                timeout: 15000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - takeScreenshot: 131-settings-local-expanded
+          - tapOn:
+                id: "settings-local-expand"
+          - waitForAnimationToEnd:
+                timeout: 2000
+
+# Appearance (skin) picker: anchored dropdown over the settings list.
+- scrollUntilVisible:
+      element:
+          id: "skin-picker"
+      direction: DOWN
+- tapOn:
+      id: "skin-picker"
+- extendedWaitUntil:
+      visible:
+          id: "skin-picker-dropdown"
+      timeout: 10000
+- takeScreenshot: 132-settings-skin-picker
+- tapOn:
+      id: "skin-picker-backdrop"
+- waitForAnimationToEnd:
+      timeout: 2000
+
+# Bottom of the settings list (more info, diagnostics, legal, version).
+- scrollUntilVisible:
+      element:
+          id: "settings-more-info"
+      direction: DOWN
+- takeScreenshot: 133-settings-bottom
+
+# Signed-out Account page. The page exposes no signed-out marker testID, so
+# settle on animation end before capturing.
+- scrollUntilVisible:
+      element:
+          id: "settings-account"
+      direction: DOWN
+- tapOn:
+      id: "settings-account"
+- waitForAnimationToEnd:
+      timeout: 4000
+- takeScreenshot: 140-account-signed-out
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- waitForAnimationToEnd:
+      timeout: 2000

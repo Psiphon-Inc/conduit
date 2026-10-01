@@ -1,0 +1,81 @@
+# Tour subflow: capture the dashboard across all time windows, plus the
+# station selector and expanded conduit list when available.
+#
+# Runs twice in the tour: once signed out (local/empty data) and once with an
+# active hosted entitlement. The caller controls screenshot names so both
+# passes stay distinct.
+#
+# Requires (passed by the caller via `env:` - no defaults on purpose, see the
+# subflow-env gotcha in maestro/README.md):
+#   SHOT_PREFIX - screenshot name prefix, e.g. "110-dashboard-signedout".
+#   STATIONS    - "1" to exercise the local/hosted station toggle (only
+#                 meaningful once hosted is active; the toggle is disabled
+#                 signed out), "" to skip it.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: dashboard
+- extendedWaitUntil:
+      visible:
+          id: "dash-window-5m"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 3000
+
+# Time windows. Same tap order as the established dashboard coverage.
+- tapOn:
+      id: "dash-window-5m"
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: ${SHOT_PREFIX}-window-5m
+- tapOn:
+      id: "dash-window-48h"
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: ${SHOT_PREFIX}-window-48h
+- tapOn:
+      id: "dash-window-7d"
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: ${SHOT_PREFIX}-window-7d
+- tapOn:
+      id: "dash-window-30d"
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: ${SHOT_PREFIX}-window-30d
+
+# Expanded conduit list, only when the expander is present (hosted data).
+- runFlow:
+      when:
+          visible:
+              id: "dash-conduits-expand"
+      commands:
+          - tapOn:
+                id: "dash-conduits-expand"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - takeScreenshot: ${SHOT_PREFIX}-conduits-expanded
+
+# Station selector (active pass only). Signed out the hosted station button
+# is rendered but disabled, so tapping it would produce duplicate shots.
+- runFlow:
+      when:
+          true: ${STATIONS == "1"}
+      commands:
+          - runFlow:
+                when:
+                    visible:
+                        id: "dash-station-hosted"
+                commands:
+                    - tapOn:
+                          id: "dash-station-hosted"
+                    - waitForAnimationToEnd:
+                          timeout: 3000
+                    - takeScreenshot: ${SHOT_PREFIX}-station-hosted
+                    - tapOn:
+                          id: "dash-station-local"
+                    - waitForAnimationToEnd:
+                          timeout: 3000
+                    - takeScreenshot: ${SHOT_PREFIX}-station-local

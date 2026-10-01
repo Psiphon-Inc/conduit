@@ -16,6 +16,12 @@ APK_REAL_OUT="$PROJECT_DIR/conduit-e2e-real.apk"
 APK_MOCK_OUT="$PROJECT_DIR/conduit-e2e-mock.apk"
 IOS_ZIP_OUT="$PROJECT_DIR/conduit-sim.zip"
 MAESTRO_DIR="$PROJECT_DIR/maestro"
+# Self-contained screenshot tour workspace (maestro/tour). It has its own
+# config.yaml/subflows and is passed to Maestro Cloud as-is, separate from the
+# staged flow lists of the existing jobs. The tour creates a unique Clerk
+# test account, performs a Test Store purchase, and PRESERVES the account
+# (deletion confirmation is cancelled, and the run ends signed out).
+TOUR_DIR="$MAESTRO_DIR/tour"
 
 [ -n "${MAESTRO_CLOUD_PROJECT_ID:-}" ] || { echo "Missing MAESTRO_CLOUD_PROJECT_ID (set it to your Maestro Cloud project ID)" >&2; exit 1; }
 IOS_DEVICE_MODEL="${IOS_DEVICE_MODEL:-iPhone-16-Pro}"
@@ -36,6 +42,10 @@ Outputs:
   conduit-sim.zip
 
 Usage: $0 [--android|--android-real|--android-mock|--ios] [--skip-build] [--destructive]
+
+Each selected Android variant also runs the whole-app screenshot tour
+(maestro/tour) as a separate Cloud job. The tour creates and preserves a
+dev test account (Test Store purchase; deletion confirmation is cancelled).
 EOF
 }
 
@@ -182,6 +192,25 @@ cloud_android_destructive() {
     "$APK_REAL_OUT" "$flows_dir"
 }
 
+# Tour jobs: the Android screenshot tour, one job per selected variant. Android
+# uses the APK matching the selected variant; the mock APK additionally
+# enables the local-conduit chapter (TOUR_LOCAL_CONDUIT=1), which the real
+# APK must skip (no real proxy preconditions on Cloud).
+cloud_android_tour_real() {
+  run_cloud_with_retry "android-tour" \
+    --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
+    -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidtour)" \
+    "$APK_REAL_OUT" "$TOUR_DIR"
+}
+
+cloud_android_tour_mock() {
+  run_cloud_with_retry "android-tour-mock" \
+    --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
+    -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidtourmock)" \
+    -e "TOUR_LOCAL_CONDUIT=1" \
+    "$APK_MOCK_OUT" "$TOUR_DIR"
+}
+
 cloud_ios() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace ios "${IOS_SAFE_FLOWS[@]}")"
@@ -225,10 +254,12 @@ if [ "$DO_ANDROID" = true ]; then
   if [ "$DO_ANDROID_REAL" = true ]; then
     [ -f "$APK_REAL_OUT" ] || { echo "Missing $APK_REAL_OUT" >&2; exit 1; }
     start_job "android-real" cloud_android_real
+    start_job "android-tour" cloud_android_tour_real
   fi
   if [ "$DO_ANDROID_MOCK" = true ]; then
     [ -f "$APK_MOCK_OUT" ] || { echo "Missing $APK_MOCK_OUT" >&2; exit 1; }
     start_job "android-mock" cloud_android_mock
+    start_job "android-tour-mock" cloud_android_tour_mock
   fi
   if [ "$RUN_DESTRUCTIVE" = true ]; then
     [ -f "$APK_REAL_OUT" ] || { echo "Missing $APK_REAL_OUT" >&2; exit 1; }
@@ -277,5 +308,5 @@ if [ "$OVERALL_RC" -ne 0 ]; then
   log "One or more Maestro Cloud runs FAILED:$FAILED"
   exit 1
 fi
-
+ 
 log "Done."

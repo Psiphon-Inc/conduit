@@ -1,0 +1,61 @@
+# Flow: tour (Android only)
+#
+# One continuous end-to-end journey through the Conduit app, taking a named
+# screenshot at every reachable screen and meaningful UI state. State is
+# preserved between chapters: the app is reset once at the start, a unique
+# Clerk test account is created in the hosted chapter and PRESERVED (the
+# deletion confirmation is captured and then cancelled; the account is never
+# deleted), and the run finishes signed out.
+#
+# Screenshot numbering by chapter:
+#   0xx onboarding          1xx signed-out exploration
+#   2xx local conduit       3xx hosted setup / sign-in / purchase
+#   4xx active exploration  5xx account lifecycle + finish
+#
+# Known coverage gaps (need testIDs or preconditions not available today; see
+# docs/plans/maestro-tour.md):
+#   - Personal pairing modal + language picker (settings row has no testID;
+#     the local-modal share path needs hosted pairing state).
+#   - Rewards (Ryve) sheets (rows have no testIDs).
+#   - Subscription details expansion on the account page (row has no testID).
+#   - "Test failed purchase" error state (recovery path not instrumented).
+appId: ca.psiphon.conduit
+tags:
+    - tour
+    - android
+---
+# Chapter 1 - fresh install + onboarding (0xx)
+- runFlow: subflows/reset-app.yaml
+- runFlow: subflows/onboarding.yaml
+- runFlow: subflows/wait-for-ready.yaml
+
+# Chapter 2 - signed-out exploration (1xx)
+- runFlow: subflows/home-signed-out.yaml
+- runFlow:
+      file: subflows/dashboard.yaml
+      env:
+          SHOT_PREFIX: 110-dashboard-signedout
+          STATIONS: ""
+- runFlow: subflows/settings.yaml
+
+# Chapter 3 - local conduit, Android mock builds only (2xx)
+- runFlow:
+      when:
+          platform: Android
+          true: ${TOUR_LOCAL_CONDUIT == "1"}
+      file: subflows/local-conduit.yaml
+
+# Chapter 4 - hosted setup, sign-in, purchase (3xx)
+- runFlow: subflows/hosted-sign-in.yaml
+- runFlow: subflows/hosted-purchase.yaml
+
+# Chapter 5 - active hosted exploration (4xx)
+- runFlow: subflows/hosted-conduit.yaml
+- runFlow:
+      file: subflows/dashboard.yaml
+      env:
+          SHOT_PREFIX: 420-dashboard-hosted
+          STATIONS: "1"
+
+# Chapter 6 - account lifecycle: delete-confirm (cancelled) + sign out (5xx)
+- runFlow: subflows/account.yaml

@@ -1,0 +1,34 @@
+# Maestro workspace config for the Android Conduit end-to-end "tour".
+#
+# The tour is a single continuous journey through the whole app that takes a
+# named screenshot at every reachable screen and meaningful UI state. It is
+# fully self-contained: every runFlow reference stays inside maestro/tour/,
+# and nothing under maestro/flows/ or maestro/subflows/ is touched or reused.
+#
+# Run it:        maestro --device <udid> test maestro/tour
+# Cloud:         scripts/e2e-cloud.sh --android-real (or --android-mock)
+#
+# Only tour.yaml is an entry flow. The files under subflows/ are building
+# blocks invoked via runFlow and must never be discovered as standalone tests,
+# which is why the flow list below selects tour.yaml alone.
+#
+# Requirements match the main suite (see maestro/README.md): a dedicated E2E
+# build (EXPO_PUBLIC_E2E=true) pointed at the dev Conduit server, RevenueCat
+# Test Store keys, and Clerk email-code test mode.
+
+appId: ca.psiphon.conduit
+
+flows:
+    - tour.yaml
+
+# Non-secret defaults (override per-run with `-e`).
+#
+# TOUR_LOCAL_CONDUIT=1 enables the Android local-conduit chapter (start/stop
+# via the orb). Only set it against the mock-proxy APK (conduit-e2e-mock.apk):
+# the real APK cannot assert `conduit-running` without real proxy
+# preconditions (see "Gotchas" in maestro/README.md).
+env:
+    TEST_ALIAS_PREFIX: qa
+    TEST_EMAIL: ""
+    PLAN: ""
+    TOUR_LOCAL_CONDUIT: ""

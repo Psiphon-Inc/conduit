@@ -1,0 +1,11 @@
+# Tour subflow: block until the app shell is interactive.
+#
+# The `app-ready` testID is attached to the visible, always-mounted app shell
+# root (src/app/(app)/_layout.tsx). It marks shell mount/interactivity;
+# hosted-specific chapters still wait on their own screen/state markers.
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "app-ready"
+      timeout: 180000

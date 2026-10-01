@@ -1,0 +1,12 @@
+# Tour subflow: navigate via the always-visible bottom navigation bar.
+#
+# Requires (passed by the caller via `env:`):
+#   DEST - one of: home, dashboard, settings (matches the nav-<DEST> testIDs
+#          in AppBottomNav).
+#
+# Do NOT declare an `env:` default for DEST: a subflow-local default overrides
+# the caller's value in Maestro (it would always navigate to the default).
+appId: ca.psiphon.conduit
+---
+- tapOn:
+      id: "nav-${DEST}"

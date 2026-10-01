@@ -1,0 +1,16 @@
+# Tour subflow: capture the signed-out Home screen (1xx screenshots).
+#
+# Android shows the local orb scene (`orb-primary`) plus the hosted promotion
+# when eligible. Assert the orb using the established Android smoke selector.
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "app-ready"
+      timeout: 180000
+- assertVisible:
+      id: "orb-primary"
+# Let the orb scene and any promotion entrance animation settle.
+- waitForAnimationToEnd:
+      timeout: 5000
+- takeScreenshot: 100-home-signed-out

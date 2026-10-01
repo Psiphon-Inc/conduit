@@ -1,0 +1,74 @@
+# Tour subflow: open hosted setup and sign in with Clerk email-code test
+# mode (31x/32x/33x screenshots).
+#
+# Sign-in steps follow the established E2E pattern: a unique
+# `<prefix><ts>+clerk_test@example.com` address (or TEST_EMAIL when provided)
+# verified with the fixed OTP 424242 against the dev Clerk instance. The
+# generated address is kept in `output.email` for the rest of the run, so the
+# account chapter operates on the same tour-owned account.
+#
+# Uses the established Android input selectors and keyboard handling.
+appId: ca.psiphon.conduit
+---
+# Entry: the hosted CTA on Home when present, otherwise the dashboard's
+# hosted setup button. Both land on the hosted setup screen.
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- waitForAnimationToEnd:
+      timeout: 2000
+- runFlow:
+      when:
+          visible:
+              id: "hosted-cta"
+      commands:
+          - tapOn:
+                id: "hosted-cta"
+- runFlow:
+      when:
+          notVisible:
+              id: "hosted-setup-ready"
+      commands:
+          - runFlow:
+                file: go-to.yaml
+                env:
+                    DEST: dashboard
+          - runFlow:
+                when:
+                    visible:
+                        id: "dashboard-hosted-setup"
+                commands:
+                    - tapOn:
+                          id: "dashboard-hosted-setup"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: 310-hosted-setup-signed-out
+
+# Sign in (Clerk email-code test mode; no secrets).
+- evalScript: ${output.email = output.email || TEST_EMAIL || TEST_ALIAS_PREFIX + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+- tapOn:
+      id: "e2e-email-input"
+- inputText: ${output.email}
+- hideKeyboard
+- tapOn:
+      id: "e2e-code-input"
+- inputText: "424242"
+- hideKeyboard
+- takeScreenshot: 320-hosted-signin-filled
+- tapOn:
+      id: "e2e-signin-submit"
+- runFlow: wait-for-ready.yaml
+
+# Signed in: the plan/purchase section of hosted setup.
+- extendedWaitUntil:
+      visible:
+          id: "hosted-purchase"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: 330-hosted-plans-signed-in

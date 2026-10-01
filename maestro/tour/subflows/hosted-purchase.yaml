@@ -1,0 +1,62 @@
+# Tour subflow: RevenueCat Test Store purchase, including the cancel branch
+# (34x/35x screenshots).
+#
+# E2E builds use Test Store (test_*) keys, which show a native confirmation
+# dialog with "Test valid purchase" / "Test failed purchase" / "Cancel"
+# buttons. The tour first captures the
+# dialog and cancels (purchase-cancelled branch), then repeats with a valid
+# test purchase and waits for the active hosted entitlement.
+#
+# "Test failed purchase" is intentionally not exercised: its error/recovery
+# UI is not instrumented yet (gap noted in tour.yaml).
+#
+# PLAN (workspace env, default "") optionally forces `plan-${PLAN}`;
+# otherwise the app's default selected plan is used - same contract as the
+# established purchase coverage.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${PLAN != null && PLAN != ""}
+      commands:
+          - tapOn:
+                id: "plan-${PLAN}"
+
+# Branch A - open the Test Store dialog and cancel.
+- tapOn:
+      id: "hosted-purchase"
+- extendedWaitUntil:
+      visible:
+          text: "(?i)test valid purchase"
+      timeout: 30000
+- takeScreenshot: 340-hosted-purchase-teststore-dialog
+- tapOn:
+      text: "(?i)cancel"
+- extendedWaitUntil:
+      notVisible:
+          text: "(?i)test valid purchase"
+      timeout: 15000
+- extendedWaitUntil:
+      visible:
+          id: "hosted-purchase"
+      timeout: 30000
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: 341-hosted-purchase-after-cancel
+
+# Branch B - valid test purchase through to active hosted entitlement.
+- tapOn:
+      id: "hosted-purchase"
+- extendedWaitUntil:
+      visible:
+          text: "(?i)test valid purchase"
+      timeout: 30000
+- tapOn:
+      text: "(?i)test valid purchase"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-active"
+      timeout: 180000
+- waitForAnimationToEnd:
+      timeout: 5000
+- takeScreenshot: 350-home-hosted-active

@@ -1,0 +1,54 @@
+# Tour subflow: Android local conduit running/stopped states and the local
+# conduit modal (2xx screenshots).
+#
+# Only invoked when TOUR_LOCAL_CONDUIT=1 (see tour.yaml). Run this against
+# the mock-proxy APK (conduit-e2e-mock.apk): the mock flips deterministically
+# through the same orb UI path, while the real APK cannot reach
+# `conduit-running` without real proxy preconditions (maestro/README.md,
+# "Gotchas").
+#
+# The `local-modal-share` path is NOT exercised: it opens personal pairing,
+# which needs hosted pairing state that the mock build does not establish.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "orb-primary"
+      timeout: 60000
+
+# Start the local conduit via the orb.
+- tapOn:
+      id: "orb-primary"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- waitForAnimationToEnd:
+      timeout: 5000
+- takeScreenshot: 210-home-local-running
+
+# Second orb tap opens the local conduit modal while running.
+- tapOn:
+      id: "orb-primary"
+- extendedWaitUntil:
+      visible:
+          id: "local-modal-turnoff"
+      timeout: 30000
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: 220-local-conduit-modal
+
+# Turn the conduit off from the modal; this also dismisses it.
+- tapOn:
+      id: "local-modal-turnoff"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 5000
+- takeScreenshot: 230-home-local-stopped

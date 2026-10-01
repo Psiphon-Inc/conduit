@@ -1,0 +1,57 @@
+# Tour subflow: hosted conduit detail modal and the conduit name editor
+# (41x screenshots).
+#
+# With an active hosted entitlement, tapping the primary orb opens the
+# HostedConduitModal. The modal (and the nested alias editor) are captured
+# best-effort behind visibility guards: if the tap lands on a non-modal orb
+# state the chapter degrades to no-ops instead of failing the tour, and the
+# missing screenshots surface as a coverage gap in the run's artifact list.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "hosted-active"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "orb-primary"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 3000
+- tapOn:
+      id: "orb-primary"
+- waitForAnimationToEnd:
+      timeout: 3000
+- runFlow:
+      when:
+          visible:
+              id: "hosted-modal-close"
+      commands:
+          - takeScreenshot: 410-hosted-conduit-modal
+
+          # Conduit name editor (nested modal), then back out without saving.
+          - runFlow:
+                when:
+                    visible:
+                        id: "alias-trigger"
+                commands:
+                    - tapOn:
+                          id: "alias-trigger"
+                    - extendedWaitUntil:
+                          visible:
+                              id: "alias-input"
+                          timeout: 10000
+                    - takeScreenshot: 411-hosted-conduit-name-editor
+                    - tapOn:
+                          id: "alias-close"
+                    - waitForAnimationToEnd:
+                          timeout: 2000
+
+          - tapOn:
+                id: "hosted-modal-close"
+          - waitForAnimationToEnd:
+                timeout: 2000

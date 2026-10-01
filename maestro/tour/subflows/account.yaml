@@ -1,0 +1,72 @@
+# Tour subflow: signed-in Account page, deletion confirmation (cancelled),
+# and final sign-out (5xx screenshots).
+#
+# The tour-owned test account is PRESERVED: the deletion confirmation UI is
+# captured and then dismissed via its Cancel button - `account-delete-confirm`
+# is never tapped. The run finishes signed out on Home.
+#
+# The confirmation panel's Cancel button has no testID, so it is matched by
+# text. CI devices run in English; localized runs would need an
+# `account-delete-cancel` testID (additive app change, not included here).
+appId: ca.psiphon.conduit
+---
+# Navigate: re-tapping the Settings tab keeps the nested stack where it was,
+# so the account row tap is guarded exactly like the established account
+# navigation.
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: settings
+- runFlow:
+      when:
+          visible:
+              id: "settings-account"
+      commands:
+          - tapOn:
+                id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signout"
+      timeout: 30000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: 510-account-signed-in
+
+# Deletion confirmation: open, capture, cancel. Never confirm.
+- tapOn:
+      id: "account-delete"
+- extendedWaitUntil:
+      visible:
+          id: "account-delete-confirm"
+      timeout: 30000
+- takeScreenshot: 520-account-delete-confirmation
+- tapOn:
+      text: "(?i)cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "account-delete-confirm"
+      timeout: 15000
+
+# Sign out; the page flips to its signed-out presentation.
+- tapOn:
+      id: "account-signout"
+- extendedWaitUntil:
+      notVisible:
+          id: "account-signout"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 4000
+- takeScreenshot: 530-account-signed-out-final
+
+# Finish the tour on Home, signed out.
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "app-ready"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 5000
+- takeScreenshot: 540-home-final
