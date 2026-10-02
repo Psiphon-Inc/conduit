@@ -1,11 +1,10 @@
 # Tour subflow: open hosted setup and sign in with Clerk email-code test
 # mode (31x/32x/33x screenshots).
 #
-# Sign-in steps follow the established E2E pattern: a unique
-# `<prefix><ts>+clerk_test@example.com` address (or TEST_EMAIL when provided)
+# Sign-in steps follow the established E2E pattern: appearance-pass prepares
+# a distinct `+clerk_test@example.com` address in output.email for this skin,
 # verified with the fixed OTP 424242 against the dev Clerk instance. The
-# generated address is kept in `output.email` for the rest of the run, so the
-# account chapter operates on the same tour-owned account.
+# account chapter operates on that same account for the rest of this pass.
 #
 # Uses the established Android input selectors and keyboard handling.
 appId: ca.psiphon.conduit
@@ -47,19 +46,39 @@ appId: ca.psiphon.conduit
       timeout: 60000
 - waitForAnimationToEnd:
       timeout: 3000
-- takeScreenshot: 310-hosted-setup-signed-out
+- takeScreenshot: ${TOUR_SKIN}-310-hosted-setup-signed-out
 
 # Sign in (Clerk email-code test mode; no secrets).
-- evalScript: ${output.email = output.email || TEST_EMAIL || TEST_ALIAS_PREFIX + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+- scrollUntilVisible:
+      element:
+          id: "e2e-email-input"
+      direction: DOWN
 - tapOn:
       id: "e2e-email-input"
 - inputText: ${output.email}
 - hideKeyboard
+- scrollUntilVisible:
+      element:
+          id: "e2e-code-input"
+      direction: DOWN
 - tapOn:
       id: "e2e-code-input"
 - inputText: "424242"
 - hideKeyboard
-- takeScreenshot: 320-hosted-signin-filled
+# The submit button is below both inputs in the setup ScrollView. Hiding the
+# keyboard does not guarantee it is inside the viewport on smaller devices.
+- scrollUntilVisible:
+      element:
+          id: "e2e-signin-submit"
+      direction: DOWN
+- takeScreenshot: ${TOUR_SKIN}-320-hosted-signin-filled
+# hosted-setup-ready marks the screen, not auth configuration readiness.
+# Submission also requires configured dev services and nonempty inputs.
+- extendedWaitUntil:
+      visible:
+          id: "e2e-signin-submit"
+          enabled: true
+      timeout: 30000
 - tapOn:
       id: "e2e-signin-submit"
 - runFlow: wait-for-ready.yaml
@@ -71,4 +90,4 @@ appId: ca.psiphon.conduit
       timeout: 60000
 - waitForAnimationToEnd:
       timeout: 3000
-- takeScreenshot: 330-hosted-plans-signed-in
+- takeScreenshot: ${TOUR_SKIN}-330-hosted-plans-signed-in

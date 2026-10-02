@@ -1,11 +1,10 @@
 # Flow: tour (Android only)
 #
-# One continuous end-to-end journey through the Conduit app, taking a named
-# screenshot at every reachable screen and meaningful UI state. State is
-# preserved between chapters: the app is reset once at the start, a unique
-# Clerk test account is created in the hosted chapter and PRESERVED (the
-# deletion confirmation is captured and then cancelled; the account is never
-# deleted), and the run finishes signed out.
+# Repeat the same journey in the default appearance and Classic Dark for
+# design review. Each pass resets the app, selects its skin through Settings,
+# and uses a separate Clerk test account so purchase screens can be captured
+# in both appearances. Accounts are PRESERVED; each pass ends signed out.
+# All screenshot names start with current- or classic-dark-.
 #
 # Screenshot numbering by chapter:
 #   0xx onboarding          1xx signed-out exploration
@@ -23,39 +22,20 @@ appId: ca.psiphon.conduit
 tags:
     - tour
     - android
+# Defaults belong to the entry flow, not workspace config.yaml. Preserve
+# values supplied by Studio or CLI, including the mock suite's local flag.
+env:
+    TEST_ALIAS_PREFIX: '${typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX}'
+    TEST_EMAIL: '${typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL}'
+    TEST_EMAIL_DARK: '${typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK}'
+    PLAN: '${typeof PLAN == "undefined" ? "" : PLAN}'
+    TOUR_LOCAL_CONDUIT: '${typeof TOUR_LOCAL_CONDUIT == "undefined" ? "0" : TOUR_LOCAL_CONDUIT}'
 ---
-# Chapter 1 - fresh install + onboarding (0xx)
-- runFlow: subflows/reset-app.yaml
-- runFlow: subflows/onboarding.yaml
-- runFlow: subflows/wait-for-ready.yaml
-
-# Chapter 2 - signed-out exploration (1xx)
-- runFlow: subflows/home-signed-out.yaml
 - runFlow:
-      file: subflows/dashboard.yaml
+      file: subflows/appearance-pass.yaml
       env:
-          SHOT_PREFIX: 110-dashboard-signedout
-          STATIONS: ""
-- runFlow: subflows/settings.yaml
-
-# Chapter 3 - local conduit, Android mock builds only (2xx)
+          TOUR_SKIN: current
 - runFlow:
-      when:
-          platform: Android
-          true: ${TOUR_LOCAL_CONDUIT == "1"}
-      file: subflows/local-conduit.yaml
-
-# Chapter 4 - hosted setup, sign-in, purchase (3xx)
-- runFlow: subflows/hosted-sign-in.yaml
-- runFlow: subflows/hosted-purchase.yaml
-
-# Chapter 5 - active hosted exploration (4xx)
-- runFlow: subflows/hosted-conduit.yaml
-- runFlow:
-      file: subflows/dashboard.yaml
+      file: subflows/appearance-pass.yaml
       env:
-          SHOT_PREFIX: 420-dashboard-hosted
-          STATIONS: "1"
-
-# Chapter 6 - account lifecycle: delete-confirm (cancelled) + sign out (5xx)
-- runFlow: subflows/account.yaml
+          TOUR_SKIN: classic-dark

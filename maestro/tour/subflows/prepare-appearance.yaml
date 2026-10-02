@@ -1,0 +1,71 @@
+# Reach Settings after a clean reset, select TOUR_SKIN using existing UI
+# selectors, verify it, then reopen onboarding through More Info. This lets
+# both passes capture the same onboarding pages in their selected skin.
+# No screenshots during this bootstrap: they would show the reset/default
+# skin rather than the requested appearance. Runtime permissions are already
+# granted by reset-app, so this is a replay of the app's onboarding UI.
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-next"
+      timeout: 180000
+# Android onboarding has five pages, including the hosted explanation.
+- repeat:
+      times: 5
+      commands:
+          - assertVisible:
+                id: "onboarding-next"
+          - tapOn:
+                id: "onboarding-next"
+          - waitForAnimationToEnd:
+                timeout: 3000
+- extendedWaitUntil:
+      notVisible:
+          id: "onboarding-next"
+      timeout: 30000
+- runFlow: wait-for-ready.yaml
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: settings
+- scrollUntilVisible:
+      element:
+          id: "skin-picker"
+      direction: DOWN
+- tapOn:
+      id: "skin-picker"
+- extendedWaitUntil:
+      visible:
+          id: "skin-${TOUR_SKIN}"
+      timeout: 10000
+- tapOn:
+      id: "skin-${TOUR_SKIN}"
+- extendedWaitUntil:
+      notVisible:
+          id: "skin-picker-dropdown"
+      timeout: 10000
+# Reopen the picker and assert the radio state rather than assuming a tap
+# changed the theme. Fail here instead of mislabelling default screenshots.
+- tapOn:
+      id: "skin-picker"
+- extendedWaitUntil:
+      visible:
+          id: "skin-${TOUR_SKIN}"
+          checked: true
+      timeout: 10000
+- back
+- extendedWaitUntil:
+      notVisible:
+          id: "skin-picker-dropdown"
+      timeout: 10000
+- scrollUntilVisible:
+      element:
+          id: "settings-more-info"
+      direction: DOWN
+- tapOn:
+      id: "settings-more-info"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-next"
+      timeout: 30000

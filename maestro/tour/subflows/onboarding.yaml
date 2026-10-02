@@ -19,7 +19,7 @@ appId: ca.psiphon.conduit
       timeout: 5000
 
 # Page 1 - welcome
-- takeScreenshot: 010-onboarding-welcome
+- takeScreenshot: ${TOUR_SKIN}-010-onboarding-welcome
 - tapOn:
       id: "onboarding-next"
 - waitForAnimationToEnd:
@@ -28,7 +28,7 @@ appId: ca.psiphon.conduit
 # Page 2 - info
 - assertVisible:
       id: "onboarding-next"
-- takeScreenshot: 020-onboarding-info
+- takeScreenshot: ${TOUR_SKIN}-020-onboarding-info
 - tapOn:
       id: "onboarding-next"
 - waitForAnimationToEnd:
@@ -37,7 +37,7 @@ appId: ca.psiphon.conduit
 # Page 3 - hosted conduit explanation
 - assertVisible:
       id: "onboarding-next"
-- takeScreenshot: 030-onboarding-hosted
+- takeScreenshot: ${TOUR_SKIN}-030-onboarding-hosted
 - tapOn:
       id: "onboarding-next"
 - waitForAnimationToEnd:
@@ -46,7 +46,7 @@ appId: ca.psiphon.conduit
 # Privacy policy page
 - assertVisible:
       id: "onboarding-next"
-- takeScreenshot: 040-onboarding-privacy
+- takeScreenshot: ${TOUR_SKIN}-040-onboarding-privacy
 - tapOn:
       id: "onboarding-next"
 - waitForAnimationToEnd:
@@ -55,7 +55,7 @@ appId: ca.psiphon.conduit
 # Permissions page (final page)
 - assertVisible:
       id: "onboarding-next"
-- takeScreenshot: 050-onboarding-permissions
+- takeScreenshot: ${TOUR_SKIN}-050-onboarding-permissions
 - tapOn:
       id: "onboarding-next"
 

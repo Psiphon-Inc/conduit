@@ -18,7 +18,7 @@ appId: ca.psiphon.conduit
       timeout: 60000
 - waitForAnimationToEnd:
       timeout: 3000
-- takeScreenshot: 130-settings-top
+- takeScreenshot: ${TOUR_SKIN}-130-settings-top
 
 # Local conduit settings card (Android only): expand, capture, collapse.
 - runFlow:
@@ -29,13 +29,16 @@ appId: ca.psiphon.conduit
       commands:
           - tapOn:
                 id: "settings-local-expand"
+          # Save is hidden until a value changes, so it cannot signal that
+          # the card expanded. This label is rendered only inside the card.
+          # The tour uses an English device locale (also for native dialogs).
           - extendedWaitUntil:
                 visible:
-                    id: "settings-save"
+                    text: "Max Public Peers"
                 timeout: 15000
           - waitForAnimationToEnd:
                 timeout: 2000
-          - takeScreenshot: 131-settings-local-expanded
+          - takeScreenshot: ${TOUR_SKIN}-131-settings-local-expanded
           - tapOn:
                 id: "settings-local-expand"
           - waitForAnimationToEnd:
@@ -52,7 +55,10 @@ appId: ca.psiphon.conduit
       visible:
           id: "skin-picker-dropdown"
       timeout: 10000
-- takeScreenshot: 132-settings-skin-picker
+- assertVisible:
+      id: "skin-${TOUR_SKIN}"
+      checked: true
+- takeScreenshot: ${TOUR_SKIN}-132-settings-skin-picker
 - tapOn:
       id: "skin-picker-backdrop"
 - waitForAnimationToEnd:
@@ -63,19 +69,20 @@ appId: ca.psiphon.conduit
       element:
           id: "settings-more-info"
       direction: DOWN
-- takeScreenshot: 133-settings-bottom
+- takeScreenshot: ${TOUR_SKIN}-133-settings-bottom
 
 # Signed-out Account page. The page exposes no signed-out marker testID, so
 # settle on animation end before capturing.
+# Account is above More Info, so scroll back up from the lower settings rows.
 - scrollUntilVisible:
       element:
           id: "settings-account"
-      direction: DOWN
+      direction: UP
 - tapOn:
       id: "settings-account"
 - waitForAnimationToEnd:
       timeout: 4000
-- takeScreenshot: 140-account-signed-out
+- takeScreenshot: ${TOUR_SKIN}-140-account-signed-out
 - runFlow:
       file: go-to.yaml
       env:

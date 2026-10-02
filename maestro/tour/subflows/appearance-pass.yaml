@@ -1,0 +1,57 @@
+# One complete Android tour in TOUR_SKIN (current or classic-dark).
+# State is shared between chapters, but never between appearance passes.
+# TEST_EMAIL optionally pins the default pass; TEST_EMAIL_DARK optionally
+# pins the dark pass. Otherwise generate distinct accounts for both passes.
+# Explicit accounts must be distinct and purchase-ready (no active plan).
+appId: ca.psiphon.conduit
+---
+# A native app reset does not clear Maestro's output object. Replace the
+# previous pass's email explicitly to avoid reusing its active subscription.
+- evalScript: >-
+      ${output.email = (TOUR_SKIN == "current"
+      ? (typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL)
+      : (typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK))
+      || (typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX)
+      + TOUR_SKIN.replace(/-/g, "") + Date.now()
+      + Math.floor(Math.random() * 1000000) + "+clerk_test@example.com"}
+- runFlow: reset-app.yaml
+- runFlow: prepare-appearance.yaml
+
+# Chapter 1 - replay onboarding in the selected appearance (0xx).
+- runFlow: onboarding.yaml
+- runFlow: wait-for-ready.yaml
+# More Info returns to Settings; enter Home before capturing the journey.
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+
+# Chapter 2 - signed-out exploration (1xx).
+- runFlow: home-signed-out.yaml
+- runFlow:
+      file: dashboard.yaml
+      env:
+          SHOT_PREFIX: 110-dashboard-signedout
+          STATIONS: ""
+- runFlow: settings.yaml
+
+# Chapter 3 - local conduit, mock builds only (2xx).
+- runFlow:
+      when:
+          true: ${TOUR_LOCAL_CONDUIT == "1"}
+      file: local-conduit.yaml
+
+# Chapter 4 - hosted setup, sign-in, purchase (3xx).
+- runFlow: hosted-sign-in.yaml
+- runFlow: hosted-purchase.yaml
+
+# Chapter 5 - active hosted exploration (4xx).
+- runFlow: hosted-conduit.yaml
+- runFlow:
+      file: dashboard.yaml
+      env:
+          SHOT_PREFIX: 420-dashboard-hosted
+          STATIONS: "1"
+
+# Chapter 6 - deletion confirmation (cancelled) and sign-out (5xx).
+- runFlow: account.yaml

@@ -29,7 +29,7 @@ appId: ca.psiphon.conduit
       timeout: 180000
 - waitForAnimationToEnd:
       timeout: 5000
-- takeScreenshot: 210-home-local-running
+- takeScreenshot: ${TOUR_SKIN}-210-home-local-running
 
 # Second orb tap opens the local conduit modal while running.
 - tapOn:
@@ -40,7 +40,7 @@ appId: ca.psiphon.conduit
       timeout: 30000
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: 220-local-conduit-modal
+- takeScreenshot: ${TOUR_SKIN}-220-local-conduit-modal
 
 # Turn the conduit off from the modal; this also dismisses it.
 - tapOn:
@@ -51,4 +51,4 @@ appId: ca.psiphon.conduit
       timeout: 60000
 - waitForAnimationToEnd:
       timeout: 5000
-- takeScreenshot: 230-home-local-stopped
+- takeScreenshot: ${TOUR_SKIN}-230-home-local-stopped

@@ -31,7 +31,7 @@ appId: ca.psiphon.conduit
           visible:
               id: "hosted-modal-close"
       commands:
-          - takeScreenshot: 410-hosted-conduit-modal
+          - takeScreenshot: ${TOUR_SKIN}-410-hosted-conduit-modal
 
           # Conduit name editor (nested modal), then back out without saving.
           - runFlow:
@@ -45,7 +45,7 @@ appId: ca.psiphon.conduit
                           visible:
                               id: "alias-input"
                           timeout: 10000
-                    - takeScreenshot: 411-hosted-conduit-name-editor
+                    - takeScreenshot: ${TOUR_SKIN}-411-hosted-conduit-name-editor
                     - tapOn:
                           id: "alias-close"
                     - waitForAnimationToEnd:

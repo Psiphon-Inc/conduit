@@ -29,7 +29,7 @@ appId: ca.psiphon.conduit
       visible:
           text: "(?i)test valid purchase"
       timeout: 30000
-- takeScreenshot: 340-hosted-purchase-teststore-dialog
+- takeScreenshot: ${TOUR_SKIN}-340-hosted-purchase-teststore-dialog
 - tapOn:
       text: "(?i)cancel"
 - extendedWaitUntil:
@@ -42,7 +42,7 @@ appId: ca.psiphon.conduit
       timeout: 30000
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: 341-hosted-purchase-after-cancel
+- takeScreenshot: ${TOUR_SKIN}-341-hosted-purchase-after-cancel
 
 # Branch B - valid test purchase through to active hosted entitlement.
 - tapOn:
@@ -59,4 +59,4 @@ appId: ca.psiphon.conduit
       timeout: 180000
 - waitForAnimationToEnd:
       timeout: 5000
-- takeScreenshot: 350-home-hosted-active
+- takeScreenshot: ${TOUR_SKIN}-350-home-hosted-active

@@ -1,9 +1,8 @@
 # Tour subflow: capture the dashboard across all time windows, plus the
 # station selector and expanded conduit list when available.
 #
-# Runs twice in the tour: once signed out (local/empty data) and once with an
-# active hosted entitlement. The caller controls screenshot names so both
-# passes stay distinct.
+# Runs twice per appearance: once signed out (local/empty data) and once with
+# an active hosted entitlement. TOUR_SKIN and SHOT_PREFIX keep all names distinct.
 #
 # Requires (passed by the caller via `env:` - no defaults on purpose, see the
 # subflow-env gotcha in maestro/README.md):
@@ -29,22 +28,22 @@ appId: ca.psiphon.conduit
       id: "dash-window-5m"
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: ${SHOT_PREFIX}-window-5m
+- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-5m
 - tapOn:
       id: "dash-window-48h"
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: ${SHOT_PREFIX}-window-48h
+- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-48h
 - tapOn:
       id: "dash-window-7d"
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: ${SHOT_PREFIX}-window-7d
+- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-7d
 - tapOn:
       id: "dash-window-30d"
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: ${SHOT_PREFIX}-window-30d
+- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-30d
 
 # Expanded conduit list, only when the expander is present (hosted data).
 - runFlow:
@@ -56,7 +55,7 @@ appId: ca.psiphon.conduit
                 id: "dash-conduits-expand"
           - waitForAnimationToEnd:
                 timeout: 2000
-          - takeScreenshot: ${SHOT_PREFIX}-conduits-expanded
+          - takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-conduits-expanded
 
 # Station selector (active pass only). Signed out the hosted station button
 # is rendered but disabled, so tapping it would produce duplicate shots.
@@ -73,9 +72,9 @@ appId: ca.psiphon.conduit
                           id: "dash-station-hosted"
                     - waitForAnimationToEnd:
                           timeout: 3000
-                    - takeScreenshot: ${SHOT_PREFIX}-station-hosted
+                    - takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-station-hosted
                     - tapOn:
                           id: "dash-station-local"
                     - waitForAnimationToEnd:
                           timeout: 3000
-                    - takeScreenshot: ${SHOT_PREFIX}-station-local
+                    - takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-station-local

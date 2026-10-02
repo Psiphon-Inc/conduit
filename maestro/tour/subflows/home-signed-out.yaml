@@ -13,4 +13,4 @@ appId: ca.psiphon.conduit
 # Let the orb scene and any promotion entrance animation settle.
 - waitForAnimationToEnd:
       timeout: 5000
-- takeScreenshot: 100-home-signed-out
+- takeScreenshot: ${TOUR_SKIN}-100-home-signed-out

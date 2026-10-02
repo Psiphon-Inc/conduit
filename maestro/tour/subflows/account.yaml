@@ -30,7 +30,7 @@ appId: ca.psiphon.conduit
       timeout: 30000
 - waitForAnimationToEnd:
       timeout: 3000
-- takeScreenshot: 510-account-signed-in
+- takeScreenshot: ${TOUR_SKIN}-510-account-signed-in
 
 # Deletion confirmation: open, capture, cancel. Never confirm.
 - tapOn:
@@ -39,7 +39,7 @@ appId: ca.psiphon.conduit
       visible:
           id: "account-delete-confirm"
       timeout: 30000
-- takeScreenshot: 520-account-delete-confirmation
+- takeScreenshot: ${TOUR_SKIN}-520-account-delete-confirmation
 - tapOn:
       text: "(?i)cancel"
 - extendedWaitUntil:
@@ -56,7 +56,7 @@ appId: ca.psiphon.conduit
       timeout: 60000
 - waitForAnimationToEnd:
       timeout: 4000
-- takeScreenshot: 530-account-signed-out-final
+- takeScreenshot: ${TOUR_SKIN}-530-account-signed-out-final
 
 # Finish the tour on Home, signed out.
 - runFlow:
@@ -69,4 +69,4 @@ appId: ca.psiphon.conduit
       timeout: 60000
 - waitForAnimationToEnd:
       timeout: 5000
-- takeScreenshot: 540-home-final
+- takeScreenshot: ${TOUR_SKIN}-540-home-final
