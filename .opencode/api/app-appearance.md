@@ -1,7 +1,8 @@
 # App appearance
 
-Scope: persisted skin selection, renderer paint, and consuming app surfaces. No
-changes to tunnel behavior, hosted state, geometry, gestures, or animation timing.
+Scope: persisted skin selection, renderer paint, and consuming app surfaces. Skin
+selection does not change tunnel behavior, hosted state, geometry, gestures, or
+animation timing.
 
 - `AppSkinId`: `current` (Classic Light, default) or `classic-dark` (Classic Dark);
   IDs are stable storage values. Classic Light retains the `SKIN_CURRENT_I18N` key.
@@ -102,3 +103,13 @@ changes to tunnel behavior, hosted state, geometry, gestures, or animation timin
 Dependencies: AsyncStorage (native app storage; localStorage on web), shared
 `common/colorUtils` for hex-to-RGB paint, TanStack Query cache, i18next, existing SVG/native/
 Reanimated renderer. There were no pre-existing API contract documents.
+
+## Hosted sign-in hero layout (v2)
+
+`HostedSetupSignInHero` accepts `headline` and `body`, with no caller width.
+It measures its own container on layout/resize, including the setup content cap
+and parent padding, and keeps the orb and halo horizontally centered. It reserves
+space without painting guessed geometry until the first measurement. Existing
+size bounds, skin paint and pulse timing remain unchanged; skin selection does
+not alter layout. `node visual/verify-hosted-hero.mjs` verifies the real setup
+screen at mobile/desktop widths and after resize, with screenshot artifacts.

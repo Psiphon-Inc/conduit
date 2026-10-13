@@ -24,6 +24,13 @@ import {
 } from "@/src/hosted/auth/provider";
 
 describe("hosted auth provider", () => {
+    let renderer: ReturnType<typeof create> | undefined;
+
+    afterEach(async () => {
+        await act(async () => renderer?.unmount());
+        renderer = undefined;
+    });
+
     it("falls back to stub auth service when clerk is not configured", async () => {
         delete process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 
@@ -34,7 +41,7 @@ describe("hosted auth provider", () => {
         }
 
         await act(async () => {
-            create(
+            renderer = create(
                 <HostedAuthProvider>
                     <Consumer />
                 </HostedAuthProvider>,

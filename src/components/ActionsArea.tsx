@@ -37,6 +37,7 @@ import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
 import { useInproxyStatus } from "@/src/inproxy/hooks";
 
+/** Places home hosted actions above the bottom offset, with provisioning and renewal taking priority. */
 export function ActionsArea({
     width,
     height,
@@ -68,7 +69,7 @@ export function ActionsArea({
     onHostedCallToActionPress?: () => void;
     bottomOffset?: number;
     compact?: boolean;
-}) {
+}): React.ReactNode {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
@@ -244,6 +245,7 @@ function ProvisioningStatusLine() {
     );
 }
 
+/** Keeps the web hosting entry point visible when its promotion is hidden; native can omit it. */
 function HostedCallToAction({
     onPress,
     mode,
@@ -260,15 +262,22 @@ function HostedCallToAction({
     const { t } = useTranslation();
     const isDisabled = mode === "loading" || mode === "preparing";
     const promotion = useHostedPromotion();
-    const isPromotion = mode === "setup" && !hasRecentHostedSignIn;
-    if (isPromotion && !promotion.visible) return null;
+    const isPromotionEligible = mode === "setup" && !hasRecentHostedSignIn;
+    const showPromotion = isPromotionEligible && promotion.visible;
+    const showPlainHostingAction = isPromotionEligible && !promotion.visible;
+    // Native has other primary actions; web must never lose its hosting entry point.
+    if (showPlainHostingAction && Platform.OS !== "web") return null;
     const useCompactButton =
-        mode === "loading" || mode === "preparing" || mode === "share";
+        mode === "loading" ||
+        mode === "preparing" ||
+        mode === "share" ||
+        showPlainHostingAction;
 
     if (useCompactButton) {
         return (
             <Pressable
                 testID="hosted-cta"
+                accessibilityRole="button"
                 onPress={onPress}
                 disabled={isDisabled}
                 style={{
@@ -313,7 +322,9 @@ function HostedCallToAction({
                         ? t("LOADING_HOSTED_STATUS_I18N.string")
                         : mode === "preparing"
                           ? t("PREPARING_PERSONAL_PAIRING_I18N.string")
-                          : t("SHARE_PERSONAL_PAIRING_LINK_I18N.string")}
+                          : mode === "share"
+                            ? t("SHARE_PERSONAL_PAIRING_LINK_I18N.string")
+                            : t("HOST_A_STATION_I18N.string")}
                 </Text>
             </Pressable>
         );
@@ -339,7 +350,7 @@ function HostedCallToAction({
                 : t("CREATE_A_PSIPHON_HOSTED_STATION_DESCRIPTION_I18N.string");
 
     return (
-        <View testID={isPromotion ? "home-hosted-promotion" : undefined}>
+        <View testID={showPromotion ? "home-hosted-promotion" : undefined}>
             <Pressable
                 testID="hosted-cta"
                 accessibilityRole="button"
@@ -379,7 +390,7 @@ function HostedCallToAction({
                         >
                             {cardTitle}
                         </Text>
-                        {!isDisabled && !isPromotion ? (
+                        {!isDisabled && !showPromotion ? (
                             <View
                                 style={{
                                     position: "absolute",
@@ -410,7 +421,7 @@ function HostedCallToAction({
                     </Text>
                 </View>
             </Pressable>
-            {isPromotion ? <HostedPromotionCloseButton /> : null}
+            {showPromotion ? <HostedPromotionCloseButton /> : null}
         </View>
     );
 }

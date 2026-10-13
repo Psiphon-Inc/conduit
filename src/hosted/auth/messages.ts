@@ -19,3 +19,6 @@
 
 export const HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE =
     "This sign-in method is not available right now.";
+
+/** Shared sign-in cancellation display text; callers retain their own diagnostic message and cause. */
+export const HOSTED_SIGN_IN_CANCELLED_MESSAGE = "Sign-in was cancelled.";

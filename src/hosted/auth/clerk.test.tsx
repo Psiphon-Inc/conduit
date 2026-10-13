@@ -92,8 +92,16 @@ jest.mock("@clerk/clerk-expo", () => {
 
 describe("hosted clerk auth", () => {
     let restorePlatformOS: (() => void) | null = null;
+    const mountedRenderers: ReturnType<typeof create>[] = [];
+
+    function renderClerkConsumer(element: React.ReactElement): void {
+        mountedRenderers.push(create(element));
+    }
 
     beforeEach(() => {
+        jest.useFakeTimers({
+            doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+        });
         mockStartSSOFlow.mockReset();
         mockOpenAuthSessionAsync = jest
             .spyOn(WebBrowser, "openAuthSessionAsync")
@@ -143,10 +151,22 @@ describe("hosted clerk auth", () => {
         });
     });
 
-    afterEach(() => {
-        restorePlatformOS?.();
-        restorePlatformOS = null;
-        jest.restoreAllMocks();
+    afterEach(async () => {
+        try {
+            await act(async () => {
+                mountedRenderers
+                    .splice(0)
+                    .forEach((renderer) => renderer.unmount());
+            });
+            // Assert cleanup before restoring the clock: resetting fake timers
+            // alone would hide a mounted consumer's live readiness timeout.
+            expect(jest.getTimerCount()).toBe(0);
+        } finally {
+            restorePlatformOS?.();
+            restorePlatformOS = null;
+            jest.restoreAllMocks();
+            jest.useRealTimers();
+        }
     });
 
     it("reads publishable key from env", () => {
@@ -170,7 +190,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -192,6 +212,25 @@ describe("hosted clerk auth", () => {
 
         expect(mockStartSSOFlow).toHaveBeenCalledTimes(1);
         expect(mockSignOut).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves native SSO lifecycle unchanged when a web ownership signal is aborted", async () => {
+        const controller = new AbortController();
+        controller.abort();
+        let service: HostedAuthService | undefined;
+        function Consumer() {
+            service = useHostedClerkAuthService();
+            return null;
+        }
+        await act(async () => {
+            renderClerkConsumer(<Consumer />);
+        });
+        if (!service) throw new Error("Missing hosted auth service");
+        expect(service.readiness).toEqual({ status: "ready" });
+        await expect(
+            service.signIn("google", { signal: controller.signal }),
+        ).resolves.toMatchObject({ brokerToken: "clerk.jwt.token" });
+        expect(mockStartSSOFlow).toHaveBeenCalledTimes(1);
     });
 
     it("reserves a web popup before completing the expo sso flow", async () => {
@@ -218,7 +257,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -274,7 +313,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -319,7 +358,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -355,7 +394,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -389,7 +428,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -420,7 +459,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -448,7 +487,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -471,7 +510,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {
@@ -529,7 +568,7 @@ describe("hosted clerk auth", () => {
         }
 
         await act(async () => {
-            create(<Consumer />);
+            renderClerkConsumer(<Consumer />);
         });
 
         function getService(): HostedAuthService {

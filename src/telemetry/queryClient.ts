@@ -18,11 +18,13 @@
  */
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 
+import { HostedAuthServiceError } from "@/src/hosted/auth/types";
 import {
     recordClientEventError,
     summarizeClientEventKey,
 } from "@/src/telemetry/clientEvents";
 
+/** Reports query and mutation failures, except normal hosted auth mutation cancellation. */
 export function createAppQueryClient(): QueryClient {
     return new QueryClient({
         queryCache: new QueryCache({
@@ -35,6 +37,12 @@ export function createAppQueryClient(): QueryClient {
         }),
         mutationCache: new MutationCache({
             onError: (error, _variables, _context, mutation) => {
+                if (
+                    error instanceof HostedAuthServiceError &&
+                    error.code === "cancelled"
+                ) {
+                    return;
+                }
                 const mutationKey = mutation.options.mutationKey;
                 recordClientEventError("react_query.mutation_error", error, {
                     mutationKey: mutationKey

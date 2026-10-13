@@ -10,6 +10,57 @@ const output = ensureDir(join(ARTIFACT_ROOT, "hosted-promotion"));
 const key = "hostedPromotionDismissedAt";
 const start = Date.UTC(2026, 8, 14);
 const cooldown = 60 * 24 * 60 * 60 * 1000;
+
+async function assertHomeActionUsable(page, { plain = true } = {}) {
+    const action = page.getByTestId("hosted-cta");
+    if (plain) {
+        await page
+            .getByTestId("home-hosted-promotion")
+            .waitFor({ state: "detached" });
+    }
+    await action.waitFor();
+    assert.equal(await action.getAttribute("role"), "button");
+    assert.equal(await action.isEnabled(), true);
+    if (plain) {
+        assert.equal(await action.innerText(), "Host a Conduit");
+        assert.equal(
+            await page.getByTestId("home-hosted-promotion").count(),
+            0,
+        );
+        assert.equal(
+            await page.getByTestId("dismiss-hosted-promotion").count(),
+            0,
+            "The replacement primary action must not look dismissible",
+        );
+    }
+    const bounds = await action.boundingBox();
+    const viewport = page.viewportSize();
+    assert.ok(
+        bounds &&
+            viewport &&
+            bounds.width > 0 &&
+            bounds.height > 0 &&
+            bounds.x >= 0 &&
+            bounds.y >= 0 &&
+            bounds.x + bounds.width <= viewport.width &&
+            bounds.y + bounds.height <= viewport.height,
+        "Home action must fit within the viewport",
+    );
+    // Exercise the actual home action, not a direct URL or dashboard recovery path.
+    await action.click();
+    await page.getByTestId("signin-google").waitFor();
+    if (plain) {
+        await page.getByTestId("hosted-setup-explanation").waitFor();
+        assert.equal(
+            await page.getByTestId("hosted-setup-promotion").count(),
+            0,
+        );
+    }
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await action.waitFor();
+    await page.getByTestId("orb-primary").waitFor();
+}
+
 const browser = await chromium.launch();
 try {
     const context = await browser.newContext({
@@ -67,8 +118,11 @@ try {
         await page.evaluate((key) => localStorage.getItem(key), key),
         String(start),
     );
+    await assertHomeActionUsable(page);
+    await page.reload();
+    await assertHomeActionUsable(page);
 
-    await navigate("/hosted-setup");
+    await page.getByTestId("hosted-cta").click();
     await setupAction.waitFor();
     await page.getByTestId("hosted-setup-explanation").waitFor();
     assert.equal(
@@ -101,13 +155,16 @@ try {
         ({ key, timestamp }) => localStorage.getItem(key) === String(timestamp),
         { key, timestamp: start + cooldown },
     );
-    await navigate("/");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByTestId("nav-home").waitFor();
     assert.equal(
         await home.count(),
         0,
         "Hosted dismissal must also suppress Home",
     );
+    await assertHomeActionUsable(page);
+    await page.reload();
+    await assertHomeActionUsable(page);
 
     // Navigation stays available after both promotional placements disappear.
     await page.getByTestId("nav-dashboard").click();
@@ -131,6 +188,122 @@ try {
     await setupAction.waitFor();
     assert.deepEqual(errors, [], "No uncaught app errors");
     await context.close();
+
+    // Independent fresh sessions cover both dismissal entry points and the
+    // original setup × -> Back reproduction, including a narrow phone viewport.
+    for (const viewport of [
+        { width: 1280, height: 800 },
+        { width: 390, height: 844 },
+        { width: 320, height: 740 },
+    ]) {
+        for (const scenario of [
+            "plain-back",
+            "dismiss-home",
+            "dismiss-setup",
+            "saved-dismissal",
+            "read-failure",
+        ]) {
+            const fresh = await browser.newContext({
+                viewport,
+                serviceWorkers: "block",
+            });
+            try {
+                await fresh.addInitScript(
+                    ({ key, start, scenario }) => {
+                        if (
+                            (scenario === "saved-dismissal" ||
+                                scenario === "read-failure") &&
+                            sessionStorage.getItem("promotion-test-seeded") ===
+                                null
+                        ) {
+                            localStorage.setItem(key, String(start));
+                            sessionStorage.setItem(
+                                "promotion-test-seeded",
+                                "true",
+                            );
+                        }
+                        if (scenario === "read-failure") {
+                            const original = Storage.prototype.getItem;
+                            Storage.prototype.getItem = function (name) {
+                                if (name === key)
+                                    throw new Error(
+                                        "Preference read unavailable",
+                                    );
+                                return original.call(this, name);
+                            };
+                        }
+                    },
+                    { key, start, scenario },
+                );
+                const p = await fresh.newPage();
+                const errors = [];
+                p.on("pageerror", (error) => errors.push(error.message));
+                await p.clock.setFixedTime(start);
+                await p.goto(new URL("/", BASE_URL).toString());
+                await p.getByTestId("nav-home").waitFor();
+                if (scenario === "read-failure") {
+                    // Only hide Expo's development diagnostic overlay for the
+                    // deliberately injected storage error, not application UI.
+                    await p.addStyleTag({
+                        content: "#error-toast { display: none !important; }",
+                    });
+                }
+                if (scenario === "dismiss-home") {
+                    await p.getByTestId("dismiss-hosted-promotion").click();
+                } else if (
+                    scenario === "dismiss-setup" ||
+                    scenario === "plain-back"
+                ) {
+                    await p.getByTestId("home-hosted-promotion").waitFor();
+                    await p.getByTestId("hosted-cta").click();
+                    await p.getByTestId("signin-google").waitFor();
+                    if (scenario === "dismiss-setup") {
+                        await p
+                            .getByTestId("hosted-setup-promotion")
+                            .getByTestId("dismiss-hosted-promotion")
+                            .click();
+                    }
+                    await p
+                        .getByRole("button", { name: "Back", exact: true })
+                        .click();
+                }
+                const plain = scenario !== "plain-back";
+                await assertHomeActionUsable(p, { plain });
+                if (
+                    scenario === "dismiss-home" ||
+                    scenario === "dismiss-setup"
+                ) {
+                    await p.waitForFunction(
+                        ({ key, start }) =>
+                            localStorage.getItem(key) === String(start),
+                        { key, start },
+                    );
+                }
+                await p.reload();
+                if (scenario === "read-failure") {
+                    await p.addStyleTag({
+                        content: "#error-toast { display: none !important; }",
+                    });
+                }
+                await assertHomeActionUsable(p, { plain });
+                // Inspect the stored bytes even when the public read is failing.
+                assert.equal(
+                    await p.evaluate((key) => localStorage[key] ?? null, key),
+                    plain ? String(start) : null,
+                    "Fallback must not erase or replace the saved preference",
+                );
+                await p.screenshot({
+                    path: join(
+                        output,
+                        `${viewport.width}-${scenario}-home-action.png`,
+                    ),
+                });
+                assert.deepEqual(errors, [], "No uncaught app errors");
+            } finally {
+                await fresh.close();
+            }
+        }
+    }
 
     for (const raw of [String(start), "Infinity", String(start + 1)]) {
         const fresh = await browser.newContext({
@@ -172,7 +345,7 @@ try {
         await fresh.close();
     }
     console.log(
-        `Hosted promotion verification passed: shared dismissal, persistence, 60-day boundary/resume, repeat dismissal, retained setup/navigation, failed-write suppression, invalid data and no hydration flash. Captures: ${output}`,
+        `Hosted promotion verification passed: shared dismissal, persistence, 60-day boundary/resume, repeat dismissal, actionable Home after either dismissal/Back/reload/read failure at desktop/mobile/narrow widths, retained setup/navigation, failed-write suppression, invalid data and no hydration flash. Captures: ${output}`,
     );
 } finally {
     await browser.close();

@@ -112,17 +112,17 @@ function HeroOrbLayer({
     );
 }
 
+/** Sizes the hosted sign-in illustration from its own container, not the window. */
 export function HostedSetupSignInHero({
     headline,
     body,
-    width,
 }: {
-    headline: string;
-    body: string;
-    width: number;
-}) {
+    readonly headline: string;
+    readonly body: string;
+}): React.JSX.Element {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
+    const [width, setWidth] = React.useState(0);
     const pulse = useSharedValue(0);
 
     React.useEffect(() => {
@@ -153,8 +153,12 @@ export function HostedSetupSignInHero({
 
     return (
         <View
+            testID="hosted-sign-in-hero"
+            onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
             style={{
                 width: "100%",
+                // Reserve space, but do not paint guessed geometry before layout.
+                opacity: width > 0 ? 1 : 0,
                 minHeight: cardHeight,
                 borderRadius: 28,
                 backgroundColor: skin.background,
@@ -185,6 +189,7 @@ export function HostedSetupSignInHero({
             </View>
 
             <View
+                testID="hosted-sign-in-hero-band"
                 style={{
                     width: "100%",
                     height: bandHeight,
@@ -203,7 +208,8 @@ export function HostedSetupSignInHero({
                     height={haloRadius * 2}
                     style={{
                         position: "absolute",
-                        left: width / 2 - haloRadius,
+                        left: "50%",
+                        marginLeft: -haloRadius,
                         top: orbCenterY + bandHeight * 0.02 - haloRadius,
                     }}
                 >
@@ -239,9 +245,11 @@ export function HostedSetupSignInHero({
                     />
                 </Svg>
                 <View
+                    testID="hosted-sign-in-hero-orb"
                     style={{
                         position: "absolute",
-                        left: width / 2 - orbBox / 2,
+                        left: "50%",
+                        marginLeft: -orbBox / 2,
                         top: orbCenterY - orbBox / 2,
                         width: orbBox,
                         height: orbBox,

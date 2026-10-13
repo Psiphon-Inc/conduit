@@ -25,13 +25,18 @@ import { Platform } from "react-native";
 
 import { getHostedClientVersion } from "@/src/buildInfo";
 import { timedLog } from "@/src/common/utils";
-import { HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE } from "@/src/hosted/auth/messages";
+import {
+    HOSTED_SIGN_IN_CANCELLED_MESSAGE,
+    HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
+} from "@/src/hosted/auth/messages";
+import { useHostedAuthReadiness } from "@/src/hosted/auth/sdkReadiness";
 import { toHostedAuthServiceError } from "@/src/hosted/auth/service";
 import {
     type HostedAuthService,
     HostedAuthServiceError,
     type HostedAuthSignInResult,
 } from "@/src/hosted/auth/types";
+import { HostedWebAuthAttempt } from "@/src/hosted/auth/webAuthAttempt";
 import type {
     HostedBrokerTokenType,
     OAuthProvider,
@@ -72,6 +77,7 @@ export function readHostedClerkJwtTemplate(): string {
     return normalized.length > 0 ? normalized : "hcb";
 }
 
+/** Clerk auth owns one web popup at a time; native SSO remains owned by Expo. */
 export function useHostedClerkAuthService(): HostedAuthService {
     const { startSSOFlow } = useSSO();
     const { getToken, signOut } = useAuth();
@@ -86,13 +92,35 @@ export function useHostedClerkAuthService(): HostedAuthService {
         signIn,
     } = useSignIn();
     const emailCodeModeRef = React.useRef<"sign-up" | "sign-in">("sign-up");
+    const webAttemptRef = React.useRef<HostedWebAuthAttempt | null>(null);
+    const readiness = useHostedAuthReadiness(
+        Boolean(signInLoaded && signUpLoaded),
+    );
 
     return React.useMemo<HostedAuthService>(
         () => ({
+            readiness,
             signIn: async (
                 provider: OAuthProvider,
+                options?: { signal?: AbortSignal },
             ): Promise<HostedAuthSignInResult> => {
+                let webAttempt: HostedWebAuthAttempt | null = null;
                 try {
+                    if (Platform.OS === "web" && options?.signal?.aborted) {
+                        throw new HostedAuthServiceError({
+                            code: "cancelled",
+                            message: "Hosted sign-in owner left setup",
+                            userMessage: HOSTED_SIGN_IN_CANCELLED_MESSAGE,
+                        });
+                    }
+                    if (Platform.OS === "web" && webAttemptRef.current) {
+                        throw new HostedAuthServiceError({
+                            code: "unavailable",
+                            message: "Hosted web sign-in is still cleaning up",
+                            userMessage:
+                                "Please wait a moment and try signing in again.",
+                        });
+                    }
                     const strategy = toHostedClerkStrategy(provider);
                     const appScheme = resolveHostedRedirectScheme();
                     const redirectUrl = AuthSession.makeRedirectUri({
@@ -122,6 +150,16 @@ export function useHostedClerkAuthService(): HostedAuthService {
                                 "Sign-in popup was blocked. Allow pop-ups and try again.",
                         });
                     }
+                    if (popup) {
+                        webAttempt = new HostedWebAuthAttempt(
+                            popup,
+                            window,
+                            options?.signal,
+                        );
+                        webAttemptRef.current = webAttempt;
+                    }
+                    const wait = <T,>(operation: Promise<T>): Promise<T> =>
+                        webAttempt ? webAttempt.wait(operation) : operation;
 
                     if (Platform.OS === "web") {
                         // On web, clerk-js signOut() navigates the top-level
@@ -129,10 +167,10 @@ export function useHostedClerkAuthService(): HostedAuthService {
                         // and killing the in-flight OAuth flow. Instead of
                         // signing a lingering Clerk session out, reuse it the
                         // same way restoreSignIn does.
-                        const existingToken =
-                            await tryGetHostedClerkBrokerToken(getToken);
+                        const existingToken = await wait(
+                            tryGetHostedClerkBrokerToken(getToken),
+                        );
                         if (existingToken) {
-                            popup?.close();
                             timedLog(
                                 "Hosted Clerk SSO reused existing Clerk session on web",
                             );
@@ -155,7 +193,7 @@ export function useHostedClerkAuthService(): HostedAuthService {
                                       strategy,
                                       redirectUrl,
                                       signOut,
-                                      popup,
+                                      webAttempt,
                                   },
                               )
                             : await startExpoSsoFlowWithRetryOnSignedInError({
@@ -175,13 +213,14 @@ export function useHostedClerkAuthService(): HostedAuthService {
                         throw new HostedAuthServiceError({
                             code: "cancelled",
                             message: "OAuth sign-in was cancelled",
-                            userMessage: "Sign-in was cancelled.",
+                            userMessage: HOSTED_SIGN_IN_CANCELLED_MESSAGE,
                         });
                     }
 
                     if (!createdSessionId || !setActive) {
-                        const sessionToken =
-                            await tryGetHostedClerkBrokerToken(getToken);
+                        const sessionToken = await wait(
+                            tryGetHostedClerkBrokerToken(getToken),
+                        );
                         if (sessionToken) {
                             timedLog(
                                 "Hosted Clerk SSO recovered broker token without created session id",
@@ -200,9 +239,10 @@ export function useHostedClerkAuthService(): HostedAuthService {
                         });
                     }
 
-                    await setActive({ session: createdSessionId });
-                    const sessionToken =
-                        await getHostedClerkBrokerToken(getToken);
+                    await wait(setActive({ session: createdSessionId }));
+                    const sessionToken = await wait(
+                        getHostedClerkBrokerToken(getToken),
+                    );
                     if (!sessionToken) {
                         throw new HostedAuthServiceError({
                             code: "invalid_response",
@@ -216,10 +256,16 @@ export function useHostedClerkAuthService(): HostedAuthService {
                     return createHostedAuthSignInResult(provider, sessionToken);
                 } catch (error) {
                     const hostedError = toHostedAuthServiceError(error);
-                    timedLog(
-                        `Hosted Clerk SSO failed: ${formatErrorForLog(error)} (normalized: ${hostedError.message})`,
-                    );
+                    if (hostedError.code !== "cancelled") {
+                        timedLog(
+                            `Hosted Clerk SSO failed: code=${hostedError.code}`,
+                        );
+                    }
                     throw hostedError;
+                } finally {
+                    await webAttempt?.dispose();
+                    if (webAttemptRef.current === webAttempt)
+                        webAttemptRef.current = null;
                 }
             },
             restoreSignIn: async (
@@ -402,6 +448,7 @@ export function useHostedClerkAuthService(): HostedAuthService {
             },
         }),
         [
+            readiness,
             getToken,
             setSignInActive,
             setSignUpActive,
@@ -648,9 +695,14 @@ async function startHostedClerkSsoFlowWithRetryOnSignedInError(input: {
     strategy: HostedClerkOAuthStrategy;
     redirectUrl: string;
     signOut?: HostedClerkSignOut;
-    popup?: Window | null;
+    webAttempt: HostedWebAuthAttempt | null;
 }): Promise<HostedClerkSsoFlowResult> {
-    if (!input.signIn || !input.signUp || !input.setActive) {
+    if (
+        !input.signIn ||
+        !input.signUp ||
+        !input.setActive ||
+        !input.webAttempt
+    ) {
         throw new HostedAuthServiceError({
             code: "unavailable",
             message: "Clerk sign-in is not loaded",
@@ -663,20 +715,19 @@ async function startHostedClerkSsoFlowWithRetryOnSignedInError(input: {
         setActive: input.setActive,
         strategy: input.strategy,
         redirectUrl: input.redirectUrl,
+        webAttempt: input.webAttempt,
     };
 
-    return runWithReservedPopup(input.popup, async () => {
-        try {
-            return await startHostedClerkSsoFlow(flowInput);
-        } catch (error) {
-            if (!isAlreadySignedInError(error) || !input.signOut) {
-                throw error;
-            }
-
-            await signOutWithoutWebNavigation(input.signOut);
-            return startHostedClerkSsoFlow(flowInput);
+    try {
+        return await startHostedClerkSsoFlow(flowInput);
+    } catch (error) {
+        if (!isAlreadySignedInError(error) || !input.signOut) {
+            throw error;
         }
-    });
+
+        await input.webAttempt.wait(signOutWithoutWebNavigation(input.signOut));
+        return startHostedClerkSsoFlow(flowInput);
+    }
 }
 
 async function startHostedClerkSsoFlow(input: {
@@ -685,11 +736,14 @@ async function startHostedClerkSsoFlow(input: {
     setActive: HostedClerkSetActive;
     strategy: HostedClerkOAuthStrategy;
     redirectUrl: string;
+    webAttempt: HostedWebAuthAttempt;
 }): Promise<HostedClerkSsoFlowResult> {
-    const signInAttempt = await input.signIn.create({
-        strategy: input.strategy,
-        redirectUrl: input.redirectUrl,
-    });
+    const signInAttempt = await input.webAttempt.wait(
+        input.signIn.create({
+            strategy: input.strategy,
+            redirectUrl: input.redirectUrl,
+        }),
+    );
     const externalVerificationRedirectURL =
         signInAttempt.firstFactorVerification.externalVerificationRedirectURL;
     if (!externalVerificationRedirectURL) {
@@ -701,9 +755,13 @@ async function startHostedClerkSsoFlow(input: {
         });
     }
 
-    const authSessionResult = await WebBrowser.openAuthSessionAsync(
+    const authSessionResult = await input.webAttempt.openSession(
         externalVerificationRedirectURL.toString(),
-        input.redirectUrl,
+        () =>
+            WebBrowser.openAuthSessionAsync(
+                externalVerificationRedirectURL.toString(),
+                input.redirectUrl,
+            ),
     );
     if (authSessionResult.type !== "success" || !authSessionResult.url) {
         return {
@@ -719,10 +777,14 @@ async function startHostedClerkSsoFlow(input: {
         new URL(authSessionResult.url).searchParams.get(
             "rotating_token_nonce",
         ) ?? "";
-    const reloadedSignIn = await signInAttempt.reload({ rotatingTokenNonce });
+    const reloadedSignIn = await input.webAttempt.wait(
+        signInAttempt.reload({ rotatingTokenNonce }),
+    );
     let completedSignUp = input.signUp;
     if (reloadedSignIn.firstFactorVerification.status === "transferable") {
-        completedSignUp = await input.signUp.create({ transfer: true });
+        completedSignUp = await input.webAttempt.wait(
+            input.signUp.create({ transfer: true }),
+        );
     }
 
     return {
@@ -735,39 +797,6 @@ async function startHostedClerkSsoFlow(input: {
         signUp: completedSignUp,
         authSessionResult,
     };
-}
-
-async function runWithReservedPopup<T>(
-    popup: Window | null | undefined,
-    operation: () => Promise<T>,
-): Promise<T> {
-    if (Platform.OS !== "web" || !popup || typeof window === "undefined") {
-        return operation();
-    }
-
-    const originalOpen = window.open;
-    let consumed = false;
-    window.open = ((url?: string | URL, target?: string, features?: string) => {
-        if (!consumed && !popup.closed) {
-            consumed = true;
-            if (url) {
-                popup.location.href = String(url);
-            }
-            popup.focus?.();
-            return popup;
-        }
-
-        return originalOpen.call(window, url, target, features);
-    }) as typeof window.open;
-
-    try {
-        return await operation();
-    } finally {
-        window.open = originalOpen;
-        if (!consumed && !popup.closed) {
-            popup.close();
-        }
-    }
 }
 
 function createHostedAuthSignInResult(

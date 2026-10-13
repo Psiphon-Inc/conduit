@@ -49,7 +49,10 @@ import {
     HostedPersonalCompartmentIdConflictError,
     createHostedApiClient,
 } from "@/src/hosted/apiClient";
-import { HostedAuthService } from "@/src/hosted/auth/types";
+import {
+    HostedAuthService,
+    HostedAuthServiceError,
+} from "@/src/hosted/auth/types";
 import { ConduitsSnapshot } from "@/src/hosted/contracts";
 import {
     HostedExperienceContextValue,
@@ -533,7 +536,7 @@ describe("hosted experience context", () => {
             await getContextValue().signIn("google");
         });
 
-        expect(authService.signIn).toHaveBeenCalledWith("google");
+        expect(authService.signIn).toHaveBeenCalledWith("google", undefined);
         expect(sessionClient.login).toHaveBeenCalledWith({
             token_type: "clerk_broker_jwt",
             broker_token: "clerk.broker.jwt",
@@ -1703,6 +1706,254 @@ describe("hosted experience context", () => {
         await waitFor(() => {
             expect(contextValue!.state.authPhase).toBe("authenticated");
         });
+    });
+
+    it.each(["cancelled", "unavailable"] as const)(
+        "renders %s auth results without leaking SDK diagnostics",
+        async (code) => {
+            const error = new HostedAuthServiceError({
+                code,
+                message: "technical SDK detail",
+                userMessage: "Please try signing in again.",
+            });
+            const authService = makeAuthService({
+                readiness: { status: "loading" },
+                signIn: async () => {
+                    throw error;
+                },
+            });
+            let current: HostedExperienceContextValue | undefined;
+            function Consumer() {
+                current = useHostedExperienceContext();
+                return null;
+            }
+            function context() {
+                if (!current) throw new Error("Missing hosted context");
+                return current;
+            }
+            await act(async () => {
+                renderHostedExperience(
+                    {
+                        baseUrl: "https://hcb.example.test",
+                        now: () => 10_000,
+                        authService,
+                        sessionClient: makeSessionClient(),
+                        apiClient: makeHostedClient(),
+                        revenueCat: makeRevenueCatContext(),
+                    },
+                    <Consumer />,
+                );
+            });
+            expect(context().authReadiness).toEqual({ status: "loading" });
+            await act(async () => {
+                await expect(context().signIn("google")).rejects.toBe(error);
+            });
+            await waitFor(() => {
+                expect(context().state.authError).toBe(
+                    code === "cancelled" ? null : error.userMessage,
+                );
+                expect(context().state.authPhase).toBe(
+                    code === "cancelled" ? "signed_out" : "auth_error",
+                );
+            });
+        },
+    );
+
+    it("does not exchange a late auth result after the setup owner aborts", async () => {
+        const startup =
+            createDeferred<Awaited<ReturnType<HostedAuthService["signIn"]>>>();
+        const sessionClient = makeSessionClient();
+        const owner = new AbortController();
+        const authService = makeAuthService({
+            signIn: async (_provider, options) => {
+                expect(options?.signal).toBe(owner.signal);
+                return startup.promise;
+            },
+        });
+        let current: HostedExperienceContextValue | undefined;
+        function Consumer() {
+            current = useHostedExperienceContext();
+            return null;
+        }
+        function context() {
+            if (!current) throw new Error("Missing hosted context");
+            return current;
+        }
+        await act(async () => {
+            renderHostedExperience(
+                {
+                    baseUrl: "https://hcb.example.test",
+                    now: () => 10_000,
+                    authService,
+                    sessionClient,
+                    apiClient: makeHostedClient(),
+                    revenueCat: makeRevenueCatContext(),
+                },
+                <Consumer />,
+            );
+        });
+        let result: Promise<void> | undefined;
+        await act(async () => {
+            result = context().signIn("google", { signal: owner.signal });
+            await flushPromises();
+        });
+        await act(async () => {
+            owner.abort();
+            startup.resolve({
+                provider: "google",
+                tokenType: "clerk_broker_jwt",
+                brokerToken: "late.test.token",
+                platform: "web",
+                clientVersion: "test",
+            });
+            await expect(result).rejects.toMatchObject({ code: "cancelled" });
+        });
+        expect(sessionClient.login).not.toHaveBeenCalled();
+        await waitFor(() =>
+            expect(context().state.authPhase).toBe("signed_out"),
+        );
+    });
+
+    it("ignores a stale auth completion after a subsequent attempt succeeds", async () => {
+        const stale =
+            createDeferred<Awaited<ReturnType<HostedAuthService["signIn"]>>>();
+        const authResult = {
+            provider: "google",
+            tokenType: "clerk_broker_jwt",
+            brokerToken: "test.token",
+            platform: "web",
+            clientVersion: "test",
+        } as const;
+        let attempts = 0;
+        const sessionClient = makeSessionClient({
+            login: async () =>
+                makeSession({
+                    accessToken: "test.access",
+                    accessTokenExpiresAtMs: 90_000,
+                    refreshTokenExpiresAtMs: 1_000_000,
+                }),
+        });
+        const authService = makeAuthService({
+            signIn: async () => (++attempts === 1 ? stale.promise : authResult),
+        });
+        let current: HostedExperienceContextValue | undefined;
+        function Consumer() {
+            current = useHostedExperienceContext();
+            return null;
+        }
+        function context() {
+            if (!current) throw new Error("Missing hosted context");
+            return current;
+        }
+        await act(async () => {
+            renderHostedExperience(
+                {
+                    baseUrl: "https://hcb.example.test",
+                    now: () => 10_000,
+                    authService,
+                    sessionClient,
+                    apiClient: makeHostedClient({
+                        getConduitsSnapshot: async () => ({
+                            entitlement: {
+                                status: "inactive",
+                                product_id: "test.product",
+                            },
+                            conduits: [],
+                        }),
+                    }),
+                    revenueCat: makeRevenueCatContext(),
+                },
+                <Consumer />,
+            );
+        });
+        let first: Promise<void> | undefined;
+        await act(async () => {
+            first = context().signIn("google");
+            await flushPromises();
+        });
+        await act(async () => {
+            await context().signIn("google");
+        });
+        await act(async () => {
+            stale.resolve(authResult);
+            await expect(first).rejects.toMatchObject({ code: "cancelled" });
+        });
+        await waitFor(() =>
+            expect(context().state.authPhase).toBe("authenticated"),
+        );
+        expect(context().state.authError).toBeNull();
+        expect(context().lastAuthProvider).toBe("google");
+    });
+
+    it("does not publish a broker session if setup leaves while login is pending", async () => {
+        const login = createDeferred<HostedSession>();
+        const owner = new AbortController();
+        const authService = makeAuthService({
+            signIn: async () => ({
+                provider: "google",
+                tokenType: "clerk_broker_jwt",
+                brokerToken: "test.token",
+                platform: "web",
+                clientVersion: "test",
+            }),
+        });
+        const sessionClient = makeSessionClient({
+            login: async () => login.promise,
+        });
+        let current: HostedExperienceContextValue | undefined;
+        function Consumer() {
+            current = useHostedExperienceContext();
+            return null;
+        }
+        function context() {
+            if (!current) throw new Error("Missing hosted context");
+            return current;
+        }
+        await act(async () => {
+            renderHostedExperience(
+                {
+                    baseUrl: "https://hcb.example.test",
+                    now: () => 10_000,
+                    authService,
+                    sessionClient,
+                    apiClient: makeHostedClient(),
+                    revenueCat: makeRevenueCatContext(),
+                },
+                <Consumer />,
+            );
+        });
+        let result: Promise<void> | undefined;
+        let cancellation: unknown;
+        await act(async () => {
+            result = context()
+                .signIn("google", { signal: owner.signal })
+                .catch((error) => {
+                    cancellation = error;
+                });
+            await flushPromises();
+        });
+        await act(async () => {
+            owner.abort();
+            await flushPromises();
+        });
+        expect(cancellation).toMatchObject({ code: "cancelled" });
+        await waitFor(() =>
+            expect(context().state.authPhase).toBe("signed_out"),
+        );
+        await act(async () => {
+            login.resolve(
+                makeSession({
+                    accessToken: "test.access",
+                    accessTokenExpiresAtMs: 90_000,
+                    refreshTokenExpiresAtMs: 1_000_000,
+                }),
+            );
+            await result;
+        });
+        await waitFor(() =>
+            expect(context().state.authPhase).toBe("signed_out"),
+        );
+        expect(context().state.session).toBeNull();
     });
 
     it("rolls back the auth provider hint when sign-in fails", async () => {

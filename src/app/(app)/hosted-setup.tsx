@@ -21,6 +21,7 @@ import { Image as ExpoImage } from "expo-image";
 import * as Linking from "expo-linking";
 import * as Network from "expo-network";
 import {
+    useFocusEffect,
     useLocalSearchParams,
     useRootNavigationState,
     useRouter,
@@ -34,7 +35,6 @@ import {
     ScrollView,
     Text,
     View,
-    useWindowDimensions,
 } from "react-native";
 
 import {
@@ -59,12 +59,14 @@ import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { readHostedClerkPublishableKey } from "@/src/hosted/auth/clerk";
+import { HostedAuthServiceError } from "@/src/hosted/auth/types";
 import {
     formatConduitScope,
     orderedConduitsForDisplay,
 } from "@/src/hosted/conduitDisplay";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
 import { OAuthProvider } from "@/src/hosted/contracts";
+import { useHostedExperienceContext } from "@/src/hosted/experience/context";
 import {
     useHostedExperienceActions,
     useHostedExperienceInitialSessionResolved,
@@ -109,12 +111,22 @@ export default function HostedSetupScreen() {
         useHostedExperienceRevenueCatNativeActionPending();
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
     const actions = useHostedExperienceActions();
+    const { authReadiness } = useHostedExperienceContext();
+    const signInOwner = React.useRef<AbortController | null>(null);
+    useFocusEffect(
+        React.useCallback(
+            () => () => {
+                signInOwner.current?.abort();
+                signInOwner.current = null;
+            },
+            [],
+        ),
+    );
     const revenueCat = useRevenueCatContext();
     const hostedClient = React.useMemo(
         () => createHostedApiClient({ baseUrl: config.baseUrl }),
         [config.baseUrl],
     );
-    const window = useWindowDimensions();
     const networkState = Network.useNetworkState();
     const isOffline =
         networkState.isConnected === false ||
@@ -133,6 +145,7 @@ export default function HostedSetupScreen() {
         React.useState<HostedPlanSelectionDescriptor | null>(null);
 
     function goBackFromHostedSetup() {
+        signInOwner.current?.abort();
         if (router.canGoBack()) {
             router.back();
             return;
@@ -287,13 +300,30 @@ export default function HostedSetupScreen() {
     }, [selectedPlan, selectedPlanKey]);
 
     const signInMutation = useMutation({
-        mutationFn: async (provider: OAuthProvider) => actions.signIn(provider),
+        mutationFn: async (provider: OAuthProvider) => {
+            if (Platform.OS !== "web") return actions.signIn(provider);
+            signInOwner.current?.abort();
+            const owner = new AbortController();
+            signInOwner.current = owner;
+            try {
+                await actions.signIn(provider, { signal: owner.signal });
+            } finally {
+                if (signInOwner.current === owner) signInOwner.current = null;
+            }
+        },
         onMutate: () => {
             setActionError(null);
             setActionNotice(null);
         },
         onError: (error) => {
-            setActionError(toErrorString(error));
+            // Auth failures render once through experience state. Cancellation
+            // is a normal sign-in outcome, never visible-error telemetry.
+            if (
+                error instanceof HostedAuthServiceError &&
+                error.code === "cancelled"
+            ) {
+                setActionNotice(error.userMessage);
+            }
         },
     });
     const emailCodeSignInMutation = useMutation({
@@ -306,7 +336,12 @@ export default function HostedSetupScreen() {
             setActionNotice(null);
         },
         onError: (error) => {
-            setActionError(toErrorString(error));
+            if (
+                error instanceof HostedAuthServiceError &&
+                error.code === "cancelled"
+            ) {
+                setActionNotice(error.userMessage);
+            }
         },
     });
 
@@ -849,7 +884,6 @@ export default function HostedSetupScreen() {
                                         <HostedSetupSignInHero
                                             headline={onboarding.headline}
                                             body={storyParagraph}
-                                            width={window.width}
                                         />
                                         <HostedPromotionCloseButton />
                                     </View>
@@ -999,6 +1033,7 @@ export default function HostedSetupScreen() {
                     <PrimaryActionBlock
                         onboardingAction={primaryActionForControls}
                         setupReady={setupReady}
+                        authReadiness={authReadiness}
                         authPhase={state.authPhase}
                         actionPending={primaryActionPending}
                         activatePlan={selectedPlan}
