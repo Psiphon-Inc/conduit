@@ -1,5 +1,7 @@
 # Hosted promotion
 
+Contract version: 2 (web primary-action fallback; native policy unchanged).
+
 Scope: local, device/browser-wide suppression of optional hosting promotions.
 No backend, account, analytics, entitlement, purchase or tunnel mutations.
 Depends on AsyncStorage, TanStack Query, the existing `useAppIsActive` native/web
@@ -8,8 +10,15 @@ lifecycle hook, and app-appearance paint tokens for the dismiss control.
 ## Placement policy
 
 - Home: only the `setup` acquisition card without a recent hosted sign-in is
-  promotional. Restore, renew, loading, provisioning, share and view/manage
-  actions remain available regardless of dismissal.
+  promotional. On **web**, suppressing that card leaves a plain, actionable
+  `Host a Conduit` button using the existing localized action label and compact
+  action styling. It has no marketing description or dismissal control, and uses
+  the same `onHostedCallToActionPress` navigation callback and `hosted-cta` test ID.
+  This fallback also renders while preference hydration is pending or unavailable;
+  neither a saved cooldown nor a failed read may remove the web hosting entry point.
+  On **native**, suppression still removes the acquisition card with no replacement.
+  Restore, renew, loading, provisioning, share and view/manage actions retain their
+  existing availability, disabled state and precedence regardless of dismissal.
 - Hosted setup: the illustrated sign-in hero is optional. Suppression leaves the
   headline, explanatory `storyParagraph`, and all primary sign-in/setup/purchase
   controls. Plan selection and actionable status/empty states remain.
@@ -26,6 +35,9 @@ lifecycle hook, and app-appearance paint tokens for the dismiss control.
   and actions render while hydration is pending or unavailable.
 - `HostedPromotionCloseButton` is an accessible, localized 44px dismissal target.
   It is a sibling, not a child, of the promotional navigation button.
+  It dismisses only optional promotion content, never the replacement web action.
+  `home-hosted-promotion` identifies only the visible promotional card, not the
+  plain action. Fallback does not clear, rewrite or bypass the saved preference.
 - AsyncStorage key `ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY` contains raw
   decimal epoch milliseconds at `hostedPromotionDismissedAt`, shared across
   placements and account changes. Query key `[QUERYKEY_HOSTED_PROMOTION]`
@@ -49,8 +61,16 @@ AsyncStorage/query conventions are reused without coupling the two systems.
 
 Verification: `npx jest src/hosted-promotion --runInBand` exercises hydration,
 ordering, restart, boundary/repeated dismissal, invalid data and safe failures.
+`npx jest src/components/ActionsArea.test.tsx --runInBand` covers the plain web
+action with pending/saved/failed preference reads, dismissal/remount, native
+suppression, and loading/preparing/share/restore/view/renew/provisioning behavior
+through the real component and promotion provider with injected storage.
 `CONDUIT_WEB_URL=http://127.0.0.1:8094 node visual/verify-hosted-promotion.mjs`
 drives actual Home/setup controls and browser visibility events with a fixed
-clock, including retained navigation and a no-flash hydration observer. Native
-resume wiring reuses `useAppIsActive`; the Jest Expo event-emitter stub is not
+clock, including Home CTA -> setup -> Back after either placement is dismissed,
+reload, saved dismissal and preference read failure, at desktop (1280px), mobile
+(390px) and narrow (320px) widths. It checks a usable, in-viewport plain action
+without a close control, unchanged saved preference, retained navigation and a
+no-flash hydration observer. Native resume wiring reuses `useAppIsActive`; the
+Jest Expo event-emitter stub is not
 used as a substitute for real native lifecycle verification.

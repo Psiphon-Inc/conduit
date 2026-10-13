@@ -18,10 +18,11 @@
  */
 import { getLocales } from "expo-localization";
 import * as fs from "fs";
-import i18n from "i18next";
+import i18n, { createInstance } from "i18next";
 import path from "path";
 
 import i18nService from "@/src/i18n/i18n";
+import translationEN from "@/src/i18n/locales/en/translation.json";
 
 jest.mock("expo-localization", () => ({
     getLocales: jest.fn(() => [{ languageTag: "en-XA", languageCode: "en" }]),
@@ -56,6 +57,40 @@ describe("i18n service", () => {
     test("does not initialize twice", () => {
         i18nService.initI18n();
         expect(getLocales).toHaveBeenCalledTimes(1);
+    });
+
+    test("resolves sign-in readiness labels in all locales", () => {
+        for (const locale of Object.keys(i18n.options.resources ?? {})) {
+            const t = i18n.getFixedT(locale);
+            for (const key of [
+                "LOADING_SIGN_IN_I18N.string",
+                "RETRY_SIGN_IN_I18N.string",
+            ]) {
+                const label = t(key);
+                expect(typeof label).toBe("string");
+                expect(label).not.toBe(key);
+                expect(label).not.toBe("");
+            }
+        }
+    });
+
+    test("falls back to English when sign-in readiness translations are missing", async () => {
+        const untranslated = createInstance();
+        await untranslated.init({
+            lng: "fr",
+            fallbackLng: "en",
+            resources: {
+                en: { translation: translationEN },
+                fr: { translation: {} },
+            },
+        });
+
+        expect(untranslated.t("LOADING_SIGN_IN_I18N.string")).toBe(
+            translationEN.LOADING_SIGN_IN_I18N.string,
+        );
+        expect(untranslated.t("RETRY_SIGN_IN_I18N.string")).toBe(
+            translationEN.RETRY_SIGN_IN_I18N.string,
+        );
     });
 
     describe("translation keys only occur once in en", () => {

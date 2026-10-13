@@ -38,13 +38,17 @@ import {
     useHostedUpdateAccountAliasMutation,
 } from "@/src/hosted/accountQueries";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
-import { HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE } from "@/src/hosted/auth/messages";
+import {
+    HOSTED_SIGN_IN_CANCELLED_MESSAGE,
+    HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
+} from "@/src/hosted/auth/messages";
 import {
     clearHostedLastAuthProvider,
     loadHostedLastAuthProvider,
     persistHostedLastAuthProvider,
 } from "@/src/hosted/auth/persistence";
 import { useOptionalHostedAuthService } from "@/src/hosted/auth/provider";
+import { runHostedAuthWithSignal } from "@/src/hosted/auth/service";
 import {
     HostedAuthService,
     HostedAuthServiceError,
@@ -96,8 +100,12 @@ import {
 type HostedSessionClient = ReturnType<typeof createHostedSessionClient>;
 type HostedApiClient = ReturnType<typeof createHostedApiClient>;
 
+/** Hosted account actions publish sign-in only while its initiating owner remains active. */
 export interface HostedExperienceActions {
-    signIn(provider: OAuthProvider): Promise<void>;
+    signIn(
+        provider: OAuthProvider,
+        options?: { signal?: AbortSignal },
+    ): Promise<void>;
     startEmailCodeSignIn(email: string): Promise<void>;
     completeEmailCodeSignIn(code: string): Promise<void>;
     signOut(): Promise<void>;
@@ -110,7 +118,10 @@ export interface HostedExperienceActions {
     updateAccountAlias(alias: string): Promise<AccountProfile>;
 }
 
+/** Shared hosted experience state includes auth SDK startup readiness for sign-in controls. */
 export interface HostedExperienceContextValue extends HostedExperienceActions {
+    /** Auth SDK loading is independent of configured environment keys. */
+    authReadiness: NonNullable<HostedAuthService["readiness"]>;
     state: HostedExperienceState;
     initialSessionResolved: boolean;
     isOffline: boolean;
@@ -303,18 +314,30 @@ function HostedExperienceProviderInner(
     const completeHostedAuth = React.useCallback(
         async (
             authResult: HostedAuthSignInResult,
-            options: { persistAuthProviderHint: boolean },
+            options: {
+                persistAuthProviderHint: boolean;
+                assertActive?: () => void;
+                signal?: AbortSignal;
+            },
         ) => {
             assertConfiguredBaseUrl(baseUrl);
-            const session = await sessionClient.login({
-                token_type: authResult.tokenType,
-                broker_token: authResult.brokerToken,
-                platform: authResult.platform,
-                client_version: authResult.clientVersion,
-            });
+            const { session, localAlias } = await runHostedAuthWithSignal(
+                options.signal,
+                async () => {
+                    const session = await sessionClient.login({
+                        token_type: authResult.tokenType,
+                        broker_token: authResult.brokerToken,
+                        platform: authResult.platform,
+                        client_version: authResult.clientVersion,
+                    });
+                    const localAlias = await loadCachedAlias();
+                    return { session, localAlias };
+                },
+            );
 
-            const localAlias = await loadCachedAlias();
-
+            // Publishing the hosted session commits sign-in. Abandoned OAuth
+            // or broker responses must not reach that commit point.
+            options.assertActive?.();
             await setHostedSessionState(queryClient, sessionDeps, session);
 
             queryClient.setQueryData(
@@ -381,20 +404,50 @@ function HostedExperienceProviderInner(
         ],
     );
 
+    // The owner signal cancels abandoned work; the generation also guards stale
+    // mutation completions superseded by a newer sign-in, including callers
+    // without an owner signal. Neither stale session commits nor hint rollbacks
+    // may overwrite the current attempt.
+    const signInGeneration = React.useRef(0);
     const signInMutation = useMutation({
-        mutationFn: async (provider: OAuthProvider) => {
-            const authResult = await authService.signIn(provider);
+        mutationFn: async ({
+            provider,
+            options,
+            generation,
+        }: {
+            provider: OAuthProvider;
+            options?: { signal?: AbortSignal };
+            generation: number;
+        }) => {
+            const authResult = await authService.signIn(provider, options);
+            const assertActive = () => {
+                if (
+                    options?.signal?.aborted ||
+                    generation !== signInGeneration.current
+                ) {
+                    throw new HostedAuthServiceError({
+                        code: "cancelled",
+                        message:
+                            "Hosted sign-in owner left setup before session exchange",
+                        userMessage: HOSTED_SIGN_IN_CANCELLED_MESSAGE,
+                    });
+                }
+            };
+            assertActive();
             await completeHostedAuth(authResult, {
                 persistAuthProviderHint: true,
+                assertActive,
+                signal: options?.signal,
             });
         },
-        onMutate: async (provider) => {
+        onMutate: async ({ provider }) => {
             const previousAuthProvider = authProviderHintQuery.data ?? null;
             setRevenuecatNotice(null);
             await rememberAuthProvider(provider);
             return { previousAuthProvider };
         },
-        onError: async (_error, _provider, context) => {
+        onError: async (_error, input, context) => {
+            if (input.generation !== signInGeneration.current) return;
             if (context?.previousAuthProvider) {
                 await rememberAuthProvider(context.previousAuthProvider);
                 return;
@@ -756,8 +809,9 @@ function HostedExperienceProviderInner(
     }, [baseUrl, queryClient, sessionDeps]);
 
     const signIn = React.useCallback(
-        async (provider: OAuthProvider) => {
-            await signInMutation.mutateAsync(provider);
+        async (provider: OAuthProvider, options?: { signal?: AbortSignal }) => {
+            const generation = ++signInGeneration.current;
+            await signInMutation.mutateAsync({ provider, options, generation });
         },
         [signInMutation],
     );
@@ -829,6 +883,7 @@ function HostedExperienceProviderInner(
     // Provider value.
     const value = React.useMemo<HostedExperienceContextValue>(
         () => ({
+            authReadiness: authService.readiness ?? { status: "ready" },
             state: experienceState,
             initialSessionResolved,
             isOffline,
@@ -850,6 +905,7 @@ function HostedExperienceProviderInner(
                 updateAccountAliasMutation.mutateAsync(alias),
         }),
         [
+            authService.readiness,
             initialSessionResolved,
             isOffline,
             deleteAccount,
@@ -939,15 +995,22 @@ function resolveAuthError(input: {
         return null;
     }
     if (input.signIn.isError) {
-        return toErrorMessage(input.signIn.error);
+        return toHostedAuthUserMessage(input.signIn.error);
     }
     if (input.startEmailCodeSignIn.isError) {
-        return toErrorMessage(input.startEmailCodeSignIn.error);
+        return toHostedAuthUserMessage(input.startEmailCodeSignIn.error);
     }
     if (input.completeEmailCodeSignIn.isError) {
-        return toErrorMessage(input.completeEmailCodeSignIn.error);
+        return toHostedAuthUserMessage(input.completeEmailCodeSignIn.error);
     }
     return null;
+}
+
+function toHostedAuthUserMessage(error: unknown): string | null {
+    if (error instanceof HostedAuthServiceError) {
+        return error.code === "cancelled" ? null : error.userMessage;
+    }
+    return toErrorMessage(error);
 }
 
 function setCachedRevenueCatCustomerInfo(

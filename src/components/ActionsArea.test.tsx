@@ -1,0 +1,249 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createInstance } from "i18next";
+import type { ComponentProps } from "react";
+import { I18nextProvider } from "react-i18next";
+import { Platform, Text } from "react-native";
+import { type ReactTestRenderer, act, create } from "react-test-renderer";
+
+import { ActionsArea } from "@/src/components/ActionsArea";
+import { ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY } from "@/src/constants";
+import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
+import type { HostedPromotionStorage } from "@/src/hosted-promotion/hostedPromotionPreference";
+import translation from "@/src/i18n/locales/en/translation.json";
+
+const START = Date.UTC(2026, 8, 14);
+const originalPlatform = Platform.OS;
+const i18n = createInstance();
+const mounts: { renderer: ReactTestRenderer; client: QueryClient }[] = [];
+
+beforeAll(async () => {
+    await i18n.init({ lng: "en", resources: { en: { translation } } });
+});
+beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(START);
+    Platform.OS = "web";
+});
+afterEach(async () => {
+    await act(async () => {
+        for (const { renderer, client } of mounts.splice(0)) {
+            renderer.unmount();
+            client.clear();
+        }
+    });
+    Platform.OS = originalPlatform;
+    jest.useRealTimers();
+});
+
+async function mountActions(
+    storage: HostedPromotionStorage,
+    props: Partial<ComponentProps<typeof ActionsArea>> = {},
+) {
+    const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(
+            <QueryClientProvider client={client}>
+                <I18nextProvider i18n={i18n}>
+                    <HostedPromotionProvider storage={storage}>
+                        <ActionsArea
+                            width={390}
+                            height={180}
+                            hostedCallToActionMode="setup"
+                            onSharePersonalPairing={() => {}}
+                            {...props}
+                        />
+                    </HostedPromotionProvider>
+                </I18nextProvider>
+            </QueryClientProvider>,
+        );
+    });
+    if (!renderer) throw new Error("Actions area test renderer did not mount");
+    mounts.push({ renderer, client });
+    await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+    });
+    return renderer;
+}
+
+function hostedAction(renderer: ReactTestRenderer) {
+    return renderer.root.findAllByProps({ testID: "hosted-cta" })[0];
+}
+
+function expectPlainHostingAction(renderer: ReactTestRenderer) {
+    const action = hostedAction(renderer);
+    expect(action).toBeDefined();
+    expect(action?.props.disabled).toBe(false);
+    expect(action?.props.accessibilityRole).toBe("button");
+    expect(
+        action?.findAllByType(Text).map((node) => node.props.children),
+    ).toEqual([translation.HOST_A_STATION_I18N.string]);
+    expect(
+        renderer.root.findAllByProps({ testID: "home-hosted-promotion" }),
+    ).toHaveLength(0);
+    expect(
+        renderer.root.findAllByProps({ testID: "dismiss-hosted-promotion" }),
+    ).toHaveLength(0);
+}
+
+const suppressedReads: {
+    name: string;
+    getItem: HostedPromotionStorage["getItem"];
+}[] = [
+    { name: "pending", getItem: () => new Promise(() => {}) },
+    { name: "saved dismissal", getItem: async () => String(START) },
+    {
+        name: "unavailable",
+        getItem: async () => {
+            throw new Error("Hosted promotion test read unavailable");
+        },
+    },
+];
+
+test.each(suppressedReads)(
+    "web retains a plain actionable hosting button with $name preference",
+    async ({ getItem }) => {
+        const actions: string[] = [];
+        const writes: string[] = [];
+        const renderer = await mountActions(
+            {
+                getItem,
+                setItem: async (_key, value) => {
+                    writes.push(value);
+                },
+            },
+            {
+                onHostedCallToActionPress: () => {
+                    actions.push("setup");
+                },
+            },
+        );
+        expectPlainHostingAction(renderer);
+        await act(async () => hostedAction(renderer)?.props.onPress());
+        expect(actions).toEqual(["setup"]);
+        expect(writes).toEqual([]);
+    },
+);
+
+test("home dismissal replaces only the web promotion and preserves the preference on remount", async () => {
+    const values = new Map<string, string>();
+    const storage: HostedPromotionStorage = {
+        getItem: async (key) => values.get(key) ?? null,
+        setItem: async (key, value) => {
+            values.set(key, value);
+        },
+    };
+    const renderer = await mountActions(storage);
+    expect(
+        renderer.root.findByProps({ testID: "home-hosted-promotion" }),
+    ).toBeDefined();
+    await act(async () => {
+        renderer.root
+            .findByProps({ testID: "dismiss-hosted-promotion" })
+            .props.onPress();
+        await jest.advanceTimersByTimeAsync(0);
+    });
+    expectPlainHostingAction(renderer);
+    expect(values.get(ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY)).toBe(
+        String(START),
+    );
+    expectPlainHostingAction(await mountActions(storage));
+});
+
+test.each(["ios", "android"] as const)(
+    "%s retains native acquisition dismissal policy",
+    async (platform) => {
+        Platform.OS = platform;
+        const renderer = await mountActions({
+            getItem: async () => String(START),
+            setItem: async () => {},
+        });
+        expect(hostedAction(renderer)).toBeUndefined();
+    },
+);
+
+test.each([
+    {
+        mode: "loading",
+        label: translation.LOADING_HOSTED_STATUS_I18N.string,
+        disabled: true,
+    },
+    {
+        mode: "preparing",
+        label: translation.PREPARING_PERSONAL_PAIRING_I18N.string,
+        disabled: true,
+    },
+    {
+        mode: "share",
+        label: translation.SHARE_PERSONAL_PAIRING_LINK_I18N.string,
+        disabled: false,
+    },
+    {
+        mode: "restore",
+        label: translation.RESTORE_YOUR_CONDUIT_I18N.string,
+        disabled: false,
+    },
+    {
+        mode: "setup",
+        label: translation.VIEW_YOUR_CONDUIT_I18N.string,
+        disabled: false,
+    },
+] as const)(
+    "dismissal leaves $mode behavior intact",
+    async ({ mode, label, disabled }) => {
+        const actions: string[] = [];
+        const renderer = await mountActions(
+            { getItem: async () => String(START), setItem: async () => {} },
+            {
+                hostedCallToActionMode: mode,
+                hasRecentHostedSignIn: true,
+                onSharePersonalPairing: () => {
+                    actions.push("share");
+                },
+            },
+        );
+        const action = hostedAction(renderer);
+        expect(action).toBeDefined();
+        expect(action?.props.disabled).toBe(disabled);
+        expect(
+            action?.findAllByType(Text).map((node) => node.props.children),
+        ).toContain(label);
+        if (mode === "share") {
+            await act(async () => action?.props.onPress());
+            expect(actions).toEqual(["share"]);
+        }
+    },
+);
+
+test("renew and provisioning retain precedence over the hosted setup action", async () => {
+    const storage: HostedPromotionStorage = {
+        getItem: async () => String(START),
+        setItem: async () => {},
+    };
+    const actions: string[] = [];
+    const onRenew = () => {
+        actions.push("renew");
+    };
+    const renew = await mountActions(storage, { showRenew: true, onRenew });
+    expect(hostedAction(renew)).toBeUndefined();
+    await act(async () =>
+        renew.root.findAllByProps({ onPress: onRenew })[0]?.props.onPress(),
+    );
+    expect(actions).toEqual(["renew"]);
+    const provisioning = await mountActions(storage, {
+        showProvisioning: true,
+        showRenew: true,
+    });
+    expect(
+        provisioning.root.findAll(
+            (node) => typeof node.props.onPress === "function",
+        ),
+    ).toHaveLength(0);
+    expect(
+        provisioning.root
+            .findAllByType(Text)
+            .map((node) => node.props.children),
+    ).toContain(translation.SETTING_UP_INFRASTRUCTURE_I18N.string);
+});

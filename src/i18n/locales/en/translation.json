@@ -701,6 +701,14 @@
         "string": "Retry plan load",
         "developer_comment": "Button label to retry loading subscription plans."
     },
+    "LOADING_SIGN_IN_I18N": {
+        "string": "Loading sign-in...",
+        "developer_comment": "Status shown while the hosted sign-in SDK loads, before the user can choose a sign-in method. No sign-in attempt has started yet."
+    },
+    "RETRY_SIGN_IN_I18N": {
+        "string": "Retry sign-in",
+        "developer_comment": "Button to retry loading hosted sign-in controls after the SDK fails to load. On web this reloads the page; it does not submit a sign-in attempt."
+    },
     "SIGN_IN_WITH_GOOGLE_I18N": {
         "string": "Sign In with Google",
         "developer_comment": "Button label for Google sign-in."

@@ -19,6 +19,7 @@
 import {
     createHostedAuthService,
     createStubHostedAuthService,
+    runHostedAuthWithSignal,
 } from "@/src/hosted/auth/service";
 import {
     HostedAuthAdapter,
@@ -32,6 +33,50 @@ const unusedAppleAdapter: HostedAuthAdapter = {
 };
 
 describe("hosted auth service", () => {
+    it("does not start abandoned pre-commit work", async () => {
+        const owner = new AbortController();
+        owner.abort();
+        let started = false;
+        await expect(
+            runHostedAuthWithSignal(owner.signal, async () => {
+                started = true;
+            }),
+        ).rejects.toMatchObject({
+            code: "cancelled",
+            message: "Hosted sign-in owner cancelled before session commit",
+            userMessage: "Sign-in was cancelled.",
+        });
+        expect(started).toBe(false);
+    });
+
+    it("cancels pending pre-commit work and observes its late rejection", async () => {
+        const owner = new AbortController();
+        let rejectLate: (reason: unknown) => void = () => {};
+        const pending = new Promise<void>((_, reject) => {
+            rejectLate = reject;
+        });
+        const result = runHostedAuthWithSignal(owner.signal, () => pending);
+        await Promise.resolve();
+        const cancelled = expect(result).rejects.toMatchObject({
+            code: "cancelled",
+        });
+        owner.abort();
+        await cancelled;
+        rejectLate(new Error("Late broker response failed"));
+        await Promise.resolve();
+    });
+
+    it("retains the diagnostic error when pre-commit work fails", async () => {
+        const owner = new AbortController();
+        const error = new Error("Broker network unavailable");
+        await expect(
+            runHostedAuthWithSignal(owner.signal, () => {
+                throw error;
+            }),
+        ).rejects.toBe(error);
+        owner.abort(); // The settled operation no longer owns an abort listener.
+    });
+
     it("returns provider payload without mutating broker token", async () => {
         const service = createHostedAuthService({
             adapters: {
@@ -82,16 +127,14 @@ describe("hosted auth service", () => {
     });
 
     it("maps cancellation-like errors from providers", async () => {
+        const cause = Object.assign(new Error("Flow cancelled by user"), {
+            name: "AbortError",
+        });
         const service = createHostedAuthService({
             adapters: {
                 google: {
                     signIn: async () => {
-                        throw Object.assign(
-                            new Error("Flow cancelled by user"),
-                            {
-                                name: "AbortError",
-                            },
-                        );
+                        throw cause;
                     },
                 },
                 apple: unusedAppleAdapter,
@@ -102,7 +145,9 @@ describe("hosted auth service", () => {
             expect.objectContaining<Partial<HostedAuthServiceError>>({
                 name: "HostedAuthServiceError",
                 code: "cancelled",
+                message: "Hosted sign-in was cancelled",
                 userMessage: "Sign-in was cancelled.",
+                cause,
             }),
         );
     });

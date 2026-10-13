@@ -33,6 +33,7 @@ import {
     PRIVACY_POLICY_URL,
     TERMS_OF_USE_URL,
 } from "@/src/constants";
+import type { HostedAuthReadiness } from "@/src/hosted/auth/types";
 import { HostedOnboardingPrimaryAction } from "@/src/hosted/experience/onboarding";
 import {
     HostedPlanOption,
@@ -214,9 +215,11 @@ export function HostedSetupBackButton({ onPress }: { onPress: () => void }) {
     );
 }
 
+/** Sign-in controls require SDK readiness as well as valid setup configuration. */
 export function PrimaryActionBlock({
     onboardingAction,
     setupReady,
+    authReadiness,
     authPhase,
     actionPending,
     activatePlan,
@@ -233,6 +236,7 @@ export function PrimaryActionBlock({
 }: {
     onboardingAction: HostedOnboardingPrimaryAction;
     setupReady: boolean;
+    authReadiness: HostedAuthReadiness;
     authPhase: string;
     actionPending: boolean;
     activatePlan: HostedPlanOption | null;
@@ -255,11 +259,31 @@ export function PrimaryActionBlock({
     if (onboardingAction === "sign_in") {
         return (
             <View style={[ss.column]}>
+                {authReadiness.status === "loading" ? (
+                    <StatusText>{t("LOADING_SIGN_IN_I18N.string")}</StatusText>
+                ) : null}
+                {authReadiness.status === "failed" ? (
+                    <>
+                        <StatusText>
+                            {authReadiness.error.userMessage}
+                        </StatusText>
+                        <ActionButton
+                            testID="retry-signin-load"
+                            label={t("RETRY_SIGN_IN_I18N.string")}
+                            onPress={authReadiness.retry}
+                            variant="secondary"
+                        />
+                    </>
+                ) : null}
                 <ActionButton
                     testID="signin-google"
                     label={t("SIGN_IN_WITH_GOOGLE_I18N.string")}
                     onPress={onSignInGoogle}
-                    disabled={actionPending || !setupReady}
+                    disabled={
+                        actionPending ||
+                        !setupReady ||
+                        authReadiness.status !== "ready"
+                    }
                     variant="primary"
                     gradientBackground={true}
                     leadingIcon={GOOGLE_SIGN_IN_ICON}
@@ -269,7 +293,11 @@ export function PrimaryActionBlock({
                         testID="signin-apple"
                         label={t("SIGN_IN_WITH_APPLE_I18N.string")}
                         onPress={onSignInApple}
-                        disabled={actionPending || !setupReady}
+                        disabled={
+                            actionPending ||
+                            !setupReady ||
+                            authReadiness.status !== "ready"
+                        }
                         variant="secondary"
                         gradientBackground={true}
                         leadingIcon={APPLE_SIGN_IN_ICON}
@@ -334,6 +362,7 @@ export function PrimaryActionBlock({
                             disabled={
                                 actionPending ||
                                 !setupReady ||
+                                authReadiness.status !== "ready" ||
                                 e2eEmail.trim().length === 0 ||
                                 e2eCode.trim().length === 0
                             }
@@ -507,6 +536,7 @@ export function StatusText(props: React.PropsWithChildren) {
     );
 }
 
+/** Setup actions expose button semantics, including disabled state, on native and web. */
 export function ActionButton({
     label,
     onPress,
@@ -535,6 +565,7 @@ export function ActionButton({
     return (
         <Pressable
             testID={testID}
+            accessibilityRole="button"
             style={{
                 borderWidth: 1,
                 borderColor: skin.accent,

@@ -49,8 +49,23 @@ export interface HostedAuthAdapterMap {
     apple: HostedAuthAdapter;
 }
 
+/** Actual SDK startup state, separate from build configuration readiness. */
+export type HostedAuthReadiness =
+    | { readonly status: "loading" }
+    | { readonly status: "ready" }
+    | {
+          readonly status: "failed";
+          readonly error: HostedAuthServiceError;
+          readonly retry: () => void;
+      };
+
+/** Web callers own cancellation via signal; native SDKs retain their existing lifecycle. */
 export interface HostedAuthService {
-    signIn(provider: OAuthProvider): Promise<HostedAuthSignInResult>;
+    readonly readiness?: HostedAuthReadiness;
+    signIn(
+        provider: OAuthProvider,
+        options?: { signal?: AbortSignal },
+    ): Promise<HostedAuthSignInResult>;
     startEmailCodeSignIn?(email: string): Promise<void>;
     completeEmailCodeSignIn?(code: string): Promise<HostedAuthSignInResult>;
     restoreSignIn(

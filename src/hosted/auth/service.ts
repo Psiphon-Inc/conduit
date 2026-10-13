@@ -18,7 +18,10 @@
  */
 import { z } from "zod";
 
-import { HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE } from "@/src/hosted/auth/messages";
+import {
+    HOSTED_SIGN_IN_CANCELLED_MESSAGE,
+    HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
+} from "@/src/hosted/auth/messages";
 import {
     HostedAuthAdapter,
     HostedAuthAdapterMap,
@@ -31,6 +34,36 @@ import { OAuthProvider } from "@/src/hosted/contracts";
 
 interface HostedAuthServiceConfig {
     adapters: HostedAuthAdapterMap;
+}
+
+/** Cancels pre-commit auth work promptly while consuming late provider/network rejections. */
+export async function runHostedAuthWithSignal<T>(
+    signal: AbortSignal | undefined,
+    operation: () => Promise<T>,
+): Promise<T> {
+    if (!signal) return operation();
+    const error = new HostedAuthServiceError({
+        code: "cancelled",
+        message: "Hosted sign-in owner cancelled before session commit",
+        userMessage: HOSTED_SIGN_IN_CANCELLED_MESSAGE,
+    });
+    if (signal.aborted) throw error;
+    let cancel = () => {};
+    const cancellation = new Promise<never>((_, reject) => {
+        cancel = () => reject(error);
+        signal.addEventListener("abort", cancel, { once: true });
+    });
+    try {
+        return await Promise.race([
+            Promise.resolve().then(() => {
+                if (signal.aborted) throw error;
+                return operation();
+            }),
+            cancellation,
+        ]);
+    } finally {
+        signal.removeEventListener("abort", cancel);
+    }
 }
 
 export function createHostedAuthService(
@@ -117,7 +150,7 @@ export function toHostedAuthServiceError(
         return new HostedAuthServiceError({
             code: "cancelled",
             message: "Hosted sign-in was cancelled",
-            userMessage: "Sign-in was cancelled.",
+            userMessage: HOSTED_SIGN_IN_CANCELLED_MESSAGE,
             cause: error,
         });
     }
