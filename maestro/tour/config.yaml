@@ -1,15 +1,15 @@
 # Maestro workspace config for the Android Conduit end-to-end "tour".
 #
 # The tour repeats the same journey in current and classic-dark appearance,
-# with skin-prefixed screenshot names. Each pass resets the app and preserves
-# its own test account after a Test Store purchase. It is
+# with skin-prefixed screenshot names. Each pass resets the app and deletes
+# its own test account after the purchase/account screenshots. It is
 # fully self-contained: every runFlow reference stays inside maestro/tour/,
 # and nothing under maestro/flows/ or maestro/subflows/ is touched or reused.
 # CI stages this tour alongside the existing Android flows in one upload;
 # this config is only for running the tour folder by itself in Studio/CLI.
 #
 # Run it:        maestro --device <udid> test maestro/tour
-# Cloud:         scripts/e2e-cloud.sh --android-real (or --android-mock)
+# Cloud:         scripts/e2e-cloud.sh --android-real (as the release pipeline)
 #
 # Only tour.yaml is an entry flow. The files under subflows/ are building
 # blocks invoked via runFlow and must never be discovered as standalone tests,
@@ -18,6 +18,8 @@
 # Requirements match the main suite (see maestro/README.md): a dedicated E2E
 # build (EXPO_PUBLIC_E2E=true) pointed at the dev Conduit server, RevenueCat
 # Test Store keys, and Clerk email-code test mode.
+# Rebuild the E2E APK after the hosted-orb instrumentation change: the tour
+# requires orb-primary-hosted-* selectors to capture hosted details.
 
 flows:
     - tour.yaml
@@ -25,10 +27,6 @@ flows:
 # Runtime defaults live in tour.yaml (override per-run with `-e` or Studio).
 # TEST_EMAIL pins only the current appearance's account; TEST_EMAIL_DARK pins
 # only the dark account. Leave both empty to generate a fresh account per pass.
-# If supplied, they must be distinct Clerk test emails without active plans.
+# If supplied, use distinct disposable Clerk test emails without active plans:
+# these accounts will be deleted when their passes reach the cleanup chapter.
 # TOUR_SKIN is set internally by tour.yaml; no extra Studio setting is needed.
-#
-# TOUR_LOCAL_CONDUIT=1 enables the Android local-conduit chapter (start/stop
-# via the orb). Only set it against the mock-proxy APK (conduit-e2e-mock.apk):
-# the real APK cannot assert `conduit-running` without real proxy
-# preconditions (see "Gotchas" in maestro/README.md).

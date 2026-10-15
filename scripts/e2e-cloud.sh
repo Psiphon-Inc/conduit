@@ -39,7 +39,8 @@ Usage: $0 [--android|--android-real|--android-mock|--ios] [--skip-build] [--dest
 
 Each Android suite includes maestro/tour/tour.yaml alongside the existing
 flows in the same Cloud upload. It captures current and classic-dark
-appearance, preserving one dev test account per pass (Test Store purchases).
+appearance, deleting each dev test account at the end of its pass after
+capturing the purchase/account screens (Test Store purchases).
 EOF
 }
 
@@ -179,7 +180,6 @@ cloud_android_mock() {
   run_cloud_with_retry "android-mock" \
     --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidmock)" \
-    -e "TOUR_LOCAL_CONDUIT=1" \
     "$APK_MOCK_OUT" "$flows_dir"
 }
 

@@ -1,11 +1,11 @@
-# Tour subflow: hosted conduit detail modal and the conduit name editor
-# (41x screenshots).
+# Tour subflow: open a hosted conduit detail popup, capture it, and close it
+# (410 screenshot in each appearance).
 #
-# With an active hosted entitlement, tapping the primary orb opens the
-# HostedConduitModal. The modal (and the nested alias editor) are captured
-# best-effort behind visibility guards: if the tap lands on a non-modal orb
-# state the chapter degrades to no-ops instead of failing the tour, and the
-# missing screenshots surface as a coverage gap in the run's artifact list.
+# On Android `orb-primary` controls the LOCAL conduit. Use one of the bounded
+# hosted-orb E2E targets instead. Provisioning orbs do not expose these targets.
+# Requires an E2E APK containing the orb-primary-hosted-* selectors.
+# The hosted popup has no alias editor; that editor is available in Settings
+# and personal pairing. Missing hosted details must fail, not silently skip.
 appId: ca.psiphon.conduit
 ---
 - runFlow:
@@ -18,40 +18,23 @@ appId: ca.psiphon.conduit
       timeout: 60000
 - extendedWaitUntil:
       visible:
-          id: "orb-primary"
-      timeout: 60000
+          id: "orb-primary-hosted-[0-9]+"
+      timeout: 180000
 - waitForAnimationToEnd:
       timeout: 3000
 - tapOn:
-      id: "orb-primary"
+      id: "orb-primary-hosted-[0-9]+"
+      index: 0
+- extendedWaitUntil:
+      visible:
+          id: "hosted-modal-close"
+      timeout: 30000
 - waitForAnimationToEnd:
-      timeout: 3000
-- runFlow:
-      when:
-          visible:
-              id: "hosted-modal-close"
-      commands:
-          - takeScreenshot: ${TOUR_SKIN}-410-hosted-conduit-modal
-
-          # Conduit name editor (nested modal), then back out without saving.
-          - runFlow:
-                when:
-                    visible:
-                        id: "alias-trigger"
-                commands:
-                    - tapOn:
-                          id: "alias-trigger"
-                    - extendedWaitUntil:
-                          visible:
-                              id: "alias-input"
-                          timeout: 10000
-                    - takeScreenshot: ${TOUR_SKIN}-411-hosted-conduit-name-editor
-                    - tapOn:
-                          id: "alias-close"
-                    - waitForAnimationToEnd:
-                          timeout: 2000
-
-          - tapOn:
-                id: "hosted-modal-close"
-          - waitForAnimationToEnd:
-                timeout: 2000
+      timeout: 2000
+- takeScreenshot: ${TOUR_SKIN}-410-hosted-conduit-modal
+- tapOn:
+      id: "hosted-modal-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "hosted-modal-close"
+      timeout: 15000

@@ -1,13 +1,12 @@
-# Tour subflow: signed-in Account page, deletion confirmation (cancelled),
-# and final sign-out (5xx screenshots).
+# Tour subflow: signed-in Account page, deletion confirmation, and account
+# cleanup after the screenshots (5xx screenshots).
 #
-# The tour-owned test account is PRESERVED: the deletion confirmation UI is
-# captured and then dismissed via its Cancel button - `account-delete-confirm`
-# is never tapped. The run finishes signed out on Home.
+# Follow the existing delete-account helper's confirmation/wait sequence in
+# this tour-owned flow. Deleting the account also signs out. Each appearance
+# pass cleans up its own account before the next pass or end of the tour.
 #
-# The confirmation panel's Cancel button has no testID, so it is matched by
-# text. CI devices run in English; localized runs would need an
-# `account-delete-cancel` testID (additive app change, not included here).
+# The success notice is matched in English, as with other tour text selectors.
+# If the tour fails before reaching this chapter, cleanup has not run.
 appId: ca.psiphon.conduit
 ---
 # Navigate: re-tapping the Settings tab keeps the nested stack where it was,
@@ -32,7 +31,7 @@ appId: ca.psiphon.conduit
       timeout: 3000
 - takeScreenshot: ${TOUR_SKIN}-510-account-signed-in
 
-# Deletion confirmation: open, capture, cancel. Never confirm.
+# Capture the confirmation before deleting the test account.
 - tapOn:
       id: "account-delete"
 - extendedWaitUntil:
@@ -41,22 +40,25 @@ appId: ca.psiphon.conduit
       timeout: 30000
 - takeScreenshot: ${TOUR_SKIN}-520-account-delete-confirmation
 - tapOn:
-      text: "(?i)cancel"
+      id: "account-delete-confirm"
 - extendedWaitUntil:
       notVisible:
           id: "account-delete-confirm"
-      timeout: 15000
+      timeout: 120000
 
-# Sign out; the page flips to its signed-out presentation.
-- tapOn:
-      id: "account-signout"
+# Require the deletion success notice, not just a closed confirmation panel.
+# The deletion action signs out automatically; do not tap Sign out afterward.
+- extendedWaitUntil:
+      visible:
+          text: 'Account deleted\.'
+      timeout: 120000
 - extendedWaitUntil:
       notVisible:
           id: "account-signout"
       timeout: 60000
 - waitForAnimationToEnd:
       timeout: 4000
-- takeScreenshot: ${TOUR_SKIN}-530-account-signed-out-final
+- takeScreenshot: ${TOUR_SKIN}-530-account-deleted
 
 # Finish the tour on Home, signed out.
 - runFlow:

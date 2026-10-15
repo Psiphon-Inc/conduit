@@ -1,14 +1,13 @@
 # Tour subflow: Android local conduit running/stopped states and the local
 # conduit modal (2xx screenshots).
 #
-# Only invoked when TOUR_LOCAL_CONDUIT=1 (see tour.yaml). Run this against
-# the mock-proxy APK (conduit-e2e-mock.apk): the mock flips deterministically
-# through the same orb UI path, while the real APK cannot reach
-# `conduit-running` without real proxy preconditions (maestro/README.md,
-# "Gotchas").
+# Runs on the same E2E APK as the release pipeline (real local proxy, dev
+# services). The orb only starts the conduit once the Android personal
+# compartment ID has resolved, which the app exposes as `local-pairing-ready`;
+# tapping earlier just shows a "Preparing" hint.
 #
-# The `local-modal-share` path is NOT exercised: it opens personal pairing,
-# which needs hosted pairing state that the mock build does not establish.
+# The `local-modal-share` path is not exercised here (personal pairing modal
+# is a documented coverage gap).
 appId: ca.psiphon.conduit
 ---
 - runFlow:
@@ -19,6 +18,10 @@ appId: ca.psiphon.conduit
       visible:
           id: "orb-primary"
       timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "local-pairing-ready"
+      timeout: 180000
 
 # Start the local conduit via the orb.
 - tapOn:

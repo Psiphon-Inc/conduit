@@ -44,6 +44,8 @@ export interface OrbGestureOverlayProps {
     highlighted?: boolean;
     accessibilityLabel?: string;
     testID?: string;
+    /** Keep secondary E2E targets within their orbs rather than covering the scene. */
+    testTargetBounds?: "scene" | "orb";
     onTapAction?: () => void;
     onLongPressAction?: () => void;
 }
@@ -57,6 +59,7 @@ export function OrbGestureOverlay({
     highlighted = false,
     accessibilityLabel,
     testID,
+    testTargetBounds = "scene",
     onTapAction,
     onLongPressAction,
 }: OrbGestureOverlayProps) {
@@ -205,6 +208,25 @@ export function OrbGestureOverlay({
     }
 
     if (e2e && testID) {
+        if (testTargetBounds === "orb") {
+            return (
+                <Animated.View
+                    pointerEvents="box-none"
+                    style={[animatedStyle, highlightStyle, { zIndex: 1 }]}
+                >
+                    <Pressable
+                        testID={testID}
+                        {...accessibilityProps}
+                        onPress={runTapAction}
+                        onLongPress={
+                            onLongPressAction ? runLongPressAction : undefined
+                        }
+                        style={{ flex: 1 }}
+                    />
+                </Animated.View>
+            );
+        }
+
         return (
             <Pressable
                 testID={testID}

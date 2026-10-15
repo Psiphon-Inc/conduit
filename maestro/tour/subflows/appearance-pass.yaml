@@ -2,7 +2,8 @@
 # State is shared between chapters, but never between appearance passes.
 # TEST_EMAIL optionally pins the default pass; TEST_EMAIL_DARK optionally
 # pins the dark pass. Otherwise generate distinct accounts for both passes.
-# Explicit accounts must be distinct and purchase-ready (no active plan).
+# Explicit accounts must be distinct, disposable, and purchase-ready (no
+# active plan). This pass deletes its account after the account screenshots.
 appId: ca.psiphon.conduit
 ---
 # A native app reset does not clear Maestro's output object. Replace the
@@ -35,11 +36,8 @@ appId: ca.psiphon.conduit
           STATIONS: ""
 - runFlow: settings.yaml
 
-# Chapter 3 - local conduit, mock builds only (2xx).
-- runFlow:
-      when:
-          true: ${TOUR_LOCAL_CONDUIT == "1"}
-      file: local-conduit.yaml
+# Chapter 3 - local conduit start, details popup, stop (2xx).
+- runFlow: local-conduit.yaml
 
 # Chapter 4 - hosted setup, sign-in, purchase (3xx).
 - runFlow: hosted-sign-in.yaml
@@ -53,5 +51,5 @@ appId: ca.psiphon.conduit
           SHOT_PREFIX: 420-dashboard-hosted
           STATIONS: "1"
 
-# Chapter 6 - deletion confirmation (cancelled) and sign-out (5xx).
+# Chapter 6 - account screenshots, deletion, and signed-out finish (5xx).
 - runFlow: account.yaml
