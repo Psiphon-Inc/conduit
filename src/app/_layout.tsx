@@ -71,6 +71,7 @@ function hideNativeSplash(): void {
 function NativeRootContent() {
     const { skin } = useAppAppearance();
     const [loaded, fontError] = useFonts({
+        JuraMedium: fonts.JuraMedium,
         JuraRegular: fonts.JuraRegular,
         JuraBold: fonts.JuraBold,
         Rajdhani: fonts.Rajdhani,

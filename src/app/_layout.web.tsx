@@ -33,6 +33,7 @@ export default function RootLayout() {
 function WebRootContent() {
     const { skin } = useAppAppearance();
     const [loaded, fontError] = useFonts({
+        JuraMedium: fonts.JuraMedium,
         JuraRegular: fonts.JuraRegular,
         JuraBold: fonts.JuraBold,
         Rajdhani: fonts.Rajdhani,
