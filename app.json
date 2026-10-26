@@ -121,7 +121,9 @@
                     }
                 }
             ],
-            "./plugins/withConduitAndroid.js"
+            "./plugins/withConduitAndroid.js",
+            "./plugins/withRevenueCatSwiftCompatibility.js",
+            "./plugins/withConduitIosScenes.js"
         ],
         "experiments": {
             "typedRoutes": true
