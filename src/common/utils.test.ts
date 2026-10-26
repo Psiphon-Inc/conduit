@@ -17,6 +17,7 @@
  *
  */
 import * as utils from "@/src/common/utils";
+import { MBToBytes, bytesToMB } from "@/src/common/utils";
 
 describe("utils", () => {
     it("byteArraysAreEqual", () => {
@@ -36,5 +37,16 @@ describe("utils", () => {
         expect(utils.hexToHueDegrees("#d54028")).toEqual(8);
         expect(utils.hexToHueDegrees("#3b7a96")).toEqual(198);
         expect(utils.hexToHueDegrees("#5d4264")).toEqual(288);
+    });
+});
+
+describe("decimal bandwidth units", () => {
+    it.each([0, 1, 2, 0.125, 40])("round-trips %s MB/s", (value) => {
+        expect(MBToBytes(value)).toBe(value * 1_000_000);
+        expect(bytesToMB(MBToBytes(value))).toBe(value);
+    });
+    it("does not use binary MiB or collapse the byte-rate precision", () => {
+        expect(bytesToMB(1_048_576)).toBe(1.048576);
+        expect(MBToBytes(bytesToMB(123_456))).toBe(123_456);
     });
 });

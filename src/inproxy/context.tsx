@@ -37,7 +37,7 @@ import {
     ASYNCSTORAGE_INPROXY_REDUCED_START_TIME_KEY,
     DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND,
     DEFAULT_INPROXY_MAX_CLIENTS,
-    INPROXY_MAX_CLIENTS_MAX,
+    INPROXY_MAX_CLIENTS_TOTAL_MAX,
     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
     QUERYKEY_INPROXY_ACTIVITY_SEGMENTS,
     QUERYKEY_INPROXY_ACTIVITY_STATS_READY,
@@ -58,6 +58,13 @@ import {
     NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
     type PairingConfiguration,
 } from "@/src/inproxy/pairingConfiguration";
+import {
+    InproxyRuntimeSettings,
+    type RuntimeDispatchResult,
+    type RuntimeSelectionGuard,
+} from "@/src/inproxy/runtimeSettings";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
+import { parseStoredRuntimeParameters } from "@/src/inproxy/storedRuntimeParameters";
 import {
     InproxyActivityStats,
     InproxyActivityStatsSchema,
@@ -89,6 +96,10 @@ import { playSound } from "@/src/sound";
 const InproxyContext = createContext<InproxyContextValue | null>(null);
 const DASHBOARD_STATS_THROTTLE_MS = 5_000;
 const MAX_IPC_EVENT_HISTORY = 20;
+// Older app versions stored one rate for both directions. New writes keep each direction.
+const DOWNSTREAM_STORAGE_KEY = "InproxyLimitDownstreamBytesPerSecond";
+const REDUCED_DOWNSTREAM_STORAGE_KEY =
+    "InproxyReducedLimitDownstreamBytesPerSecond";
 
 export function useInproxyContext(): InproxyContextValue {
     const value = useContext(InproxyContext);
@@ -138,6 +149,20 @@ export function InproxyProvider({
     const parameterSelectionRevisionRef = useRef(0);
     const parameterWritesRef = useRef(Promise.resolve());
     const latestPairingRevisionRef = useRef(-1);
+    const runtimeSelectionRef = useRef(selectRuntimeParameters);
+    runtimeSelectionRef.current = selectRuntimeParameters;
+    const [runtimeSettings] = useState(
+        () =>
+            new InproxyRuntimeSettings(inproxyParameters, {
+                select: (params, guard) =>
+                    runtimeSelectionRef.current(params, guard),
+            }),
+    );
+
+    useEffect(() => {
+        runtimeSettings.activate();
+        return () => runtimeSettings.dispose();
+    }, [runtimeSettings]);
 
     useEffect(() => {
         // this manages InproxyEvent subscription and connects it to the handler
@@ -176,6 +201,10 @@ export function InproxyProvider({
                 if (nextState === "active") {
                     queryClient.setQueryData(
                         NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                        null,
+                    );
+                    runtimeSettings.observe(
+                        lastInproxyStatusRef.current ?? "UNKNOWN",
                         null,
                     );
                     ConduitModule.emitCurrentInproxyState();
@@ -273,6 +302,7 @@ export function InproxyProvider({
             );
         }
         const inproxyStatus = InproxyStatusEnumSchema.parse(proxyState.status);
+        runtimeSettings.observe(inproxyStatus, pairingConfiguration ?? null);
         const previousStatus = lastInproxyStatusRef.current;
         lastInproxyStatusRef.current = inproxyStatus;
 
@@ -306,6 +336,8 @@ export function InproxyProvider({
     }
 
     function handleProxyError(inproxyError: ProxyError): void {
+        if (inproxyError.action === "inProxyRestartFailed")
+            runtimeSettings.restartFailed();
         if (inproxyError.action !== "unimplemented") {
             playSound("warningAlert");
         }
@@ -429,6 +461,12 @@ export function InproxyProvider({
             const storedInproxyLimitBytesPerSecond = await AsyncStorage.getItem(
                 ASYNCSTORAGE_INPROXY_LIMIT_BYTES_PER_SECOND_KEY,
             );
+            const storedDownstream = await AsyncStorage.getItem(
+                DOWNSTREAM_STORAGE_KEY,
+            );
+            const storedReducedDownstream = await AsyncStorage.getItem(
+                REDUCED_DOWNSTREAM_STORAGE_KEY,
+            );
 
             const storedInproxyReducedStartTime = await AsyncStorage.getItem(
                 ASYNCSTORAGE_INPROXY_REDUCED_START_TIME_KEY,
@@ -453,7 +491,7 @@ export function InproxyProvider({
                 storedInproxyMaxClients
                     ? parseInt(storedInproxyMaxClients)
                     : DEFAULT_INPROXY_MAX_CLIENTS,
-                INPROXY_MAX_CLIENTS_MAX,
+                INPROXY_MAX_CLIENTS_TOTAL_MAX,
             );
             const personalCompartmentId =
                 androidPersonalCompartmentId ?? undefined;
@@ -463,19 +501,21 @@ export function InproxyProvider({
                       maxClients,
                   )
                 : 0;
+            const upstream = storedInproxyLimitBytesPerSecond
+                ? parseInt(storedInproxyLimitBytesPerSecond)
+                : DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND;
+            const downstream = storedDownstream
+                ? parseInt(storedDownstream)
+                : upstream;
 
             // Prepare the stored/default parameters from the application layer
-            const storedInproxyParameters = InproxyParametersSchema.parse({
+            const storedInproxyParameters = parseStoredRuntimeParameters({
                 privateKey: keyPairToBase64nopad(conduitKeyPair.data),
                 maxClients,
                 maxPersonalClients,
                 personalCompartmentId,
-                limitUpstreamBytesPerSecond: storedInproxyLimitBytesPerSecond
-                    ? parseInt(storedInproxyLimitBytesPerSecond)
-                    : DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND,
-                limitDownstreamBytesPerSecond: storedInproxyLimitBytesPerSecond
-                    ? parseInt(storedInproxyLimitBytesPerSecond)
-                    : DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND,
+                limitUpstreamBytesPerSecond: upstream,
+                limitDownstreamBytesPerSecond: downstream,
                 reducedStartTime: hasReducedSettings
                     ? storedInproxyReducedStartTime
                     : undefined,
@@ -483,16 +523,16 @@ export function InproxyProvider({
                     ? storedInproxyReducedEndTime
                     : undefined,
                 reducedMaxClients: hasReducedSettings
-                    ? Math.min(
-                          parseInt(storedInproxyReducedMaxClients),
-                          maxClients,
-                      )
+                    ? parseInt(storedInproxyReducedMaxClients)
                     : undefined,
                 reducedLimitUpstreamBytesPerSecond: hasReducedSettings
                     ? parseInt(storedInproxyReducedLimitBytesPerSecond)
                     : undefined,
                 reducedLimitDownstreamBytesPerSecond: hasReducedSettings
-                    ? parseInt(storedInproxyReducedLimitBytesPerSecond)
+                    ? parseInt(
+                          storedReducedDownstream ??
+                              storedInproxyReducedLimitBytesPerSecond,
+                      )
                     : undefined,
             });
 
@@ -510,20 +550,53 @@ export function InproxyProvider({
     async function selectInproxyParameters(
         params: InproxyParameters,
     ): Promise<void> {
+        runtimeSettings.beginHydration();
+        const revision = parameterSelectionRevisionRef.current + 1;
+        try {
+            await selectRuntimeParameters(params);
+        } catch {
+            // Preserve the legacy hydration/reconciliation Promise<void> contract.
+            // User controls use the owner, whose private selection adapter propagates failures.
+            if (revision === parameterSelectionRevisionRef.current) {
+                runtimeSettings.selectionFailed();
+                logErrorToDiagnostic(
+                    new Error(
+                        "Runtime settings selection failed; retry the change",
+                    ),
+                );
+            }
+        }
+    }
+
+    async function selectRuntimeParameters(
+        params: InproxyParameters,
+        guard?: RuntimeSelectionGuard,
+    ): Promise<RuntimeDispatchResult> {
+        // Parse without logging Zod payloads, which can include private keys.
+        const parsed = InproxyParametersSchema.safeParse(params);
+        if (!parsed.success)
+            throw new Error("Runtime settings parameters are invalid");
         const revision = ++parameterSelectionRevisionRef.current;
         // Serialize storage writes, and discard selections superseded while awaiting I/O.
         const write = parameterWritesRef.current.then(async () => {
-            if (revision !== parameterSelectionRevisionRef.current) return;
-            await persistAndDispatchParameters(params, revision);
+            if (revision !== parameterSelectionRevisionRef.current)
+                return "superseded" as const;
+            return persistAndDispatchParameters(parsed.data, revision, guard);
         });
-        parameterWritesRef.current = write.catch(() => {});
+        parameterWritesRef.current = write.then(
+            () => {},
+            () => {},
+        );
         return write;
     }
 
     async function persistAndDispatchParameters(
         params: InproxyParameters,
         revision: number,
-    ): Promise<void> {
+        guard?: RuntimeSelectionGuard,
+    ): Promise<RuntimeDispatchResult> {
+        const permission = guard?.check() ?? "current";
+        if (permission !== "current") return permission;
         await AsyncStorage.setItem(
             ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY,
             params.maxClients.toString(),
@@ -535,6 +608,10 @@ export function InproxyProvider({
         await AsyncStorage.setItem(
             ASYNCSTORAGE_INPROXY_LIMIT_BYTES_PER_SECOND_KEY,
             params.limitUpstreamBytesPerSecond.toString(),
+        );
+        await AsyncStorage.setItem(
+            DOWNSTREAM_STORAGE_KEY,
+            params.limitDownstreamBytesPerSecond.toString(),
         );
         await storeOptionalAsync(
             ASYNCSTORAGE_INPROXY_REDUCED_START_TIME_KEY,
@@ -552,8 +629,20 @@ export function InproxyProvider({
             ASYNCSTORAGE_INPROXY_REDUCED_LIMIT_BYTES_PER_SECOND_KEY,
             params.reducedLimitUpstreamBytesPerSecond?.toString(),
         );
-        if (revision !== parameterSelectionRevisionRef.current) return;
-        setInproxyParameters(params);
+        await storeOptionalAsync(
+            REDUCED_DOWNSTREAM_STORAGE_KEY,
+            params.reducedLimitDownstreamBytesPerSecond?.toString(),
+        );
+        if (revision !== parameterSelectionRevisionRef.current)
+            return "superseded";
+        guard?.persisted();
+        if (!guard) {
+            // Loaded/identity-selected values are JS configuration, not a native acknowledgement.
+            setInproxyParameters(params);
+            runtimeSettings.replaceBaseline(params);
+        }
+        const dispatchPermission = guard?.check() ?? "current";
+        if (dispatchPermission !== "current") return dispatchPermission;
         try {
             await ConduitModule.paramsChanged(params);
         } catch (error) {
@@ -562,24 +651,33 @@ export function InproxyProvider({
                 error.name === "InproxyUnsupportedError"
             ) {
                 timedLog(
-                    "ConduitModule.paramsChanged(...) unsupported on this platform; continuing",
+                    "Runtime settings dispatch is unsupported on this platform",
                 );
-                return;
+                throw new Error(
+                    "Runtime settings are unavailable on this platform",
+                );
             }
             if (Platform.OS === "ios") {
-                timedLog(
-                    `ConduitModule.paramsChanged(...) ignored on iOS: ${error instanceof Error ? error.message : String(error)}`,
-                );
-                return;
+                timedLog("Runtime settings dispatch is unavailable on iOS");
+                throw new Error("Runtime settings are unavailable on iOS");
             }
             logErrorToDiagnostic(
-                wrapError(error, "ConduitModule.paramsChanged(...) failed"),
+                new Error("Runtime settings dispatch failed; retry the change"),
             );
-            return;
+            throw new Error(
+                "Runtime settings dispatch failed; retry the change",
+            );
         }
+        if (
+            revision !== parameterSelectionRevisionRef.current ||
+            guard?.check() === "superseded"
+        )
+            return "superseded";
+        setInproxyParameters(params);
         timedLog(
-            "Inproxy parameters selected successfully, ConduitModule.paramsChanged(...) invoked",
+            "Runtime settings persisted in JS and dispatched; native numeric readback unavailable",
         );
+        return "dispatched";
     }
 
     async function storeOptionalAsync(
@@ -667,6 +765,7 @@ export function InproxyProvider({
     }
 
     useEffect(() => {
+        runtimeSettings.beginHydration();
         const revision = ++parameterSelectionRevisionRef.current;
         void loadInproxyParameters(revision);
         return () => {
@@ -715,7 +814,9 @@ export function InproxyProvider({
 
     return (
         <InproxyContext.Provider value={value}>
-            {children}
+            <RuntimeSettingsContext.Provider value={runtimeSettings}>
+                {children}
+            </RuntimeSettingsContext.Provider>
         </InproxyContext.Provider>
     );
 }

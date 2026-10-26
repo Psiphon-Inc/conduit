@@ -28,15 +28,16 @@ export function formatTimeLabel(hours: number, minutes: number) {
     return `${hoursLabel}:${minutesLabel}`;
 }
 
+/** Fractional half-hour picker indices round-trip every minute, not only :00 and :30. */
 export function formatTimeIndex(index: number) {
     "worklet";
-    const totalMinutes = index * TIME_STEP_MINUTES;
+    const totalMinutes = Math.round(index * TIME_STEP_MINUTES);
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
-    const minutesLabel = minutes === 0 ? 0 : 30;
-    return formatTimeLabel(hours, minutesLabel);
+    return formatTimeLabel(hours, minutes);
 }
 
+/** Parse HH:MM into a fractional picker index without rounding stored minute values. */
 export function parseTimeIndex(value: string) {
     const match = value.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
     if (!match) {
@@ -44,10 +45,8 @@ export function parseTimeIndex(value: string) {
     }
     const hours = Number(match[1]);
     const minutes = Number(match[2]);
-    if (minutes !== 0 && minutes !== 30) {
-        return null;
-    }
-    return hours * 2 + (minutes === 30 ? 1 : 0);
+    // Fractional picker indices preserve stored minute precision on round-trip.
+    return (hours * 60 + minutes) / TIME_STEP_MINUTES;
 }
 
 export function convertLocalTimeToUtc(value: string) {

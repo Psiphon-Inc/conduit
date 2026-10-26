@@ -31,8 +31,6 @@ import {
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import {
     SharedValue,
-    runOnJS,
-    useAnimatedReaction,
     useDerivedValue,
     useSharedValue,
     withTiming,
@@ -43,7 +41,6 @@ import {
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
 import { SkinPicker } from "@/src/appearance/SkinPicker";
-import { wrapError } from "@/src/common/errors";
 import { MBToBytes, bytesToMB } from "@/src/common/utils";
 import { AnimatedText } from "@/src/components/AnimatedText";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
@@ -53,13 +50,12 @@ import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { GitHash } from "@/src/components/GitHash";
 import { Icon } from "@/src/components/Icon";
 import { ReducedUsageWindow } from "@/src/components/ReducedUsageWindow";
+import { RestartConfirmation } from "@/src/components/RestartConfirmation";
 import { RyveCallToAction } from "@/src/components/RyveCallToAction";
 import {
     APPLE_STANDARD_EULA_URL,
-    INPROXY_MAX_CLIENTS_MAX,
     INPROXY_MAX_CLIENTS_TOTAL_MAX,
     INPROXY_MAX_MBPS_PER_PEER_MAX,
-    INPROXY_MIN_PERSONAL_CLIENTS,
     PRIVACY_POLICY_URL,
     TERMS_OF_USE_URL,
 } from "@/src/constants";
@@ -74,10 +70,9 @@ import {
     formatTimeIndex,
     parseTimeIndex,
 } from "@/src/inproxy/reducedUsageTime";
-import {
-    InproxyParameters,
-    InproxyParametersSchema,
-} from "@/src/inproxy/types";
+import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
+import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
+import { InproxyParameters } from "@/src/inproxy/types";
 import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
 import { palette } from "@/src/styles";
 
@@ -92,6 +87,7 @@ function LocalConduitSettingsCard({
     setExpanded,
     isRunning,
     inproxyParameters,
+    stagedParameters,
     displayTotalMBps,
     reducedExpanded,
     setReducedExpanded,
@@ -111,11 +107,13 @@ function LocalConduitSettingsCard({
     ensureReducedWindowDefaults,
     disableReducedWindow,
     showReducedSelector,
+    onReducedTimesChange,
 }: {
     expanded: boolean;
     setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
     isRunning: boolean;
     inproxyParameters: InproxyParameters;
+    stagedParameters: RuntimeSettingsValues;
     displayTotalMBps: SharedValue<string>;
     reducedExpanded: boolean;
     setReducedExpanded: React.Dispatch<React.SetStateAction<boolean>>;
@@ -135,6 +133,7 @@ function LocalConduitSettingsCard({
     ensureReducedWindowDefaults: () => void;
     disableReducedWindow: () => void;
     showReducedSelector: boolean;
+    onReducedTimesChange: () => void;
 }) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
@@ -217,8 +216,9 @@ function LocalConduitSettingsCard({
                         <EditableNumberSlider
                             label={t("MAX_PUBLIC_PEERS_I18N.string")}
                             originalValue={inproxyParameters.maxClients}
+                            stagedValue={stagedParameters.maxClients}
                             min={1}
-                            max={INPROXY_MAX_CLIENTS_MAX}
+                            max={INPROXY_MAX_CLIENTS_TOTAL_MAX}
                             style={[...expandedLineItemStyle, ss.alignCenter]}
                             onChange={updateMaxClients}
                             scrollRef={scrollRef}
@@ -226,8 +226,9 @@ function LocalConduitSettingsCard({
                         <EditableNumberSlider
                             label={t("MAX_PERSONAL_PEERS_I18N.string")}
                             originalValue={inproxyParameters.maxPersonalClients}
-                            min={INPROXY_MIN_PERSONAL_CLIENTS}
-                            max={INPROXY_MAX_CLIENTS_MAX}
+                            stagedValue={stagedParameters.maxPersonalClients}
+                            min={0}
+                            max={INPROXY_MAX_CLIENTS_TOTAL_MAX}
                             style={[...expandedLineItemStyle, ss.alignCenter]}
                             onChange={updateMaxPersonalClients}
                             scrollRef={scrollRef}
@@ -272,6 +273,9 @@ function LocalConduitSettingsCard({
                             originalValue={bytesToMB(
                                 inproxyParameters.limitUpstreamBytesPerSecond,
                             )}
+                            stagedValue={bytesToMB(
+                                stagedParameters.limitUpstreamBytesPerSecond,
+                            )}
                             min={2}
                             max={INPROXY_MAX_MBPS_PER_PEER_MAX}
                             style={[...expandedLineItemStyle, ss.alignCenter]}
@@ -306,6 +310,8 @@ function LocalConduitSettingsCard({
                             modifiedReducedStartTime={modifiedReducedStartTime}
                             modifiedReducedEndTime={modifiedReducedEndTime}
                             inproxyParameters={inproxyParameters}
+                            stagedParameters={stagedParameters}
+                            onTimesChange={onReducedTimesChange}
                             updateReducedMaxClients={updateReducedMaxClients}
                             updateReducedLimitBytesPerSecond={
                                 updateReducedLimitBytesPerSecond
@@ -337,10 +343,10 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const {
         inproxyParameters,
         isPersonalPairingReady: isLocalPersonalPairingReady,
-        selectInproxyParameters,
-        logErrorToDiagnostic,
         sendFeedback,
     } = useInproxyContext();
+    const { owner: runtimeSettings, state: runtimeState } =
+        useInproxyRuntimeSettings();
     const { data: inproxyStatus } = useInproxyStatus();
     const { data: conduitName } = useConduitName();
     const soundEnabled = useSoundEnabled();
@@ -362,9 +368,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const termsOfUseUrl =
         Platform.OS === "ios" ? APPLE_STANDARD_EULA_URL : TERMS_OF_USE_URL;
 
-    const [displayRestartConfirmation, setDisplayRestartConfirmation] =
-        React.useState(false);
-    const [hasStagedChanges, setHasStagedChanges] = React.useState(false);
+    const hasStagedChanges = runtimeState.dirty || runtimeState.error !== null;
     const [localSettingsExpanded, setLocalSettingsExpanded] =
         React.useState(false);
     const [showReducedSelector, setShowReducedSelector] = React.useState(false);
@@ -467,81 +471,15 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const modifiedReducedStartTime = useSharedValue(storedReducedStart);
     const modifiedReducedEndTime = useSharedValue(storedReducedEnd);
     const reducedEnabled = useSharedValue(storedReducedEnabled);
-    const savedMaxPeers = useSharedValue(inproxyParameters.maxClients);
-    const savedMaxPersonalPeers = useSharedValue(
-        inproxyParameters.maxPersonalClients,
-    );
-    const savedLimitBytesPerSecond = useSharedValue(
-        inproxyParameters.limitUpstreamBytesPerSecond,
-    );
-    const savedReducedStartTime = useSharedValue(storedReducedStart);
-    const savedReducedEndTime = useSharedValue(storedReducedEnd);
-    const savedReducedMaxPeers = useSharedValue(
-        inproxyParameters.reducedMaxClients ?? inproxyParameters.maxClients,
-    );
-    const savedReducedLimitBytesPerSecond = useSharedValue(
-        inproxyParameters.reducedLimitUpstreamBytesPerSecond ??
-            inproxyParameters.limitUpstreamBytesPerSecond,
-    );
     const displayTotalMBps = useDerivedValue(() => {
         return `${(modifiedMaxPeers.value + modifiedMaxPersonalPeers.value) * modifiedMaxMBps.value} MB/s`;
     });
     const applyChangesNoteOpacity = useSharedValue(0);
-    const changesPending = useDerivedValue(() => {
-        let settingsChanged = false;
-        const reducedStartNormalized = modifiedReducedStartTime.value.trim();
-        const reducedEndNormalized = modifiedReducedEndTime.value.trim();
-        const currentReducedStart = savedReducedStartTime.value;
-        const currentReducedEnd = savedReducedEndTime.value;
-        const reducedActive =
-            reducedStartNormalized.length > 0 ||
-            reducedEndNormalized.length > 0 ||
-            currentReducedStart.length > 0 ||
-            currentReducedEnd.length > 0;
-
-        if (modifiedMaxPeers.value !== savedMaxPeers.value) {
-            settingsChanged = true;
-        } else if (
-            modifiedMaxPersonalPeers.value !== savedMaxPersonalPeers.value
-        ) {
-            settingsChanged = true;
-        } else if (
-            MBToBytes(modifiedMaxMBps.value) !== savedLimitBytesPerSecond.value
-        ) {
-            settingsChanged = true;
-        } else if (
-            reducedStartNormalized !== currentReducedStart ||
-            reducedEndNormalized !== currentReducedEnd
-        ) {
-            settingsChanged = true;
-        } else if (reducedActive) {
-            if (modifiedReducedMaxPeers.value !== savedReducedMaxPeers.value) {
-                settingsChanged = true;
-            } else if (
-                MBToBytes(modifiedReducedMaxMBps.value) !==
-                savedReducedLimitBytesPerSecond.value
-            ) {
-                settingsChanged = true;
-            }
-        }
-        return settingsChanged;
-    });
-
-    useAnimatedReaction(
-        () => changesPending.value,
-        (current: boolean, previous: boolean | null) => {
-            if (current !== previous) {
-                runOnJS(setHasStagedChanges)(current);
-            }
-            if (current) {
-                applyChangesNoteOpacity.value = withTiming(1, {
-                    duration: 500,
-                });
-            } else {
-                applyChangesNoteOpacity.value = 0;
-            }
-        },
-    );
+    React.useEffect(() => {
+        applyChangesNoteOpacity.value = hasStagedChanges
+            ? withTiming(1, { duration: 500 })
+            : 0;
+    }, [hasStagedChanges, applyChangesNoteOpacity]);
 
     const applyChangesNoteStyle = useAnimatedStyle(() => {
         return {
@@ -549,54 +487,41 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         };
     });
 
-    function resetSettingsFromInproxyProvider() {
-        modifiedMaxPeers.value = inproxyParameters.maxClients;
-        modifiedMaxPersonalPeers.value = inproxyParameters.maxPersonalClients;
+    function syncRuntimePreview() {
+        // Shared values are rendering mirrors only; the provider-scoped owner owns the edit.
+        const desired = runtimeSettings.getSnapshot().desired;
+        modifiedMaxPeers.value = desired.maxClients;
+        modifiedMaxPersonalPeers.value = desired.maxPersonalClients;
         setCombinedPeersLimitExceeded(
-            inproxyParameters.maxClients +
-                inproxyParameters.maxPersonalClients >
+            desired.maxClients + desired.maxPersonalClients >
                 INPROXY_MAX_CLIENTS_TOTAL_MAX,
         );
-        modifiedMaxMBps.value = bytesToMB(
-            inproxyParameters.limitUpstreamBytesPerSecond,
-        );
+        modifiedMaxMBps.value = bytesToMB(desired.limitUpstreamBytesPerSecond);
         modifiedReducedMaxPeers.value =
-            inproxyParameters.reducedMaxClients ?? inproxyParameters.maxClients;
+            desired.reducedMaxClients ?? desired.maxClients;
         modifiedReducedMaxMBps.value = bytesToMB(
-            inproxyParameters.reducedLimitUpstreamBytesPerSecond ??
-                inproxyParameters.limitUpstreamBytesPerSecond,
+            desired.reducedLimitUpstreamBytesPerSecond ??
+                desired.limitUpstreamBytesPerSecond,
         );
-        const startTime = inproxyParameters.reducedStartTime
-            ? convertUtcTimeToLocal(inproxyParameters.reducedStartTime)
+        const startTime = desired.reducedStartTime
+            ? convertUtcTimeToLocal(desired.reducedStartTime)
             : "";
-        const endTime = inproxyParameters.reducedEndTime
-            ? convertUtcTimeToLocal(inproxyParameters.reducedEndTime)
+        const endTime = desired.reducedEndTime
+            ? convertUtcTimeToLocal(desired.reducedEndTime)
             : "";
         const startIndex =
             parseTimeIndex(startTime) ?? DEFAULT_REDUCED_START_INDEX;
         const endIndex = parseTimeIndex(endTime) ?? DEFAULT_REDUCED_END_INDEX;
         modifiedReducedStartTime.value = startTime;
         modifiedReducedEndTime.value = endTime;
-        savedMaxPeers.value = inproxyParameters.maxClients;
-        savedMaxPersonalPeers.value = inproxyParameters.maxPersonalClients;
-        savedLimitBytesPerSecond.value =
-            inproxyParameters.limitUpstreamBytesPerSecond;
-        savedReducedStartTime.value = startTime;
-        savedReducedEndTime.value = endTime;
-        savedReducedMaxPeers.value =
-            inproxyParameters.reducedMaxClients ?? inproxyParameters.maxClients;
-        savedReducedLimitBytesPerSecond.value =
-            inproxyParameters.reducedLimitUpstreamBytesPerSecond ??
-            inproxyParameters.limitUpstreamBytesPerSecond;
         reducedStartIndex.value = startIndex;
         reducedEndIndex.value = endIndex;
         reducedEnabled.value = startTime.length > 0 && endTime.length > 0;
-        setReducedExpanded(false);
         setReducedTimeError(null);
     }
     React.useEffect(() => {
-        resetSettingsFromInproxyProvider();
-    }, [inproxyParameters]);
+        syncRuntimePreview();
+    }, [runtimeState.desired]);
 
     const settingsVisible = inline;
 
@@ -614,6 +539,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
 
     async function updateInproxyMaxClients(newValue: number) {
         modifiedMaxPeers.value = newValue;
+        runtimeSettings.stage({ maxClients: newValue });
         setCombinedPeersLimitExceeded(
             newValue + modifiedMaxPersonalPeers.value >
                 INPROXY_MAX_CLIENTS_TOTAL_MAX,
@@ -622,6 +548,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
 
     async function updateInproxyMaxPersonalClients(newValue: number) {
         modifiedMaxPersonalPeers.value = newValue;
+        runtimeSettings.stage({ maxPersonalClients: newValue });
         setCombinedPeersLimitExceeded(
             modifiedMaxPeers.value + newValue > INPROXY_MAX_CLIENTS_TOTAL_MAX,
         );
@@ -629,14 +556,23 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
 
     async function updateInproxyLimitBytesPerSecond(newValue: number) {
         modifiedMaxMBps.value = newValue;
+        runtimeSettings.stage({
+            limitUpstreamBytesPerSecond: MBToBytes(newValue),
+            limitDownstreamBytesPerSecond: MBToBytes(newValue),
+        });
     }
 
     async function updateReducedMaxClients(newValue: number) {
         modifiedReducedMaxPeers.value = newValue;
+        runtimeSettings.stage({ reducedMaxClients: newValue });
     }
 
     async function updateReducedLimitBytesPerSecond(newValue: number) {
         modifiedReducedMaxMBps.value = newValue;
+        runtimeSettings.stage({
+            reducedLimitUpstreamBytesPerSecond: MBToBytes(newValue),
+            reducedLimitDownstreamBytesPerSecond: MBToBytes(newValue),
+        });
     }
 
     function ensureReducedWindowDefaults() {
@@ -670,9 +606,33 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         modifiedReducedStartTime.value = startLabel;
         modifiedReducedEndTime.value = endLabel;
         reducedEnabled.value = startLabel.length > 0 && endLabel.length > 0;
+        stageReducedTimes();
+    }
+
+    function stageReducedTimes() {
+        runtimeSettings.stage({
+            reducedStartTime: convertLocalTimeToUtc(
+                modifiedReducedStartTime.value,
+            ),
+            reducedEndTime: convertLocalTimeToUtc(modifiedReducedEndTime.value),
+            reducedMaxClients: modifiedReducedMaxPeers.value,
+            reducedLimitUpstreamBytesPerSecond: MBToBytes(
+                modifiedReducedMaxMBps.value,
+            ),
+            reducedLimitDownstreamBytesPerSecond:
+                runtimeState.desired.reducedLimitDownstreamBytesPerSecond ??
+                MBToBytes(modifiedReducedMaxMBps.value),
+        });
     }
 
     function disableReducedWindow() {
+        runtimeSettings.stage({
+            reducedStartTime: undefined,
+            reducedEndTime: undefined,
+            reducedMaxClients: undefined,
+            reducedLimitUpstreamBytesPerSecond: undefined,
+            reducedLimitDownstreamBytesPerSecond: undefined,
+        });
         setReducedExpanded(false);
         reducedStartIndex.value = DEFAULT_REDUCED_START_INDEX;
         reducedEndIndex.value = DEFAULT_REDUCED_END_INDEX;
@@ -682,7 +642,9 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         setReducedTimeError(null);
     }
 
-    async function commitChanges() {
+    async function onSavePress() {
+        if (!runtimeSettings.getSnapshot().dirty && runtimeState.error === null)
+            return;
         const reducedStartNormalized = modifiedReducedStartTime.value.trim();
         const reducedEndNormalized = modifiedReducedEndTime.value.trim();
         const reducedTimeErrorKey = getReducedTimeErrorKey(
@@ -699,81 +661,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         if (combinedPeersLimitExceeded) {
             return;
         }
-        const reducedEnabledFlag =
-            reducedStartNormalized.length > 0 &&
-            reducedEndNormalized.length > 0;
-        const maxClients = modifiedMaxPeers.value;
-        const maxPersonalClients = modifiedMaxPersonalPeers.value;
-        const reducedStartUtc = reducedEnabledFlag
-            ? convertLocalTimeToUtc(reducedStartNormalized)
-            : undefined;
-        const reducedEndUtc = reducedEnabledFlag
-            ? convertLocalTimeToUtc(reducedEndNormalized)
-            : undefined;
-        const reducedMaxClients = Math.min(
-            modifiedReducedMaxPeers.value,
-            maxClients,
-        );
-        const reducedLimitBytes = MBToBytes(modifiedReducedMaxMBps.value);
-        const newInproxyParameters = InproxyParametersSchema.safeParse({
-            maxClients,
-            maxPersonalClients,
-            personalCompartmentId: inproxyParameters.personalCompartmentId,
-            limitUpstreamBytesPerSecond: MBToBytes(modifiedMaxMBps.value),
-            limitDownstreamBytesPerSecond: MBToBytes(modifiedMaxMBps.value),
-            privateKey: inproxyParameters.privateKey,
-            reducedStartTime: reducedStartUtc,
-            reducedEndTime: reducedEndUtc,
-            reducedMaxClients: reducedEnabledFlag
-                ? reducedMaxClients
-                : undefined,
-            reducedLimitUpstreamBytesPerSecond: reducedEnabledFlag
-                ? reducedLimitBytes
-                : undefined,
-            reducedLimitDownstreamBytesPerSecond: reducedEnabledFlag
-                ? reducedLimitBytes
-                : undefined,
-        } as InproxyParameters);
-        if (newInproxyParameters.error) {
-            logErrorToDiagnostic(
-                wrapError(
-                    newInproxyParameters.error,
-                    "Error parsing updated InproxyParameters",
-                ),
-            );
-            return;
-        }
-        await selectInproxyParameters(newInproxyParameters.data);
-        playSound("successConfirm");
-    }
-
-    async function onSavePress() {
-        if (!changesPending.value) {
-            return;
-        }
-        const reducedStartNormalized = modifiedReducedStartTime.value.trim();
-        const reducedEndNormalized = modifiedReducedEndTime.value.trim();
-        const reducedTimeErrorKey = getReducedTimeErrorKey(
-            reducedStartNormalized,
-            reducedEndNormalized,
-        );
-
-        if (reducedTimeErrorKey) {
-            setReducedTimeError(reducedTimeErrorKey);
-            return;
-        }
-
-        if (combinedPeersLimitExceeded) {
-            return;
-        }
-
-        if (changesPending.value) {
-            if (showLocalConduitSettings && inproxyStatus === "RUNNING") {
-                setDisplayRestartConfirmation(true);
-                return;
-            }
-            await commitChanges();
-        }
+        runtimeSettings.release();
     }
 
     function onSendDiagnosticPress() {
@@ -847,20 +735,26 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
 
     const scrollRef = React.useRef<any>(null);
     const canSaveChanges =
-        hasStagedChanges &&
+        (hasStagedChanges || runtimeState.error !== null) &&
         !combinedPeersLimitExceeded &&
+        runtimeState.ready &&
+        runtimeState.phase !== "applying" &&
         isLocalPersonalPairingReady;
 
-    if (displayRestartConfirmation) {
+    if (
+        runtimeState.phase === "confirming" ||
+        (runtimeState.phase === "applying" && runtimeState.restartConfirmed)
+    ) {
         return (
             <RestartConfirmation
-                onConfirm={async () => {
+                pending={runtimeState.phase === "applying"}
+                onConfirm={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    await commitChanges();
-                    setDisplayRestartConfirmation(false);
+                    runtimeSettings.confirm();
                 }}
                 onCancel={() => {
-                    setDisplayRestartConfirmation(false);
+                    runtimeSettings.cancel();
+                    syncRuntimePreview();
                 }}
             />
         );
@@ -944,6 +838,18 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
             </View>
 
             {/* Scrollable body */}
+            {showLocalConduitSettings && runtimeState.error ? (
+                <Text
+                    accessibilityRole="alert"
+                    style={[ss.bodyFont, { color: palette.red }]}
+                >
+                    {t(
+                        runtimeState.error === "invalid"
+                            ? "RUNTIME_SETTINGS_INVALID_I18N.string"
+                            : "RUNTIME_SETTINGS_FAILED_I18N.string",
+                    )}
+                </Text>
+            ) : null}
             <GestureHandlerRootView>
                 <ScrollView
                     contentContainerStyle={{ width: "100%", flexGrow: 1 }}
@@ -970,6 +876,8 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                             setExpanded={setLocalSettingsExpanded}
                             isRunning={localStationIsRunning}
                             inproxyParameters={inproxyParameters}
+                            stagedParameters={runtimeState.desired}
+                            onReducedTimesChange={stageReducedTimes}
                             displayTotalMBps={displayTotalMBps}
                             reducedExpanded={reducedExpanded}
                             setReducedExpanded={setReducedExpanded}
@@ -1202,72 +1110,6 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                     </View>
                 </ScrollView>
             </GestureHandlerRootView>
-        </View>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// RestartConfirmation — shown when local conduit is running and settings changed
-// ---------------------------------------------------------------------------
-
-function RestartConfirmation({
-    onConfirm,
-    onCancel,
-}: {
-    onConfirm: () => void;
-    onCancel: () => void;
-}) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-
-    return (
-        <View style={[ss.flex]}>
-            <View
-                style={[
-                    ss.flex,
-                    ss.column,
-                    ss.alignCenter,
-                    ss.justifyCenter,
-                    ss.doubleGap,
-                    ss.doublePadded,
-                ]}
-            >
-                <Text style={[ss.blackText, ss.bodyFont]}>
-                    {t(
-                        "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N.string",
-                    )}
-                </Text>
-                <Text style={[ss.blackText, ss.bodyFont]}>
-                    {t("CONFIRM_CHANGES_I18N.string")}
-                </Text>
-                <View style={[ss.row]}>
-                    <Pressable
-                        style={[
-                            ss.padded,
-                            ss.rounded10,
-                            { backgroundColor: skin.background },
-                        ]}
-                        onPress={onConfirm}
-                    >
-                        <Text style={[ss.blackText, ss.bodyFont]}>
-                            {t("CONFIRM_I18N.string")}
-                        </Text>
-                    </Pressable>
-                    <Pressable
-                        style={[
-                            ss.padded,
-                            ss.rounded10,
-                            { backgroundColor: palette.grey },
-                        ]}
-                        onPress={onCancel}
-                    >
-                        <Text style={[ss.bodyFont, { color: palette.white }]}>
-                            {t("CANCEL_I18N.string")}
-                        </Text>
-                    </Pressable>
-                </View>
-            </View>
         </View>
     );
 }

@@ -35,10 +35,8 @@ describe("resolveMaxPersonalClients", () => {
         expect(resolveMaxPersonalClients("3", 2)).toBe(3);
     });
 
-    it("raises a persisted zero to the minimum", () => {
-        expect(resolveMaxPersonalClients("0", 2)).toBe(
-            INPROXY_MIN_PERSONAL_CLIENTS,
-        );
+    it("preserves disabled personal peers on reload", () => {
+        expect(resolveMaxPersonalClients("0", 2)).toBe(0);
     });
 
     it("falls back to the default for unparseable storage", () => {
@@ -47,9 +45,9 @@ describe("resolveMaxPersonalClients", () => {
         );
     });
 
-    it("caps at the per-type maximum", () => {
+    it("caps at the remaining combined maximum", () => {
         expect(resolveMaxPersonalClients("99", 2)).toBe(
-            INPROXY_MAX_CLIENTS_MAX,
+            INPROXY_MAX_CLIENTS_TOTAL_MAX - 2,
         );
     });
 

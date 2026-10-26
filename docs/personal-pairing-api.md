@@ -56,6 +56,15 @@
 - `paramsChanged` keeps its existing dispatch-only promise. Desired React state and
   that promise are never application acknowledgements. Async parameter loads/selections
   discard superseded work before native dispatch.
+  Runtime controls use the shared `InproxyRuntimeSettings` consent/edit owner;
+  cancel does not dispatch the cancelled edit. Runtime edits cannot change the
+  private key or compartment ID. Hydration/reconciliation invalidates pending
+  consent before selecting a new identity. JS persistence and dispatch are
+  distinct from native `persisted`/`applying`/`applied` pairing readback.
+  Existing interfaces do **not** read back numeric limits or correlate a numeric
+  edit with a pairing revision. Do not label requested limits as acknowledged
+  effective limits, even after a newer `applied` revision. See
+  [the runtime settings contract](../src/inproxy/README.md#runtime-settings-and-restart-consent).
 - `InproxyProvider` accepts an optional `ConduitModuleAPI` adapter; by default it
   uses `getConduitModule()` to resolve native/simulator code at mount time. The
   existing `ConduitModule` facade and Expo bridge method signatures remain available.

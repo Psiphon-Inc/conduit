@@ -38,10 +38,11 @@ import { bytesToMB } from "@/src/common/utils";
 import { AnimatedText } from "@/src/components/AnimatedText";
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import {
-    INPROXY_MAX_CLIENTS_MAX,
+    INPROXY_MAX_CLIENTS_TOTAL_MAX,
     INPROXY_MAX_MBPS_PER_PEER_MAX,
 } from "@/src/constants";
 import { TIME_STEPS, formatTimeIndex } from "@/src/inproxy/reducedUsageTime";
+import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
 import type { InproxyParameters } from "@/src/inproxy/types";
 import { lineItemStyle, palette } from "@/src/styles";
 
@@ -55,6 +56,8 @@ interface ReducedUsageWindowProps {
     modifiedReducedStartTime: SharedValue<string>;
     modifiedReducedEndTime: SharedValue<string>;
     inproxyParameters: InproxyParameters;
+    stagedParameters?: RuntimeSettingsValues;
+    onTimesChange?: () => void;
     updateReducedMaxClients: (newValue: number) => Promise<void>;
     updateReducedLimitBytesPerSecond: (newValue: number) => Promise<void>;
     scrollRef: React.RefObject<any>;
@@ -70,6 +73,7 @@ function ReducedUsageWindowSelector({
     startTime,
     endTime,
     scrollRef,
+    onTimesChange,
 }: {
     startIndex: SharedValue<number>;
     endIndex: SharedValue<number>;
@@ -77,6 +81,7 @@ function ReducedUsageWindowSelector({
     startTime: SharedValue<string>;
     endTime: SharedValue<string>;
     scrollRef: React.RefObject<any>;
+    onTimesChange?: () => void;
 }) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
@@ -172,6 +177,7 @@ function ReducedUsageWindowSelector({
             );
             startIndex.value = nextIndex;
             startTime.value = formatTimeIndex(nextIndex);
+            if (onTimesChange) runOnJS(onTimesChange)();
         });
     const endHandleGesture = Gesture.Pan()
         .blocksExternalGesture(scrollRef)
@@ -194,6 +200,7 @@ function ReducedUsageWindowSelector({
             );
             endIndex.value = nextIndex;
             endTime.value = formatTimeIndex(nextIndex);
+            if (onTimesChange) runOnJS(onTimesChange)();
         });
 
     return (
@@ -330,6 +337,8 @@ export function ReducedUsageWindow({
     modifiedReducedStartTime,
     modifiedReducedEndTime,
     inproxyParameters,
+    stagedParameters,
+    onTimesChange,
     updateReducedMaxClients,
     updateReducedLimitBytesPerSecond,
     scrollRef,
@@ -456,6 +465,7 @@ export function ReducedUsageWindow({
                     startTime={modifiedReducedStartTime}
                     endTime={modifiedReducedEndTime}
                     scrollRef={scrollRef}
+                    onTimesChange={onTimesChange}
                 />
             ) : (
                 <View style={[ss.fullWidth, ss.height100]} />
@@ -479,8 +489,9 @@ export function ReducedUsageWindow({
                         inproxyParameters.reducedMaxClients ??
                         inproxyParameters.maxClients
                     }
+                    stagedValue={stagedParameters?.reducedMaxClients}
                     min={1}
-                    max={INPROXY_MAX_CLIENTS_MAX}
+                    max={INPROXY_MAX_CLIENTS_TOTAL_MAX}
                     style={[
                         ...lineItemStyle,
                         ss.alignCenter,
@@ -496,6 +507,14 @@ export function ReducedUsageWindow({
                         inproxyParameters.reducedLimitUpstreamBytesPerSecond ??
                             inproxyParameters.limitUpstreamBytesPerSecond,
                     )}
+                    stagedValue={
+                        stagedParameters?.reducedLimitUpstreamBytesPerSecond ===
+                        undefined
+                            ? undefined
+                            : bytesToMB(
+                                  stagedParameters.reducedLimitUpstreamBytesPerSecond,
+                              )
+                    }
                     min={2}
                     max={INPROXY_MAX_MBPS_PER_PEER_MAX}
                     style={[

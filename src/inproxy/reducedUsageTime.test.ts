@@ -38,17 +38,25 @@ describe("reducedUsageTime", () => {
     });
 
     test("parseTimeIndex rejects invalid inputs", () => {
-        expect(parseTimeIndex("01:15")).toBeNull();
         expect(parseTimeIndex("24:00")).toBeNull();
         expect(parseTimeIndex("nope")).toBeNull();
     });
 
     test("utc and local conversions round-trip", () => {
-        const samples = ["00:00", "07:30", "12:00", "23:30"];
+        const samples = ["00:00", "07:17", "12:01", "23:59"];
         for (const value of samples) {
             const utc = convertLocalTimeToUtc(value);
             const local = convertUtcTimeToLocal(utc);
             expect(local).toBe(value);
+        }
+    });
+
+    test("every minute survives the fractional picker-index round-trip", () => {
+        for (let minute = 0; minute < 24 * 60; minute++) {
+            const label = formatTimeLabel(Math.floor(minute / 60), minute % 60);
+            const index = parseTimeIndex(label);
+            expect(index).not.toBeNull();
+            if (index !== null) expect(formatTimeIndex(index)).toBe(label);
         }
     });
 

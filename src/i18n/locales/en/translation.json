@@ -76,6 +76,12 @@
         "string": "Sound effects",
         "developer_comment": "Settings row label for the in-app sound effects toggle."
     },
+    "RUNTIME_SETTINGS_INVALID_I18N": {
+        "string": "Check your settings: use valid peer counts and times, and keep reduced usage at or below normal limits. Then save again."
+    },
+    "RUNTIME_SETTINGS_FAILED_I18N": {
+        "string": "The settings change could not be confirmed. Check the local station and save again to retry."
+    },
     "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N": {
         "string": "Changing Conduit settings requires restarting your Conduit Station. Any connected users will be disconnected."
     },

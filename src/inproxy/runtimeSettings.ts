@@ -1,0 +1,360 @@
+import type { PairingConfiguration } from "@/src/inproxy/pairingConfiguration";
+import {
+    type InproxyParameters,
+    InproxyParametersSchema,
+    type InproxyStatusEnum,
+} from "@/src/inproxy/types";
+
+/** Runtime settings use UTC HH:MM and integer bytes/s; identity is not editable here. */
+export type RuntimeSettingsValues = Readonly<
+    Omit<InproxyParameters, "privateKey" | "personalCompartmentId">
+>;
+
+/** Selection guards are checked before storage and again immediately before native dispatch. */
+export interface RuntimeSelectionGuard {
+    check(): "current" | "superseded" | "confirmation-required";
+    persisted(): void;
+}
+
+/** Dispatch acknowledgement is deliberately not an effective numeric-limit acknowledgement. */
+export type RuntimeDispatchResult =
+    | "dispatched"
+    | "superseded"
+    | "confirmation-required";
+
+/** The provider owns storage/native I/O; the runtime owner owns consent and edit ordering. */
+export interface RuntimeSettingsSelection {
+    select(
+        params: InproxyParameters,
+        guard: RuntimeSelectionGuard,
+    ): Promise<RuntimeDispatchResult>;
+}
+
+/** Outcomes of a release/Save or confirm; queued never means applied. */
+export type RuntimeEditResult =
+    | "queued"
+    | "confirmation-required"
+    | "invalid"
+    | "duplicate"
+    | "no-op"
+    | "not-ready";
+
+/** Observable runtime settings state; observed pairing never contains numeric limits. */
+export interface RuntimeSettingsSnapshot {
+    readonly baseline: RuntimeSettingsValues;
+    readonly desired: RuntimeSettingsValues;
+    readonly persisted: RuntimeSettingsValues | null;
+    readonly dispatched: RuntimeSettingsValues | null;
+    readonly phase:
+        | "idle"
+        | "editing"
+        | "confirming"
+        | "applying"
+        | "dispatched"
+        | "failed";
+    readonly error: "invalid" | "selection-failed" | "restart-failed" | null;
+    readonly station: InproxyStatusEnum;
+    readonly observedPairing: Readonly<PairingConfiguration> | null;
+    readonly ready: boolean;
+    readonly dirty: boolean;
+    readonly restartConfirmed: boolean;
+}
+
+function runtimeValues(params: InproxyParameters): RuntimeSettingsValues {
+    const { privateKey: _key, personalCompartmentId: _id, ...values } = params;
+    return values;
+}
+
+function sameRuntimeValues(a: RuntimeSettingsValues, b: RuntimeSettingsValues) {
+    // SAFETY: runtimeValues removes only identity keys; both objects have the same schema-owned keys.
+    return (
+        (Object.keys(a) as (keyof RuntimeSettingsValues)[]).every(
+            (key) => a[key] === b[key],
+        ) &&
+        (Object.keys(b) as (keyof RuntimeSettingsValues)[]).every(
+            (key) => a[key] === b[key],
+        )
+    );
+}
+
+type RuntimeEdit = {
+    version: number;
+    draftVersion: number;
+    params: InproxyParameters;
+    confirmed: boolean;
+};
+
+/** One provider-scoped runtime settings owner shared by Settings, Home and Quiet hours. */
+export class InproxyRuntimeSettings {
+    private parameters: InproxyParameters;
+    private snapshot: RuntimeSettingsSnapshot;
+    private listeners = new Set<() => void>();
+    private version = 0;
+    private draftVersion = 0;
+    private pending: RuntimeEdit | null = null;
+    private active: RuntimeEdit | null = null;
+    private latestPairingRevision = -1;
+    private disposed = false;
+
+    constructor(
+        parameters: InproxyParameters,
+        private selection: RuntimeSettingsSelection,
+    ) {
+        this.parameters = { ...parameters };
+        const baseline = runtimeValues(parameters);
+        this.snapshot = {
+            baseline,
+            desired: baseline,
+            persisted: null,
+            dispatched: null,
+            phase: "idle",
+            error: null,
+            station: "UNKNOWN",
+            observedPairing: null,
+            ready: false,
+            dirty: false,
+            restartConfirmed: false,
+        };
+    }
+
+    /** Stable subscription functions for useSyncExternalStore; snapshots exclude private keys. */
+    subscribe = (listener: () => void): (() => void) => {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
+    };
+    /** Numeric baseline is last selected configuration, not native numeric readback. */
+    getSnapshot = (): RuntimeSettingsSnapshot => this.snapshot;
+
+    private publish(update: Partial<RuntimeSettingsSnapshot>) {
+        if (this.disposed) return;
+        this.snapshot = { ...this.snapshot, ...update };
+        this.snapshot = {
+            ...this.snapshot,
+            dirty: !sameRuntimeValues(
+                this.snapshot.desired,
+                this.snapshot.baseline,
+            ),
+        };
+        this.listeners.forEach((listener) => listener());
+    }
+
+    /** Hydration/identity reconciliation supersedes old edits and asynchronous completions. */
+    replaceBaseline(params: InproxyParameters): void {
+        ++this.version;
+        ++this.draftVersion;
+        this.pending = null;
+        this.parameters = { ...params };
+        const baseline = runtimeValues(params);
+        this.publish({
+            baseline,
+            desired: baseline,
+            persisted: baseline,
+            phase: "idle",
+            error: null,
+            ready: true,
+            restartConfirmed: false,
+        });
+    }
+
+    /** Block edits while identity or stored parameters are loading; old consent must not carry over. */
+    beginHydration(): void {
+        ++this.version;
+        ++this.draftVersion;
+        this.pending = null;
+        this.publish({
+            ready: false,
+            desired: this.snapshot.baseline,
+            phase: "idle",
+            error: null,
+        });
+    }
+
+    /** Live drag/picker feedback only: no persistence, native dispatch or stats reset. */
+    stage(patch: Partial<RuntimeSettingsValues>): void {
+        const desired = { ...this.snapshot.desired, ...patch };
+        if (sameRuntimeValues(desired, this.snapshot.desired)) return;
+        ++this.draftVersion;
+        if (this.snapshot.phase === "confirming") this.pending = null;
+        this.publish({ desired, phase: "editing", error: null });
+    }
+
+    /** Release a drag or press Save; unknown/running stations always require explicit consent. */
+    release(patch?: Partial<RuntimeSettingsValues>): RuntimeEditResult {
+        if (!this.snapshot.ready) return "not-ready";
+        const desired = { ...this.snapshot.desired, ...patch };
+        if (
+            (this.pending &&
+                sameRuntimeValues(
+                    desired,
+                    runtimeValues(this.pending.params),
+                )) ||
+            (this.active &&
+                this.active.version === this.version &&
+                sameRuntimeValues(desired, runtimeValues(this.active.params)))
+        )
+            return "duplicate";
+        const parsed = InproxyParametersSchema.safeParse({
+            ...desired,
+            privateKey: this.parameters.privateKey,
+            personalCompartmentId: this.parameters.personalCompartmentId,
+        });
+        if (!parsed.success) {
+            this.pending = null;
+            this.publish({ desired, phase: "failed", error: "invalid" });
+            return "invalid";
+        }
+        if (
+            sameRuntimeValues(desired, this.snapshot.baseline) &&
+            this.snapshot.error !== "selection-failed" &&
+            this.snapshot.error !== "restart-failed" &&
+            !this.active
+        ) {
+            this.publish({
+                desired: this.snapshot.baseline,
+                phase: "idle",
+                error: null,
+            });
+            return "no-op";
+        }
+        this.pending = {
+            version: ++this.version,
+            draftVersion: ++this.draftVersion,
+            params: parsed.data,
+            confirmed: false,
+        };
+        this.publish({
+            desired: runtimeValues(parsed.data),
+            error: null,
+            restartConfirmed: false,
+        });
+        if (this.snapshot.station !== "STOPPED") {
+            this.publish({ phase: "confirming" });
+            return "confirmation-required";
+        }
+        this.publish({ phase: "applying" });
+        void this.drain();
+        return "queued";
+    }
+
+    /** Consent applies only to the current committed edit, never a subsequent drag. */
+    confirm(): RuntimeEditResult {
+        if (!this.pending || this.snapshot.phase !== "confirming")
+            return "duplicate";
+        this.pending.confirmed = true;
+        this.publish({ phase: "applying", restartConfirmed: true });
+        void this.drain();
+        return "queued";
+    }
+
+    /** Cancel an unsubmitted edit/confirmation. An already dispatched operation cannot be undone. */
+    cancel(): void {
+        if (this.snapshot.phase === "applying") return;
+        // A live preview does not revoke consent for an earlier already-applying edit.
+        if (!this.active) ++this.version;
+        ++this.draftVersion;
+        this.pending = null;
+        this.publish({
+            desired: this.snapshot.baseline,
+            phase: "idle",
+            error: null,
+        });
+    }
+
+    /** Observe service state independently of dispatch; stale pairing revisions are discarded. */
+    observe(
+        station: InproxyStatusEnum,
+        pairing: PairingConfiguration | null,
+    ): void {
+        let observedPairing = this.snapshot.observedPairing;
+        if (!pairing) observedPairing = null;
+        else if (pairing.revision >= this.latestPairingRevision) {
+            this.latestPairingRevision = pairing.revision;
+            observedPairing = pairing;
+        }
+        this.publish({ station, observedPairing });
+    }
+
+    /** Native restart failure is actionable even after the dispatch promise resolved. */
+    restartFailed(): void {
+        ++this.version;
+        this.pending = null;
+        this.publish({ phase: "failed", error: "restart-failed" });
+    }
+
+    /** Surface low-level hydration/identity selection failure without fabricating an acknowledgement. */
+    selectionFailed(): void {
+        ++this.version;
+        this.pending = null;
+        this.publish({ phase: "failed", error: "selection-failed" });
+    }
+
+    /** Invalidate work on provider teardown, without attempting to undo native work. */
+    dispose(): void {
+        this.disposed = true;
+        ++this.version;
+        this.pending = null;
+        this.listeners.clear();
+    }
+
+    /** Reattach after React effect replay; storage hydration still establishes readiness. */
+    activate(): void {
+        this.disposed = false;
+    }
+
+    private async drain() {
+        if (
+            this.active ||
+            !this.pending ||
+            this.snapshot.phase === "confirming"
+        )
+            return;
+        const edit = this.pending;
+        this.pending = null;
+        this.active = edit;
+        const current = () => !this.disposed && edit.version === this.version;
+        try {
+            const result = await this.selection.select(edit.params, {
+                check: () =>
+                    !current()
+                        ? "superseded"
+                        : !edit.confirmed && this.snapshot.station !== "STOPPED"
+                          ? "confirmation-required"
+                          : "current",
+                persisted: () => {
+                    if (current())
+                        this.publish({ persisted: runtimeValues(edit.params) });
+                },
+            });
+            if (current()) {
+                if (result === "confirmation-required") {
+                    this.pending = edit;
+                    this.publish({ phase: "confirming" });
+                } else if (result === "dispatched") {
+                    this.parameters = edit.params;
+                    const baseline = runtimeValues(edit.params);
+                    const draftUnchanged =
+                        edit.draftVersion === this.draftVersion;
+                    this.publish({
+                        baseline,
+                        ...(draftUnchanged
+                            ? {
+                                  desired: baseline,
+                                  phase: "dispatched" as const,
+                              }
+                            : {}),
+                        dispatched: baseline,
+                    });
+                }
+            }
+        } catch {
+            // Do not expose raw native/storage errors: they may contain private identity.
+            if (current())
+                this.publish({ phase: "failed", error: "selection-failed" });
+        } finally {
+            this.active = null;
+            void this.drain();
+        }
+    }
+}

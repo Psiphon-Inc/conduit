@@ -40,11 +40,15 @@ import { lineItemStyle, palette } from "@/src/styles";
 interface EditableNumberSliderProps {
     label: string;
     originalValue: number;
+    /** Controlled preview; restoring this resets the thumb even when the baseline is unchanged. */
+    stagedValue?: number;
     min: number;
     max: number;
     units?: string;
     style?: any;
     onChange: (newValue: number) => Promise<void>;
+    /** Optional release action; onChange remains live drag feedback only. */
+    onCommit?: (newValue: number) => void;
     scrollRef: RefObject<any>;
 }
 
@@ -60,11 +64,13 @@ export function sliderFillWidth(
 export function EditableNumberSlider({
     label,
     originalValue,
+    stagedValue = originalValue,
     min,
     max,
     units = "",
     style = lineItemStyle,
     onChange,
+    onCommit,
     scrollRef,
 }: EditableNumberSliderProps) {
     const ss = useAppearanceStyles();
@@ -72,7 +78,7 @@ export function EditableNumberSlider({
     const { i18n } = useTranslation();
     const isRTL = i18n.dir() === "rtl" ? true : false;
 
-    const value = useSharedValue(originalValue);
+    const value = useSharedValue(stagedValue);
     const displayText = useDerivedValue(() => {
         const changed = value.value === originalValue ? " " : "*";
         return `${value.value}` + changed;
@@ -104,7 +110,7 @@ export function EditableNumberSlider({
     });
     const prevCircleCxPct = useSharedValue(0);
     const circleCxPct = useSharedValue(
-        ((originalValue - min) / (max - min)) * 100,
+        ((stagedValue - min) / (max - min)) * 100,
     );
 
     React.useEffect(() => {
@@ -115,12 +121,13 @@ export function EditableNumberSlider({
             prevCircleCxPct.value = 0;
             return;
         }
-        const clampedOriginal = Math.min(max, Math.max(min, originalValue));
+        const clampedOriginal = Math.min(max, Math.max(min, stagedValue));
         value.value = clampedOriginal;
         const nextPct = ((clampedOriginal - min) / range) * 100;
         circleCxPct.value = nextPct;
-        prevCircleCxPct.value = nextPct;
-    }, [circleCxPct, max, min, originalValue, prevCircleCxPct, value]);
+        // Only onStart captures the gesture origin. Controlled live previews must
+        // not add the gesture's total translation to an already-moved origin.
+    }, [circleCxPct, max, min, stagedValue, prevCircleCxPct, value]);
 
     const circleCx = useDerivedValue(() => {
         // offset circleX by 2x circleR so that it fits nicely in the bar
@@ -186,6 +193,7 @@ export function EditableNumberSlider({
             prevCircleCxPct.value = circleCxPct.value;
         })
         .onUpdate((event) => {
+            if (usableWidth.value <= 0 || max <= min) return;
             const rtl = isRTL ? -1 : 1;
             const newCircleCxPct = clamp(
                 prevCircleCxPct.value +
@@ -197,6 +205,9 @@ export function EditableNumberSlider({
             value.value =
                 min + Math.round((newCircleCxPct / 100) * (max - min));
             runOnJS(onChange)(value.value);
+        })
+        .onEnd((_event, success) => {
+            if (success && onCommit) runOnJS(onCommit)(value.value);
         });
 
     return (

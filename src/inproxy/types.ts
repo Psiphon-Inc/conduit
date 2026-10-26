@@ -19,10 +19,7 @@
 import { z } from "zod";
 
 import { Base64Unpadded64Bytes } from "@/src/common/validators";
-import {
-    INPROXY_MAX_CLIENTS_MAX,
-    INPROXY_MAX_CLIENTS_TOTAL_MAX,
-} from "@/src/constants";
+import { INPROXY_MAX_CLIENTS_TOTAL_MAX } from "@/src/constants";
 import { PairingConfigurationSchema } from "@/src/inproxy/pairingConfiguration";
 import { PersonalCompartmentIdSchema } from "@/src/pairing/compartmentId";
 
@@ -249,16 +246,16 @@ export const IpcEventSchema = z.object({
 
 const InproxyTimeSchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/);
 
-// These are the user-configurable parameters for the inproxy.
+/** Runtime limits use integer bytes/s and UTC HH:MM; reduced usage is all five fields or none. */
 export const InproxyParametersSchema = z
     .object({
         privateKey: Base64Unpadded64Bytes,
-        maxClients: z.number().int().min(1).max(INPROXY_MAX_CLIENTS_MAX),
+        maxClients: z.number().int().min(1).max(INPROXY_MAX_CLIENTS_TOTAL_MAX),
         maxPersonalClients: z
             .number()
             .int()
             .nonnegative()
-            .max(INPROXY_MAX_CLIENTS_MAX),
+            .max(INPROXY_MAX_CLIENTS_TOTAL_MAX),
         personalCompartmentId: PersonalCompartmentIdSchema.optional(),
         limitUpstreamBytesPerSecond: z.number().int().positive(),
         limitDownstreamBytesPerSecond: z.number().int().positive(),
@@ -305,6 +302,27 @@ export const InproxyParametersSchema = z
             context.addIssue({
                 code: z.ZodIssueCode.custom,
                 message: "Reduced max clients cannot exceed max clients",
+            });
+        }
+
+        if (
+            params.reducedStartTime !== undefined &&
+            params.reducedStartTime === params.reducedEndTime
+        ) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Reduced start and end times must differ",
+            });
+        }
+        if (
+            (params.reducedLimitUpstreamBytesPerSecond ?? 0) >
+                params.limitUpstreamBytesPerSecond ||
+            (params.reducedLimitDownstreamBytesPerSecond ?? 0) >
+                params.limitDownstreamBytesPerSecond
+        ) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Reduced byte rates cannot exceed normal byte rates",
             });
         }
 

@@ -26,14 +26,16 @@ export function byteArraysAreEqual(a: Uint8Array, b: Uint8Array): boolean {
     return a.every((val, i) => val === b[i]);
 }
 
+/** Decimal bytes (or bytes/s) to MB (or MB/s), not binary MiB. */
 export function bytesToMB(bytes: number): number {
     "worklet";
-    return bytes / 1000 / 1000;
+    return bytes / 1_000_000;
 }
 
+/** Decimal MB (or MB/s) to bytes (or bytes/s): exactly 1,000,000 per MB. */
 export function MBToBytes(MB: number): number {
     "worklet";
-    return MB * 1000 * 1000;
+    return MB * 1_000_000;
 }
 
 let lastLogTime = new Date();
