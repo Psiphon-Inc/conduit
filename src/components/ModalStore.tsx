@@ -19,24 +19,43 @@
 import React from "react";
 import { BackHandler, Modal, Platform, StyleSheet, View } from "react-native";
 
+import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary";
+import { useReducedMotionPreference } from "@/src/hooks";
+
+/** Nondismissible entries ignore ordinary close/pop requests; completion must be explicit. */
+export interface ModalOptions {
+    readonly dismissible?: boolean;
+    readonly initialFocusTestID?: string;
+}
+
+interface ModalEntry {
+    readonly view: React.ReactNode;
+    readonly options: ModalOptions;
+    readonly id: number;
+    readonly restoreFocus: () => void;
+}
+
 interface ModalActions {
     /** Replace the current modal (clears stack). */
-    openModal: (view: React.ReactNode) => void;
+    openModal: (view: React.ReactNode, options?: ModalOptions) => void;
     /** Close the entire modal (clears stack). */
     closeModal: () => void;
+    /** Explicit operation completion releases even a nondismissible modal. */
+    completeModal: () => void;
     /** Push a new view on top of the current one; popModal returns to it. */
-    pushModal: (view: React.ReactNode) => void;
+    pushModal: (view: React.ReactNode, options?: ModalOptions) => void;
     /** Pop back to the previous view, or close if the stack is empty. */
     popModal: () => void;
     isOpen: boolean;
 }
 
 interface ModalInternalContext extends ModalActions {
-    stack: React.ReactNode[];
+    stack: ModalEntry[];
 }
 
 const ModalContext = React.createContext<ModalInternalContext | null>(null);
 
+/** Shared modal actions; completeModal releases a pending destructive modal. */
 export function useModal(): ModalActions {
     const ctx = React.useContext(ModalContext);
     if (!ctx) {
@@ -51,22 +70,60 @@ export function useModal(): ModalActions {
  * are available so modal content can access them.
  */
 export function ModalProvider({ children }: { children: React.ReactNode }) {
-    const [stack, setStack] = React.useState<React.ReactNode[]>([]);
+    const [stack, setStack] = React.useState<ModalEntry[]>([]);
+    const sequence = React.useRef(0);
+    const makeEntry = React.useCallback(
+        (view: React.ReactNode, options: ModalOptions): ModalEntry => {
+            const trigger =
+                Platform.OS === "web" && typeof document !== "undefined"
+                    ? document.activeElement
+                    : null;
+            return {
+                view,
+                options,
+                id: ++sequence.current,
+                restoreFocus: () => {
+                    if (
+                        typeof HTMLElement !== "undefined" &&
+                        trigger instanceof HTMLElement &&
+                        trigger.isConnected
+                    )
+                        trigger.focus();
+                },
+            };
+        },
+        [],
+    );
 
-    const openModal = React.useCallback((view: React.ReactNode) => {
-        setStack([view]);
-    }, []);
+    const openModal = React.useCallback(
+        (view: React.ReactNode, options: ModalOptions = {}) => {
+            const entry = makeEntry(view, options);
+            setStack([entry]);
+        },
+        [makeEntry],
+    );
 
     const closeModal = React.useCallback(() => {
-        setStack([]);
+        setStack((previous) =>
+            previous[previous.length - 1]?.options.dismissible === false
+                ? previous
+                : [],
+        );
     }, []);
+    const completeModal = React.useCallback(() => setStack([]), []);
 
-    const pushModal = React.useCallback((view: React.ReactNode) => {
-        setStack((prev) => [...prev, view]);
-    }, []);
+    const pushModal = React.useCallback(
+        (view: React.ReactNode, options: ModalOptions = {}) => {
+            const entry = makeEntry(view, options);
+            setStack((prev) => [...prev, entry]);
+        },
+        [makeEntry],
+    );
 
     const popModal = React.useCallback(() => {
         setStack((prev) => {
+            if (prev[prev.length - 1]?.options.dismissible === false)
+                return prev;
             if (prev.length <= 1) {
                 return [];
             }
@@ -77,8 +134,24 @@ export function ModalProvider({ children }: { children: React.ReactNode }) {
     const isOpen = stack.length > 0;
 
     const value = React.useMemo<ModalInternalContext>(
-        () => ({ openModal, closeModal, pushModal, popModal, isOpen, stack }),
-        [openModal, closeModal, pushModal, popModal, isOpen, stack],
+        () => ({
+            openModal,
+            closeModal,
+            completeModal,
+            pushModal,
+            popModal,
+            isOpen,
+            stack,
+        }),
+        [
+            openModal,
+            closeModal,
+            completeModal,
+            pushModal,
+            popModal,
+            isOpen,
+            stack,
+        ],
     );
 
     return (
@@ -91,6 +164,7 @@ export function ModalProvider({ children }: { children: React.ReactNode }) {
  * so modal content inherits all app contexts (ConduitActions, etc.).
  */
 export function ModalHost() {
+    const reducedMotion = useReducedMotionPreference();
     const ctx = React.useContext(ModalContext);
     const isOpen = (ctx?.stack.length ?? 0) > 0;
 
@@ -110,8 +184,16 @@ export function ModalHost() {
         return null;
     }
 
-    const topView =
-        ctx.stack.length > 0 ? ctx.stack[ctx.stack.length - 1] : null;
+    const entry = ctx.stack.length > 0 ? ctx.stack[ctx.stack.length - 1] : null;
+    const topView = entry ? (
+        <ModalFocusBoundary
+            key={entry.id}
+            initialFocusTestID={entry.options.initialFocusTestID}
+            restoreFocus={entry.restoreFocus}
+        >
+            {entry.view}
+        </ModalFocusBoundary>
+    ) : null;
 
     if (Platform.OS === "android") {
         return isOpen ? (
@@ -123,7 +205,7 @@ export function ModalHost() {
 
     return (
         <Modal
-            animationType="fade"
+            animationType={reducedMotion ? "none" : "fade"}
             visible={isOpen}
             transparent={true}
             onRequestClose={() => {}}

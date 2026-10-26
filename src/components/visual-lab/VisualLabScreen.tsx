@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { APP_SKINS, parseAppSkinPreference } from "@/src/appearance/appSkins";
 import { InproxyStatusColorCanvas } from "@/src/components/SkyBox";
 import {
@@ -38,6 +39,7 @@ import {
 } from "@/src/components/orb-scene/visualScenarios";
 import { clampVisualProgress } from "@/src/components/orb-scene/visualTestControl";
 import { AppearanceControlsPreview } from "@/src/components/visual-lab/AppearanceControlsPreview";
+import { UxFoundationsPreview } from "@/src/components/visual-lab/UxFoundationsPreview";
 import { palette } from "@/src/styles";
 
 /**
@@ -104,11 +106,19 @@ function ScenarioMount({
     progress: number;
     themeOverride?: OrbEvolutionLevel;
 }) {
+    const { skin } = useAppAppearance();
     const visualTest = {
         frozen,
         progress,
         reducedMotion: false,
     };
+    if (scenario.kind === "ux-foundations") {
+        return (
+            <View style={{ width, height }}>
+                <UxFoundationsPreview key={skin.id} initialSkin={skin.id} />
+            </View>
+        );
+    }
     if (scenario.kind === "appearance-controls") {
         return (
             <View style={{ width, height }}>

@@ -1,5 +1,4 @@
 import React from "react";
-import { type ViewStyle } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { useLayoutMode } from "@/src/layout/appLayout";
@@ -44,6 +43,8 @@ export function useNavigationClearance(): number {
 }
 
 /** Apply as ScrollView contentContainerStyle; avoids double-counting contentInset. */
-export function useNavigationScrollPadding(): ViewStyle {
+export function useNavigationScrollPadding(): {
+    readonly paddingBottom: number;
+} {
     return { paddingBottom: useNavigationClearance() };
 }

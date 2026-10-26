@@ -1,0 +1,134 @@
+/** @jest-environment jsdom */
+import { type ReactNode, act } from "react";
+
+import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary.web";
+import { SegmentedControl } from "@/src/components/ui/SegmentedControl.web";
+
+// React DOM is installed but its declarations are not; keep this test interop local.
+const {
+    createRoot,
+}: {
+    createRoot: (container: HTMLElement) => {
+        render: (children: ReactNode) => void;
+        unmount: () => void;
+    };
+} = require("react-dom/client");
+
+test("web dialog traps keyboard focus, ignores Escape, and restores its trigger", async () => {
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () =>
+        root.render(
+            <ModalFocusBoundary
+                initialFocusTestID="cancel"
+                restoreFocus={() => trigger.focus()}
+            >
+                <button tabIndex={-1}>Scrim</button>
+                <button>Delete</button>
+                <button data-testid="cancel">Cancel</button>
+            </ModalFocusBoundary>,
+        ),
+    );
+    const [, confirm, cancel] = container.querySelectorAll("button");
+    expect(document.activeElement).toBe(cancel);
+    await act(async () =>
+        document.dispatchEvent(
+            new KeyboardEvent("keydown", {
+                key: "Tab",
+                bubbles: true,
+                cancelable: true,
+            }),
+        ),
+    );
+    expect(document.activeElement).toBe(confirm);
+    await act(async () =>
+        document.dispatchEvent(
+            new KeyboardEvent("keydown", {
+                key: "Tab",
+                shiftKey: true,
+                bubbles: true,
+                cancelable: true,
+            }),
+        ),
+    );
+    expect(document.activeElement).toBe(cancel);
+    const escape = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+    });
+    document.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    await act(async () => trigger.focus());
+    expect(document.activeElement).toBe(confirm);
+    await act(async () => root.unmount());
+    expect(document.activeElement).toBe(trigger);
+    container.remove();
+    trigger.remove();
+});
+
+test("web segmented control renders real grouped radios with selected and disabled states", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const changes: string[] = [];
+    await act(async () =>
+        root.render(
+            <SegmentedControl
+                label="Period"
+                options={[
+                    { value: "first", label: "First" },
+                    { value: "second", label: "Second" },
+                    { value: "third", label: "Third", disabled: true },
+                ]}
+                value="first"
+                onChange={(value) => changes.push(value)}
+            />,
+        ),
+    );
+    const radios = container.querySelectorAll("input");
+    expect(
+        container
+            .querySelector('[role="radiogroup"]')
+            ?.getAttribute("aria-label"),
+    ).toBe("Period");
+    expect(radios[0].type).toBe("radio");
+    expect(radios[0].checked).toBe(true);
+    expect(radios[1].name).toBe(radios[0].name);
+    expect(radios[2].disabled).toBe(true);
+    await act(async () => {
+        radios[1].click();
+        radios[2].click();
+    });
+    expect(changes).toEqual(["second"]);
+    await act(async () => {
+        radios[0].focus();
+        radios[0].dispatchEvent(
+            new KeyboardEvent("keydown", {
+                key: "ArrowLeft",
+                bubbles: true,
+                cancelable: true,
+            }),
+        );
+    });
+    expect(document.activeElement).toBe(radios[1]);
+    expect(changes).toEqual(["second", "second"]);
+    await act(async () =>
+        radios[1].dispatchEvent(
+            new KeyboardEvent("keydown", {
+                key: "ArrowRight",
+                bubbles: true,
+                cancelable: true,
+            }),
+        ),
+    );
+    expect(document.activeElement).toBe(radios[0]);
+    expect(changes).toEqual(["second", "second", "first"]);
+    await act(async () => root.unmount());
+    container.remove();
+});

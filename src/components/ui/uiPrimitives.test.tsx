@@ -1,0 +1,241 @@
+import React from "react";
+import { Modal, Text } from "react-native";
+import { type ReactTestRenderer, act, create } from "react-test-renderer";
+
+import { AppSkinPreview } from "@/src/appearance/AppAppearance";
+import { APP_SKINS } from "@/src/appearance/appSkins";
+import {
+    ModalHost,
+    ModalProvider,
+    useModal,
+} from "@/src/components/ModalStore";
+import { Button } from "@/src/components/ui/Button";
+import { GlassSurface } from "@/src/components/ui/GlassSurface";
+import { ListRow } from "@/src/components/ui/ListRow";
+import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
+import { SegmentedControl } from "@/src/components/ui/SegmentedControl";
+import { ToastProvider, useToast } from "@/src/components/ui/Toast";
+import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
+
+const mounted: ReactTestRenderer[] = [];
+function controls(renderer: ReactTestRenderer) {
+    return renderer.root.findAll(
+        (node) =>
+            ["button", "radio"].includes(node.props.accessibilityRole) &&
+            typeof node.props.onPress === "function",
+        { deep: false },
+    );
+}
+async function render(children: React.ReactElement) {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(children);
+    });
+    if (!renderer) throw new Error("UI test did not mount");
+    mounted.push(renderer);
+    return renderer;
+}
+afterEach(async () => {
+    await act(async () =>
+        mounted.splice(0).forEach((renderer) => renderer.unmount()),
+    );
+    jest.useRealTimers();
+});
+
+test.each(["primary", "secondary", "destructive", "ghost"] as const)(
+    "%s button exposes disabled/loading state and blocks duplicate actions",
+    async (variant) => {
+        const actions: string[] = [];
+        const renderer = await render(
+            <Button
+                variant={variant}
+                label="Save"
+                onPress={() => actions.push("save")}
+            />,
+        );
+        const button = () => controls(renderer)[0];
+        expect(button().props.accessibilityRole).toBe("button");
+        expect(button().props.accessibilityLabel).toBe("Save");
+        await act(async () => button().props.onPress());
+        expect(actions).toEqual(["save"]);
+        for (const state of ["disabled", "loading"] as const) {
+            await act(async () =>
+                renderer.update(
+                    <Button
+                        variant={variant}
+                        label="Save"
+                        disabled={state === "disabled"}
+                        loading={state === "loading"}
+                        onPress={() => actions.push("duplicate")}
+                    />,
+                ),
+            );
+            expect(button().props.accessibilityState).toEqual({
+                disabled: true,
+                busy: state === "loading",
+            });
+            await act(async () => button().props.onPress());
+            expect(actions).toEqual(["save"]);
+        }
+    },
+);
+
+test.each(["current", "classic-dark"] as const)(
+    "headers, surfaces, rows and radio selection use %s paint and roles",
+    async (skinId) => {
+        const selections: string[] = [];
+        const renderer = await render(
+            <AppSkinPreview skinId={skinId}>
+                <ScreenHeader title="Title" />
+                <GlassSurface testID="glass">
+                    <ListRow label="Static" value="Value" />
+                    <ListRow
+                        label="Action"
+                        onPress={() => selections.push("row")}
+                    />
+                </GlassSurface>
+                <SegmentedControl
+                    label="Period"
+                    options={[
+                        { value: "first", label: "First" },
+                        { value: "second", label: "Second" },
+                        { value: "blocked", label: "Blocked", disabled: true },
+                    ]}
+                    value="first"
+                    onChange={(value) => selections.push(value)}
+                />
+            </AppSkinPreview>,
+        );
+        expect(
+            renderer.root.findByProps({ accessibilityRole: "header" }).props
+                .children,
+        ).toBe("Title");
+        expect(
+            renderer.root.findByProps({
+                testID: "glass",
+                style: renderer.root.findAllByProps({ testID: "glass" })[1]
+                    .props.style,
+            }).props.style[0].backgroundColor,
+        ).toBe(APP_SKINS[skinId].panelSurface);
+        const buttons = controls(renderer);
+        expect(buttons.map((button) => button.props.accessibilityRole)).toEqual(
+            ["button", "radio", "radio", "radio"],
+        );
+        expect(buttons[1].props.accessibilityState.checked).toBe(true);
+        expect(buttons[3].props.accessibilityState.disabled).toBe(true);
+        await act(async () => {
+            buttons[0].props.onPress();
+            buttons[2].props.onPress();
+            buttons[3].props.onPress();
+        });
+        expect(selections).toEqual(["row", "second"]);
+    },
+);
+
+function ToastControls() {
+    const { showToast, dismissToast } = useToast();
+    return (
+        <>
+            <Button
+                label="Short"
+                onPress={() => showToast("Short message", { durationMs: -1 })}
+            />
+            <Button
+                label="Long"
+                onPress={() => showToast("Long message", { durationMs: 1e20 })}
+            />
+            <Button label="Dismiss" onPress={dismissToast} />
+        </>
+    );
+}
+
+test("toast bounds timers, replaces messages, respects clearance and cleans up", async () => {
+    jest.useFakeTimers();
+    const renderer = await render(
+        <NavigationClearanceProvider bottom={123}>
+            <ToastProvider>
+                <ToastControls />
+            </ToastProvider>
+        </NavigationClearanceProvider>,
+    );
+    const buttons = controls(renderer);
+    const messages = () =>
+        renderer.root.findAllByType(Text).map((text) => text.props.children);
+    await act(async () => buttons[0].props.onPress());
+    expect(messages()).toContain("Short message");
+    const region = renderer.root.findByProps({ testID: "toast-region" });
+    expect(region.props.accessibilityLiveRegion).toBe("polite");
+    expect(region.props.style.bottom).toBe(123);
+    await act(async () => jest.advanceTimersByTime(1999));
+    expect(messages()).toContain("Short message");
+    await act(async () => buttons[1].props.onPress());
+    await act(async () => jest.advanceTimersByTime(9999));
+    expect(messages()).toContain("Long message");
+    expect(messages()).not.toContain("Short message");
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(messages()).not.toContain("Long message");
+    await act(async () => buttons[0].props.onPress());
+    await act(async () => buttons[2].props.onPress());
+    expect(messages()).not.toContain("Short message");
+    // Observe resource release, not unrelated React Native preset microtasks.
+    const scheduled = jest.spyOn(global, "setTimeout");
+    const cleared = jest.spyOn(global, "clearTimeout");
+    await act(async () => buttons[1].props.onPress());
+    const timerIndex = scheduled.mock.calls.findIndex(
+        ([, duration]) => duration === 10000,
+    );
+    expect(timerIndex).toBeGreaterThanOrEqual(0);
+    const timer = scheduled.mock.results[timerIndex].value;
+    await act(async () => renderer.unmount());
+    expect(cleared).toHaveBeenCalledWith(timer);
+    scheduled.mockRestore();
+    cleared.mockRestore();
+});
+
+function ModalControls() {
+    const modal = useModal();
+    return (
+        <>
+            <Text testID="modal-open">{String(modal.isOpen)}</Text>
+            <Button
+                label="Open"
+                onPress={() =>
+                    modal.openModal(<Text>Pending</Text>, {
+                        dismissible: false,
+                    })
+                }
+            />
+            <Button label="Scrim" onPress={modal.closeModal} />
+            <Button label="Pop" onPress={modal.popModal} />
+            <Button label="Complete" onPress={modal.completeModal} />
+            <Button
+                label="Ordinary"
+                onPress={() => modal.openModal(<Text>Ordinary</Text>)}
+            />
+        </>
+    );
+}
+
+test("nondismissible modal ignores ordinary close, pop and native request-close, but completion releases it", async () => {
+    const renderer = await render(
+        <ModalProvider>
+            <ModalControls />
+            <ModalHost />
+        </ModalProvider>,
+    );
+    const buttons = controls(renderer);
+    const isOpen = () =>
+        renderer.root.findByProps({ testID: "modal-open" }).props.children;
+    await act(async () => buttons[0].props.onPress());
+    await act(async () => {
+        buttons[1].props.onPress();
+        buttons[2].props.onPress();
+        renderer.root.findByType(Modal).props.onRequestClose();
+    });
+    expect(isOpen()).toBe("true");
+    await act(async () => buttons[3].props.onPress());
+    expect(isOpen()).toBe("false");
+    await act(async () => buttons[4].props.onPress());
+    await act(async () => buttons[1].props.onPress());
+    expect(isOpen()).toBe("false");
+});

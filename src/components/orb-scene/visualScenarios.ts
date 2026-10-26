@@ -87,6 +87,12 @@ export interface SkyBoxVisualScenario {
 }
 
 export type OrbVisualScenario =
+    | {
+          kind: "ux-foundations";
+          id: string;
+          description: string;
+          progress: number;
+      }
     | OrbSceneVisualScenario
     | HostedMiniOrbVisualScenario
     | SkyBoxVisualScenario
@@ -389,6 +395,13 @@ export const ORB_VISUAL_SCENARIOS: OrbVisualScenario[] = [
         kind: "appearance-controls",
         id: "appearance-controls",
         description: "Settings dropdown and hosted action surfaces",
+        progress: 0,
+    },
+    {
+        kind: "ux-foundations",
+        id: "ux-foundations",
+        description:
+            "Shared UI, typography, appearance, layout and overlay interactions",
         progress: 0,
     },
 ];
