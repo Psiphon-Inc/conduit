@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 
 import {
-    ARTIFACT_ROOT,
     BASE_URL,
+    PROJECT_ROOT,
     READY_SELECTOR,
     ensureDir,
     labUrl,
@@ -12,7 +12,9 @@ import {
 
 // Run against an exported web build with EXPO_PUBLIC_VISUAL_LAB=1, or Metro.
 // No hosted account, backend, native tunnel, or saved browser profile is needed.
-const output = ensureDir(join(ARTIFACT_ROOT, "skins"));
+const output = ensureDir(
+    join(PROJECT_ROOT, "artifacts/conduit-2.6/p1/web/skins"),
+);
 const browser = await chromium.launch();
 try {
     const context = await browser.newContext({
@@ -28,6 +30,9 @@ try {
     });
     const classic = page.getByRole("radio", {
         name: /^Classic Dark(?: \(Current\))?$/,
+    });
+    const system = page.getByRole("radio", {
+        name: /^Match system(?: \(Current\))?$/,
     });
     const trigger = page.getByTestId("skin-picker");
     const dropdown = page.getByTestId("skin-picker-dropdown");
@@ -51,6 +56,7 @@ try {
         for (const [radio, name] of [
             [current, "Classic Light"],
             [classic, "Classic Dark"],
+            [system, "Match system"],
         ]) {
             const expectedLabel = (await radio.isChecked())
                 ? `${name} (Current)`
@@ -177,14 +183,67 @@ try {
     await openPicker();
     assert(await classic.isChecked());
     assert.deepEqual(
-        await optionPaints(),
-        initialOptionPaints,
+        (await optionPaints()).slice(0, 2),
+        initialOptionPaints.slice(0, 2),
         "Each option's preview must be independent of the selected skin",
     );
     await page.screenshot({
         path: join(output, "settings-dropdown-classic-dark.png"),
     });
     await page.keyboard.press("Escape");
+    await page.emulateMedia({ colorScheme: "light" });
+    await openPicker();
+    await system.click();
+    await expectClosed("Match system");
+    await page.waitForFunction(
+        () => localStorage.getItem("appSkin") === "match-system",
+    );
+    await page.reload();
+    await expectClosed("Match system");
+    await openPicker();
+    assert(await system.isChecked());
+    await page.waitForFunction(
+        () => document.activeElement?.getAttribute("value") === "match-system",
+    );
+    const lightSystemPaint = (await optionPaints())[2];
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(
+        () =>
+            getComputedStyle(
+                document
+                    .querySelector('input[value="match-system"]')
+                    .closest("label"),
+            ).color === "rgb(224, 224, 224)",
+    );
+    const darkSystemPaint = (await optionPaints())[2];
+    assert.notEqual(lightSystemPaint.gradient, darkSystemPaint.gradient);
+    assert.equal(darkSystemPaint.gradient, initialOptionPaints[1].gradient);
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForFunction(
+        () =>
+            getComputedStyle(
+                document
+                    .querySelector('input[value="match-system"]')
+                    .closest("label"),
+            ).color === "rgb(35, 31, 32)",
+    );
+    for (const key of ["Tab", "Shift+Tab", "Tab"]) {
+        await page.keyboard.press(key);
+        assert(
+            await page
+                .getByRole("dialog")
+                .evaluate((dialog) => dialog.contains(document.activeElement)),
+        );
+    }
+    assert.equal(
+        await page.evaluate(() => localStorage.getItem("appSkin")),
+        "match-system",
+    );
+    await page.keyboard.press("Escape");
+    await expectClosed("Match system");
+    await openPicker();
+    await classic.click();
+    await expectClosed("Classic Dark");
     await page.evaluate(() => {
         const originalSetItem = Storage.prototype.setItem;
         window.restoreSkinStorage = () => {
@@ -217,6 +276,17 @@ try {
         () => localStorage.getItem("appSkin") === "current",
     );
     await page.getByRole("alert").waitFor({ state: "detached" });
+    // Metro displays the deliberately induced storage diagnostic above navigation.
+    // Dismiss only that known developer toast through its own control, not app UI.
+    const diagnosticDismiss = page.locator("#error-toast button");
+    if (await diagnosticDismiss.count()) {
+        assert(
+            (
+                await page.locator("#error-toast [role=button]").textContent()
+            ).includes("[client-event-error] appearance.operatio"),
+        );
+        await diagnosticDismiss.click();
+    }
     await expectClosed("Classic Light");
     await openPicker();
     await classic.click();

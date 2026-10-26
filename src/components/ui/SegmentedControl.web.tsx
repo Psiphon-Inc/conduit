@@ -74,6 +74,7 @@ export function SegmentedControl<Value extends string>({
                             fontSize: 16,
                             lineHeight: "24px",
                             color: checked ? "#FFFFFF" : skin.text,
+                            outlineColor: skin.accent,
                             backgroundColor: checked
                                 ? skin.segmentedControl.selectedSurface
                                 : skin.segmentedControl.idleSurface,

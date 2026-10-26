@@ -203,6 +203,10 @@ export function ModalHost() {
         ) : null;
     }
 
+    // RN Web can retain its invisible portal if Reduce Motion cancels a closing
+    // animation. Unmount closed web modals so they cannot intercept later clicks.
+    if (Platform.OS === "web" && !isOpen) return null;
+
     return (
         <Modal
             animationType={reducedMotion ? "none" : "fade"}

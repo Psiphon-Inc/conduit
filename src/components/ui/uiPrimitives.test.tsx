@@ -1,5 +1,5 @@
 import React from "react";
-import { Modal, Text } from "react-native";
+import { BackHandler, Modal, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
@@ -238,4 +238,41 @@ test("nondismissible modal ignores ordinary close, pop and native request-close,
     await act(async () => buttons[4].props.onPress());
     await act(async () => buttons[1].props.onPress());
     expect(isOpen()).toBe("false");
+});
+
+test("Android modal consumes hardware Back without dismissing a pending action", async () => {
+    const platform = Platform.OS;
+    const subscribed = jest.spyOn(BackHandler, "addEventListener");
+    Object.defineProperty(Platform, "OS", {
+        value: "android",
+        configurable: true,
+    });
+    try {
+        const renderer = await render(
+            <ModalProvider>
+                <ModalControls />
+                <ModalHost />
+            </ModalProvider>,
+        );
+        await act(async () => controls(renderer)[0].props.onPress());
+        const registration = subscribed.mock.calls.find(
+            ([event]) => event === "hardwareBackPress",
+        );
+        if (!registration)
+            throw new Error("Modal hardware Back listener was not registered");
+        expect(
+            registration[1]({ type: "hardwareBackPress", timeStamp: 0 }),
+        ).toBe(true);
+        expect(
+            renderer.root.findByProps({ testID: "modal-open" }).props.children,
+        ).toBe("true");
+        expect(renderer.root.findAllByType(Modal)).toHaveLength(0);
+        await act(async () => renderer.unmount());
+    } finally {
+        Object.defineProperty(Platform, "OS", {
+            value: platform,
+            configurable: true,
+        });
+        subscribed.mockRestore();
+    }
 });
