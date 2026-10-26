@@ -1,12 +1,17 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React from "react";
+import { Appearance } from "react-native";
 
 import {
     APP_SKINS,
     type AppSkinId,
     type AppSkinTokens,
 } from "@/src/appearance/appSkins";
+import {
+    type AppAppearancePreference,
+    resolveAppAppearanceSkin,
+} from "@/src/appearance/appearancePreference";
 import {
     type SkinPreferenceStorage,
     loadAppSkinPreference,
@@ -17,7 +22,17 @@ import { sharedStyles } from "@/src/styles";
 
 const skinQueryKey = [QUERYKEY_APP_SKIN];
 
+/** OS appearance subscription capability; React Native Web uses live matchMedia events. */
+export interface SystemAppearance {
+    readonly getColorScheme: () => string | null | undefined;
+    readonly addChangeListener: (listener: () => void) => {
+        remove: () => void;
+    };
+}
+
 interface AppAppearanceValue {
+    readonly preference: AppAppearancePreference;
+    readonly selectPreference: (preference: AppAppearancePreference) => void;
     readonly skin: AppSkinTokens;
     /** Startup may reveal the app after the persisted skin has resolved or failed. */
     readonly hydrated: boolean;
@@ -27,6 +42,8 @@ interface AppAppearanceValue {
 
 // Static consumers/tests outside the app shell retain the original appearance.
 const AppAppearanceContext = React.createContext<AppAppearanceValue>({
+    preference: "current",
+    selectPreference: () => {},
     skin: APP_SKINS.current,
     hydrated: true,
     persistence: "idle",
@@ -37,10 +54,24 @@ const AppAppearanceContext = React.createContext<AppAppearanceValue>({
 export function AppAppearanceProvider({
     children,
     storage = AsyncStorage,
+    systemAppearance = Appearance,
 }: {
     children: React.ReactNode;
     storage?: SkinPreferenceStorage;
+    systemAppearance?: SystemAppearance;
 }) {
+    const subscribe = React.useCallback(
+        (listener: () => void) => {
+            const subscription = systemAppearance.addChangeListener(listener);
+            return () => subscription.remove();
+        },
+        [systemAppearance],
+    );
+    const colorScheme = React.useSyncExternalStore(
+        subscribe,
+        systemAppearance.getColorScheme,
+        () => null,
+    );
     const queryClient = useQueryClient();
     const query = useQuery({
         queryKey: skinQueryKey,
@@ -54,8 +85,8 @@ export function AppAppearanceProvider({
         React.useState<AppAppearanceValue["persistence"]>("idle");
     const writes = React.useRef(Promise.resolve());
     const selectionVersion = React.useRef(0);
-    const selectSkin = React.useCallback(
-        (skinId: AppSkinId) => {
+    const selectPreference = React.useCallback(
+        (skinId: AppAppearancePreference) => {
             // Cancel hydration before publishing so a late read cannot undo a tap.
             void queryClient.cancelQueries({ queryKey: skinQueryKey });
             queryClient.setQueryData(skinQueryKey, skinId);
@@ -72,12 +103,22 @@ export function AppAppearanceProvider({
     );
     const value = React.useMemo<AppAppearanceValue>(
         () => ({
-            skin: APP_SKINS[query.data ?? "current"],
+            preference: query.data ?? "current",
+            selectPreference,
+            skin: APP_SKINS[
+                resolveAppAppearanceSkin(query.data ?? "current", colorScheme)
+            ],
             hydrated: !query.isPending,
             persistence,
-            selectSkin,
+            selectSkin: selectPreference,
         }),
-        [query.data, query.isPending, persistence, selectSkin],
+        [
+            query.data,
+            query.isPending,
+            persistence,
+            selectPreference,
+            colorScheme,
+        ],
     );
     return (
         <AppAppearanceContext.Provider value={value}>
@@ -101,6 +142,8 @@ export function AppSkinPreview({
 }) {
     const value = React.useMemo<AppAppearanceValue>(
         () => ({
+            preference: skinId,
+            selectPreference: () => {},
             skin: APP_SKINS[skinId],
             hydrated: true,
             persistence: "idle",

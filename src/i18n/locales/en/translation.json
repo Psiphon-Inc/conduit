@@ -19,6 +19,10 @@
         "string": "Classic Dark",
         "developer_comment": "Name of the black, blue and purple skin inspired by original Conduit."
     },
+    "SKIN_MATCH_SYSTEM_I18N": {
+        "string": "Match system",
+        "developer_comment": "Appearance preference that follows the device's light or dark setting live."
+    },
     "SKIN_SELECTED_LABEL_I18N": {
         "string": "{{skin}} (Current)",
         "developer_comment": "Dropdown label for whichever skin is selected. The skin variable is the localized skin name; Current means actively selected, not the storage ID."

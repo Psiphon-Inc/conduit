@@ -17,7 +17,11 @@ import {
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
 import { SkinRadioOption } from "@/src/appearance/SkinRadioOption";
-import { APP_SKINS, type AppSkinId } from "@/src/appearance/appSkins";
+import {
+    APP_APPEARANCE_LABELS,
+    type AppAppearancePreference,
+    AppAppearancePreferenceSchema,
+} from "@/src/appearance/appearancePreference";
 import { Icon } from "@/src/components/Icon";
 
 interface SkinPickerAnchor {
@@ -30,7 +34,8 @@ interface SkinPickerAnchor {
 /** One settings row with anchored, modal skin choices; never expands the settings layout. */
 export function SkinPicker() {
     const { t } = useTranslation();
-    const { skin, persistence, selectSkin } = useAppAppearance();
+    const { skin, preference, persistence, selectPreference } =
+        useAppAppearance();
     const ss = useAppearanceStyles();
     const trigger = React.useRef<View>(null);
     const [anchor, setAnchor] = React.useState<SkinPickerAnchor | null>(null);
@@ -81,8 +86,8 @@ export function SkinPicker() {
         );
     }
 
-    function chooseSkin(id: AppSkinId) {
-        selectSkin(id);
+    function chooseSkin(id: AppAppearancePreference) {
+        selectPreference(id);
         close();
     }
 
@@ -92,7 +97,7 @@ export function SkinPicker() {
                 ref={trigger}
                 testID="skin-picker"
                 accessibilityRole="button"
-                accessibilityLabel={`${label}, ${t(skin.labelKey)}`}
+                accessibilityLabel={`${label}, ${t(APP_APPEARANCE_LABELS[preference])}`}
                 accessibilityHint={failure ? warning : undefined}
                 accessibilityState={{ expanded: anchor !== null }}
                 aria-expanded={anchor !== null}
@@ -118,7 +123,7 @@ export function SkinPicker() {
                         { flex: 1, textAlign: "right", color: skin.mutedText },
                     ]}
                 >
-                    {t(skin.labelKey)}
+                    {t(APP_APPEARANCE_LABELS[preference])}
                 </Text>
                 {failure ? (
                     <Text
@@ -182,26 +187,34 @@ export function SkinPicker() {
                                         "SETTINGS_SKIN_I18N.string",
                                     )}
                                 >
-                                    {Object.values(APP_SKINS).map((option) => (
-                                        <SkinRadioOption
-                                            key={option.id}
-                                            id={option.id}
-                                            label={
-                                                option.id === skin.id
-                                                    ? t(
-                                                          "SKIN_SELECTED_LABEL_I18N.string",
-                                                          {
-                                                              skin: t(
-                                                                  option.labelKey,
-                                                              ),
-                                                          },
-                                                      )
-                                                    : t(option.labelKey)
-                                            }
-                                            onSelect={chooseSkin}
-                                            focusOnMount
-                                        />
-                                    ))}
+                                    {AppAppearancePreferenceSchema.options.map(
+                                        (id) => (
+                                            <SkinRadioOption
+                                                key={id}
+                                                id={id}
+                                                label={
+                                                    id === preference
+                                                        ? t(
+                                                              "SKIN_SELECTED_LABEL_I18N.string",
+                                                              {
+                                                                  skin: t(
+                                                                      APP_APPEARANCE_LABELS[
+                                                                          id
+                                                                      ],
+                                                                  ),
+                                                              },
+                                                          )
+                                                        : t(
+                                                              APP_APPEARANCE_LABELS[
+                                                                  id
+                                                              ],
+                                                          )
+                                                }
+                                                onSelect={chooseSkin}
+                                                focusOnMount
+                                            />
+                                        ),
+                                    )}
                                 </View>
                                 {failure ? (
                                     <Text

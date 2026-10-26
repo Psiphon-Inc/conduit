@@ -1,13 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import {
-    type AppSkinId,
-    parseAppSkinPreference,
-} from "@/src/appearance/appSkins";
-import {
     AppAppearanceError,
     reportAppearanceFailure,
 } from "@/src/appearance/appearanceErrors";
+import {
+    type AppAppearancePreference,
+    parseAppAppearancePreference,
+} from "@/src/appearance/appearancePreference";
 import { ASYNCSTORAGE_APP_SKIN_KEY } from "@/src/constants";
 
 /** Persistence failures do not prevent a usable in-session skin selection. */
@@ -17,7 +17,7 @@ export type SkinPersistenceResult =
 
 /** Failed reads still yield a usable default and retain the failure for diagnostics. */
 export type SkinPreferenceReadResult =
-    | { readonly status: "loaded"; readonly skinId: AppSkinId }
+    | { readonly status: "loaded"; readonly skinId: AppAppearancePreference }
     | {
           readonly status: "unavailable";
           readonly skinId: "current";
@@ -37,7 +37,7 @@ export async function loadAppSkinPreference(
     try {
         return {
             status: "loaded",
-            skinId: parseAppSkinPreference(
+            skinId: parseAppAppearancePreference(
                 await storage.getItem(ASYNCSTORAGE_APP_SKIN_KEY),
             ),
         };
@@ -52,7 +52,7 @@ export async function loadAppSkinPreference(
 
 /** Save one skin choice; callers serialize writes to preserve selection order. */
 export async function saveAppSkinPreference(
-    skinId: AppSkinId,
+    skinId: AppAppearancePreference,
     storage: SkinPreferenceStorage = AsyncStorage,
 ): Promise<SkinPersistenceResult> {
     try {
