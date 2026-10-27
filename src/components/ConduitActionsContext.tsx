@@ -50,6 +50,7 @@ import {
     type PairingConfiguration,
     useNativePairingConfiguration,
 } from "@/src/inproxy/pairingConfiguration";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
 import {
     type PersonalCompartmentId,
     generatePersonalCompartmentId,
@@ -117,6 +118,11 @@ export function useConduitActions(): ConduitActionsContextValue {
     return value;
 }
 
+/** Null outside the provider (visual lab, isolated tests). */
+export function useOptionalConduitActions(): ConduitActionsContextValue | null {
+    return React.useContext(ConduitActionsContext);
+}
+
 export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     const { openModal } = useModal();
     const queryClient = useQueryClient();
@@ -126,6 +132,9 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     const hostedActions = useHostedExperienceActions();
     const initialSessionResolved = useHostedExperienceInitialSessionResolved();
     const inproxy = useInproxyContext();
+    // The native runtime owner (absent on web); read directly rather than via
+    // `useInproxyRuntimeSettings()`, which throws where no owner is mounted.
+    const runtimeSettings = React.useContext(RuntimeSettingsContext);
     const hostedBaseUrl = React.useMemo(
         () => readHostedRuntimeConfig().baseUrl,
         [],
@@ -191,6 +200,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         initialSessionResolved,
         inproxyParameters: inproxy.inproxyParameters,
         selectInproxyParameters: inproxy.selectInproxyParameters,
+        runtimeSettings,
     });
     React.useLayoutEffect(() => {
         latest.current = {
@@ -198,6 +208,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             initialSessionResolved,
             inproxyParameters: inproxy.inproxyParameters,
             selectInproxyParameters: inproxy.selectInproxyParameters,
+            runtimeSettings,
         };
     });
 
@@ -256,12 +267,33 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                         return;
                     }
                     // Unchanged (a retry replaying the server's ID): the identity
-                    // effect will not run again, so re-select the loaded
-                    // configuration through the provider's identity API. Native
-                    // publishes readback even for unchanged parameters.
-                    const { inproxyParameters, selectInproxyParameters } =
-                        latest.current;
-                    if (inproxyParameters.personalCompartmentId === id)
+                    // effect will not run again. Consult the runtime owner's
+                    // current snapshot before anything is written.
+                    const {
+                        inproxyParameters,
+                        selectInproxyParameters,
+                        runtimeSettings: owner,
+                    } = latest.current;
+                    const runtime = owner?.getSnapshot();
+                    if (!owner || !runtime) return;
+                    if (runtime.error === "load-failed") {
+                        // The loaded parameters are validated defaults; selecting
+                        // them would overwrite stored settings. Re-read
+                        // storage instead; success dispatches the stored values
+                        // with the desired ID.
+                        owner.reload();
+                        return;
+                    }
+                    // Hydration in progress dispatches the loaded identity itself.
+                    if (!runtime.ready) return;
+                    // Re-select the loaded configuration through the provider's
+                    // identity API; native publishes readback even for
+                    // unchanged parameters. Other errors leave it to the
+                    // acknowledgement deadline rather than re-writing.
+                    if (
+                        runtime.error == null &&
+                        inproxyParameters.personalCompartmentId === id
+                    )
                         await selectInproxyParameters(inproxyParameters);
                 },
                 generate: () => generatePersonalCompartmentId(randomBytes),
