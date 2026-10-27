@@ -42,13 +42,9 @@ import {
     createLocalCalendar,
     parseDashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
+import { resolveCloudInput } from "@/src/hosted/dashboard/dashboardCloudInput";
+import { localStationSeries } from "@/src/hosted/dashboard/dashboardSources";
 import {
-    hostedStationSeries,
-    localStationSeries,
-} from "@/src/hosted/dashboard/dashboardSources";
-import {
-    type CloudInput,
-    type CloudStatsInput,
     type DashboardConduitRow,
     type DashboardStation,
     defaultDashboardStation,
@@ -211,70 +207,51 @@ export default function HostedDashboardScreen() {
     const cloudRunning = conduits.some(
         (conduit) => conduit.status === "active",
     );
+    const station = preferences?.station ?? "this-device";
+    const metric = preferences?.metric ?? "data";
+    const cloudSelected = station === "cloud";
     const { statsEnabled, statsSessionQuery, recentQuery, liveQuery } =
         useHostedDashboardStatsQueries({
             enabled: preferences !== null && cloudOwned,
             isFocused,
+            polling: cloudSelected,
             window,
         });
 
-    // Refresh on open: every focus refetches the Cloud series and counts.
+    // Refresh on open: focusing the page (or switching to Cloud) refetches
+    // the Cloud series and counts.
     const refetchRecent = recentQuery.refetch;
     const refetchLive = liveQuery.refetch;
     const sessionReady = Boolean(statsSessionQuery.data);
     React.useEffect(() => {
-        if (!isFocused || !statsEnabled || !sessionReady) return;
+        if (!isFocused || !cloudSelected || !statsEnabled || !sessionReady) {
+            return;
+        }
         void refetchRecent();
         void refetchLive();
-    }, [isFocused, refetchLive, refetchRecent, sessionReady, statsEnabled]);
+    }, [
+        cloudSelected,
+        isFocused,
+        refetchLive,
+        refetchRecent,
+        sessionReady,
+        statsEnabled,
+    ]);
 
-    const recentForWindow =
-        recentQuery.data &&
-        !recentQuery.isPlaceholderData &&
-        recentQuery.data.window === window
-            ? recentQuery.data
-            : null;
-    const cloudSeries = React.useMemo(
-        () =>
-            recentForWindow
-                ? hostedStationSeries(recentForWindow, buckets)
-                : null,
-        [buckets, recentForWindow],
-    );
-    const cloudStats: CloudStatsInput = !statsEnabled
-        ? cloudProvisioning
-            ? { kind: "loading" }
-            : { kind: "no-targets" }
-        : statsSessionQuery.isSuccess && statsSessionQuery.data === null
-          ? { kind: "no-targets" }
-          : cloudSeries && recentForWindow
-            ? recentQuery.isError
-                ? {
-                      kind: "error",
-                      series: cloudSeries,
-                      generatedAtMs: Date.parse(recentForWindow.generatedAt),
-                  }
-                : {
-                      kind: "ready",
-                      series: cloudSeries,
-                      generatedAtMs: Date.parse(recentForWindow.generatedAt),
-                      fetching: recentQuery.isFetching,
-                  }
-            : statsSessionQuery.error || recentQuery.error
-              ? { kind: "error", series: null, generatedAtMs: null }
-              : { kind: "loading" };
-    const cloud: CloudInput = !initialSessionResolved
-        ? { kind: "resolving" }
-        : cloudOwned
-          ? { kind: "owned", running: cloudRunning, stats: cloudStats }
-          : cloudProvisioning
-            ? { kind: "owned", running: false, stats: { kind: "loading" } }
-            : !hasHostedSession && lastAuthProvider != null
-              ? { kind: "signed-out" }
-              : { kind: "none" };
+    const cloud = resolveCloudInput({
+        initialSessionResolved,
+        cloudOwned,
+        hasHostedSession,
+        provisioning: cloudProvisioning,
+        rememberedSignIn: lastAuthProvider != null,
+        running: cloudRunning,
+        statsEnabled,
+        session: statsSessionQuery,
+        recent: recentQuery,
+        window,
+        buckets,
+    });
 
-    const station = preferences?.station ?? "this-device";
-    const metric = preferences?.metric ?? "data";
     const view =
         station === "this-device"
             ? resolveThisDeviceView(

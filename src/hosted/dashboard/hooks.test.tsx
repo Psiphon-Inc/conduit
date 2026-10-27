@@ -75,6 +75,7 @@ describe("useHostedDashboardStatsQueries", () => {
                 result = useHostedDashboardStatsQueries({
                     enabled: true,
                     isFocused: true,
+                    polling: true,
                     window,
                 });
                 return null;
@@ -115,12 +116,43 @@ describe("useHostedDashboardStatsQueries", () => {
         },
     );
 
+    it("does not poll while This Device is the selected station", () => {
+        function Probe() {
+            useHostedDashboardStatsQueries({
+                enabled: true,
+                isFocused: true,
+                polling: false,
+                window: "30d",
+            });
+            return null;
+        }
+        let renderer: ReturnType<typeof create>;
+        act(() => {
+            renderer = create(<Probe />);
+        });
+        expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
+            expect.any(Object),
+            expect.any(Object),
+            "30d",
+            true,
+            false,
+        );
+        expect(useHostedStatsLiveQuery).toHaveBeenCalledWith(
+            expect.any(Object),
+            expect.any(Object),
+            true,
+            false,
+        );
+        act(() => renderer!.unmount());
+    });
+
     it("disables every polling interval while the app is inactive", () => {
         (useAppIsActive as jest.Mock).mockReturnValue(false);
         function Probe() {
             useHostedDashboardStatsQueries({
                 enabled: true,
                 isFocused: true,
+                polling: true,
                 window: "7d",
             });
             return null;

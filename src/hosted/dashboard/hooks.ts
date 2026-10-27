@@ -43,6 +43,8 @@ export const DASHBOARD_LIVE_POLL_MS = 10_000;
 export function useHostedDashboardStatsQueries(input: {
     enabled: boolean;
     isFocused: boolean;
+    /** Poll only while Cloud is the selected station. */
+    polling: boolean;
     window: DashboardWindow;
 }) {
     const config = React.useMemo(readHostedRuntimeConfig, []);
@@ -64,7 +66,7 @@ export function useHostedDashboardStatsQueries(input: {
         [config.baseUrl, hostedClient, sessionClient],
     );
     const appIsActive = useAppIsActive();
-    const shouldPoll = input.isFocused && appIsActive;
+    const shouldPoll = input.isFocused && appIsActive && input.polling;
     const statsEnabled = input.enabled && Boolean(config.baseUrl);
     const statsSessionQuery = useHostedStatsSessionQuery(
         statsDeps,

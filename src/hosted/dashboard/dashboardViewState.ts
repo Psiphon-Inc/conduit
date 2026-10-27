@@ -31,7 +31,7 @@ export const DASHBOARD_STATIONS: readonly DashboardStation[] = [
     "cloud",
 ];
 
-/** Cloud data older than this, while not refreshing, is labelled out of date. */
+/** Cloud data received longer ago than this, while not refreshing, is out of date. */
 export const DASHBOARD_STALE_AFTER_MS = 5 * 60_000;
 
 export type ThisDeviceInput =
@@ -54,7 +54,10 @@ export type CloudStatsInput =
     | {
           readonly kind: "ready";
           readonly series: DashboardStationSeries;
+          /** Server snapshot time (`generated_at`), shown as “Updated …”. */
           readonly generatedAtMs: number;
+          /** Device receipt time; staleness never compares server and device clocks. */
+          readonly receivedAtMs: number;
           readonly fetching: boolean;
       };
 
@@ -211,7 +214,7 @@ export function resolveCloudView(
         case "ready": {
             const stale =
                 !stats.fetching &&
-                nowMs - stats.generatedAtMs > DASHBOARD_STALE_AFTER_MS;
+                nowMs - stats.receivedAtMs > DASHBOARD_STALE_AFTER_MS;
             const status: DashboardStatus = stale
                 ? { kind: "stale", updatedAtMs: stats.generatedAtMs }
                 : input.running

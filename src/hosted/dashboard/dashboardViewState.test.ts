@@ -124,6 +124,7 @@ describe("Cloud", () => {
                     kind: "ready",
                     series: series(false),
                     generatedAtMs: NOW,
+                    receivedAtMs: NOW,
                     fetching: false,
                 },
             },
@@ -136,7 +137,8 @@ describe("Cloud", () => {
     });
 
     test("distinguishes updated, stale, loading and error", () => {
-        const ready = (generatedAtMs: number, fetching = false) =>
+        // Server clocks can disagree with the device; staleness uses receipt.
+        const ready = (receivedAtMs: number, fetching = false) =>
             resolveCloudView(
                 {
                     kind: "owned",
@@ -144,16 +146,21 @@ describe("Cloud", () => {
                     stats: {
                         kind: "ready",
                         series: series(true, 5),
-                        generatedAtMs,
+                        generatedAtMs: NOW - 3_600_000,
+                        receivedAtMs,
                         fetching,
                     },
                 },
                 NOW,
             ).status;
-        expect(ready(NOW)).toEqual({ kind: "updated", updatedAtMs: NOW });
+        const shown = NOW - 3_600_000;
+        expect(ready(NOW)).toEqual({ kind: "updated", updatedAtMs: shown });
         const old = NOW - DASHBOARD_STALE_AFTER_MS - 1;
-        expect(ready(old)).toEqual({ kind: "stale", updatedAtMs: old });
-        expect(ready(old, true)).toEqual({ kind: "updated", updatedAtMs: old });
+        expect(ready(old)).toEqual({ kind: "stale", updatedAtMs: shown });
+        expect(ready(old, true)).toEqual({
+            kind: "updated",
+            updatedAtMs: shown,
+        });
 
         expect(
             resolveCloudView(
