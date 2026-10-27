@@ -39,6 +39,7 @@ import {
 } from "@/src/components/orb-scene/visualScenarios";
 import { clampVisualProgress } from "@/src/components/orb-scene/visualTestControl";
 import { AppearanceControlsPreview } from "@/src/components/visual-lab/AppearanceControlsPreview";
+import { HomeStatesPreview } from "@/src/components/visual-lab/HomeStatesPreview";
 import { UxFoundationsPreview } from "@/src/components/visual-lab/UxFoundationsPreview";
 import { palette } from "@/src/styles";
 
@@ -116,6 +117,17 @@ function ScenarioMount({
         return (
             <View style={{ width, height }}>
                 <UxFoundationsPreview key={skin.id} initialSkin={skin.id} />
+            </View>
+        );
+    }
+    if (scenario.kind === "home-states") {
+        return (
+            <View style={{ width, height }}>
+                <HomeStatesPreview
+                    key={skin.id}
+                    initialSkin={skin.id}
+                    frozen={frozen}
+                />
             </View>
         );
     }

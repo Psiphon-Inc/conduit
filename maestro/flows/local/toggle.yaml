@@ -1,6 +1,8 @@
 # Flow: local/toggle
-# Android e2e-mock only. This deterministically flips the mock proxy through
-# the same orb UI path, without requiring hosted personal-pairing setup.
+# Android e2e-mock only. Deterministically flips the mock proxy through the
+# Home header LIVE/OFF switch (optimistic, no confirmation), then through the
+# retained orb path (tap to start, tap again for the local modal's Turn off),
+# without requiring hosted personal-pairing setup.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -11,6 +13,22 @@ tags:
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
 - tapOn:
       id: "orb-primary"
 - extendedWaitUntil:

@@ -70,6 +70,14 @@
   existing `ConduitModule` facade and Expo bridge method signatures remain available.
 - The share modal subscribes to current platform identity and wrapper URL while open.
   Pairing IDs are private; neither the ID nor previews belong in diagnostics.
+- : `PersonalPairingShareModal` is the centred pairing modal (Figma `1164:2`)
+  opened from Home's PP button (morphing from it) and from Settings via
+  `openPersonalPairingModal(source?)`. Copy writes the share link and toasts
+  “Pairing link copied”; Share opens the system sheet and returns to the modal;
+  unavailable Share falls back to copying the raw token with an inline notice.
+  Both actions are disabled while the acknowledged ID is `null` (Android
+  `applying`/missing readback, or hosted pairing not ready). The language picker
+  expands inline (no stacked modal). Reset is not offered here.
 
 Dependencies: `src/hosted/contracts.ts`, `src/hosted/sessionQueries.ts`,
 `src/personalCompartmentId.ts`, `src/inproxy/types.ts`,

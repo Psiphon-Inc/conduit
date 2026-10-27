@@ -53,12 +53,14 @@ export function ThisDeviceSection({
     focused,
     onOpenQuietHours,
     scrollRef,
+    initialSettingsOpen = false,
 }: {
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly focused: boolean;
     readonly onOpenQuietHours: () => void;
     readonly scrollRef: React.RefObject<any>;
+    readonly initialSettingsOpen?: boolean;
 }) {
     const { owner, state } = useInproxyRuntimeSettings();
     const { inproxyParameters, isPersonalPairingReady } = useInproxyContext();
@@ -125,6 +127,7 @@ export function ThisDeviceSection({
                       : undefined
             }
             scrollRef={scrollRef}
+            initialSettingsOpen={initialSettingsOpen}
         />
     );
 }

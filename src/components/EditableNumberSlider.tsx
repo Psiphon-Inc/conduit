@@ -310,8 +310,7 @@ export function EditableNumberSlider({
             testID={testID ? `${testID}-track` : undefined}
             onLayout={onSliderLayout}
             style={[
-                ss.flex,
-                stacked ? { height: STACKED_HEIGHT, width: "100%" } : {},
+                stacked ? { height: STACKED_HEIGHT, width: "100%" } : ss.flex,
                 isRTL ? { transform: "scaleX(-1)" } : {},
             ]}
         >

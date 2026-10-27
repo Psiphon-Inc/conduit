@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-import { ARTIFACT_ROOT, BASE_URL, ensureDir } from "./lib.mjs";
+import { BASE_URL, PACKAGE_EVIDENCE_ROOT, ensureDir } from "./lib.mjs";
 
 // Real app placements, local preference storage and lifecycle events; no backend
 // credentials or account mutations. Keep this separate from skin visual state.
-const output = ensureDir(
-    join(ARTIFACT_ROOT, "../conduit-2.6/p3a/web/hosted-promotion"),
-);
+const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "hosted-promotion"));
 const key = "hostedPromotionDismissedAt";
 const start = Date.UTC(2026, 8, 14);
 const cooldown = 60 * 24 * 60 * 60 * 1000;

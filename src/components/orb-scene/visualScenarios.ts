@@ -101,6 +101,12 @@ export type OrbVisualScenario =
           id: string;
           description: string;
           progress: number;
+      }
+    | {
+          kind: "home-states";
+          id: string;
+          description: string;
+          progress: number;
       };
 
 const LOCAL_LANE: OrbSceneActivityLane = {
@@ -395,6 +401,13 @@ export const ORB_VISUAL_SCENARIOS: OrbVisualScenario[] = [
         kind: "appearance-controls",
         id: "appearance-controls",
         description: "Settings dropdown and hosted action surfaces",
+        progress: 0,
+    },
+    {
+        kind: "home-states",
+        id: "home-states",
+        description:
+            "Home state matrix: header switch, station cards, Home cards, pairing modal (fixture station)",
         progress: 0,
     },
     {

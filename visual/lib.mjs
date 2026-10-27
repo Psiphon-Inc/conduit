@@ -26,6 +26,11 @@ export const ARTIFACT_ROOT = join(PROJECT_ROOT, "artifacts", "visual-diff");
 export const CURRENT_ROOT = join(ARTIFACT_ROOT, "current");
 export const DIFF_ROOT = join(ARTIFACT_ROOT, "diff");
 export const REPORT_ROOT = join(ARTIFACT_ROOT, "reports");
+// Package evidence for the 2.6 verifiers. Accepted packages' folders are never
+// overwritten: the current package is the default, later ones set the variable.
+export const PACKAGE_EVIDENCE_ROOT =
+    process.env.CONDUIT_EVIDENCE_ROOT ??
+    join(PROJECT_ROOT, "artifacts", "conduit-2.6", "p3b", "web");
 
 // Default matches `npm run visual:serve`. The capture browser is always the
 // Playwright-managed headless Chromium with an ephemeral profile — it never

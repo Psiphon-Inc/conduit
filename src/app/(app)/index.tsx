@@ -24,11 +24,14 @@ import {
     ActivityIndicator,
     InteractionManager,
     Platform,
-    ScrollView,
     View,
     useWindowDimensions,
 } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
+// Gesture-handler ScrollView so station sliders can block its scroll while dragging.
+import {
+    GestureHandlerRootView,
+    ScrollView,
+} from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useConduitKeyPair } from "@/src/auth/hooks";

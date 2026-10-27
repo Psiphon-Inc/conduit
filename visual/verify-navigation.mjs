@@ -5,15 +5,13 @@ import { chromium } from "playwright";
 
 import {
     BASE_URL,
-    PROJECT_ROOT,
+    PACKAGE_EVIDENCE_ROOT,
     READY_SELECTOR,
     ensureDir,
     labUrl,
 } from "./lib.mjs";
 
-const output = ensureDir(
-    join(PROJECT_ROOT, "artifacts/conduit-2.6/p3a/web/navigation"),
-);
+const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "navigation"));
 const measurements = [];
 const browser = await chromium.launch();
 try {

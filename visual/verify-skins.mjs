@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 
 import {
     BASE_URL,
-    PROJECT_ROOT,
+    PACKAGE_EVIDENCE_ROOT,
     READY_SELECTOR,
     ensureDir,
     labUrl,
@@ -12,9 +12,7 @@ import {
 
 // Run against an exported web build with EXPO_PUBLIC_VISUAL_LAB=1, or Metro.
 // No hosted account, backend, native tunnel, or saved browser profile is needed.
-const output = ensureDir(
-    join(PROJECT_ROOT, "artifacts/conduit-2.6/p3a/web/skins"),
-);
+const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "skins"));
 const browser = await chromium.launch();
 try {
     const context = await browser.newContext({

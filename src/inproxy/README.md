@@ -17,10 +17,13 @@ callers; the runtime owner uses a private selection adapter that propagates fail
 into `state.error`. No user control should infer success from the legacy promise.
 If a hydration write fails after valid stored parameters were read, those validated
 parameters remain a ready retry baseline; `persisted` is not advanced by the failed
-write. A storage **read** failure exposes `selection-failed` with a validated default
+write. A storage **read** failure exposes `load-failed` with a validated default
 baseline using the current private key/compartment ID and core-safe Personal count.
-It does not write defaults or dispatch automatically: existing storage remains
-untouched until the user explicitly saves/retries or starts with those defaults.
+It does not write defaults or dispatch automatically, and `release()` returns
+`not-ready` until `owner.reload()` re-reads storage successfully, so stored values
+are never overwritten by defaults. An explicit start still uses those defaults.
+Starting from STOPPED adopts the stored next-start candidate only when it differs
+(`adoptStartParameters`), keeping an unsaved preview when nothing changed.
 iOS and `ERR_UNIMPLEMENTED`/`InproxyUnsupportedError` dispatches remain
 informational at hydration, without a launch-time error diagnostic.
 Web has no local runtime controls or native bridge; this hook is native-only.
@@ -31,6 +34,7 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   Returns `confirmation-required`, `queued`, `invalid`, `duplicate`, `no-op`,
   or `not-ready`. New controls call this on release, without a Save button.
 - `owner.confirm(): RuntimeEditResult`: grants restart consent for that edit only.
+- `owner.reload(): void`: after `load-failed`, re-read storage (never writes).
 - `owner.cancel(): void`: discards the unsubmitted preview/confirmation and restores
   the baseline, with no persistence, dispatch or statistics reset for that edit.
   An already-applying edit cannot be cancelled/undone. Cancelling a newer preview
@@ -42,13 +46,15 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   `selection-failed`/`restart-failed` error, including across a declined retry
   confirmation, so retry is not mistaken for a no-op.
 - `state.dirty`, `state.phase`, `state.error` and `state.ready` drive UI. Errors
-  are `invalid`, `selection-failed` or `restart-failed`; correct the input or call
-  `release()` again to retry. Never show a success toast/sound on `queued` or
-  `dispatched`. `RestartConfirmation` is shared UI, with pending actions disabled.
+  are `invalid`, `selection-failed`, `restart-failed` or `load-failed`; correct the
+  input or call `release()` again to retry (`reload()` for `load-failed`).
+  Never show a success toast/sound on `queued` or `dispatched`. `RestartConfirmation` is shared UI, with pending actions disabled.
   `EditableNumberSlider` has live `onChange`, optional release `onCommit`, and an
   optional controlled `stagedValue` for restoration without changing its baseline.
   Controlled values synchronize only outside an active drag; the thumb tracks the
-  continuous finger position rather than rounded JS preview echoes.
+  continuous finger position rather than rounded JS preview echoes, and after a
+  successful release it keeps the committed value until the controlled value
+  moves away from the echo present at release (no stale snap-back).
 
 The owner serializes selections and coalesces queued releases to the latest.
 Each new committed edit needs its own consent when running (also when status is

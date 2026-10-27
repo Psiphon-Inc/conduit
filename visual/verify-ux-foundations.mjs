@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-import { PROJECT_ROOT, READY_SELECTOR, ensureDir, labUrl } from "./lib.mjs";
+import {
+    PACKAGE_EVIDENCE_ROOT,
+    READY_SELECTOR,
+    ensureDir,
+    labUrl,
+} from "./lib.mjs";
 
-const output = ensureDir(
-    join(PROJECT_ROOT, "artifacts/conduit-2.6/p3a/web/foundations"),
-);
+const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "foundations"));
 const browser = await chromium.launch();
 try {
     for (const viewport of [

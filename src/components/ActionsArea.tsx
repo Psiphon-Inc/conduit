@@ -195,6 +195,10 @@ function HomeCard({
                 borderRadius: 24,
                 padding: 16,
                 gap: 8,
+                // Content scrolls beneath the pinned card; web adds the 14px glass blur.
+                ...(Platform.OS === "web"
+                    ? { backdropFilter: "blur(14px)" }
+                    : null),
             }}
         >
             <Text

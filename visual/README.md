@@ -153,6 +153,21 @@ fit and flow hiding. Foundations also verifies modal toast paint and keyboard ac
 `navigation/geometry.json`
 records browser measurements. Pixel native blur/performance acceptance is separate.
 
+### Conduit 2.6 Home evidence
+
+The 2.6 verifiers now write to `PACKAGE_EVIDENCE_ROOT` (`visual/lib.mjs`):
+`artifacts/conduit-2.6/p3b/web/` by default, or `CONDUIT_EVIDENCE_ROOT` for a
+later package, so accepted /folders are not overwritten.
+`verify-home.mjs` covers the real web Home (header/logo geometry, Home cards 12
+above the nav, 600 clamp) and `/orb-lab?scenario=home-states` (fixture station:
+OFF/LIVE, optimistic rollback toast, Cloud owned/absent/signed-out, promotion
+dismissed, pairing modal centring/copy toast/Escape/focus return/morph, slider
+preview → restart confirmation cancel/confirm, Quiet hours summary) at
+320/390/1280/1440 in both skins. It measures APCA Lc for every Home text element
+against its composited background (text hidden) and writes `home/home-report.json`.
+Lab parameters are documented in `HomeStatesPreview.tsx`; `play=1` animates the
+orb under the blurred nav as a web proxy only — Pixel frame pacing is a device check.
+
 - Goldens are captured on macOS Chromium at `deviceScaleFactor: 1`. Other
   OS/GPU stacks may rasterize differently; recapture baselines rather than
   comparing across machines.

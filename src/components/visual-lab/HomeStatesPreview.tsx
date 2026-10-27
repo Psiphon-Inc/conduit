@@ -1,0 +1,468 @@
+import {
+    QueryClient,
+    QueryClientProvider,
+    useQueryClient,
+} from "@tanstack/react-query";
+import React from "react";
+import { useTranslation } from "react-i18next";
+import { View, useWindowDimensions } from "react-native";
+import {
+    GestureHandlerRootView,
+    ScrollView,
+} from "react-native-gesture-handler";
+
+import {
+    AppAppearanceProvider,
+    useAppAppearance,
+} from "@/src/appearance/AppAppearance";
+import { type AppSkinId } from "@/src/appearance/appSkins";
+import { ActionsArea } from "@/src/components/ActionsArea";
+import {
+    ModalHost,
+    ModalProvider,
+    useModal,
+} from "@/src/components/ModalStore";
+import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
+import { SkyBox } from "@/src/components/SkyBox";
+import { CloudCard } from "@/src/components/home/CloudCard";
+import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
+import { measureModalSource } from "@/src/components/home/MorphModalPanel";
+import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
+import { StationSwitch } from "@/src/components/home/StationSwitch";
+import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
+import { resolveCloudCapacity } from "@/src/components/home/homeStationModel";
+import {
+    type StationSwitchFailure,
+    useOptimisticStationSwitch,
+} from "@/src/components/home/useOptimisticStationSwitch";
+import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
+import { OrbScene } from "@/src/components/orb-scene/OrbScene";
+import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
+import { ToastProvider, useToast } from "@/src/components/ui/Toast";
+import {
+    QUERYKEY_CONDUIT_NAME,
+    QUERYKEY_INPROXY_ACTIVITY_STATS_READY,
+    QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS,
+    QUERYKEY_INPROXY_CURRENT_CONNECTED_CLIENTS,
+    QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS,
+    QUERYKEY_INPROXY_STATUS,
+} from "@/src/constants";
+import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
+import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
+import { InproxyProvider } from "@/src/inproxy/context";
+import { InproxyRuntimeSettings } from "@/src/inproxy/runtimeSettings";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
+import type { InproxyStatusEnum } from "@/src/inproxy/types";
+import { getDefaultInproxyParameters } from "@/src/inproxy/utils";
+import {
+    NavigationClearanceProvider,
+    useNavigationClearance,
+    usePublishNavigationClearance,
+} from "@/src/layout/NavigationClearance";
+
+/**
+ * Visual-lab Home state matrix (`/orb-lab?scenario=home-states`). Renders the
+ * real Home header, switch, station cards, Home cards, pairing modal and
+ * restart confirmation against an in-memory fixture station, because web has
+ * no local station. Fixture counts are lab-only; the app never shows them.
+ *
+ * Query parameters: `homeStation=off|on`, `homeFailure=1` (requests never
+ * settle → rollback), `homeCloud=none|owned|signed-out`,
+ * `homePromotion=visible|dismissed`, `homeExpanded=this-device|cloud|none`,
+ * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`.
+ */
+export function HomeStatesPreview({
+    initialSkin,
+    frozen = true,
+}: {
+    readonly initialSkin: AppSkinId;
+    /** `play=1` animates the orb under the blurred nav (frame-pacing proxy). */
+    readonly frozen?: boolean;
+}) {
+    const params = React.useMemo(readParams, []);
+    const [client] = React.useState(() => {
+        const created = new QueryClient({
+            defaultOptions: {
+                queries: {
+                    retry: false,
+                    gcTime: Infinity,
+                    staleTime: Infinity,
+                },
+            },
+        });
+        const running = params.station === "on";
+        created.setQueryData([QUERYKEY_CONDUIT_NAME], "Dave’s Conduit");
+        created.setQueryData(
+            [QUERYKEY_INPROXY_STATUS],
+            running ? "RUNNING" : "STOPPED",
+        );
+        created.setQueryData([QUERYKEY_INPROXY_ACTIVITY_STATS_READY], running);
+        created.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS],
+            running ? 18 : 0,
+        );
+        created.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS],
+            running ? 4 : 0,
+        );
+        created.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_CONNECTED_CLIENTS],
+            running ? 22 : 0,
+        );
+        return created;
+    });
+    const [skinStorage] = React.useState(() => {
+        let value: string = initialSkin;
+        return {
+            getItem: async () => value,
+            setItem: async (_key: string, next: string) => {
+                value = next;
+            },
+        };
+    });
+    const [promotionStorage] = React.useState(() => ({
+        getItem: async () =>
+            params.promotion === "dismissed" ? String(Date.now()) : null,
+        setItem: async () => {},
+    }));
+    const [owner] = React.useState(() => {
+        const base = {
+            ...getDefaultInproxyParameters(),
+            maxClients: params.station === "on" ? 25 : 2,
+            maxPersonalClients: 5,
+            personalCompartmentId:
+                "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
+            ...(params.quietHours
+                ? {
+                      reducedStartTime: "22:00",
+                      reducedEndTime: "06:30",
+                      reducedMaxClients: 1,
+                      reducedLimitUpstreamBytesPerSecond: 1_000_000,
+                      reducedLimitDownstreamBytesPerSecond: 1_000_000,
+                  }
+                : {}),
+        };
+        const created = new InproxyRuntimeSettings(base, {
+            async select(_next, guard) {
+                const permission = guard.check();
+                if (permission !== "current") return permission;
+                guard.persisted();
+                guard.dispatching();
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                return "dispatched";
+            },
+        });
+        created.replaceBaseline(base);
+        if (params.runningHint)
+            created.replaceBaseline(base, { persisted: false });
+        created.observe(params.station === "on" ? "RUNNING" : "STOPPED", null);
+        return created;
+    });
+    React.useEffect(() => () => client.clear(), [client]);
+    return (
+        <QueryClientProvider client={client}>
+            <AppAppearanceProvider storage={skinStorage}>
+                <NavigationClearanceProvider>
+                    <ToastProvider>
+                        <HostedPromotionProvider storage={promotionStorage}>
+                            <ModalProvider>
+                                <InproxyProvider>
+                                    <RuntimeSettingsContext.Provider
+                                        value={owner}
+                                    >
+                                        <GestureHandlerRootView
+                                            style={{ flex: 1 }}
+                                        >
+                                            <HomeStatesContent
+                                                params={params}
+                                                owner={owner}
+                                                frozen={frozen}
+                                            />
+                                        </GestureHandlerRootView>
+                                        <ModalHost />
+                                    </RuntimeSettingsContext.Provider>
+                                </InproxyProvider>
+                            </ModalProvider>
+                        </HostedPromotionProvider>
+                    </ToastProvider>
+                </NavigationClearanceProvider>
+            </AppAppearanceProvider>
+        </QueryClientProvider>
+    );
+}
+
+interface HomeLabParams {
+    readonly station: "off" | "on";
+    readonly failure: boolean;
+    readonly cloud: "none" | "owned" | "signed-out";
+    readonly promotion: "visible" | "dismissed";
+    readonly expanded: "this-device" | "cloud" | "none" | null;
+    readonly settings: boolean;
+    readonly quietHours: boolean;
+    readonly runningHint: boolean;
+}
+
+function readParams(): HomeLabParams {
+    const search = new URLSearchParams(
+        typeof window === "undefined" ? "" : window.location.search,
+    );
+    const pick = <T extends string>(key: string, values: readonly T[], d: T) =>
+        values.find((value) => value === search.get(key)) ?? d;
+    const expanded = search.get("homeExpanded");
+    return {
+        station: pick("homeStation", ["off", "on"] as const, "off"),
+        failure: search.get("homeFailure") === "1",
+        cloud: pick(
+            "homeCloud",
+            ["none", "owned", "signed-out"] as const,
+            "none",
+        ),
+        promotion: pick(
+            "homePromotion",
+            ["visible", "dismissed"] as const,
+            "visible",
+        ),
+        expanded:
+            expanded === "this-device" ||
+            expanded === "cloud" ||
+            expanded === "none"
+                ? expanded
+                : null,
+        settings: search.get("homeSettings") === "1",
+        quietHours: search.get("homeQuietHours") === "1",
+        runningHint: search.get("homeRunningHint") === "1",
+    };
+}
+
+const FAILURE_MESSAGES: Record<StationSwitchFailure, string> = {
+    "start-failed": "HOME_STATION_START_FAILED_I18N.string",
+    "stop-failed": "HOME_STATION_STOP_FAILED_I18N.string",
+    "upgrade-required": "UPGRADE_REQUIRED_LOCAL_CONDUIT_I18N.string",
+    preparing: "HOME_STATION_PREPARING_I18N.string",
+};
+
+function HomeStatesContent({
+    params,
+    owner,
+    frozen,
+}: {
+    readonly params: HomeLabParams;
+    readonly owner: InproxyRuntimeSettings;
+    readonly frozen: boolean;
+}) {
+    const { t } = useTranslation();
+    const { skin } = useAppAppearance();
+    const client = useQueryClient();
+    const { showToast } = useToast();
+    const { openModal, isOpen } = useModal();
+    const win = useWindowDimensions();
+    const clearance = useNavigationClearance();
+    const publish = usePublishNavigationClearance();
+    const [navHeight, setNavHeight] = React.useState(56);
+    const [cardsHeight, setCardsHeight] = React.useState(0);
+    const scrollRef = React.useRef<ScrollView>(null);
+    const pairingRef = React.useRef<View>(null);
+    React.useEffect(() => publish(navHeight + 24), [navHeight, publish]);
+    const [status, setStatus] = React.useState<InproxyStatusEnum>(
+        params.station === "on" ? "RUNNING" : "STOPPED",
+    );
+    const station = useOptimisticStationSwitch({
+        status,
+        deadlineMs: 1500,
+        onFailure: (failure) => showToast(t(FAILURE_MESSAGES[failure])),
+        toggle: async () => {
+            if (params.failure) return;
+            setTimeout(() => {
+                setStatus((current) => {
+                    const next = current === "RUNNING" ? "STOPPED" : "RUNNING";
+                    const running = next === "RUNNING";
+                    client.setQueryData([QUERYKEY_INPROXY_STATUS], next);
+                    client.setQueryData(
+                        [QUERYKEY_INPROXY_ACTIVITY_STATS_READY],
+                        running,
+                    );
+                    owner.observe(next);
+                    return next;
+                });
+            }, 300);
+        },
+    });
+    const ids = ["this-device", ...(params.cloud === "owned" ? ["cloud"] : [])];
+    const cards = useSingleOpenStationCard(ids);
+    const initialExpansion = React.useRef(false);
+    React.useEffect(() => {
+        if (initialExpansion.current) return;
+        initialExpansion.current = true;
+        if (params.expanded === "cloud" || params.expanded === "none")
+            cards.toggle(params.expanded === "cloud" ? "cloud" : "this-device");
+    }, [cards, params.expanded]);
+    const powered = station.displayedOn;
+    const cardsBottom = clearance - 16 + 12;
+    const navigation = (
+        <View
+            pointerEvents={isOpen ? "none" : "box-none"}
+            style={{
+                position: "absolute",
+                bottom: 8,
+                left: 0,
+                right: 0,
+                opacity: isOpen ? 0 : 1,
+                backgroundColor: "transparent",
+            }}
+        >
+            <FloatingBottomNav
+                activeTab="home"
+                onLayout={(event) =>
+                    setNavHeight(event.nativeEvent.layout.height)
+                }
+                onSelectTab={() => scrollRef.current?.scrollTo({ y: 0 })}
+                onOpenRyve={() => showToast("Open Ryve action invoked")}
+            />
+        </View>
+    );
+    return (
+        <View
+            testID="home-lab"
+            style={{ flex: 1, minHeight: win.height, overflow: "hidden" }}
+        >
+            <BlurGlassScope overlay={navigation}>
+                <SkyBox gradientState={powered ? 1 : 0} />
+                <View
+                    style={{
+                        flex: 1,
+                        width: "100%",
+                        maxWidth: APP_MAX_CONTENT_WIDTH,
+                        alignSelf: "center",
+                    }}
+                >
+                    <HomeHeader
+                        stationSwitch={
+                            <StationSwitch
+                                value={station.displayedOn}
+                                busy={station.pending}
+                                onValueChange={station.setOn}
+                            />
+                        }
+                        pairingButton={
+                            <PairingButton
+                                ref={pairingRef}
+                                onPress={() =>
+                                    void measureModalSource(
+                                        pairingRef.current,
+                                    ).then((source) =>
+                                        openModal(
+                                            <PersonalPairingShareModal
+                                                source={source}
+                                                personalCompartmentId="jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g"
+                                                wrapperBaseUrl={null}
+                                            />,
+                                        ),
+                                    )
+                                }
+                            />
+                        }
+                    />
+                    <ScrollView
+                        ref={scrollRef}
+                        contentContainerStyle={{
+                            paddingBottom:
+                                cardsHeight > 0
+                                    ? cardsBottom + cardsHeight + 16
+                                    : clearance,
+                        }}
+                    >
+                        <View style={{ height: 260 }}>
+                            <OrbScene
+                                width={Math.min(
+                                    win.width,
+                                    APP_MAX_CONTENT_WIDTH,
+                                )}
+                                height={260}
+                                evolutionLevel={
+                                    params.cloud === "owned" ? 2 : 1
+                                }
+                                themeLevel={powered ? 1 : 0}
+                                maxVisibleOrbs={3}
+                                orbModes={
+                                    params.cloud === "owned"
+                                        ? [
+                                              "in_use",
+                                              powered ? "announcing" : "off",
+                                              "off",
+                                          ]
+                                        : [powered ? "announcing" : "off"]
+                                }
+                                localOrbIndex={params.cloud === "owned" ? 1 : 0}
+                                pressDisabled
+                                visualTest={
+                                    frozen
+                                        ? {
+                                              frozen: true,
+                                              progress: 0.3,
+                                              reducedMotion: true,
+                                          }
+                                        : undefined
+                                }
+                                testID="orb-primary"
+                            />
+                        </View>
+                        <View style={{ paddingHorizontal: 16, gap: 12 }}>
+                            <ThisDeviceSection
+                                expanded={cards.openId === "this-device"}
+                                onToggle={() => cards.toggle("this-device")}
+                                focused
+                                onOpenQuietHours={() =>
+                                    showToast(
+                                        "Lab: opens Settings › Quiet hours",
+                                    )
+                                }
+                                scrollRef={scrollRef}
+                                initialSettingsOpen={params.settings}
+                            />
+                            {params.cloud === "owned" ? (
+                                <CloudCard
+                                    expanded={cards.openId === "cloud"}
+                                    onToggle={() => cards.toggle("cloud")}
+                                    capacity={resolveCloudCapacity({
+                                        publicConnected: 52,
+                                        personalConnected: 35,
+                                    })}
+                                    metricsPending={false}
+                                />
+                            ) : null}
+                        </View>
+                    </ScrollView>
+                    <View
+                        pointerEvents="box-none"
+                        onLayout={(event) =>
+                            setCardsHeight(event.nativeEvent.layout.height)
+                        }
+                        style={{
+                            position: "absolute",
+                            left: 16,
+                            right: 16,
+                            bottom: cardsBottom,
+                        }}
+                    >
+                        <ActionsArea
+                            hostedCallToActionMode={
+                                params.cloud === "owned" ? "share" : "setup"
+                            }
+                            hasRecentHostedSignIn={
+                                params.cloud === "signed-out"
+                            }
+                            onHostedCallToActionPress={() =>
+                                showToast("Lab: opens Conduit Cloud setup")
+                            }
+                        />
+                    </View>
+                </View>
+            </BlurGlassScope>
+            <View
+                testID="home-lab-skin"
+                accessibilityLabel={skin.id}
+                style={{ width: 0, height: 0 }}
+            />
+        </View>
+    );
+}
