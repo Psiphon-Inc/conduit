@@ -75,6 +75,16 @@ object FeedbackWorkPolicy {
     }
 
     /**
+     * The request an `Enqueue` decision replaces because it is waiting out
+     * retry backoff after a failed attempt; null when nothing pending is
+     * replaced (none, or only finished requests).
+     */
+    fun backoffRequest(existing: List<FeedbackWorkSnapshot>): FeedbackWorkSnapshot? =
+        existing.firstOrNull { snapshot ->
+            snapshot.state == FeedbackWorkState.ENQUEUED && snapshot.runAttemptCount > 0
+        }
+
+    /**
      * Settled result for one observation, or null to keep observing.
      * `baselineAttempts` is the attempt count at the first observation;
      * `sawRunning` records whether any observation saw RUNNING.

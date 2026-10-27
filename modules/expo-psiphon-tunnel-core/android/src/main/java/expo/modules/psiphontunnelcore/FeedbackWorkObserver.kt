@@ -17,6 +17,7 @@
  */
 package expo.modules.psiphontunnelcore
 
+import android.os.SystemClock
 import androidx.work.WorkInfo
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -52,7 +53,8 @@ object FeedbackWorkObserver {
         onResult: (FeedbackWorkResult) -> Unit,
     ) {
         executor.execute {
-            val observation = FeedbackWorkObservation(read, timeoutMs) { System.currentTimeMillis() }
+            // Monotonic: wall-clock changes cannot stretch or cut the timeout.
+            val observation = FeedbackWorkObservation(read, timeoutMs) { SystemClock.elapsedRealtime() }
             step(observation, onResult)
         }
     }

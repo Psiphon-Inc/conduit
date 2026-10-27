@@ -133,10 +133,16 @@ class ExpoPsiphonTunnelCoreModule : Module() {
                         ExistingWorkPolicy.REPLACE,
                         request,
                     )
+                val replaced = FeedbackWorkPolicy.backoffRequest(existing)
                 AppLogStore.info(
                     appContext,
                     "ExpoPsiphonTunnelCoreModule",
-                    if (existing.isEmpty()) "Feedback upload enqueued" else "Feedback upload enqueued, replacing earlier request",
+                    if (replaced == null) {
+                        "Feedback upload enqueued"
+                    } else {
+                        "Feedback upload enqueued, replacing request waiting to retry " +
+                            "(state=${replaced.state}, attempts=${replaced.runAttemptCount})"
+                    },
                 )
 
                 promise.resolve(request.id.toString())

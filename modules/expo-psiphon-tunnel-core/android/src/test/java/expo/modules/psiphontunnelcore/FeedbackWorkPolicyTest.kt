@@ -34,6 +34,22 @@ class FeedbackWorkPolicyTest {
         )
     }
 
+    @Test fun namesOnlyABackoffRequestAsReplaced() {
+        assertNull(FeedbackWorkPolicy.backoffRequest(emptyList()))
+        assertNull(
+            FeedbackWorkPolicy.backoffRequest(
+                listOf(snapshot(FeedbackWorkState.SUCCEEDED, 1), snapshot(FeedbackWorkState.CANCELLED, 2)),
+            ),
+        )
+        assertNull(FeedbackWorkPolicy.backoffRequest(listOf(snapshot(FeedbackWorkState.ENQUEUED))))
+        assertEquals(
+            snapshot(FeedbackWorkState.ENQUEUED, 2, "work-B"),
+            FeedbackWorkPolicy.backoffRequest(
+                listOf(snapshot(FeedbackWorkState.FAILED, 11), snapshot(FeedbackWorkState.ENQUEUED, 2, "work-B")),
+            ),
+        )
+    }
+
     @Test fun onlyWorkerSuccessIsSucceeded() {
         assertEquals(FeedbackWorkResult.SUCCEEDED, FeedbackWorkPolicy.outcome(snapshot(FeedbackWorkState.SUCCEEDED, 1), 0, true))
         assertEquals(FeedbackWorkResult.FAILED, FeedbackWorkPolicy.outcome(snapshot(FeedbackWorkState.FAILED, 11), 0, true))

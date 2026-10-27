@@ -190,3 +190,18 @@ describe("InproxyProvider.sendFeedback", () => {
         expect(errors).toEqual([]);
     });
 });
+
+describe("mock module diagnostics", () => {
+    it("never claims completion unless an outcome is selected explicitly", async () => {
+        const { ConduitModule: mock, mockFeedbackResult } = jest.requireActual<
+            typeof import("@/src/inproxy/mockModule")
+        >("@/src/inproxy/mockModule");
+        expect(mockFeedbackResult(undefined)).toBe("pending");
+        expect(mockFeedbackResult("not-a-result")).toBe("pending");
+        expect(mockFeedbackResult(" succeeded ")).toBe("succeeded");
+        expect(mockFeedbackResult("failed")).toBe("failed");
+        await expect(sendFeedbackThroughModule(mock, "id")).resolves.toBe(
+            "queued",
+        );
+    });
+});
