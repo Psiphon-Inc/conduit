@@ -709,6 +709,105 @@ describe("useHostedPersonalCompartmentSync (identity sync)", () => {
         expect(hcb.replaceKeys[0]).toBe(hcb.replaceKeys[1]);
     });
 
+    test("Choice published, local reset meanwhile → Keep does not replace, Choice closes, next sync re-evaluates", async () => {
+        hcb.accounts.set("acc_a", ACCOUNT);
+        await storeLocal(LOCAL);
+        await storeIdentity({ usedId: LOCAL });
+        await mount();
+        await signIn("acc_a");
+        await waitFor(() => expect(choice()).not.toBeNull());
+        const stale = choice()!.id;
+        // Signed-in reset while the Choice waits (e.g. behind another
+        // modal): roll server-side, commit and publish the rolled ID.
+        hcb.accounts.set("acc_a", ROLLED);
+        await act(async () => {
+            await reconcileAndroidPersonalCompartmentId(ROLLED, () => true, {
+                kind: "link",
+                accountId: "acc_a",
+            });
+            queryClient.setQueryData(
+                [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+                ROLLED,
+            );
+        });
+        expect(choice()).toBeNull();
+        await expect(sync!.choice.keepDeviceLink(stale)).rejects.toMatchObject({
+            reason: "stale",
+        });
+        expect(hcb.replace).not.toHaveBeenCalled();
+        expect(hcb.accounts.get("acc_a")).toBe(ROLLED);
+        // The scope is idle again: the next foreground re-evaluates.
+        await foreground();
+        await waitFor(() =>
+            expect(hcb.calls).toEqual(["reserve:acc_a", "reserve:acc_a"]),
+        );
+        expect(hcb.reserve).toHaveBeenLastCalledWith("acc_a", ROLLED);
+        expect(choice()).toBeNull();
+        expect(await storedLocal()).toBe(ROLLED);
+    });
+
+    test("Keep re-reads the stored local ID: a write not yet published still blocks replace and closes the Choice", async () => {
+        hcb.accounts.set("acc_a", ACCOUNT);
+        await storeLocal(LOCAL);
+        await storeIdentity({ usedId: LOCAL });
+        await mount();
+        await signIn("acc_a");
+        await waitFor(() => expect(choice()).not.toBeNull());
+        const open = choice()!.id;
+        hcb.accounts.set("acc_a", ROLLED);
+        await act(async () => {
+            await reconcileAndroidPersonalCompartmentId(ROLLED, () => true, {
+                kind: "link",
+                accountId: "acc_a",
+            });
+        });
+        expect(choice()?.id).toBe(open);
+        let error: unknown;
+        await act(async () => {
+            error = await sync?.choice
+                .keepDeviceLink(open)
+                .catch((caught: unknown) => caught);
+        });
+        expect(error).toMatchObject({ reason: "stale" });
+        expect(hcb.replace).not.toHaveBeenCalled();
+        expect(choice()).toBeNull();
+        // The next sync never asks about the revoked ID: the query cache still
+        // lags (LOCAL), but the stored ID is re-read before any prompt.
+        await foreground();
+        await waitFor(() => expect(hcb.calls).toHaveLength(2));
+        await settle();
+        expect(choice()).toBeNull();
+        expect(hcb.replace).not.toHaveBeenCalled();
+    });
+
+    test("a deferred Choice is dropped when the local ID changes; the next foreground re-syncs", async () => {
+        hcb.accounts.set("acc_a", ACCOUNT);
+        await storeLocal(LOCAL);
+        await storeIdentity({ usedId: LOCAL });
+        await mount();
+        await signIn("acc_a");
+        await waitFor(() => expect(choice()).not.toBeNull());
+        await act(async () => sync?.choice.decideLater(choice()!.id));
+        await foreground();
+        await settle();
+        expect(hcb.calls).toEqual(["reserve:acc_a"]);
+        hcb.accounts.set("acc_a", ROLLED);
+        await act(async () => {
+            await reconcileAndroidPersonalCompartmentId(ROLLED, () => true, {
+                kind: "link",
+                accountId: "acc_a",
+            });
+            queryClient.setQueryData(
+                [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+                ROLLED,
+            );
+        });
+        await foreground();
+        await waitFor(() => expect(hcb.calls).toHaveLength(2));
+        expect(hcb.reserve).toHaveBeenLastCalledWith("acc_a", ROLLED);
+        expect(choice()).toBeNull();
+    });
+
     test("account switch A→B→A follows the case table per account", async () => {
         hcb.accounts.set("acc_a", ACCOUNT);
         await storeLocal(LOCAL);

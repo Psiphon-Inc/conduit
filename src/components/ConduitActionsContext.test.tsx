@@ -384,20 +384,36 @@ describe("ConduitActionsProvider", () => {
             expect(mockIdentityChoice.decideLater).toHaveBeenCalledWith(1);
         });
 
-        it(": the Choice waits while another modal is open", async () => {
+        it(": a Choice deferred behind another modal opens once that modal closes", async () => {
             mockModal.isOpen = true;
             mockChoiceState.snapshot = {
                 id: 2,
                 revision: 0,
                 accountId: "acct_1",
                 localId: OLD,
-                accountCompartmentId: OLD,
+                accountCompartmentId: `${"C".repeat(42)}A`,
                 keepAvailable: true,
                 accountLinkChanged: false,
             };
-            renderProvider(createTestQueryClient());
+            const queryClient = createTestQueryClient();
+            renderProvider(queryClient);
             await act(flushNotifications);
             expect(mockModal.openModal).not.toHaveBeenCalled();
+            // The other modal closes (ModalStore re-renders its consumers).
+            mockModal.isOpen = false;
+            await act(async () => {
+                queryClient.setQueryData(
+                    NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                    {
+                        revision: 1,
+                        status: "persisted",
+                        personalCompartmentId: OLD,
+                    },
+                );
+                await flushNotifications();
+            });
+            expect(mockModal.openModal).toHaveBeenCalledTimes(1);
+            expect(mockModal.openModal.mock.calls[0][0].props.choiceId).toBe(2);
         });
 
         it("signed-out reset publishes a new desired ID and waits for its readback", async () => {

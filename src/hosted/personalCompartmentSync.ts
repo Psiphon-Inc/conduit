@@ -65,6 +65,11 @@ interface CompartmentSyncScope {
     /** Idempotency keys for the automatic signed-out reset push. */
     pushReplaceKey: string | null;
     pushRollKey: string | null;
+    /**
+     * The local ID an open or deferred Choice was evaluated for; any other
+     * local write (for example a reset) invalidates that Choice.
+     */
+    choiceLocalId: PersonalCompartmentId | null;
 }
 
 /** Bounded `409` re-evaluations within one attempt (concurrent changes). */
@@ -291,6 +296,14 @@ export function useHostedPersonalCompartmentSync(input: {
                             ),
                         );
                     case "choose":
+                        // The query cache can lag a write (e.g. a reset
+                        // committed but not yet published): ask only about
+                        // the ID the station stores now.
+                        if (
+                            (await readStoredLocalId()) !== localId ||
+                            !isCurrent()
+                        )
+                            return "stop";
                         publishChoice(attemptScope, {
                             localId,
                             accountCompartmentId,
@@ -420,6 +433,21 @@ export function useHostedPersonalCompartmentSync(input: {
             return { kind: "result", result };
         }
 
+        /** The stored (desired) local ID, serialized with identity writes. */
+        function readStoredLocalId(): Promise<PersonalCompartmentId | null> {
+            return loadAndroidPersonalCompartmentId().catch(() => null);
+        }
+
+        /**
+         * The local ID changed under an open or deferred Choice: drop it and
+         * let the next foreground (or session start) re-evaluate.
+         */
+        function invalidateChoice(attemptScope: CompartmentSyncScope) {
+            attemptScope.choiceLocalId = null;
+            if (attemptScope.status === "choice") attemptScope.status = "idle";
+            if (scope === attemptScope) choiceStore.close();
+        }
+
         function publishChoice(
             attemptScope: CompartmentSyncScope,
             ids: {
@@ -428,6 +456,7 @@ export function useHostedPersonalCompartmentSync(input: {
             },
         ) {
             attemptScope.status = "choice";
+            attemptScope.choiceLocalId = ids.localId;
             choiceStore.open({
                 accountId: attemptScope.accountId,
                 ...ids,
@@ -520,6 +549,7 @@ export function useHostedPersonalCompartmentSync(input: {
         ) {
             if (choiceStore.getSnapshot()?.id !== choiceId) return;
             choiceStore.close();
+            attemptScope.choiceLocalId = null;
             if (scope === attemptScope) attemptScope.status = "complete";
         }
 
@@ -553,6 +583,15 @@ export function useHostedPersonalCompartmentSync(input: {
                     choiceScope(choiceId);
                 if (!choice.keepAvailable)
                     throw new PersonalPairingIdentityChoiceError("unsupported");
+                // Never push a link the station no longer stores (for example
+                // one revoked by a reset while the Choice waited).
+                const stored = await readStoredLocalId();
+                if (!isCurrent())
+                    throw new PersonalPairingIdentityChoiceError("stale");
+                if (stored !== choice.localId) {
+                    invalidateChoice(attemptScope);
+                    throw new PersonalPairingIdentityChoiceError("stale");
+                }
                 const keyed = choiceStore.keepKey(choiceId);
                 let current: PersonalCompartmentId | null;
                 try {
@@ -659,6 +698,7 @@ export function useHostedPersonalCompartmentSync(input: {
                       status: "idle",
                       pushReplaceKey: null,
                       pushRollKey: null,
+                      choiceLocalId: null,
                   }
                 : null;
             void runSyncBurst();
@@ -666,10 +706,22 @@ export function useHostedPersonalCompartmentSync(input: {
         // A fresh install derives its local ID after the key pair exists, which
         // can be later than session restore.
         let hadLocalId = false;
+        let lastLocalId: unknown = undefined;
         function localIdChanged() {
-            const hasLocalId = queryClient.getQueryData(localKey) != null;
+            const localId = queryClient.getQueryData(localKey);
+            const hasLocalId = localId != null;
             if (hasLocalId && !hadLocalId) void runSyncBurst();
             hadLocalId = hasLocalId;
+            if (localId === lastLocalId) return;
+            lastLocalId = localId;
+            // Another local write (a reset) supersedes an open or deferred
+            // Choice for the previous ID. Adopting the account's ID from an
+            // open Choice is that Choice resolving, not superseding it.
+            const choiceLocalId = scope?.choiceLocalId;
+            if (!scope || !choiceLocalId || localId === choiceLocalId) return;
+            const open = choiceStore.getSnapshot();
+            if (open && localId === open.accountCompartmentId) return;
+            invalidateChoice(scope);
         }
         const unsubscribe = queryClient.getQueryCache().subscribe(() => {
             sessionChanged();
