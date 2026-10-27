@@ -48,7 +48,10 @@ describe("hosted account identity", () => {
     it("never invents an identity without an SDK user", () => {
         expect(readHostedAccountIdentity(null)).toBeNull();
         expect(readHostedAccountIdentity(undefined)).toBeNull();
-        expect(resolveHostedAccountSignInMethod(null, "google")).toBe("google");
+        // The remembered provider alone is not proof (email-code sign-ins
+        // record "google"), so without an SDK user the method is unknown.
+        expect(resolveHostedAccountSignInMethod(null, "google")).toBeNull();
+        expect(resolveHostedAccountSignInMethod(null, "apple")).toBeNull();
         expect(resolveHostedAccountSignInMethod(null, null)).toBeNull();
         const empty = readHostedAccountIdentity({ externalAccounts: [] });
         expect(empty).toEqual({ email: null, linkedProviders: [] });

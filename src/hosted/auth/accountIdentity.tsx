@@ -85,17 +85,18 @@ export function readHostedAccountIdentity(
 }
 
 /**
- * The method shown as “Signed in with …”. With an SDK identity: the linked
- * provider used for this sign-in (`lastProvider`) when linked, otherwise the
- * first linked provider; an email without any linked OAuth account means an
- * email code, and nothing reported means unknown. Without
- * an SDK identity, only the remembered provider of this sign-in is known.
+ * The method shown as “Signed in with …”, only from the SDK identity: the
+ * linked provider used for this sign-in (`lastProvider`) when linked,
+ * otherwise the first linked provider; an email without any linked OAuth
+ * account means an email code; nothing reported means unknown. Without an SDK
+ * identity the method is unknown (`null`): the remembered provider alone is
+ * not proof, because the email-code flow also records `google`.
  */
 export function resolveHostedAccountSignInMethod(
     identity: HostedAccountIdentity | null,
     lastProvider: OAuthProvider | null,
 ): HostedAccountSignInMethod | null {
-    if (!identity) return lastProvider;
+    if (!identity) return null;
     if (lastProvider && identity.linkedProviders.includes(lastProvider))
         return lastProvider;
     return identity.linkedProviders[0] ?? (identity.email ? "email" : null);
