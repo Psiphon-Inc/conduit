@@ -3,20 +3,23 @@
 - Android SecureStore/query identity is **desired** configuration. One session-scoped
   owner (`useHostedPersonalCompartmentSync`) reconciles it when an account session
   appears, including fresh login, auth-provider restore, and persisted-session
-  bootstrap. Authentication and hosted snapshots do not wait for reconciliation.
-  Only the account personal-compartment endpoint's validated 200 value or 409
-  current value is authoritative for reconciliation; snapshots are never copied
-  into local identity. iOS/web keep hosted selection and do not run this sync.
+  bootstrap, and again on every app foreground (, below). Authentication and
+  hosted snapshots do not wait for reconciliation. Only the account
+  personal-compartment endpoints' validated values (reserve `200`/`409` current,
+  replace/roll success) are authoritative for reconciliation; snapshots are never
+  copied into local identity. iOS/web keep hosted selection and do not run this sync.
 - A sync burst has at most three attempts: immediately, then after 1 second and
-  4 seconds following the preceding failed attempt. Existing session recovery may
-  refresh and retry a 401 once within an attempt. Only one burst runs at a time
-  for the current account. Known-offline state prevents new attempts; errors retain
-  local proxy identity and do not fail sign-in. Exhausted/interrupted bursts restart
-  on offline-to-online transition or non-active-to-active transition. A burst with
-  no local ID yet ends without consuming attempts and restarts when one appears.
-  Events during a burst coalesce; polling and same-account token refresh do not
-  reset its budget. A successful sync is not repeated until the account session
-  changes or the provider remounts. Retries and completion are in-memory, not durable.
+  4 seconds following the preceding failed attempt (a `429` waits
+  `retry_after_seconds` instead). Existing session recovery may refresh and retry a
+  401 once within an attempt. Only one burst runs at a time for the current account.
+  Known-offline state prevents new attempts; errors retain local proxy identity and
+  do not fail sign-in. Exhausted/interrupted bursts restart on offline-to-online
+  transition or non-active-to-active transition. A burst with no local ID yet ends
+  without consuming attempts and restarts when one appears. Events during a burst
+  coalesce; polling and same-account token refresh do not reset its budget. A
+  completed sync is repeated on the next app foreground (not on reconnect or
+  polling); an open or deferred Choice suppresses both until the next session
+  start. Retries and completion are in-memory, not durable.
 - Sign-out invalidates sync immediately, before upstream auth cleanup; account
   changes and provider teardown also invalidate old work. Auth-provider hint deletion
   failure is diagnostic-only: hosted session cleanup still runs, and runtime auth
@@ -158,16 +161,146 @@ and rejects with `PersonalPairingResetError` (`unavailable`, `stale`,
   and results after an account change are discarded (`stale`). `429` maps to
   `rate-limited`. Request/response bodies and IDs are never logged.
 - **Limits.**
-    - Sign-in reconciliation gap: a signed-out Android reset followed by signing
-      in to an account that already holds an ID adopts the account's ID
-      (existing `409` reconciliation), which may be the pre-reset one, so the
-      old link can work again. Reset never reconciles in the other direction.
+    - Sign-in after a signed-out reset: the reset is remembered
+      (`pendingResetId`) and pushed on the next sign-in to the linked account
+      with `replace` (fallback `roll` on an HCB without it), so the pre-reset
+      link stops working. Signing in to a *different* account follows the
+      case table instead.
     - Without readback (storage load failure, no dispatch) the reset times out
       (45 s) rather than claiming success.
     - The mock module acknowledges immediately; old-link rejection by peers is
       only provable with a real build and controlled peers.
 
+## Device/account pairing identity sync
+
+Decision log 2026-10-27 (identity sync): **the stored local ID is what the
+Android station runs; fresh accounts take it; once linked, account-side changes
+are adopted without a prompt; a prompt (Choice) appears only when the account
+holds a different ID and the local one was used.** Android only; web/iOS have
+no local identity and keep the hosted-only behaviour.
+
+### Stored state (new SecureStore key only)
+
+`personalPairingIdentity` (`SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY` in
+`src/personalCompartmentId.ts`) holds one JSON record
+`{ version: 1, link, usedId, pendingResetId }`:
+
+- `link`: `{ accountId, linkedId }`, the last ID this device and that account
+  agreed on. One record; an account switch replaces it; sign-out keeps it.
+- `usedId`: the last local ID the station ran with (native readback `applied`,
+  observed in `ConduitActionsProvider`) or the user shared (Copy, Share sheet
+  unless dismissed, raw-token fallback, or QR reveal; `usePairingShare`,
+  `PairingQR`), via `markPersonalPairingLinkUsed(id)`. Local is “used” iff
+  `usedId == local`.
+- `pendingResetId`: set by a signed-out reset to its new ID; cleared when
+  pushed (reserve/replace success links it), on any adopt, and superseded by
+  any other local write.
+
+The existing `androidPersonalCompartmentId` key and its plain-string format are
+unchanged, so an older app version ignores the record and keeps working.
+**Migration:** the first identity operation of this version creates the record;
+an already stored local ID is marked used (no history: prompting beats
+silently dropping a shared link). A fresh install creates the record before it
+derives its ID, so a just-derived ID is not used. The migration source is the
+ID stored before any first write. An unreadable record is rebuilt the same way.
+All record reads/writes share the serialized SecureStore identity queue with
+local ID writes; record updates are best effort and never fail the identity
+write they follow (a lost update only makes the next sync re-link).
+
+### Triggers and state machine
+
+Per account session (`CompartmentSyncScope`, in memory):
+`idle` → `running` → `complete` | `choice` (or back to `idle` after an
+exhausted/interrupted burst). Session start = a new account in the session
+query (sign-in, restore, account switch) or a provider mount (app start).
+Every app foreground (`AppState` non-active → active) turns `complete` back
+into `idle` and runs a burst; `choice` (open or deferred) skips foregrounds
+and reconnects until the next session start, which asks again. Sign-out
+(`stop()`), account changes and teardown invalidate in-flight work and close
+an open Choice.
+
+Each attempt posts the local ID via reserve (`POST
+/v1/account/personal-compartment-id`); `account` is the success ID or the `409`
+`current_personal_compartment_id`. `decidePersonalPairingIdentity`
+(`src/pairing/identitySync.ts`) maps it to the case table:
+
+| Case | Decision | Code path | Jest |
+| --- | --- | --- | --- |
+| Reserve succeeds (account had none, or equal) | `link` | `link()` → `linkPersonalPairingIdentity` (stored ID unchanged; persists a cache-only ID; clears `pendingResetId`) | `row 1 — reserve succeeds…` |
+| `pendingResetId == local`, `link` is this account, `account == linkedId` | `push-reset` | `pushSignedOutReset`: `replace(local, expected=account)` → link; `404/405` → `roll` → adopt rolled ID; `409` → re-evaluate with the new current; `409` without current → reserve again; `429` → wait `retry_after_seconds` | `row 2 — …` (replace, 404, 405, 409, 429) |
+| `link` is this account, `local == linkedId`, `account != linkedId` | `adopt` (`reset-elsewhere`) | `adopt()` | `row 3 — reset on web while the phone stays foregrounded…` |
+| Otherwise, local not used | `adopt` (`unused`) | `adopt()` | `row 4 — local never used…` |
+| Otherwise, local used | `choose` | `publishChoice()`; scope `choice` | `row 5 — local used: Choice…` |
+
+`adopt()` = `reconcileAndroidPersonalCompartmentId(account, isCurrent,
+{ kind: "link", accountId }, { expectedLocalId: local })` (serialized,
+stale-account discard, compare-and-set so it never reverts a concurrent reset)
+and then publishes the ID as desired identity; the inproxy owner dispatches it
+and **native readback** is the acknowledgement (sharing surfaces show readback
+only, as in ). Signed-in reset is unchanged (`roll`, adopt) and links the
+rolled ID (`commitDesired(id, isCurrent, accountId)`); a signed-out reset
+commits with `{ kind: "signed-out-reset" }`.
+
+### Choice
+
+`PersonalPairingIdentityChoiceController` (`useHostedPersonalPairingIdentityChoice()`)
+exposes the snapshot (`{ id, revision, accountId, localId, accountCompartmentId,
+keepAvailable, accountLinkChanged }`, in memory only) and operations;
+`ConduitActionsProvider` opens `PersonalPairingIdentityChoiceModal`
+(`src/components/identity/`) as a ModalStore entry when no other modal is open.
+
+- **Use your account's link** → `adoptAccountLink` commits + links the
+  account's ID (not published by the sync), the provider publishes it
+  (`publishDesired`, the reset's path) and waits for native readback of it
+  (newer revision, `persisted`/`applied`, 45 s); only then `complete` and the
+  toast. Timeout → inline `not-acknowledged`, retryable (a retry finds the
+  commit done and waits again).
+- **Keep this phone's link** → `replace(local, expected=account)` with one
+  `Idempotency-Key` per prompt revision; success links local (station
+  unchanged), refreshes the Cloud snapshot, toast. `409` with a different
+  current → the prompt updates (`accountLinkChanged`, new expected ID, new
+  key) and asks again; `409` equal to local or without current (reserve then
+  succeeds) → kept. `404/405` → `keepAvailable: false` for the session (offer
+  account link or later). `429` → inline, Keep disabled for
+  `retry_after_seconds`.
+- **Decide later** (also idle scrim/Escape/Back) → closes unresolved: no sync,
+  station keeps local, foregrounds skip until the next session start.
+- Pending: nothing dismisses it, duplicate taps blocked, 400 ms minimum,
+  failures inline and retryable. A vanished prompt (sign-out, account change,
+  `stale`) closes without a toast.
+
+### HCB contract and degraded behaviour
+
+`POST /v1/account/personal-compartment-id/replace` (hosted-conduit
+`spec/protocol.md`): bearer, `Idempotency-Key`, body
+`{ personal_compartment_id, expected_personal_compartment_id }`; success as
+roll (`personal_compartment_id`, optional `previous_personal_compartment_id`,
+`hosted_personal_station_restart`, `poll_after_seconds`; unknown fields
+ignored); `409 personal_compartment_id_conflict` with
+`current_personal_compartment_id` (omitted when the account has none); `429
+personal_compartment_id_rate_limited` with `retry_after_seconds` (shared with
+roll); idempotency scoped per endpoint. Client:
+`createHostedPersonalCompartmentIdClient` (`src/hosted/apiClient.ts`) →
+`HostedPersonalCompartmentIdConflictError` /
+`HostedApiClientRequestError(409, personal_compartment_id_conflict)` /
+`HostedPersonalCompartmentIdReplaceUnsupportedError` (`404`/`405`) /
+`HostedPersonalCompartmentIdRateLimitedError`.
+
+Against an HCB without `replace`: a signed-out reset push falls back to
+`roll` (the device adopts the rolled ID, so the pre-reset link still dies);
+Keep is reported unavailable. Nothing fails sign-in or sync; errors retry with
+payload-free diagnostics. Released app versions never call `replace` and keep
+converging by adopting the reserve `409`.
+
+### Privacy
+
+IDs and links never appear in logs, diagnostics, errors or reports
+(`timedLog` messages are static; error messages carry reasons only). The
+Choice snapshot is in memory; the record lives in SecureStore. Lab/test
+fixtures use redacted IDs.
+
 Dependencies: `src/hosted/contracts.ts`, `src/hosted/sessionQueries.ts`,
-`src/hosted/personalPairing.ts`, `src/pairing/reset.ts`,
+`src/hosted/personalPairing.ts`, `src/hosted/personalCompartmentSync.ts`,
+`src/hosted/apiClient.ts`, `src/pairing/identitySync.ts`, `src/pairing/reset.ts`,
 `src/personalCompartmentId.ts`, `src/inproxy/types.ts`,
 `modules/expo-psiphon-tunnel-core/index.ts`, existing proxy-state AIDL callbacks.
