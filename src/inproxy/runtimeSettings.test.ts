@@ -40,6 +40,7 @@ function harness(station: "RUNNING" | "STOPPED" | "UNKNOWN" = "RUNNING") {
             guard.persisted();
             const dispatchPermission = guard.check();
             if (dispatchPermission !== "current") return dispatchPermission;
+            guard.dispatching();
             if (fail)
                 throw new Error("private adapter failure must not reach UI");
             dispatched.push(params);
@@ -280,6 +281,64 @@ it("requires consent if a stopped station becomes running before dispatch", asyn
     h.owner.confirm();
     await flush();
     expect(h.dispatched).toHaveLength(1);
+});
+
+it("cancel restores the old baseline when a completed write still needs new restart consent", async () => {
+    const h = harness("STOPPED");
+    const blocked = deferred();
+    h.delayStorage(blocked.promise);
+    h.owner.release({ maxClients: 3 });
+    h.owner.observe("RUNNING");
+    blocked.resolve();
+    await flush();
+    expect(h.owner.getSnapshot()).toMatchObject({
+        phase: "confirming",
+        baseline: { maxClients: parameters.maxClients },
+        persisted: { maxClients: 3 },
+    });
+    h.owner.cancel();
+    expect(h.owner.getSnapshot()).toMatchObject({
+        phase: "idle",
+        desired: { maxClients: parameters.maxClients },
+        baseline: { maxClients: parameters.maxClients },
+        dirty: false,
+        error: null,
+    });
+    expect(h.persisted.map((p) => p.maxClients)).toEqual([3]);
+    expect(h.dispatched).toEqual([]);
+    expect(h.owner.release({ maxClients: 3 })).toBe("confirmation-required");
+});
+
+it.each(["selection-failed", "restart-failed"] as const)(
+    "keeps %s retryable after a declined retry confirmation",
+    (failure) => {
+        const h = harness();
+        if (failure === "selection-failed") h.owner.selectionFailed();
+        else h.owner.restartFailed();
+        expect(h.owner.release()).toBe("confirmation-required");
+        h.owner.cancel();
+        expect(h.owner.getSnapshot()).toMatchObject({
+            error: failure,
+            dirty: false,
+            phase: "idle",
+        });
+        expect(h.owner.release()).toBe("confirmation-required");
+        h.owner.cancel();
+        // An intervening invalid draft must not erase an outstanding apply failure either.
+        expect(h.owner.release({ maxClients: 0 })).toBe("invalid");
+        h.owner.cancel();
+        expect(h.owner.getSnapshot().error).toBe(failure);
+        expect(h.owner.release()).toBe("confirmation-required");
+        expect(h.effects).toEqual([]);
+    },
+);
+
+it("cancel clears an invalid draft without inventing a retry failure", () => {
+    const h = harness();
+    h.owner.release({ maxClients: 0 });
+    h.owner.cancel();
+    expect(h.owner.getSnapshot().error).toBeNull();
+    expect(h.owner.release()).toBe("no-op");
 });
 
 it("surfaces dispatch failure as retryable, preserving persisted vs dispatched distinction", async () => {

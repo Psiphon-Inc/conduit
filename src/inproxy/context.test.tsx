@@ -796,6 +796,151 @@ it("makes failed hydration writes retryable using the validated loaded baseline"
     }
 });
 
+it("keeps cancelled running controls old while a race-written configuration remains the next app-start candidate", async () => {
+    await AsyncStorage.clear();
+    const native = recordingNativeDispatch();
+    const h = await mountRuntimeProvider(native.nativeModule);
+    const baseline = h.context.inproxyParameters;
+    const dispatchCount = native.dispatched.length;
+    const originalSet = jest
+        .mocked(AsyncStorage.setItem)
+        .getMockImplementation();
+    if (!originalSet) throw new Error("Runtime test storage unavailable");
+    let finishWrite = () => {};
+    const blocked = new Promise<void>((resolve) => {
+        finishWrite = resolve;
+    });
+    const setItem = jest
+        .mocked(AsyncStorage.setItem)
+        .mockImplementationOnce(async (key, value) => {
+            await blocked;
+            return originalSet(key, value);
+        });
+    const starts: InproxyParameters[] = [];
+    native.nativeModule.toggleInProxy = async (params) => {
+        starts.push(params);
+    };
+    try {
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "STOPPED", networkState: null },
+            });
+            expect(h.owner.release({ maxClients: 6 })).toBe("queued");
+        });
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "RUNNING", networkState: "HAS_INTERNET" },
+            });
+            finishWrite();
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "confirming",
+            baseline: { maxClients: baseline.maxClients },
+            desired: { maxClients: 6 },
+            persisted: { maxClients: 6 },
+        });
+        expect(h.context.inproxyParameters).toEqual(baseline);
+        await act(async () => {
+            h.owner.cancel();
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "idle",
+            baseline: { maxClients: baseline.maxClients },
+            desired: { maxClients: baseline.maxClients },
+            dirty: false,
+            error: null,
+        });
+        expect(h.context.inproxyParameters).toEqual(baseline);
+        expect(native.dispatched).toHaveLength(dispatchCount);
+        expect(
+            await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
+        ).toBe("6");
+        await act(async () => {
+            expect(h.owner.release({ maxClients: 6 })).toBe(
+                "confirmation-required",
+            );
+            h.owner.cancel();
+        });
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "STOPPED", networkState: null },
+            });
+            await h.context.toggleInproxy();
+        });
+        expect(starts).toEqual([{ ...baseline, maxClients: 6 }]);
+        expect(h.context.inproxyParameters).toEqual(starts[0]);
+        expect(h.owner.getSnapshot().baseline.maxClients).toBe(6);
+        expect(
+            await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
+        ).toBe("6");
+    } finally {
+        finishWrite();
+        await h.dispose();
+        setItem.mockReset().mockImplementation(originalSet);
+        await AsyncStorage.clear();
+    }
+});
+
+it("surfaces a storage read failure with a validated default baseline and no automatic write or dispatch", async () => {
+    await AsyncStorage.clear();
+    await AsyncStorage.setItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY, "6");
+    const originalGet = jest
+        .mocked(AsyncStorage.getItem)
+        .getMockImplementation();
+    if (!originalGet) throw new Error("Runtime test storage unavailable");
+    const getItem = jest
+        .mocked(AsyncStorage.getItem)
+        .mockRejectedValueOnce(new Error("storage read unavailable"));
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    const native = recordingNativeDispatch();
+    const h = await mountRuntimeProvider(native.nativeModule);
+    try {
+        expect(h.owner.getSnapshot()).toMatchObject({
+            ready: true,
+            phase: "failed",
+            error: "selection-failed",
+            persisted: null,
+            baseline: { maxClients: 2, maxPersonalClients: 5 },
+        });
+        expect(h.context.inproxyParameters).toMatchObject({
+            maxClients: 2,
+            maxPersonalClients: 5,
+            personalCompartmentId:
+                "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
+        });
+        expect(native.dispatched).toEqual([]);
+        expect(
+            await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
+        ).toBe("6");
+        expect(native.diagnostics.join(" ")).toContain(
+            "Runtime settings load failed",
+        );
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "STOPPED", networkState: null },
+            });
+            expect(h.owner.release()).toBe("queued");
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "dispatched",
+            error: null,
+        });
+        expect(native.dispatched[0]).toEqual(h.context.inproxyParameters);
+        expect(
+            await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
+        ).toBe("2");
+    } finally {
+        await h.dispose();
+        getItem.mockReset().mockImplementation(originalGet);
+        errorLog.mockRestore();
+        await AsyncStorage.clear();
+    }
+});
+
 it.each([
     { platform: "ios", error: new Error("unimplemented") },
     {

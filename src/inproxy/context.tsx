@@ -136,6 +136,9 @@ export function InproxyProvider({
     // persisting them in AsyncStorage.
     const [inproxyParameters, setInproxyParameters] =
         useState<InproxyParameters>(getDefaultInproxyParameters());
+    // Storage can advance while a running station still needs restart consent.
+    // Keep app-start parameters separate from the running control baseline.
+    const nextStartParametersRef = useRef(inproxyParameters);
 
     // This provider makes use of react-query to track the data emitted by the
     // native module. When an event is received, the provider updates the query
@@ -553,9 +556,33 @@ export function InproxyProvider({
             if (revision === parameterSelectionRevisionRef.current) {
                 await selectInproxyParameters(storedInproxyParameters);
             }
-        } catch (error) {
+        } catch {
+            if (revision !== parameterSelectionRevisionRef.current) return;
+            const personalCompartmentId =
+                androidPersonalCompartmentId ?? undefined;
+            const fallback = InproxyParametersSchema.safeParse({
+                ...getDefaultInproxyParameters(),
+                privateKey: keyPairToBase64nopad(conduitKeyPair.data),
+                personalCompartmentId,
+                maxPersonalClients: personalCompartmentId
+                    ? resolveMaxPersonalClients(
+                          null,
+                          DEFAULT_INPROXY_MAX_CLIENTS,
+                      )
+                    : 0,
+            });
+            if (fallback.success) {
+                nextStartParametersRef.current = fallback.data;
+                setInproxyParameters(fallback.data);
+                runtimeSettings.replaceBaseline(fallback.data, {
+                    persisted: false,
+                });
+            }
+            runtimeSettings.selectionFailed();
             logErrorToDiagnostic(
-                wrapError(error, "Failed to load inproxy parameters"),
+                new Error(
+                    "Runtime settings load failed; defaults are available for retry",
+                ),
             );
         }
     }
@@ -582,6 +609,7 @@ export function InproxyProvider({
                 // A valid loaded configuration is a safe retry candidate even when
                 // its migration/write failed. Do not claim that write completed.
                 setInproxyParameters(parsed.data);
+                nextStartParametersRef.current = parsed.data;
                 runtimeSettings.replaceBaseline(parsed.data, {
                     persisted: false,
                 });
@@ -663,16 +691,18 @@ export function InproxyProvider({
         if (revision !== parameterSelectionRevisionRef.current)
             return "superseded";
         if (guard?.check() === "superseded") return "superseded";
+        nextStartParametersRef.current = params;
         guard?.persisted();
-        // Full JS persistence is the baseline for next start, including after a
-        // failed restart. The runtime owner separately exposes dispatch/readback.
+        const dispatchPermission = guard?.check() ?? "current";
+        if (dispatchPermission !== "current") return dispatchPermission;
+        // Only a permitted dispatch may move the running control baseline. A
+        // write awaiting consent is still stored for the next app-initiated start.
+        guard?.dispatching();
         setInproxyParameters(params);
         if (!guard) {
             // Loaded/identity-selected values are JS configuration, not a native acknowledgement.
             runtimeSettings.replaceBaseline(params);
         }
-        const dispatchPermission = guard?.check() ?? "current";
-        if (dispatchPermission !== "current") return dispatchPermission;
         let timeout: ReturnType<typeof setTimeout> | undefined;
         try {
             await Promise.race([
@@ -741,8 +771,15 @@ export function InproxyProvider({
         // proxy; clear it when toggling off.
         armedForActivationSoundRef.current =
             lastInproxyStatusRef.current !== "RUNNING";
+        const startParameters = nextStartParametersRef.current;
+        if (lastInproxyStatusRef.current === "STOPPED") {
+            setInproxyParameters(startParameters);
+            runtimeSettings.replaceBaseline(startParameters, {
+                persisted: false,
+            });
+        }
         try {
-            await ConduitModule.toggleInProxy(inproxyParameters);
+            await ConduitModule.toggleInProxy(startParameters);
             timedLog(`ConduitModule.toggleInProxy(...) invoked`);
         } catch (error) {
             if (

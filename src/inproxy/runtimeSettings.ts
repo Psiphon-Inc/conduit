@@ -13,7 +13,10 @@ export type RuntimeSettingsValues = Readonly<
 /** Selection guards are checked before storage and again immediately before native dispatch. */
 export interface RuntimeSelectionGuard {
     check(): "current" | "superseded" | "confirmation-required";
+    /** Record storage completion without granting restart consent or changing the control baseline. */
     persisted(): void;
+    /** Advance the baseline only after the final consent check permits dispatch. */
+    dispatching(): void;
 }
 
 /** Dispatch acknowledgement is deliberately not an effective numeric-limit acknowledgement. */
@@ -96,6 +99,7 @@ export class InproxyRuntimeSettings {
     private active: RuntimeEdit | null = null;
     private latestPairingRevision = -1;
     private disposed = false;
+    private applyError: "selection-failed" | "restart-failed" | null = null;
 
     constructor(
         parameters: InproxyParameters,
@@ -125,7 +129,7 @@ export class InproxyRuntimeSettings {
             this.listeners.delete(listener);
         };
     };
-    /** Numeric baseline is last loaded/persisted JS configuration, not native numeric readback. */
+    /** Baseline is loaded or dispatch-permitted JS configuration, not native numeric readback. */
     getSnapshot = (): RuntimeSettingsSnapshot => this.snapshot;
 
     private publish(update: Partial<RuntimeSettingsSnapshot>) {
@@ -150,6 +154,7 @@ export class InproxyRuntimeSettings {
         ++this.draftVersion;
         this.pending = null;
         this.parameters = { ...params };
+        this.applyError = null;
         const baseline = runtimeValues(params);
         this.publish({
             baseline,
@@ -184,7 +189,7 @@ export class InproxyRuntimeSettings {
         if (sameRuntimeValues(desired, this.snapshot.desired)) return;
         ++this.draftVersion;
         if (this.snapshot.phase === "confirming") this.pending = null;
-        this.publish({ desired, phase: "editing", error: null });
+        this.publish({ desired, phase: "editing", error: this.applyError });
     }
 
     /** Release a drag or press Save; unknown/running stations always require explicit consent. */
@@ -214,8 +219,7 @@ export class InproxyRuntimeSettings {
         }
         if (
             sameRuntimeValues(desired, this.snapshot.baseline) &&
-            this.snapshot.error !== "selection-failed" &&
-            this.snapshot.error !== "restart-failed" &&
+            this.applyError === null &&
             !this.active
         ) {
             this.publish({
@@ -233,7 +237,7 @@ export class InproxyRuntimeSettings {
         };
         this.publish({
             desired: runtimeValues(parsed.data),
-            error: null,
+            error: this.applyError,
             restartConfirmed: false,
         });
         if (this.snapshot.station !== "STOPPED") {
@@ -266,7 +270,7 @@ export class InproxyRuntimeSettings {
         this.publish({
             desired: this.snapshot.baseline,
             phase: "idle",
-            error: null,
+            error: this.applyError,
         });
     }
 
@@ -292,14 +296,16 @@ export class InproxyRuntimeSettings {
     restartFailed(): void {
         ++this.version;
         this.pending = null;
-        this.publish({ phase: "failed", error: "restart-failed" });
+        this.applyError = "restart-failed";
+        this.publish({ phase: "failed", error: this.applyError });
     }
 
     /** Surface low-level hydration/identity selection failure without fabricating an acknowledgement. */
     selectionFailed(): void {
         ++this.version;
         this.pending = null;
-        this.publish({ phase: "failed", error: "selection-failed" });
+        this.applyError = "selection-failed";
+        this.publish({ phase: "failed", error: this.applyError });
     }
 
     /** Invalidate work on provider teardown, without attempting to undo native work. */
@@ -335,12 +341,19 @@ export class InproxyRuntimeSettings {
                           ? "confirmation-required"
                           : "current",
                 persisted: () => {
-                    if (current()) {
+                    if (current())
+                        this.publish({ persisted: runtimeValues(edit.params) });
+                },
+                dispatching: () => {
+                    if (
+                        current() &&
+                        (edit.confirmed || this.snapshot.station === "STOPPED")
+                    ) {
                         this.parameters = edit.params;
                         const baseline = runtimeValues(edit.params);
-                        // Retain the stored configuration even if restart fails or
-                        // dispatch times out. It is not an effective-limit claim.
-                        this.publish({ persisted: baseline, baseline });
+                        // Keep this permitted selection on later dispatch/restart
+                        // failure, but never promote a write awaiting new consent.
+                        this.publish({ baseline });
                     }
                 },
             });
@@ -349,17 +362,19 @@ export class InproxyRuntimeSettings {
                     this.pending = edit;
                     this.publish({ phase: "confirming" });
                 } else if (result === "unsupported") {
-                    this.publish({
-                        phase: "failed",
-                        error: "selection-failed",
-                    });
+                    this.selectionFailed();
                 } else if (result === "dispatched") {
                     this.parameters = edit.params;
                     const baseline = runtimeValues(edit.params);
                     const draftUnchanged =
                         edit.draftVersion === this.draftVersion;
+                    this.applyError = null;
                     this.publish({
                         baseline,
+                        error:
+                            !draftUnchanged && this.snapshot.error === "invalid"
+                                ? "invalid"
+                                : null,
                         ...(draftUnchanged
                             ? {
                                   desired: baseline,
@@ -372,8 +387,7 @@ export class InproxyRuntimeSettings {
             }
         } catch {
             // Do not expose raw native/storage errors: they may contain private identity.
-            if (current())
-                this.publish({ phase: "failed", error: "selection-failed" });
+            if (current()) this.selectionFailed();
         } finally {
             this.active = null;
             void this.drain();

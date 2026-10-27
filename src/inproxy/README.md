@@ -17,7 +17,11 @@ callers; the runtime owner uses a private selection adapter that propagates fail
 into `state.error`. No user control should infer success from the legacy promise.
 If a hydration write fails after valid stored parameters were read, those validated
 parameters remain a ready retry baseline; `persisted` is not advanced by the failed
-write. iOS and `ERR_UNIMPLEMENTED`/`InproxyUnsupportedError` dispatches remain
+write. A storage **read** failure exposes `selection-failed` with a validated default
+baseline using the current private key/compartment ID and core-safe Personal count.
+It does not write defaults or dispatch automatically: existing storage remains
+untouched until the user explicitly saves/retries or starts with those defaults.
+iOS and `ERR_UNIMPLEMENTED`/`InproxyUnsupportedError` dispatches remain
 informational at hydration, without a launch-time error diagnostic.
 Web has no local runtime controls or native bridge; this hook is native-only.
 
@@ -34,6 +38,9 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   cannot reopen a confirmation after the station starts. An older write already
   in progress may still finish on disk (loaded on subsequent hydration); cancellation
   does not roll back that write or an already-delivered native intent.
+  Cancellation clears an invalid draft error, but retains any outstanding
+  `selection-failed`/`restart-failed` error, including across a declined retry
+  confirmation, so retry is not mistaken for a no-op.
 - `state.dirty`, `state.phase`, `state.error` and `state.ready` drive UI. Errors
   are `invalid`, `selection-failed` or `restart-failed`; correct the input or call
   `release()` again to retry. Never show a success toast/sound on `queued` or
@@ -56,9 +63,10 @@ stopped or stop-requested. No Cloud operations are involved.
 ### What the states actually prove
 
 - **Desired**: staged numeric values, potentially invalid while dragging.
-- **Baseline**: last loaded/persisted JS configuration used to restore controls.
-  Full current writes advance both the provider and owner baseline **before** native
-  dispatch. A restart failure keeps these persisted values for retry/next start,
+- **Baseline**: last loaded or dispatch-permitted JS configuration used to restore
+  controls. After a full current write, both provider and owner baseline advance
+  **only if dispatch is permitted** (confirmed or the station is still stopped).
+  A restart failure keeps these permitted values for retry/next start,
   rather than reverting controls to old limits while disk/native retain new ones.
   It is not a measured effective numeric limit.
 - **Persisted**: full JS AsyncStorage write completed. This is separate from native
@@ -83,10 +91,20 @@ Late promise resolution/rejection cannot publish old values over a newer retry.
 The deadline does not cancel a native intent or prove whether it applied, and is
 not a timeout for local storage I/O. No success is inferred from the timeout or
 from a status event while waiting.
+Background suspension/scheduling can make the JS deadline fire late or early
+relative to native work/readback; it is not a native execution deadline.
 
 Consent is rechecked before storage and immediately before dispatch. If a stopped
 station becomes running during storage, dispatch waits for confirmation; JS
 storage may already contain the desired values, but no restart was dispatched.
+In this case only the `persisted` marker and the provider's separate next-app-start
+candidate advance. The running controls/provider `inproxyParameters` retain their
+pre-edit baseline. Cancel restores that baseline with `dirty: false`, while storage
+still holds the requested values; releasing the same edit again requires consent,
+not a no-op. **No storage rollback is performed on cancel.** The next app-initiated
+start passes the stored candidate, and an explicit start from STOPPED promotes it
+to the control baseline. Native starts using only their last native configuration
+cannot see the JS-only write until the app supplies it in a start/change intent.
 Neither an in-flight storage write nor a native intent can be recalled. Native
 state may race the last JS observation; the current bridge cannot provide an
 atomic check-and-apply or a numeric acknowledgement. Tests prove ordering and
