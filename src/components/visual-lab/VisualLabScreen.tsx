@@ -48,6 +48,10 @@ import {
     DashboardStatesLab,
 } from "@/src/components/visual-lab/DashboardStatesPreview";
 import { HomeStatesPreview } from "@/src/components/visual-lab/HomeStatesPreview";
+import {
+    PAIRING_STATES_SCENARIO_ID,
+    PairingStatesLab,
+} from "@/src/components/visual-lab/PairingStatesPreview";
 import { UxFoundationsPreview } from "@/src/components/visual-lab/UxFoundationsPreview";
 import { palette } from "@/src/styles";
 
@@ -371,6 +375,8 @@ export function VisualLabScreen() {
     if (scenarioId === DASHBOARD_STATES_SCENARIO_ID) {
         return <DashboardStatesLab skinId={skinId} ready={ready} />;
     }
+    if (scenarioId === PAIRING_STATES_SCENARIO_ID)
+        return <PairingStatesLab skinId={skinId} ready={ready} />;
     if (!scenario) {
         return (
             <div style={{ ...CONTROL_STYLE, padding: 24, color: "#fff" }}>
