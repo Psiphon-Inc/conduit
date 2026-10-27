@@ -192,6 +192,7 @@ export function PersonalPairingScreen({
                             link={pairing.link}
                             size={qrSize}
                             testID="pairing-page"
+                            onRevealed={pairing.markQRRevealed}
                         />
                     </View>
                 </AccountGroup>

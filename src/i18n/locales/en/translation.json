@@ -1443,6 +1443,74 @@
         "string": "Your account changed during the reset. Try again.",
         "developer_comment": "Inline error in the reset confirmation when the user signed in or out while the reset was running."
     },
+    "IDENTITY_CHOICE_TITLE_I18N": {
+        "string": "Choose your pairing link",
+        "developer_comment": "Title of a dialog shown after sign-in when this phone's personal pairing link differs from the one saved on the user's Conduit account. A pairing link lets friends connect to the user's Conduit station."
+    },
+    "IDENTITY_CHOICE_BODY_I18N": {
+        "string": "This phone and your Conduit account have different pairing links. Choose one for both.",
+        "developer_comment": "Body of the pairing link choice dialog. 'Both' means this phone and the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_LABEL_I18N": {
+        "string": "Use your account’s link",
+        "developer_comment": "Button and heading in the pairing link choice dialog: this phone switches to the pairing link saved on the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_DETAIL_I18N": {
+        "string": "This phone switches to it. This phone’s current link stops working.",
+        "developer_comment": "Shown under the heading 'Use your account's link' in the pairing link choice dialog; 'it' is the account's link."
+    },
+    "IDENTITY_CHOICE_KEEP_LABEL_I18N": {
+        "string": "Keep this phone’s link",
+        "developer_comment": "Button and heading in the pairing link choice dialog: the Conduit account switches to this phone's pairing link."
+    },
+    "IDENTITY_CHOICE_KEEP_DETAIL_I18N": {
+        "string": "Other phones on your account and your Cloud station switch to it. Your account’s old link stops working.",
+        "developer_comment": "Shown under the heading 'Keep this phone's link' in the pairing link choice dialog; 'it' is this phone's link. 'Cloud station' is the user's Conduit Cloud station, if they have one."
+    },
+    "IDENTITY_CHOICE_RESTART_NOTE_I18N": {
+        "string": "Your station is on, so this restarts it and disconnects anyone connected now.",
+        "developer_comment": "Shown under 'Use your account's link' only while this phone's station is running with people connected; 'this' means switching to the account's link."
+    },
+    "IDENTITY_CHOICE_LATER_LABEL_I18N": {
+        "string": "Decide later",
+        "developer_comment": "Button in the pairing link choice dialog that closes it without changing anything."
+    },
+    "IDENTITY_CHOICE_LATER_DETAIL_I18N": {
+        "string": "Decide later changes nothing for now. You’ll be asked again when Conduit next starts or you sign in.",
+        "developer_comment": "Explains 'Decide later' in the pairing link choice dialog."
+    },
+    "IDENTITY_CHOICE_CHANGED_I18N": {
+        "string": "Your account’s link changed just now. Choose again.",
+        "developer_comment": "Notice in the pairing link choice dialog when the account's link was changed elsewhere while the user was choosing."
+    },
+    "IDENTITY_CHOICE_KEEP_UNAVAILABLE_I18N": {
+        "string": "Keeping this phone’s link isn’t available right now. You can use your account’s link or decide later.",
+        "developer_comment": "Notice in the pairing link choice dialog when the server does not support keeping this phone's link."
+    },
+    "IDENTITY_CHOICE_RATE_LIMITED_I18N": {
+        "string": "Your account’s link was changed a moment ago. Try again in a minute.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the server only allows one link change per minute."
+    },
+    "IDENTITY_CHOICE_FAILED_I18N": {
+        "string": "Your choice wasn’t saved. Check your connection and try again.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the request to the server failed."
+    },
+    "IDENTITY_CHOICE_NOT_SAVED_I18N": {
+        "string": "This phone couldn’t save your choice. Try again.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the phone could not store the link."
+    },
+    "IDENTITY_CHOICE_NOT_CONFIRMED_I18N": {
+        "string": "This phone hasn’t switched to your account’s link yet. Try again in a moment.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the station did not confirm the new link in time."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_TOAST_I18N": {
+        "string": "This phone now uses your account’s link",
+        "developer_comment": "Confirmation message after the user chose 'Use your account's link'."
+    },
+    "IDENTITY_CHOICE_KEEP_TOAST_I18N": {
+        "string": "Your account now uses this phone’s link",
+        "developer_comment": "Confirmation message after the user chose 'Keep this phone's link'."
+    },
     "HOSTED_CLOUD_ON_TOAST_I18N": {
         "string": "Conduit Cloud is on",
         "developer_comment": "Toast after a Conduit Cloud purchase completed successfully."

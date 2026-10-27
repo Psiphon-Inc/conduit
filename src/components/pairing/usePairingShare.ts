@@ -31,6 +31,7 @@ import {
     type PairingShareOutput,
     buildPairingShareOutput,
 } from "@/src/pairing/token";
+import { markPersonalPairingLinkUsed } from "@/src/personalCompartmentId";
 import { playSound } from "@/src/sound";
 
 export interface PairingLanguageOption {
@@ -68,6 +69,12 @@ export interface PairingShare {
     selectLanguage(code: string): void;
     copy(): Promise<void>;
     share(): Promise<void>;
+    /**
+     * Call when the QR code of `link` is revealed: like Copy and Share it
+     * marks the link used, so a later account sync asks before
+     * replacing it.
+     */
+    markQRRevealed(): void;
     /** Inline notice from the last action (not ready / invalid name / share fallback). */
     readonly notice: string | null;
 }
@@ -78,7 +85,9 @@ export interface PairingShare {
  * acknowledged identity from `useConduitActions()`; null disables sharing.
  * Copy writes the link and toasts “Pairing link copied”; Share opens the
  * system sheet with the message in the chosen language (persisted), falling
- * back to copying the raw token with an inline notice.
+ * back to copying the raw token with an inline notice. Copy, Share and QR
+ * reveal mark the shared ID used (`markPersonalPairingLinkUsed`; Android
+ * only, never fails the action).
  */
 export function usePairingShare({
     personalCompartmentId,
@@ -147,6 +156,7 @@ export function usePairingShare({
         const current = currentOutput();
         if (!current) return;
         await Clipboard.setStringAsync(current.wrapperUrl ?? current.deepLink);
+        void markPersonalPairingLinkUsed(personalCompartmentId);
         playSound("copyToClipboard");
         setNotice(null);
         showToast(t("PAIRING_LINK_COPIED_I18N.string"));
@@ -160,12 +170,16 @@ export function usePairingShare({
         );
         try {
             // The system sheet opens over the current screen/modal and returns to it.
-            await Share.share({
+            const result = await Share.share({
                 message: `${message}\n\n${current.wrapperUrl ?? current.deepLink}`,
             });
+            // iOS reports a dismissed sheet; Android always reports shared.
+            if (result?.action !== Share.dismissedAction)
+                void markPersonalPairingLinkUsed(personalCompartmentId);
             setNotice(null);
         } catch {
             await Clipboard.setStringAsync(current.rawToken);
+            void markPersonalPairingLinkUsed(personalCompartmentId);
             playSound("copyToClipboard");
             setNotice(t("SHARE_UNAVAILABLE_TOKEN_COPIED_I18N.string"));
         }
@@ -184,6 +198,9 @@ export function usePairingShare({
         selectLanguage,
         copy,
         share,
+        markQRRevealed: () => {
+            if (output) void markPersonalPairingLinkUsed(personalCompartmentId);
+        },
         notice,
     };
 }

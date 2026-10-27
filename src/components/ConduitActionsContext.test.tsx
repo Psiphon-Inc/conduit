@@ -41,8 +41,9 @@ jest.mock("expo-haptics", () => ({
     impactAsync: jest.fn(),
 }));
 
+const mockModal = { openModal: jest.fn(), isOpen: false };
 jest.mock("@/src/components/ModalStore", () => ({
-    useModal: () => ({ openModal: jest.fn() }),
+    useModal: () => mockModal,
 }));
 
 jest.mock("@/src/components/PersonalPairingShareModal", () => ({
@@ -66,11 +67,27 @@ const mockEnv = {
     baseUrl: "",
     initialSessionResolved: true,
 };
+const mockChoiceState: {
+    snapshot: unknown;
+    listeners: Set<() => void>;
+} = { snapshot: null, listeners: new Set() };
+const mockIdentityChoice = {
+    getSnapshot: () => mockChoiceState.snapshot,
+    subscribe: (listener: () => void) => {
+        mockChoiceState.listeners.add(listener);
+        return () => mockChoiceState.listeners.delete(listener);
+    },
+    adoptAccountLink: jest.fn(),
+    keepDeviceLink: jest.fn(),
+    decideLater: jest.fn(),
+    complete: jest.fn(),
+};
 jest.mock("@/src/hosted/experience/hooks", () => ({
     useHostedExperienceState: jest.fn(),
     useHostedExperienceActions: () => mockHostedActions,
     useHostedExperienceInitialSessionResolved: () =>
         mockEnv.initialSessionResolved,
+    useHostedPersonalPairingIdentityChoice: () => mockIdentityChoice,
 }));
 jest.mock("@/src/hosted/config", () => ({
     readHostedRuntimeConfig: () => ({ baseUrl: mockEnv.baseUrl }),
@@ -88,7 +105,11 @@ jest.mock("@/src/inproxy/context", () => ({
 
 jest.mock("@/src/personalCompartmentId", () => ({
     reconcileAndroidPersonalCompartmentId: jest.fn(async () => "committed"),
+    markPersonalPairingLinkUsed: jest.fn(async () => {}),
 }));
+const { markPersonalPairingLinkUsed } = jest.requireMock(
+    "@/src/personalCompartmentId",
+) as { markPersonalPairingLinkUsed: jest.Mock };
 
 const mockedUseHostedExperienceState =
     useHostedExperienceState as jest.MockedFunction<
@@ -97,6 +118,9 @@ const mockedUseHostedExperienceState =
 
 describe("ConduitActionsProvider", () => {
     afterEach(() => {
+        mockChoiceState.snapshot = null;
+        mockChoiceState.listeners.clear();
+        mockModal.isOpen = false;
         mockEnv.baseUrl = "";
         mockEnv.initialSessionResolved = true;
         mockInproxy.inproxyParameters = { personalCompartmentId: undefined };
@@ -145,6 +169,8 @@ describe("ConduitActionsProvider", () => {
         expect(contextValue.personalCompartmentId).toBeNull();
         expect(contextValue.isPersonalPairingPreparing).toBe(true);
         expect(contextValue.isPersonalPairingShareReady).toBe(false);
+        // is Android only: no local link to mark used.
+        expect(markPersonalPairingLinkUsed).not.toHaveBeenCalled();
     });
 
     it("uses the hosted snapshot personal compartment ID on iOS once it is ready", () => {
@@ -260,6 +286,120 @@ describe("ConduitActionsProvider", () => {
             expect(contextValue.canResetPersonalPairingLink).toBe(true);
         });
 
+        it(": native readback `applied` marks the link used; persisted/applying do not", async () => {
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 4,
+                status: "persisted",
+                personalCompartmentId: OLD,
+            });
+            renderProvider(queryClient);
+            await act(flushNotifications);
+            expect(markPersonalPairingLinkUsed).not.toHaveBeenCalled();
+            await act(async () => {
+                queryClient.setQueryData(
+                    NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                    {
+                        revision: 5,
+                        status: "applied",
+                        personalCompartmentId: OLD,
+                    },
+                );
+                await flushNotifications();
+            });
+            expect(markPersonalPairingLinkUsed).toHaveBeenCalledWith(OLD);
+        });
+
+        it(": opens the identity Choice once; using the account's link succeeds only on native readback of it", async () => {
+            const ACCOUNT = `${"C".repeat(42)}A`;
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 7,
+                status: "applied",
+                personalCompartmentId: OLD,
+            });
+            queryClient.setQueryData(
+                [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+                OLD,
+            );
+            mockChoiceState.snapshot = {
+                id: 1,
+                revision: 0,
+                accountId: "acct_1",
+                localId: OLD,
+                accountCompartmentId: ACCOUNT,
+                keepAvailable: true,
+                accountLinkChanged: false,
+            };
+            mockIdentityChoice.adoptAccountLink.mockResolvedValue(ACCOUNT);
+            renderProvider(queryClient);
+            await act(flushNotifications);
+            expect(mockModal.openModal).toHaveBeenCalledTimes(1);
+            const [element, options] = mockModal.openModal.mock.calls[0];
+            expect(options).toEqual({
+                dismissible: false,
+                initialFocusTestID: "identity-choice-later",
+            });
+            // The same prompt is not opened twice.
+            await act(async () => {
+                mockChoiceState.listeners.forEach((listener) => listener());
+                await flushNotifications();
+            });
+            expect(mockModal.openModal).toHaveBeenCalledTimes(1);
+
+            let settled = false;
+            const using = element.props.onUseAccountLink().then(() => {
+                settled = true;
+            });
+            await act(flushNotifications);
+            expect(mockIdentityChoice.adoptAccountLink).toHaveBeenCalledWith(1);
+            expect(
+                queryClient.getQueryData([
+                    QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+                ]),
+            ).toBe(ACCOUNT);
+            expect(settled).toBe(false);
+            expect(mockIdentityChoice.complete).not.toHaveBeenCalled();
+            await act(async () => {
+                queryClient.setQueryData(
+                    NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                    {
+                        revision: 8,
+                        status: "applied",
+                        personalCompartmentId: ACCOUNT,
+                    },
+                );
+                await using;
+            });
+            expect(settled).toBe(true);
+            expect(mockIdentityChoice.complete).toHaveBeenCalledWith(1);
+
+            mockIdentityChoice.keepDeviceLink.mockResolvedValue("kept");
+            await expect(element.props.onKeepDeviceLink()).resolves.toBe(
+                "kept",
+            );
+            expect(mockIdentityChoice.keepDeviceLink).toHaveBeenCalledWith(1);
+            expect(mockHostedActions.pollConduitsOnce).toHaveBeenCalled();
+            element.props.onDecideLater();
+            expect(mockIdentityChoice.decideLater).toHaveBeenCalledWith(1);
+        });
+
+        it(": the Choice waits while another modal is open", async () => {
+            mockModal.isOpen = true;
+            mockChoiceState.snapshot = {
+                id: 2,
+                revision: 0,
+                accountId: "acct_1",
+                localId: OLD,
+                accountCompartmentId: OLD,
+                keepAvailable: true,
+                accountLinkChanged: false,
+            };
+            renderProvider(createTestQueryClient());
+            await act(flushNotifications);
+            expect(mockModal.openModal).not.toHaveBeenCalled();
+        });
+
         it("signed-out reset publishes a new desired ID and waits for its readback", async () => {
             const queryClient = createTestQueryClient();
             queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
@@ -314,9 +454,11 @@ describe("ConduitActionsProvider", () => {
                 QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
             ]);
             expect(desired).not.toBe(OLD);
+            // : a signed-out reset is remembered to push on next sign-in.
             expect(reconcileAndroidPersonalCompartmentId).toHaveBeenCalledWith(
                 desired,
                 expect.any(Function),
+                { kind: "signed-out-reset" },
             );
             expect(latestContext!.personalCompartmentId).toBe(desired);
             // No hosted session: nothing is rolled server-side.
@@ -464,7 +606,11 @@ describe("ConduitActionsProvider", () => {
                 expect(fetchMock).toHaveBeenCalledTimes(1);
                 expect(
                     reconcileAndroidPersonalCompartmentId,
-                ).toHaveBeenCalledWith(NEW, expect.any(Function));
+                ).toHaveBeenCalledWith(NEW, expect.any(Function), {
+                    // : a signed-in reset links the rolled ID.
+                    kind: "link",
+                    accountId: "acct_1",
+                });
                 expect(owner.reload).toHaveBeenCalledTimes(
                     expected === "reload" ? 1 : 0,
                 );

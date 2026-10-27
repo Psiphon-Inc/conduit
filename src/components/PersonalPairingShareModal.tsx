@@ -260,6 +260,7 @@ export function PersonalPairingShareModal({
                         link={pairing.link}
                         size={qrSize}
                         testID="pairing-modal"
+                        onRevealed={pairing.markQRRevealed}
                     />
                     {personalCompartmentId == null ? (
                         <Text

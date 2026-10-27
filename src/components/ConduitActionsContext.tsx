@@ -27,6 +27,10 @@ import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShare
 import { RyveClaimModalContent } from "@/src/components/RyveCallToAction";
 import type { ModalSourceRect } from "@/src/components/home/MorphModalPanel";
 import {
+    IDENTITY_CHOICE_LATER_TEST_ID,
+    PersonalPairingIdentityChoiceModal,
+} from "@/src/components/identity/PersonalPairingIdentityChoiceModal";
+import {
     RyveClaimMaterial,
     resolvePreferredRyveName,
 } from "@/src/components/ryveClaim";
@@ -37,6 +41,7 @@ import {
     useHostedExperienceActions,
     useHostedExperienceInitialSessionResolved,
     useHostedExperienceState,
+    useHostedPersonalPairingIdentityChoice,
 } from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import {
@@ -56,14 +61,23 @@ import {
     generatePersonalCompartmentId,
 } from "@/src/pairing/compartmentId";
 import {
+    type PersonalPairingIdentityChoiceController,
+    PersonalPairingIdentityChoiceError,
+} from "@/src/pairing/identitySync";
+import {
+    ANDROID_RESET_ACK_TIMEOUT_MS,
     type NativePairingObserver,
     type PersonalPairingResetAttempt,
     PersonalPairingResetError,
     type PersonalPairingResetScope,
     resetAndroidPersonalPairing,
     resetHostedPersonalPairing,
+    waitForNativePairingAcknowledgement,
 } from "@/src/pairing/reset";
-import { reconcileAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
+import {
+    markPersonalPairingLinkUsed,
+    reconcileAndroidPersonalCompartmentId,
+} from "@/src/personalCompartmentId";
 
 export interface ConduitActionsContextValue {
     /** Open the Ryve claim modal for a given claim material */
@@ -131,6 +145,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     const state = useHostedExperienceState();
     const hostedActions = useHostedExperienceActions();
     const initialSessionResolved = useHostedExperienceInitialSessionResolved();
+    const identityChoice = useHostedPersonalPairingIdentityChoice();
     const inproxy = useInproxyContext();
     // The native runtime owner (absent on web); read directly rather than via
     // `useInproxyRuntimeSettings()`, which throws where no owner is mounted.
@@ -212,6 +227,54 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         };
     });
 
+    /**
+     * Publishes desired Android identity to the inproxy owner, which
+     * re-hydrates and dispatches it (the hosted-reconciliation path). Shared
+     * by the reset and the Choice.
+     */
+    const publishDesired = React.useCallback(
+        async (id: PersonalCompartmentId) => {
+            const desiredKey = [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID];
+            await queryClient.cancelQueries({ queryKey: desiredKey });
+            if (queryClient.getQueryData(desiredKey) !== id) {
+                // Same desired-identity path as hosted reconciliation:
+                // the inproxy owner re-hydrates and dispatches it.
+                queryClient.setQueryData(desiredKey, id);
+                return;
+            }
+            // Unchanged (a retry replaying the server's ID): the identity
+            // effect will not run again. Consult the runtime owner's
+            // current snapshot before anything is written.
+            const {
+                inproxyParameters,
+                selectInproxyParameters,
+                runtimeSettings: owner,
+            } = latest.current;
+            const runtime = owner?.getSnapshot();
+            if (!owner || !runtime) return;
+            if (runtime.error === "load-failed") {
+                // The loaded parameters are validated defaults; selecting
+                // them would overwrite stored settings. Re-read
+                // storage instead; success dispatches the stored values
+                // with the desired ID.
+                owner.reload();
+                return;
+            }
+            // Hydration in progress dispatches the loaded identity itself.
+            if (!runtime.ready) return;
+            // Re-select the loaded configuration through the provider's
+            // identity API; native publishes readback even for
+            // unchanged parameters. Other errors leave it to the
+            // acknowledgement deadline rather than re-writing.
+            if (
+                runtime.error == null &&
+                inproxyParameters.personalCompartmentId === id
+            )
+                await selectInproxyParameters(inproxyParameters);
+        },
+        [queryClient],
+    );
+
     const resetPersonalPairingLink = React.useCallback(
         async (attempt: PersonalPairingResetAttempt) => {
             const rollHosted = (
@@ -254,56 +317,48 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                         ? readHosted().accountId
                         : latest.current.hostedAccountId,
                 rollHosted,
-                commitDesired: reconcileAndroidPersonalCompartmentId,
-                publishDesired: async (id: PersonalCompartmentId) => {
-                    const desiredKey = [
-                        QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
-                    ];
-                    await queryClient.cancelQueries({ queryKey: desiredKey });
-                    if (queryClient.getQueryData(desiredKey) !== id) {
-                        // Same desired-identity path as hosted reconciliation:
-                        // the inproxy owner re-hydrates and dispatches it.
-                        queryClient.setQueryData(desiredKey, id);
-                        return;
-                    }
-                    // Unchanged (a retry replaying the server's ID): the identity
-                    // effect will not run again. Consult the runtime owner's
-                    // current snapshot before anything is written.
-                    const {
-                        inproxyParameters,
-                        selectInproxyParameters,
-                        runtimeSettings: owner,
-                    } = latest.current;
-                    const runtime = owner?.getSnapshot();
-                    if (!owner || !runtime) return;
-                    if (runtime.error === "load-failed") {
-                        // The loaded parameters are validated defaults; selecting
-                        // them would overwrite stored settings. Re-read
-                        // storage instead; success dispatches the stored values
-                        // with the desired ID.
-                        owner.reload();
-                        return;
-                    }
-                    // Hydration in progress dispatches the loaded identity itself.
-                    if (!runtime.ready) return;
-                    // Re-select the loaded configuration through the provider's
-                    // identity API; native publishes readback even for
-                    // unchanged parameters. Other errors leave it to the
-                    // acknowledgement deadline rather than re-writing.
-                    if (
-                        runtime.error == null &&
-                        inproxyParameters.personalCompartmentId === id
-                    )
-                        await selectInproxyParameters(inproxyParameters);
-                },
+                // : a signed-in reset links the rolled ID; a signed-out one
+                // is remembered and pushed on the next sign-in.
+                commitDesired: (id, isCurrent, accountId) =>
+                    reconcileAndroidPersonalCompartmentId(
+                        id,
+                        isCurrent,
+                        accountId
+                            ? { kind: "link", accountId }
+                            : { kind: "signed-out-reset" },
+                    ),
+                publishDesired,
                 generate: () => generatePersonalCompartmentId(randomBytes),
                 afterHostedRoll: () => {
                     void hostedActions.pollConduitsOnce().catch(() => {});
                 },
             });
         },
-        [hostedActions, hostedBaseUrl, queryClient, usesHostedPersonalPairing],
+        [
+            hostedActions,
+            hostedBaseUrl,
+            publishDesired,
+            queryClient,
+            usesHostedPersonalPairing,
+        ],
     );
+
+    // “used”: the station ran with this ID (native readback `applied`).
+    const appliedId =
+        Platform.OS === "android" &&
+        nativePairingConfiguration?.status === "applied"
+            ? nativePairingConfiguration.personalCompartmentId
+            : null;
+    React.useEffect(() => {
+        if (appliedId) void markPersonalPairingLinkUsed(appliedId);
+    }, [appliedId]);
+
+    usePersonalPairingIdentityChoicePrompt({
+        controller: identityChoice,
+        publishDesired,
+        queryClient,
+        pollConduitsOnce: hostedActions.pollConduitsOnce,
+    });
 
     const hostedRyveClaim = React.useMemo(
         () => conduits.find((c) => c.ryve_claim)?.ryve_claim,
@@ -406,4 +461,102 @@ function LivePersonalPairingShareModal({
             wrapperBaseUrl={personalPairingWrapperBaseUrl}
         />
     );
+}
+
+/**
+ * Opens the device/account Choice when the sync publishes one and no
+ * other modal is open (one app modal at a time). “Use your account's link”
+ * commits and publishes the account's ID, then waits for native readback of
+ * it (acknowledgement rule) before it succeeds; “Keep this phone's link”
+ * succeeds on the hosted replace and refreshes the Cloud snapshot.
+ */
+function usePersonalPairingIdentityChoicePrompt({
+    controller,
+    publishDesired,
+    queryClient,
+    pollConduitsOnce,
+}: {
+    readonly controller: PersonalPairingIdentityChoiceController;
+    readonly publishDesired: (id: PersonalCompartmentId) => Promise<void>;
+    readonly queryClient: ReturnType<typeof useQueryClient>;
+    readonly pollConduitsOnce: () => Promise<void>;
+}) {
+    const { openModal, isOpen } = useModal();
+    const choice = React.useSyncExternalStore(
+        controller.subscribe,
+        controller.getSnapshot,
+        controller.getSnapshot,
+    );
+    const openedChoiceId = React.useRef<number | null>(null);
+    const latest = React.useRef({ publishDesired, pollConduitsOnce });
+    React.useLayoutEffect(() => {
+        latest.current = { publishDesired, pollConduitsOnce };
+    });
+
+    React.useEffect(() => {
+        if (!choice || isOpen || openedChoiceId.current === choice.id) return;
+        openedChoiceId.current = choice.id;
+        const choiceId = choice.id;
+        // Native readback revision before the first try: retries keep it.
+        let baselineRevision: number | null = null;
+        const observer = nativePairingObserver(queryClient);
+        openModal(
+            <LivePersonalPairingIdentityChoiceModal
+                controller={controller}
+                choiceId={choiceId}
+                onUseAccountLink={async () => {
+                    baselineRevision ??= observer.read()?.revision ?? -1;
+                    const id = await controller.adoptAccountLink(choiceId);
+                    await latest.current.publishDesired(id);
+                    try {
+                        await waitForNativePairingAcknowledgement(
+                            observer,
+                            id,
+                            baselineRevision,
+                            ANDROID_RESET_ACK_TIMEOUT_MS,
+                        );
+                    } catch {
+                        throw new PersonalPairingIdentityChoiceError(
+                            "not-acknowledged",
+                        );
+                    }
+                    if (controller.getSnapshot()?.id !== choiceId)
+                        throw new PersonalPairingIdentityChoiceError("stale");
+                    controller.complete(choiceId);
+                }}
+                onKeepDeviceLink={async () => {
+                    const outcome = await controller.keepDeviceLink(choiceId);
+                    if (outcome === "kept")
+                        void latest.current.pollConduitsOnce().catch(() => {});
+                    return outcome;
+                }}
+                onDecideLater={() => controller.decideLater(choiceId)}
+            />,
+            {
+                dismissible: false,
+                initialFocusTestID: IDENTITY_CHOICE_LATER_TEST_ID,
+            },
+        );
+    }, [choice, controller, isOpen, openModal, queryClient]);
+}
+
+// ModalStore retains this element; subscribing keeps the Choice current.
+function LivePersonalPairingIdentityChoiceModal({
+    controller,
+    choiceId,
+    ...actions
+}: {
+    readonly controller: PersonalPairingIdentityChoiceController;
+    readonly choiceId: number;
+} & Pick<
+    React.ComponentProps<typeof PersonalPairingIdentityChoiceModal>,
+    "onUseAccountLink" | "onKeepDeviceLink" | "onDecideLater"
+>) {
+    const snapshot = React.useSyncExternalStore(
+        controller.subscribe,
+        controller.getSnapshot,
+        controller.getSnapshot,
+    );
+    const choice = snapshot?.id === choiceId ? snapshot : null;
+    return <PersonalPairingIdentityChoiceModal choice={choice} {...actions} />;
 }

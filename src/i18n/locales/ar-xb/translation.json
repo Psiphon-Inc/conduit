@@ -1133,6 +1133,57 @@
     "PAIRING_RESET_ACCOUNT_CHANGED_I18N": {
         "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɔɥɐuƃǝp‬ ‮pnɹıuƃ‬ ‮ʇɥǝ‬ ‮ɹǝsǝʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
     },
+    "IDENTITY_CHOICE_TITLE_I18N": {
+        "string": "‮Ↄɥoosǝ‬ ‮ʎonɹ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮ɐup‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮ɐɔɔonuʇ‬ ‮ɥɐʌǝ‬ ‮pıɟɟǝɹǝuʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞs‬. ‮Ↄɥoosǝ‬ ‮ouǝ‬ ‮ɟoɹ‬ ‮qoʇɥ‬."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_LABEL_I18N": {
+        "string": "‮∩sǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_ACCOUNT_DETAIL_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮sʍıʇɔɥǝs‬ ‮ʇo‬ ‮ıʇ‬. ‮⊥ɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ɔnɹɹǝuʇ‬ ‮ʅıuʞ‬ ‮sʇods‬ ‮ʍoɹʞıuƃ‬."
+    },
+    "IDENTITY_CHOICE_KEEP_LABEL_I18N": {
+        "string": "‮Ӽǝǝd‬ ‮ʇɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_KEEP_DETAIL_I18N": {
+        "string": "‮Oʇɥǝɹ‬ ‮dɥouǝs‬ ‮ou‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮sʍıʇɔɥ‬ ‮ʇo‬ ‮ıʇ‬. ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮oʅp‬ ‮ʅıuʞ‬ ‮sʇods‬ ‮ʍoɹʞıuƃ‬."
+    },
+    "IDENTITY_CHOICE_RESTART_NOTE_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬, ‮so‬ ‮ʇɥıs‬ ‮ɹǝsʇɐɹʇs‬ ‮ıʇ‬ ‮ɐup‬ ‮pısɔouuǝɔʇs‬ ‮ɐuʎouǝ‬ ‮ɔouuǝɔʇǝp‬ ‮uoʍ‬."
+    },
+    "IDENTITY_CHOICE_LATER_LABEL_I18N": {
+        "string": "‮pǝɔıpǝ‬ ‮ʅɐʇǝɹ‬"
+    },
+    "IDENTITY_CHOICE_LATER_DETAIL_I18N": {
+        "string": "‮pǝɔıpǝ‬ ‮ʅɐʇǝɹ‬ ‮ɔɥɐuƃǝs‬ ‮uoʇɥıuƃ‬ ‮ɟoɹ‬ ‮uoʍ‬. ‮ʎon‬’‮ʅʅ‬ ‮qǝ‬ ‮ɐsʞǝp‬ ‮ɐƃɐıu‬ ‮ʍɥǝu‬ ‮Ↄoupnıʇ‬ ‮uǝxʇ‬ ‮sʇɐɹʇs‬ ‮oɹ‬ ‮ʎon‬ ‮sıƃu‬ ‮ıu‬."
+    },
+    "IDENTITY_CHOICE_CHANGED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮ɔɥɐuƃǝp‬ ‮ɾnsʇ‬ ‮uoʍ‬. ‮Ↄɥoosǝ‬ ‮ɐƃɐıu‬."
+    },
+    "IDENTITY_CHOICE_KEEP_UNAVAILABLE_I18N": {
+        "string": "‮Ӽǝǝdıuƃ‬ ‮ʇɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ʅıuʞ‬ ‮ısu‬’‮ʇ‬ ‮ɐʌɐıʅɐqʅǝ‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬. ‮ʎon‬ ‮ɔɐu‬ ‮nsǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮oɹ‬ ‮pǝɔıpǝ‬ ‮ʅɐʇǝɹ‬."
+    },
+    "IDENTITY_CHOICE_RATE_LIMITED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮ʍɐs‬ ‮ɔɥɐuƃǝp‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬ ‮ɐƃo‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯıunʇǝ‬."
+    },
+    "IDENTITY_CHOICE_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɔɥoıɔǝ‬ ‮ʍɐsu‬’‮ʇ‬ ‮sɐʌǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "IDENTITY_CHOICE_NOT_SAVED_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮ɔonʅpu‬’‮ʇ‬ ‮sɐʌǝ‬ ‮ʎonɹ‬ ‮ɔɥoıɔǝ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "IDENTITY_CHOICE_NOT_CONFIRMED_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮ɥɐsu‬’‮ʇ‬ ‮sʍıʇɔɥǝp‬ ‮ʇo‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮ʎǝʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_TOAST_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮uoʍ‬ ‮nsǝs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_KEEP_TOAST_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮uoʍ‬ ‮nsǝs‬ ‮ʇɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ʅıuʞ‬"
+    },
     "HOSTED_CLOUD_ON_TOAST_I18N": {
         "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ıs‬ ‮ou‬"
     },
