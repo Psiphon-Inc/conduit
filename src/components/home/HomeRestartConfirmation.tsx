@@ -3,7 +3,10 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 
 import { useModal } from "@/src/components/ModalStore";
-import { RestartConfirmation } from "@/src/components/RestartConfirmation";
+import {
+    RestartConfirmation,
+    RestartConfirmationDialogActions,
+} from "@/src/components/RestartConfirmation";
 import { MorphModalPanel } from "@/src/components/home/MorphModalPanel";
 import type {
     InproxyRuntimeSettings,
@@ -20,8 +23,9 @@ export function needsRestartConsentUi(state: RuntimeSettingsSnapshot): boolean {
 
 /**
  * Home's release-to-apply consent: the existing RestartConfirmation in a
- * centred, nondismissible ModalStore panel. Cancel restores the effective
- * values; Confirm restarts (stats reset). Pending work blocks both buttons.
+ * centred, nondismissible ModalStore panel, its buttons in the panel's pinned
+ * `actions`. Cancel restores the effective values; Confirm restarts (stats
+ * reset). Pending work blocks both buttons.
  * Closes itself once the owner leaves the consent phases.
  */
 export function HomeRestartConfirmation({
@@ -41,26 +45,34 @@ export function HomeRestartConfirmation({
     React.useEffect(() => {
         if (!visible) closeRef.current?.();
     }, [visible]);
+    const pending = state.phase === "applying";
+    const onConfirm = () => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        owner.confirm();
+    };
+    const onCancel = () => owner.cancel();
     return (
         <MorphModalPanel
             dismissible={false}
             onDismissed={completeModal}
             accessibilityLabel={t("CONFIRM_CHANGES_I18N.string")}
             testID="home-restart-confirmation"
+            actions={() => (
+                <RestartConfirmationDialogActions
+                    pending={pending}
+                    onConfirm={onConfirm}
+                    onCancel={onCancel}
+                />
+            )}
         >
             {(close) => {
                 closeRef.current = close;
                 return (
                     <RestartConfirmation
                         layout="dialog"
-                        pending={state.phase === "applying"}
-                        onConfirm={() => {
-                            Haptics.impactAsync(
-                                Haptics.ImpactFeedbackStyle.Medium,
-                            );
-                            owner.confirm();
-                        }}
-                        onCancel={() => owner.cancel()}
+                        pending={pending}
+                        onConfirm={onConfirm}
+                        onCancel={onCancel}
                     />
                 );
             }}

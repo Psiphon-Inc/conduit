@@ -1,13 +1,18 @@
 import { type ReactNode } from "react";
 import { View } from "react-native";
 
-/** Native modal content boundary; accessibility focus remains owned by native dialog controls. */
+/**
+ * Native modal content boundary; accessibility focus remains owned by native
+ * dialog controls. Android Back is routed by ModalHost, so `onRequestClose`
+ * (web Escape) is unused here.
+ */
 export function ModalFocusBoundary({
     children,
 }: {
     readonly children: ReactNode;
     readonly initialFocusTestID?: string;
     readonly restoreFocus?: () => void;
+    readonly onRequestClose?: () => void;
 }) {
     return (
         <View accessibilityViewIsModal style={{ flex: 1 }}>

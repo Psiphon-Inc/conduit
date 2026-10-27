@@ -10,8 +10,10 @@ import { palette } from "@/src/styles";
 
 /**
  * Reusable restart consent; pending work blocks duplicate confirmation and
- * cancellation. `screen` is the Settings full-screen form; `dialog` renders the
- * same consent inside a centred modal panel (Home release-to-apply controls).
+ * cancellation. `screen` is the Settings full-screen form with its buttons;
+ * `dialog` renders only the title and explanation for a centred modal panel
+ * (Home release-to-apply controls), whose buttons are
+ * `RestartConfirmationDialogActions` in the panel's pinned `actions`.
  */
 export function RestartConfirmation({
     onConfirm,
@@ -53,25 +55,6 @@ export function RestartConfirmation({
                         "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N.string",
                     )}
                 </Text>
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                        <Button
-                            testID="runtime-settings-cancel"
-                            variant="secondary"
-                            label={t("CANCEL_I18N.string")}
-                            disabled={pending}
-                            onPress={onCancel}
-                        />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <Button
-                            testID="runtime-settings-confirm"
-                            label={t("CONFIRM_I18N.string")}
-                            loading={pending}
-                            onPress={onConfirm}
-                        />
-                    </View>
-                </View>
             </View>
         );
     }
@@ -130,6 +113,40 @@ export function RestartConfirmation({
                         </Text>
                     </Pressable>
                 </View>
+            </View>
+        </View>
+    );
+}
+
+/** Dialog Cancel/Confirm row for a modal panel's pinned `actions` slot. */
+export function RestartConfirmationDialogActions({
+    onConfirm,
+    onCancel,
+    pending = false,
+}: {
+    onConfirm: () => void;
+    onCancel: () => void;
+    pending?: boolean;
+}) {
+    const { t } = useTranslation();
+    return (
+        <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+                <Button
+                    testID="runtime-settings-cancel"
+                    variant="secondary"
+                    label={t("CANCEL_I18N.string")}
+                    disabled={pending}
+                    onPress={onCancel}
+                />
+            </View>
+            <View style={{ flex: 1 }}>
+                <Button
+                    testID="runtime-settings-confirm"
+                    label={t("CONFIRM_I18N.string")}
+                    loading={pending}
+                    onPress={onConfirm}
+                />
             </View>
         </View>
     );

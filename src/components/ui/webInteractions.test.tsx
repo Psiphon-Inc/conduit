@@ -72,6 +72,65 @@ test("web dialog traps keyboard focus, ignores Escape, and restores its trigger"
     trigger.remove();
 });
 
+test("web dialog forwards Escape to its entry policy and stops intercepting input once dismissed", async () => {
+    const background = document.createElement("button");
+    document.body.appendChild(background);
+    const backgroundPresses: string[] = [];
+    background.addEventListener("click", () => backgroundPresses.push("bg"));
+    background.focus();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const requests: string[] = [];
+    await act(async () =>
+        root.render(
+            <ModalFocusBoundary
+                initialFocusTestID="cancel"
+                restoreFocus={() => background.focus()}
+                onRequestClose={() => requests.push("escape")}
+            >
+                <button data-testid="cancel">Cancel</button>
+            </ModalFocusBoundary>,
+        ),
+    );
+    const escape = () =>
+        new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+        });
+    const open = escape();
+    document.dispatchEvent(open);
+    expect(open.defaultPrevented).toBe(true);
+    expect(requests).toEqual(["escape"]);
+
+    // Dismissal: the boundary unmounts with its portal content; afterwards
+    // Escape, Tab and focus are no longer captured and clicks reach the page.
+    await act(async () => root.unmount());
+    expect(document.activeElement).toBe(background);
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    const closed = escape();
+    document.dispatchEvent(closed);
+    expect(closed.defaultPrevented).toBe(false);
+    expect(requests).toEqual(["escape"]);
+    const tab = new KeyboardEvent("keydown", {
+        key: "Tab",
+        bubbles: true,
+        cancelable: true,
+    });
+    document.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    const other = document.createElement("input");
+    document.body.appendChild(other);
+    other.focus();
+    expect(document.activeElement).toBe(other);
+    background.click();
+    expect(backgroundPresses).toEqual(["bg"]);
+    other.remove();
+    container.remove();
+    background.remove();
+});
+
 test("web segmented control renders real grouped radios with selected and disabled states", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);

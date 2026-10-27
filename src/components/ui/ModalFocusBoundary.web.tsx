@@ -2,16 +2,26 @@ import React from "react";
 
 import { ToastLayerContext } from "@/src/components/ui/ToastLayerContext";
 
-/** Web dialog focus trap; callers identify Cancel as initial focus for destructive dialogs. */
+/**
+ * Web dialog focus trap; callers identify Cancel as initial focus for
+ * destructive dialogs. Escape never reaches the page: it is forwarded to
+ * `onRequestClose` (ModalStore's per-entry policy), which ignores it for
+ * nondismissible entries. The toast layer registers this surface so modal
+ * toasts stay inside the trap.
+ */
 export function ModalFocusBoundary({
     children,
     initialFocusTestID,
     restoreFocus,
+    onRequestClose,
 }: {
     readonly children: React.ReactNode;
     readonly initialFocusTestID?: string;
     readonly restoreFocus?: () => void;
+    readonly onRequestClose?: () => void;
 }) {
+    const requestClose = React.useRef(onRequestClose);
+    requestClose.current = onRequestClose;
     const container = React.useRef<HTMLDivElement>(null);
     const registerToastLayer = React.useContext(ToastLayerContext)?.register;
     React.useLayoutEffect(() => {
@@ -39,9 +49,10 @@ export function ModalFocusBoundary({
         (initial ?? focusable()[0] ?? root).focus();
         const keydown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
-                // ModalStore has always ignored implicit back/Escape dismissal.
                 event.preventDefault();
                 event.stopPropagation();
+                requestClose.current?.();
+                return;
             }
             if (event.key !== "Tab") return;
             const controls = focusable();

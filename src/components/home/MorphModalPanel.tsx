@@ -11,6 +11,7 @@ import {
 } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { useModalRequestClose } from "@/src/components/ModalStore";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /** Window-coordinate rectangle of the control that opened the modal. */
@@ -44,9 +45,10 @@ export function measureModalSource(
  * Centred glass panel rendered inside ModalStore (no separate overlay stack).
  * Opens by morphing out of the still-mounted source over 350ms and closes back
  * into it over 250ms; Reduce Motion uses a 150ms crossfade. Info panels close
- * on X, scrim, Escape (web) and Android back; `dismissible: false` panels ignore
- * scrim/Escape/back so pending work cannot be dismissed. Content scrolls inside
- * the 80%-height panel while `actions` stay pinned below it.
+ * on X, scrim, Escape (web) and Android back — the latter two through
+ * ModalStore's per-entry `useModalRequestClose`; `dismissible: false` panels
+ * ignore scrim/Escape/back so pending work cannot be dismissed. Content
+ * scrolls inside the 80%-height panel while `actions` stay pinned below it.
  */
 export function MorphModalPanel({
     source,
@@ -118,36 +120,32 @@ export function MorphModalPanel({
         if (dismissible) close();
     }, [close, dismissible]);
 
-    // ModalHost swallows Android back while any modal is open. Registering on
-    // the next tick makes this handler newer, so it runs first for info panels.
-    React.useEffect(() => {
-        if (Platform.OS !== "android") return;
-        let subscription: { remove: () => void } | undefined;
-        const timer = setTimeout(() => {
-            subscription = BackHandler.addEventListener(
-                "hardwareBackPress",
-                () => {
-                    dismiss();
-                    return true;
-                },
-            );
-        }, 0);
-        return () => {
-            clearTimeout(timer);
-            subscription?.remove();
-        };
-    }, [dismiss]);
+    // Inside ModalStore, the host routes Android Back and web Escape to the
+    // top entry's registered handler; nondismissible panels register none.
+    const hosted = useModalRequestClose(dismissible ? dismiss : null);
 
-    // The web focus boundary blocks Escape at document capture; window capture runs first.
+    // Standalone (isolated tests/lab without a ModalStore entry): own the input.
     React.useEffect(() => {
-        if (Platform.OS !== "web") return;
+        if (hosted || Platform.OS !== "android") return;
+        const subscription = BackHandler.addEventListener(
+            "hardwareBackPress",
+            () => {
+                dismiss();
+                return true;
+            },
+        );
+        return () => subscription.remove();
+    }, [dismiss, hosted]);
+
+    React.useEffect(() => {
+        if (hosted || Platform.OS !== "web") return;
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") dismiss();
         };
         globalThis.addEventListener?.("keydown", onKeyDown, true);
         return () =>
             globalThis.removeEventListener?.("keydown", onKeyDown, true);
-    }, [dismiss]);
+    }, [dismiss, hosted]);
 
     const morph =
         !reducedMotion && source && panelRect

@@ -22,10 +22,16 @@ import { BackHandler, Modal, Platform, StyleSheet, View } from "react-native";
 import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary";
 import { useReducedMotionPreference } from "@/src/hooks";
 
-/** Nondismissible entries ignore ordinary close/pop requests; completion must be explicit. */
+/**
+ * Nondismissible entries ignore ordinary close/pop/open requests; completion
+ * must be explicit. `onRequestClose` handles Android hardware Back and web
+ * Escape for a dismissible top entry (content may instead register its own
+ * handler with `useModalRequestClose`); without one, both stay ignored.
+ */
 export interface ModalOptions {
     readonly dismissible?: boolean;
     readonly initialFocusTestID?: string;
+    readonly onRequestClose?: () => void;
 }
 
 interface ModalEntry {
@@ -33,12 +39,14 @@ interface ModalEntry {
     readonly options: ModalOptions;
     readonly id: number;
     readonly restoreFocus: () => void;
+    /** Content-registered Back/Escape handler; takes precedence over options. */
+    readonly requestClose: { current: (() => void) | null };
 }
 
 interface ModalActions {
-    /** Replace the current modal (clears stack). */
+    /** Replace the current modal; entries from the topmost nondismissible one down are kept. */
     openModal: (view: React.ReactNode, options?: ModalOptions) => void;
-    /** Close the entire modal (clears stack). */
+    /** Close dismissible entries down to the topmost nondismissible one (or all). */
     closeModal: () => void;
     /** Explicit operation completion releases even a nondismissible modal. */
     completeModal: () => void;
@@ -54,6 +62,41 @@ interface ModalInternalContext extends ModalActions {
 }
 
 const ModalContext = React.createContext<ModalInternalContext | null>(null);
+const ModalEntryContext = React.createContext<{
+    current: (() => void) | null;
+} | null>(null);
+
+/** Entries from the bottom through the topmost nondismissible entry. */
+function retainPending(stack: readonly ModalEntry[]): ModalEntry[] {
+    for (let index = stack.length - 1; index >= 0; index--) {
+        if (stack[index].options.dismissible === false)
+            return stack.slice(0, index + 1);
+    }
+    return [];
+}
+
+/** Back/Escape: ignored for nondismissible entries and entries without a handler. */
+function requestEntryClose(entry: ModalEntry | null): void {
+    if (!entry || entry.options.dismissible === false) return;
+    (entry.requestClose.current ?? entry.options.onRequestClose)?.();
+}
+
+/**
+ * Registers the calling modal content's Back/Escape handler with its
+ * ModalStore entry (replacing next-tick BackHandler ordering). Returns false
+ * outside a ModalStore entry so isolated content can handle input itself.
+ */
+export function useModalRequestClose(handler: (() => void) | null): boolean {
+    const slot = React.useContext(ModalEntryContext);
+    React.useEffect(() => {
+        if (!slot) return;
+        slot.current = handler;
+        return () => {
+            if (slot.current === handler) slot.current = null;
+        };
+    }, [handler, slot]);
+    return slot !== null;
+}
 
 /** Shared modal actions; completeModal releases a pending destructive modal. */
 export function useModal(): ModalActions {
@@ -82,6 +125,7 @@ export function ModalProvider({ children }: { children: React.ReactNode }) {
                 view,
                 options,
                 id: ++sequence.current,
+                requestClose: { current: null },
                 restoreFocus: () => {
                     if (
                         typeof HTMLElement !== "undefined" &&
@@ -98,17 +142,18 @@ export function ModalProvider({ children }: { children: React.ReactNode }) {
     const openModal = React.useCallback(
         (view: React.ReactNode, options: ModalOptions = {}) => {
             const entry = makeEntry(view, options);
-            setStack([entry]);
+            setStack((previous) => [...retainPending(previous), entry]);
         },
         [makeEntry],
     );
 
+    // Stack guard: a dismissible entry above a pending (nondismissible) one
+    // closes back to it; the pending entry is only released by completeModal.
     const closeModal = React.useCallback(() => {
-        setStack((previous) =>
-            previous[previous.length - 1]?.options.dismissible === false
-                ? previous
-                : [],
-        );
+        setStack((previous) => {
+            const retained = retainPending(previous);
+            return retained.length === previous.length ? previous : retained;
+        });
     }, []);
     const completeModal = React.useCallback(() => setStack([]), []);
 
@@ -167,7 +212,13 @@ export function ModalHost() {
     const reducedMotion = useReducedMotionPreference();
     const ctx = React.useContext(ModalContext);
     const isOpen = (ctx?.stack.length ?? 0) > 0;
+    const entry =
+        ctx && ctx.stack.length > 0 ? ctx.stack[ctx.stack.length - 1] : null;
+    const topEntry = React.useRef(entry);
+    topEntry.current = entry;
 
+    // One host-level Back handler: always consumed while a modal is open, and
+    // routed to the top entry only when that entry is dismissible.
     React.useEffect(() => {
         if (Platform.OS !== "android" || !isOpen) {
             return;
@@ -175,24 +226,33 @@ export function ModalHost() {
 
         const subscription = BackHandler.addEventListener(
             "hardwareBackPress",
-            () => true,
+            () => {
+                requestEntryClose(topEntry.current);
+                return true;
+            },
         );
         return () => subscription.remove();
     }, [isOpen]);
+
+    const requestTopClose = React.useCallback(
+        () => requestEntryClose(topEntry.current),
+        [],
+    );
 
     if (!ctx) {
         return null;
     }
 
-    const entry = ctx.stack.length > 0 ? ctx.stack[ctx.stack.length - 1] : null;
     const topView = entry ? (
-        <ModalFocusBoundary
-            key={entry.id}
-            initialFocusTestID={entry.options.initialFocusTestID}
-            restoreFocus={entry.restoreFocus}
-        >
-            {entry.view}
-        </ModalFocusBoundary>
+        <ModalEntryContext.Provider key={entry.id} value={entry.requestClose}>
+            <ModalFocusBoundary
+                initialFocusTestID={entry.options.initialFocusTestID}
+                restoreFocus={entry.restoreFocus}
+                onRequestClose={requestTopClose}
+            >
+                {entry.view}
+            </ModalFocusBoundary>
+        </ModalEntryContext.Provider>
     ) : null;
 
     if (Platform.OS === "android") {
