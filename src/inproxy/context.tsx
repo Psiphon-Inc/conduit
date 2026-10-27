@@ -468,6 +468,20 @@ export function InproxyProvider({
                 true,
             );
         }
+        // Restart consent reads the same Public + Personal gauges Home shows
+        // (never below the total gauge, in case segments are absent). Zeroed
+        // placeholder stats (not running) leave the count unknown.
+        runtimeSettings.observeConnectedPeers(
+            options?.markActivityStatsReady === false
+                ? null
+                : Math.max(
+                      inproxyActivityStats.currentConnectedClients,
+                      inproxyActivityStats.segments.common
+                          .currentConnectedClients +
+                          inproxyActivityStats.segments.personal
+                              .currentConnectedClients,
+                  ),
+        );
         queryClient.setQueryData(
             [QUERYKEY_INPROXY_CURRENT_ANNOUNCING_WORKERS],
             inproxyActivityStats.currentAnnouncingWorkers,

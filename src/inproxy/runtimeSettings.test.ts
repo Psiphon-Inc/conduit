@@ -486,3 +486,144 @@ it("blocks release after a storage read failure until reload succeeds", async ()
     await flush();
     expect(reloads).toEqual(["reload", "select"]);
 });
+
+describe("restart prompt only with connected peers", () => {
+    it("restarts a running station with no connected peers immediately, without consent UI", async () => {
+        const h = harness("RUNNING");
+        h.owner.observeConnectedPeers(0);
+        h.owner.stage({ maxClients: 4 });
+        expect(h.owner.release()).toBe("queued");
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "applying",
+            restartConfirmed: false,
+        });
+        await flush();
+        expect(h.effects).toEqual([
+            "storage-start",
+            "persisted",
+            "dispatch",
+            "restart-and-reset-stats",
+        ]);
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "dispatched",
+            baseline: { maxClients: 4 },
+        });
+    });
+
+    it("asks when peers are connected; cancel dispatches nothing and confirm dispatches once", async () => {
+        const h = harness("RUNNING");
+        h.owner.observeConnectedPeers(3);
+        expect(h.owner.release({ maxClients: 4 })).toBe(
+            "confirmation-required",
+        );
+        h.owner.cancel();
+        await flush();
+        expect(h.effects).toEqual([]);
+        expect(h.owner.getSnapshot().desired.maxClients).toBe(
+            parameters.maxClients,
+        );
+        expect(h.owner.release({ maxClients: 4 })).toBe(
+            "confirmation-required",
+        );
+        expect(h.owner.confirm()).toBe("queued");
+        await flush();
+        expect(h.dispatched.map((p) => p.maxClients)).toEqual([4]);
+        expect(h.effects).toContain("restart-and-reset-stats");
+    });
+
+    it("decides with the count at release time, not when the drag started", async () => {
+        const h = harness("RUNNING");
+        h.owner.observeConnectedPeers(2);
+        h.owner.stage({ maxClients: 4 });
+        h.owner.observeConnectedPeers(0);
+        expect(h.owner.release()).toBe("queued");
+        await flush();
+        expect(h.dispatched.map((p) => p.maxClients)).toEqual([4]);
+
+        h.owner.stage({ maxClients: 6 });
+        h.owner.observeConnectedPeers(1);
+        expect(h.owner.release()).toBe("confirmation-required");
+        await flush();
+        expect(h.dispatched).toHaveLength(1);
+    });
+
+    it("never prompts retroactively when peers connect during a no-prompt apply", async () => {
+        const h = harness("RUNNING");
+        const blocked = deferred();
+        h.delayStorage(blocked.promise);
+        h.owner.observeConnectedPeers(0);
+        expect(h.owner.release({ maxClients: 4 })).toBe("queued");
+        h.owner.observeConnectedPeers(5);
+        blocked.resolve();
+        await flush();
+        expect(h.dispatched.map((p) => p.maxClients)).toEqual([4]);
+        expect(h.owner.getSnapshot().phase).toBe("dispatched");
+    });
+
+    it("keeps an open prompt when peers disconnect while it is shown", () => {
+        const h = harness("RUNNING");
+        h.owner.observeConnectedPeers(2);
+        expect(h.owner.release({ maxClients: 4 })).toBe(
+            "confirmation-required",
+        );
+        h.owner.observeConnectedPeers(0);
+        expect(h.owner.getSnapshot().phase).toBe("confirming");
+        expect(h.effects).toEqual([]);
+    });
+
+    it("asks while the running station's peer count is still unknown", () => {
+        const h = harness("RUNNING");
+        expect(h.owner.getSnapshot().connectedPeers).toBeNull();
+        expect(h.owner.release({ maxClients: 4 })).toBe(
+            "confirmation-required",
+        );
+        h.owner.cancel();
+        h.owner.observeConnectedPeers(0);
+        h.owner.observeConnectedPeers(null);
+        expect(h.owner.release({ maxClients: 4 })).toBe(
+            "confirmation-required",
+        );
+    });
+
+    it("re-checks the count when a stopped edit finds the station running before dispatch", async () => {
+        const quiet = harness("STOPPED");
+        const blockedQuiet = deferred();
+        quiet.delayStorage(blockedQuiet.promise);
+        expect(quiet.owner.release({ maxClients: 3 })).toBe("queued");
+        quiet.owner.observe("RUNNING", null);
+        quiet.owner.observeConnectedPeers(0);
+        blockedQuiet.resolve();
+        await flush();
+        expect(quiet.dispatched.map((p) => p.maxClients)).toEqual([3]);
+        expect(quiet.owner.getSnapshot().baseline.maxClients).toBe(3);
+
+        const busy = harness("STOPPED");
+        const blockedBusy = deferred();
+        busy.delayStorage(blockedBusy.promise);
+        busy.owner.release({ maxClients: 3 });
+        busy.owner.observe("RUNNING", null);
+        busy.owner.observeConnectedPeers(4);
+        blockedBusy.resolve();
+        await flush();
+        expect(busy.dispatched).toEqual([]);
+        expect(busy.owner.getSnapshot().phase).toBe("confirming");
+    });
+
+    it("leaves stopped stations unchanged: persist without a prompt whatever the count", async () => {
+        const h = harness("STOPPED");
+        h.owner.observeConnectedPeers(7);
+        expect(h.owner.release({ maxClients: 3 })).toBe("queued");
+        await flush();
+        expect(h.effects).toEqual(["storage-start", "persisted", "dispatch"]);
+    });
+
+    it("publishes the count only when it changes", () => {
+        const h = harness("RUNNING");
+        const listener = jest.fn();
+        h.owner.subscribe(listener);
+        h.owner.observeConnectedPeers(2);
+        h.owner.observeConnectedPeers(2);
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(h.owner.getSnapshot().connectedPeers).toBe(2);
+    });
+});

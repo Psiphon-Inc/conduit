@@ -24,6 +24,7 @@ import {
 import { INPROXY_LAST_FAILURE_QUERY_KEY } from "@/src/inproxy/proxyFailures";
 import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
+import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 it("discards a delayed identity load and superseded parameter writes before native dispatch", async () => {
     const platform = Platform.OS;
@@ -1198,6 +1199,78 @@ it("publishes native start/restart failures as sequenced reports for optimistic 
             h.queryClient.getQueryData(INPROXY_LAST_FAILURE_QUERY_KEY),
         ).toEqual({ action: "inProxyRestartFailed", sequence: 2 });
         expect(h.owner.getSnapshot().error).toBe("restart-failed");
+    } finally {
+        await h.dispose();
+        await AsyncStorage.clear();
+    }
+});
+
+function activityStats(common: number, personal: number) {
+    const zeroed = getZeroedInproxyActivityStats();
+    return {
+        ...zeroed,
+        currentConnectedClients: common + personal,
+        segments: {
+            personal: {
+                ...zeroed.segments.personal,
+                currentConnectedClients: personal,
+            },
+            common: {
+                ...zeroed.segments.common,
+                currentConnectedClients: common,
+            },
+        },
+    };
+}
+
+it("feeds the owner's restart-prompt rule from live Public + Personal peer gauges", async () => {
+    await AsyncStorage.clear();
+    const native = recordingNativeDispatch();
+    const h = await mountRuntimeProvider(native.nativeModule);
+    try {
+        const dispatches = native.dispatched.length;
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "RUNNING", networkState: "HAS_INTERNET" },
+            });
+        });
+        // No statistics yet for this run: unknown count, so the rule asks.
+        expect(h.owner.getSnapshot().connectedPeers).toBeNull();
+        await act(async () => {
+            native.emit({
+                type: "inProxyActivityStats",
+                data: activityStats(2, 1),
+            });
+        });
+        expect(h.owner.getSnapshot().connectedPeers).toBe(3);
+        await act(async () => {
+            expect(h.owner.release({ maxClients: 4 })).toBe(
+                "confirmation-required",
+            );
+            h.owner.cancel();
+        });
+        await act(async () => {
+            native.emit({
+                type: "inProxyActivityStats",
+                data: activityStats(0, 0),
+            });
+        });
+        await act(async () => {
+            expect(h.owner.release({ maxClients: 4 })).toBe("queued");
+        });
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(native.dispatched).toHaveLength(dispatches + 1);
+        expect(native.dispatched.at(-1)?.maxClients).toBe(4);
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "STOPPED", networkState: null },
+            });
+        });
+        expect(h.owner.getSnapshot().connectedPeers).toBeNull();
     } finally {
         await h.dispose();
         await AsyncStorage.clear();

@@ -36,7 +36,7 @@ export interface RuntimeSettingsSelection {
     reload?(): void;
 }
 
-/** Outcomes of a release/Save or confirm; queued never means applied. */
+/** Outcomes of a release or confirm; queued never means applied. */
 export type RuntimeEditResult =
     | "queued"
     | "confirmation-required"
@@ -70,6 +70,12 @@ export interface RuntimeSettingsSnapshot {
         | "load-failed"
         | null;
     readonly station: InproxyStatusEnum;
+    /**
+     * Local connected peers (Public + Personal) from the current activity
+     * gauges; `null` until the running station reports its first statistics.
+     * A running station restarts without a prompt only when this is `0`.
+     */
+    readonly connectedPeers: number | null;
     readonly observedPairing: Readonly<PairingConfiguration> | null;
     readonly ready: boolean;
     readonly dirty: boolean;
@@ -97,6 +103,11 @@ type RuntimeEdit = {
     version: number;
     draftVersion: number;
     params: InproxyParameters;
+    /**
+     * Restart consent for this edit: granted by `confirm()`, or waived when the
+     * consent decision found a running station with no connected peers. Once
+     * set it is never withdrawn, so peers connecting mid-apply never prompt.
+     */
     confirmed: boolean;
 };
 
@@ -131,6 +142,7 @@ export class InproxyRuntimeSettings {
             phase: "idle",
             error: null,
             station: "UNKNOWN",
+            connectedPeers: null,
             observedPairing: null,
             ready: false,
             dirty: false,
@@ -240,7 +252,13 @@ export class InproxyRuntimeSettings {
         this.publish({ desired, phase: "editing", error: this.applyError });
     }
 
-    /** Release a drag or press Save; unknown/running stations always require explicit consent. */
+    /**
+     * Commit the preview (slider release, picker change). A restart is asked
+     * about only when it would disconnect someone: a running station with
+     * connected peers, or a station whose state/peer count is unknown. A running
+     * station with zero connected peers applies (and restarts) immediately;
+     * a stopped station only persists.
+     */
     release(patch?: Partial<RuntimeSettingsValues>): RuntimeEditResult {
         if (!this.snapshot.ready || this.applyError === "load-failed")
             return "not-ready";
@@ -289,7 +307,7 @@ export class InproxyRuntimeSettings {
             error: this.applyError,
             restartConfirmed: false,
         });
-        if (this.snapshot.station !== "STOPPED") {
+        if (!this.consentPermits(this.pending)) {
             this.publish({ phase: "confirming" });
             return "confirmation-required";
         }
@@ -341,6 +359,38 @@ export class InproxyRuntimeSettings {
         this.publish({ station, observedPairing });
     }
 
+    /**
+     * Provider-only: current local connected peers (Public + Personal gauges),
+     * or `null` when unknown (station not running / no statistics yet). Read at
+     * each consent decision; never re-prompts an edit already permitted.
+     */
+    observeConnectedPeers(count: number | null): void {
+        const next =
+            count === null || !Number.isFinite(count)
+                ? null
+                : Math.max(0, Math.floor(count));
+        if (next === this.snapshot.connectedPeers) return;
+        this.publish({ connectedPeers: next });
+    }
+
+    /**
+     * The single restart-consent rule. Stopped: no restart, no consent needed.
+     * Running with a known zero peer count: consent is waived for this edit
+     * (recorded, so later peer arrivals cannot prompt retroactively). Running
+     * with peers, an unknown count, or unknown station state: ask.
+     */
+    private consentPermits(edit: RuntimeEdit): boolean {
+        if (edit.confirmed || this.snapshot.station === "STOPPED") return true;
+        if (
+            this.snapshot.station === "RUNNING" &&
+            this.snapshot.connectedPeers === 0
+        ) {
+            edit.confirmed = true;
+            return true;
+        }
+        return false;
+    }
+
     /** Native restart failure is actionable even after the dispatch promise resolved. */
     restartFailed(): void {
         ++this.version;
@@ -386,9 +436,9 @@ export class InproxyRuntimeSettings {
                 check: () =>
                     !current()
                         ? "superseded"
-                        : !edit.confirmed && this.snapshot.station !== "STOPPED"
-                          ? "confirmation-required"
-                          : "current",
+                        : this.consentPermits(edit)
+                          ? "current"
+                          : "confirmation-required",
                 persisted: () => {
                     if (current())
                         this.publish({ persisted: runtimeValues(edit.params) });
