@@ -151,6 +151,52 @@ try {
         }
     }
 
+    {
+        // Account entry: web keeps the setup sign-in flow. A cancelled
+        // OAuth attempt from Account returns to the unchanged signed-out page.
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        let clientEventErrors = 0;
+        page.on("console", (message) => {
+            if (message.text().includes("[client-event-error]"))
+                clientEventErrors += 1;
+        });
+        try {
+            await page.goto(new URL("/settings", base).toString());
+            await page.waitForFunction(() => window.Clerk?.loaded);
+            await page.getByText("Account", { exact: true }).click();
+            await page.getByTestId("account-signed-out").waitFor();
+            await page.getByTestId("account-signin").click();
+            await page.getByTestId("signin-google").waitFor();
+            await waitForEnabled(page);
+            const opened = page.waitForEvent("popup");
+            await page.getByTestId("signin-google").click();
+            const popup = await opened;
+            await popup.close();
+            await waitForEnabled(page);
+            await page
+                .getByRole("button", { name: "Back", exact: true })
+                .click();
+            await page.getByTestId("account-signed-out").waitFor();
+            await page
+                .getByText("For Conduit Cloud and your subscription", {
+                    exact: true,
+                })
+                .waitFor();
+            assert.equal(await page.getByTestId("account-signout").count(), 0);
+            assert.equal(
+                clientEventErrors,
+                0,
+                "Account cancellation must not report client-event errors",
+            );
+            console.log(
+                "PASS: Account sign-in uses the setup flow; cancel returns to signed-out Account",
+            );
+        } finally {
+            await context.close();
+        }
+    }
+
     if (!cancellationOnly) {
         const blockedPopupContext = await browser.newContext();
         const blockedPopupPage = await blockedPopupContext.newPage();
