@@ -1,0 +1,681 @@
+/*
+ * Copyright (c) 2026, Psiphon Inc.
+ * All rights reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+import React from "react";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { formatBytes } from "@/src/common/formatters";
+import { DashboardChart } from "@/src/components/dashboard/DashboardChart";
+import { DashboardCrossfade } from "@/src/components/dashboard/DashboardCrossfade";
+import {
+    DashboardActionButton,
+    DashboardConduitOrb,
+    DashboardEmptyPanel,
+    DashboardGlassCard,
+    DashboardLegendItem,
+    DashboardLoadingPanel,
+    DashboardSectionHeading,
+} from "@/src/components/dashboard/DashboardParts";
+import { SegmentedControl } from "@/src/components/ui/SegmentedControl";
+import {
+    type DashboardMetric,
+    type DashboardWindow,
+    type LocalCalendar,
+    seriesStats,
+} from "@/src/hosted/dashboard/dashboardChart";
+import {
+    type DashboardConduitRow,
+    type DashboardEmptyKind,
+    type DashboardStation,
+    type DashboardStatus,
+    type DashboardViewState,
+    shortConduitId,
+} from "@/src/hosted/dashboard/dashboardViewState";
+
+export interface DashboardContentProps {
+    readonly station: DashboardStation;
+    readonly window: DashboardWindow;
+    readonly metric: DashboardMetric;
+    readonly view: DashboardViewState;
+    readonly conduits: readonly DashboardConduitRow[];
+    readonly nowMs: number;
+    readonly calendar: LocalCalendar;
+    readonly locale: string;
+    readonly onStationChange: (station: DashboardStation) => void;
+    readonly onWindowChange: (window: DashboardWindow) => void;
+    readonly onMetricChange: (metric: DashboardMetric) => void;
+    readonly onGoHome: () => void;
+    readonly onSetUpCloud: () => void;
+    readonly onSignIn: () => void;
+    readonly onRetry: () => void;
+}
+
+const PERIOD_KEYS: Record<DashboardWindow, string> = {
+    "48h": "DASHBOARD_PERIOD_48H_I18N.string",
+    "7d": "DASHBOARD_PERIOD_7D_I18N.string",
+    "30d": "DASHBOARD_PERIOD_30D_I18N.string",
+};
+
+const WINDOW_LABEL_KEYS: Record<DashboardWindow, string> = {
+    "48h": "DASHBOARD_WINDOW_48H_I18N.string",
+    "7d": "DASHBOARD_WINDOW_7D_I18N.string",
+    "30d": "DASHBOARD_WINDOW_30D_I18N.string",
+};
+
+const PLACEHOLDER = "–";
+
+export function formatDashboardTime(ms: number, locale: string): string {
+    try {
+        return new Intl.DateTimeFormat(locale, {
+            hour: "numeric",
+            minute: "2-digit",
+        }).format(new Date(ms));
+    } catch {
+        return new Date(ms).toLocaleTimeString();
+    }
+}
+
+/**
+ * Dashboard v1 page content (one scrolling page; the route or lab owns the
+ * scroll view). Station selection switches everything below it.
+ */
+export function DashboardContent(props: DashboardContentProps) {
+    const { skin } = useAppAppearance();
+    const { t } = useTranslation();
+    const { view } = props;
+    return (
+        <View
+            testID="dashboard-content"
+            style={{ paddingHorizontal: 16, gap: 16 }}
+        >
+            <View
+                style={{ height: 56, justifyContent: "center" }}
+                testID="dash-header"
+            >
+                <Text
+                    accessibilityRole="header"
+                    style={{
+                        fontFamily: "JuraRegular",
+                        fontSize: 28,
+                        lineHeight: 36,
+                        color: skin.home.text,
+                    }}
+                >
+                    {t("DASHBOARD_I18N.string")}
+                </Text>
+            </View>
+            <SegmentedControl
+                testID="dash-station"
+                label={t("DASHBOARD_STATION_SELECTOR_I18N.string")}
+                options={[
+                    {
+                        value: "this-device",
+                        label: t("DASHBOARD_THIS_DEVICE_I18N.string"),
+                        testID: "dash-station-local",
+                    },
+                    {
+                        value: "cloud",
+                        label: t("DASHBOARD_CLOUD_I18N.string"),
+                        testID: "dash-station-hosted",
+                    },
+                ]}
+                value={props.station}
+                onChange={props.onStationChange}
+            />
+            {view.showDataCard ? (
+                <DataSharedSection {...props} />
+            ) : view.body.kind === "empty" ? (
+                <StandaloneEmptyCard
+                    empty={view.body.empty}
+                    onSetUpCloud={props.onSetUpCloud}
+                    onSignIn={props.onSignIn}
+                />
+            ) : null}
+            {view.showConduits && props.conduits.length > 0 ? (
+                <YourConduitsSection rows={props.conduits} />
+            ) : null}
+        </View>
+    );
+}
+
+function DataSharedSection(props: DashboardContentProps) {
+    const { skin } = useAppAppearance();
+    const { t } = useTranslation();
+    const { view, window, metric } = props;
+    const period = t(PERIOD_KEYS[window]);
+    const [totalValue, totalUnit] =
+        view.totalBytes === null
+            ? [PLACEHOLDER, ""]
+            : splitBytes(view.totalBytes);
+    return (
+        <View style={{ gap: 8 }}>
+            <DashboardSectionHeading>
+                {t("DASHBOARD_DATA_SHARED_I18N.string")}
+            </DashboardSectionHeading>
+            <DashboardGlassCard testID="dash-data-card">
+                <View
+                    testID="dash-total"
+                    accessible
+                    accessibilityLabel={`${totalValue} ${totalUnit} · ${period}`}
+                    style={{
+                        flexDirection: "row",
+                        alignItems: "baseline",
+                        flexWrap: "wrap",
+                        columnGap: 6,
+                    }}
+                >
+                    <Text
+                        style={{
+                            fontFamily: "JuraBold",
+                            fontSize: 32,
+                            lineHeight: 40,
+                            color: skin.home.text,
+                            fontVariant: ["tabular-nums"],
+                        }}
+                    >
+                        {totalValue}
+                    </Text>
+                    <Text
+                        style={{
+                            fontFamily: "JuraMedium",
+                            fontSize: 14,
+                            lineHeight: 18,
+                            color: skin.home.text,
+                        }}
+                    >
+                        {totalUnit
+                            ? t("DASHBOARD_TOTAL_SUFFIX_I18N.string", {
+                                  unit: totalUnit,
+                                  period,
+                              })
+                            : period}
+                    </Text>
+                </View>
+                {view.status ? (
+                    <Text
+                        testID="dash-status"
+                        accessibilityLiveRegion="polite"
+                        style={{
+                            fontFamily: "JuraMedium",
+                            fontSize: 14,
+                            lineHeight: 18,
+                            color: skin.home.text,
+                        }}
+                    >
+                        {statusText(view.status, t, props.locale)}
+                    </Text>
+                ) : null}
+                <SegmentedControl
+                    testID="dash-window"
+                    label={t("DASHBOARD_WINDOW_SELECTOR_I18N.string")}
+                    options={(["48h", "7d", "30d"] as const).map((value) => ({
+                        value,
+                        label: t(WINDOW_LABEL_KEYS[value]),
+                        testID: `dash-window-${value}`,
+                    }))}
+                    value={window}
+                    onChange={props.onWindowChange}
+                />
+                <View
+                    style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                    }}
+                >
+                    <View
+                        style={{ flexGrow: 1, flexBasis: 168, maxWidth: 232 }}
+                    >
+                        <SegmentedControl
+                            testID="dash-metric"
+                            size="small"
+                            label={t("DASHBOARD_METRIC_SELECTOR_I18N.string")}
+                            options={[
+                                {
+                                    value: "connected",
+                                    label: t(
+                                        "DASHBOARD_METRIC_CONNECTED_I18N.string",
+                                    ),
+                                    testID: "dash-metric-connected",
+                                },
+                                {
+                                    value: "data",
+                                    label: t(
+                                        "DASHBOARD_METRIC_DATA_I18N.string",
+                                    ),
+                                    testID: "dash-metric-data",
+                                },
+                            ]}
+                            value={metric}
+                            onChange={props.onMetricChange}
+                        />
+                    </View>
+                    <View
+                        testID="dash-legend"
+                        style={{ flexDirection: "row", gap: 12 }}
+                    >
+                        <DashboardLegendItem
+                            label={t("DASHBOARD_LEGEND_PERSONAL_I18N.string")}
+                            color={skin.chart.personal}
+                        />
+                        <DashboardLegendItem
+                            label={t("DASHBOARD_LEGEND_PUBLIC_I18N.string")}
+                            color={skin.chart.public}
+                        />
+                    </View>
+                </View>
+                <DashboardCrossfade
+                    contentKey={`${props.station}:${window}:${metric}:${view.body.kind}`}
+                >
+                    <DataBody {...props} period={period} />
+                </DashboardCrossfade>
+            </DashboardGlassCard>
+        </View>
+    );
+}
+
+function DataBody(props: DashboardContentProps & { readonly period: string }) {
+    const { t } = useTranslation();
+    const { view, metric } = props;
+    switch (view.body.kind) {
+        case "loading":
+            return <DashboardLoadingPanel />;
+        case "error":
+            return (
+                <DashboardEmptyPanel
+                    testID="dash-error"
+                    message={t("DASHBOARD_ERROR_BODY_I18N.string")}
+                    action={
+                        <DashboardActionButton
+                            testID="dash-retry"
+                            variant="text"
+                            label={t("DASHBOARD_RETRY_I18N.string")}
+                            onPress={props.onRetry}
+                        />
+                    }
+                />
+            );
+        case "empty":
+            return (
+                <InlineEmptyPanel
+                    empty={view.body.empty}
+                    onGoHome={props.onGoHome}
+                />
+            );
+        case "chart": {
+            const series =
+                metric === "data"
+                    ? view.body.series.data
+                    : view.body.series.connected;
+            return (
+                <DashboardChart
+                    window={props.window}
+                    metric={metric}
+                    series={series}
+                    nowMs={props.nowMs}
+                    calendar={props.calendar}
+                    locale={props.locale}
+                    accessibilitySummary={chartSummary(
+                        series,
+                        metric,
+                        props.period,
+                        t,
+                        props.locale,
+                    )}
+                />
+            );
+        }
+    }
+}
+
+function InlineEmptyPanel({
+    empty,
+    onGoHome,
+}: {
+    readonly empty: DashboardEmptyKind;
+    readonly onGoHome: () => void;
+}) {
+    const { t } = useTranslation();
+    switch (empty) {
+        case "device-off":
+            return (
+                <DashboardEmptyPanel
+                    testID="dash-empty-device-off"
+                    message={t("DASHBOARD_EMPTY_DEVICE_OFF_I18N.string")}
+                    action={
+                        <DashboardActionButton
+                            testID="dash-go-home"
+                            variant="text"
+                            label={t("DASHBOARD_GO_TO_HOME_I18N.string")}
+                            onPress={onGoHome}
+                        />
+                    }
+                />
+            );
+        case "device-no-data":
+            return (
+                <DashboardEmptyPanel
+                    testID="dash-empty-device-no-data"
+                    message={t("DASHBOARD_EMPTY_DEVICE_NO_DATA_I18N.string")}
+                />
+            );
+        case "cloud-no-data":
+            return (
+                <DashboardEmptyPanel
+                    testID="dash-empty-cloud-no-data"
+                    message={t("DASHBOARD_EMPTY_CLOUD_NO_DATA_I18N.string")}
+                />
+            );
+        default:
+            return null;
+    }
+}
+
+function StandaloneEmptyCard({
+    empty,
+    onSetUpCloud,
+    onSignIn,
+}: {
+    readonly empty: DashboardEmptyKind;
+    readonly onSetUpCloud: () => void;
+    readonly onSignIn: () => void;
+}) {
+    const { skin } = useAppAppearance();
+    const { t } = useTranslation();
+    const content: {
+        title: string | null;
+        body: string;
+        action: React.ReactNode;
+    } | null =
+        empty === "no-cloud"
+            ? {
+                  title: t("DASHBOARD_NO_CLOUD_TITLE_I18N.string"),
+                  body: t("DASHBOARD_NO_CLOUD_BODY_I18N.string"),
+                  action: (
+                      <DashboardActionButton
+                          testID="dash-set-up-cloud"
+                          variant="outline"
+                          label={t("DASHBOARD_SET_UP_CLOUD_I18N.string")}
+                          onPress={onSetUpCloud}
+                      />
+                  ),
+              }
+            : empty === "cloud-signed-out"
+              ? {
+                    title: t("DASHBOARD_SIGNED_OUT_TITLE_I18N.string"),
+                    body: t("DASHBOARD_SIGNED_OUT_BODY_I18N.string"),
+                    action: (
+                        <DashboardActionButton
+                            testID="dash-sign-in"
+                            variant="outline"
+                            label={t("DASHBOARD_SIGN_IN_I18N.string")}
+                            onPress={onSignIn}
+                        />
+                    ),
+                }
+              : empty === "device-unsupported"
+                ? {
+                      title: t("DASHBOARD_UNSUPPORTED_TITLE_I18N.string"),
+                      body: t("DASHBOARD_UNSUPPORTED_BODY_I18N.string"),
+                      action: null,
+                  }
+                : empty === "cloud-unavailable"
+                  ? {
+                        title: null,
+                        body: t("DASHBOARD_CLOUD_UNAVAILABLE_I18N.string"),
+                        action: null,
+                    }
+                  : null;
+    if (!content) return null;
+    return (
+        <DashboardGlassCard
+            testID={`dash-empty-${empty}`}
+            style={{
+                paddingHorizontal: 20,
+                paddingVertical: 24,
+                gap: 10,
+                alignItems: "center",
+            }}
+        >
+            {content.title ? (
+                <Text
+                    accessibilityRole="header"
+                    style={{
+                        fontFamily: "JuraBold",
+                        fontSize: 18,
+                        lineHeight: 24,
+                        textAlign: "center",
+                        color: skin.home.text,
+                    }}
+                >
+                    {content.title}
+                </Text>
+            ) : null}
+            <Text
+                style={{
+                    fontFamily: "JuraMedium",
+                    fontSize: 14,
+                    lineHeight: 20,
+                    textAlign: "center",
+                    color: skin.home.text,
+                }}
+            >
+                {content.body}
+            </Text>
+            {content.action}
+        </DashboardGlassCard>
+    );
+}
+
+function YourConduitsSection({
+    rows,
+}: {
+    readonly rows: readonly DashboardConduitRow[];
+}) {
+    const { skin } = useAppAppearance();
+    const { t } = useTranslation();
+    return (
+        <View style={{ gap: 8 }} testID="dash-your-conduits">
+            <DashboardSectionHeading>
+                {t("DASHBOARD_YOUR_CONDUITS_I18N.string")}
+            </DashboardSectionHeading>
+            <DashboardGlassCard
+                style={{ paddingHorizontal: 10, paddingVertical: 6, gap: 0 }}
+            >
+                {rows.map((row, index) => {
+                    const scope = t(
+                        row.scope === "personal"
+                            ? "DASHBOARD_LEGEND_PERSONAL_I18N.string"
+                            : "DASHBOARD_LEGEND_PUBLIC_I18N.string",
+                    );
+                    const id = row.id ? shortConduitId(row.id) : PLACEHOLDER;
+                    const count =
+                        row.connected === null
+                            ? PLACEHOLDER
+                            : String(Math.max(0, Math.round(row.connected)));
+                    return (
+                        <View key={row.scope}>
+                            {index > 0 ? (
+                                <View
+                                    style={{
+                                        height: 1,
+                                        backgroundColor: skin.home.divider,
+                                    }}
+                                />
+                            ) : null}
+                            <View
+                                testID={`dash-conduit-${row.scope}`}
+                                accessible
+                                accessibilityLabel={t(
+                                    "DASHBOARD_CONDUIT_ROW_ACCESSIBILITY_I18N.string",
+                                    { scope, id, connected: count },
+                                )}
+                                style={{
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    gap: 12,
+                                    paddingVertical: 10,
+                                }}
+                            >
+                                <DashboardConduitOrb scope={row.scope} />
+                                <View style={{ flex: 1, gap: 2 }}>
+                                    <Text
+                                        numberOfLines={1}
+                                        style={{
+                                            fontFamily: "JuraMedium",
+                                            fontSize: 16,
+                                            lineHeight: 20,
+                                            color: skin.home.text,
+                                        }}
+                                    >
+                                        {scope}
+                                    </Text>
+                                    <Text
+                                        numberOfLines={1}
+                                        style={{
+                                            fontFamily: "JuraMedium",
+                                            fontSize: 14,
+                                            lineHeight: 18,
+                                            color: skin.home.text,
+                                        }}
+                                    >
+                                        {t("DASHBOARD_CONDUIT_ID_I18N.string", {
+                                            id,
+                                        })}
+                                    </Text>
+                                </View>
+                                <View
+                                    style={{
+                                        flexDirection: "row",
+                                        alignItems: "baseline",
+                                        gap: 4,
+                                    }}
+                                >
+                                    <Text
+                                        style={{
+                                            fontFamily: "JuraBold",
+                                            fontSize: 26,
+                                            lineHeight: 32,
+                                            color: skin.home.text,
+                                            fontVariant: ["tabular-nums"],
+                                        }}
+                                    >
+                                        {count}
+                                    </Text>
+                                    <Text
+                                        style={{
+                                            fontFamily: "JuraMedium",
+                                            fontSize: 12,
+                                            lineHeight: 16,
+                                            color: skin.home.text,
+                                        }}
+                                    >
+                                        {t(
+                                            "DASHBOARD_CONNECTED_SUFFIX_I18N.string",
+                                        )}
+                                    </Text>
+                                </View>
+                            </View>
+                        </View>
+                    );
+                })}
+            </DashboardGlassCard>
+        </View>
+    );
+}
+
+/** Splits "1.24 GB" into the large number and its unit. */
+function splitBytes(bytes: number): [string, string] {
+    const formatted = formatBytes(bytes, { precision: "fixed", maxUnit: "GB" });
+    const space = formatted.lastIndexOf(" ");
+    return [formatted.slice(0, space), formatted.slice(space + 1)];
+}
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+function statusText(
+    status: DashboardStatus,
+    t: Translate,
+    locale: string,
+): string {
+    switch (status.kind) {
+        case "off":
+            return t("DASHBOARD_STATUS_OFF_I18N.string");
+        case "loading":
+            return t("DASHBOARD_STATUS_LOADING_I18N.string");
+        case "running":
+            return status.updatedAtMs === null
+                ? t("DASHBOARD_STATUS_RUNNING_I18N.string")
+                : t("DASHBOARD_STATUS_RUNNING_UPDATED_I18N.string", {
+                      time: formatDashboardTime(status.updatedAtMs, locale),
+                  });
+        case "updated":
+            return t("DASHBOARD_STATUS_UPDATED_I18N.string", {
+                time: formatDashboardTime(status.updatedAtMs, locale),
+            });
+        case "stale":
+            return t("DASHBOARD_STATUS_STALE_I18N.string", {
+                time: formatDashboardTime(status.updatedAtMs, locale),
+            });
+        case "error":
+            return status.updatedAtMs === null
+                ? t("DASHBOARD_STATUS_ERROR_NO_TIME_I18N.string")
+                : t("DASHBOARD_STATUS_ERROR_I18N.string", {
+                      time: formatDashboardTime(status.updatedAtMs, locale),
+                  });
+    }
+}
+
+function chartSummary(
+    series: {
+        readonly personal: readonly (number | null)[];
+        readonly public: readonly (number | null)[];
+    },
+    metric: DashboardMetric,
+    period: string,
+    t: Translate,
+    locale: string,
+): string {
+    const personal = seriesStats(series.personal);
+    const publicStats = seriesStats(series.public);
+    const format = (value: number) =>
+        metric === "data"
+            ? formatBytes(value, { precision: "fixed", maxUnit: "GB" })
+            : new Intl.NumberFormat(locale).format(Math.round(value));
+    const pick = (stats: ReturnType<typeof seriesStats>) =>
+        metric === "data" ? stats.total : stats.peak;
+    const summary = t(
+        metric === "data"
+            ? "DASHBOARD_CHART_SUMMARY_DATA_I18N.string"
+            : "DASHBOARD_CHART_SUMMARY_CONNECTED_I18N.string",
+        {
+            period,
+            personal: format(pick(personal)),
+            public: format(pick(publicStats)),
+        },
+    );
+    const buckets = series.personal.length;
+    const gaps = personal.measured < buckets || publicStats.measured < buckets;
+    return gaps
+        ? `${summary} ${t("DASHBOARD_CHART_SUMMARY_GAPS_I18N.string")}`
+        : summary;
+}

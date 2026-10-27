@@ -284,6 +284,150 @@
     "DASHBOARD_I18N": {
         "string": "Ḓȧȧşħƀǿǿȧȧřḓ"
     },
+    "DASHBOARD_STATION_SELECTOR_I18N": {
+        "string": "Şŧȧȧŧīīǿǿƞ"
+    },
+    "DASHBOARD_THIS_DEVICE_I18N": {
+        "string": "Ŧħīīş Ḓḗḗṽīīƈḗḗ"
+    },
+    "DASHBOARD_CLOUD_I18N": {
+        "string": "Ƈŀǿǿŭŭḓ"
+    },
+    "DASHBOARD_DATA_SHARED_I18N": {
+        "string": "Ḓȧȧŧȧȧ şħȧȧřḗḗḓ"
+    },
+    "DASHBOARD_PERIOD_48H_I18N": {
+        "string": "ŀȧȧşŧ 48 ħǿǿŭŭřş"
+    },
+    "DASHBOARD_PERIOD_7D_I18N": {
+        "string": "ŀȧȧşŧ 7 ḓȧȧẏş"
+    },
+    "DASHBOARD_PERIOD_30D_I18N": {
+        "string": "ŀȧȧşŧ 30 ḓȧȧẏş"
+    },
+    "DASHBOARD_TOTAL_SUFFIX_I18N": {
+        "string": "{{unit}} · {{period}}"
+    },
+    "DASHBOARD_WINDOW_SELECTOR_I18N": {
+        "string": "Ƥḗḗřīīǿǿḓ"
+    },
+    "DASHBOARD_WINDOW_48H_I18N": {
+        "string": "48ħ"
+    },
+    "DASHBOARD_WINDOW_7D_I18N": {
+        "string": "7ḓ"
+    },
+    "DASHBOARD_WINDOW_30D_I18N": {
+        "string": "30ḓ"
+    },
+    "DASHBOARD_METRIC_SELECTOR_I18N": {
+        "string": "Ƈħȧȧřŧ"
+    },
+    "DASHBOARD_METRIC_CONNECTED_I18N": {
+        "string": "Ƈǿǿƞƞḗḗƈŧḗḗḓ"
+    },
+    "DASHBOARD_METRIC_DATA_I18N": {
+        "string": "Ḓȧȧŧȧȧ"
+    },
+    "DASHBOARD_LEGEND_PERSONAL_I18N": {
+        "string": "Ƥḗḗřşǿǿƞȧȧŀ"
+    },
+    "DASHBOARD_LEGEND_PUBLIC_I18N": {
+        "string": "Ƥŭŭƀŀīīƈ"
+    },
+    "DASHBOARD_STATUS_OFF_I18N": {
+        "string": "Ǿǿƒƒ"
+    },
+    "DASHBOARD_STATUS_RUNNING_I18N": {
+        "string": "Řŭŭƞƞīīƞɠ"
+    },
+    "DASHBOARD_STATUS_RUNNING_UPDATED_I18N": {
+        "string": "Řŭŭƞƞīīƞɠ · ŭŭƥḓȧȧŧḗḗḓ {{time}}"
+    },
+    "DASHBOARD_STATUS_UPDATED_I18N": {
+        "string": "Ŭŭƥḓȧȧŧḗḗḓ {{time}}"
+    },
+    "DASHBOARD_STATUS_STALE_I18N": {
+        "string": "Ǿǿŭŭŧ ǿǿƒ ḓȧȧŧḗḗ · ŭŭƥḓȧȧŧḗḗḓ {{time}}"
+    },
+    "DASHBOARD_STATUS_ERROR_I18N": {
+        "string": "Ƈǿǿŭŭŀḓƞ’ŧ ŭŭƥḓȧȧŧḗḗ · ŀȧȧşŧ ŭŭƥḓȧȧŧḗḗḓ {{time}}"
+    },
+    "DASHBOARD_STATUS_ERROR_NO_TIME_I18N": {
+        "string": "Ƈǿǿŭŭŀḓƞ’ŧ ŭŭƥḓȧȧŧḗḗ"
+    },
+    "DASHBOARD_STATUS_LOADING_I18N": {
+        "string": "Ŭŭƥḓȧȧŧīīƞɠ…"
+    },
+    "DASHBOARD_LOADING_I18N": {
+        "string": "Ŀǿǿȧȧḓīīƞɠ ȧȧƈŧīīṽīīŧẏ…"
+    },
+    "DASHBOARD_ERROR_BODY_I18N": {
+        "string": "Ƈǿǿŭŭŀḓƞ’ŧ ŀǿǿȧȧḓ ẏǿǿŭŭř Ƈŀǿǿŭŭḓ ȧȧƈŧīīṽīīŧẏ. Ƈħḗḗƈķ ẏǿǿŭŭř ƈǿǿƞƞḗḗƈŧīīǿǿƞ ȧȧƞḓ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DASHBOARD_RETRY_I18N": {
+        "string": "Ŧřẏ ȧȧɠȧȧīīƞ"
+    },
+    "DASHBOARD_EMPTY_DEVICE_OFF_I18N": {
+        "string": "Ŧħīīş Ḓḗḗṽīīƈḗḗ īīş ǿǿƒƒ. Ŧŭŭřƞ īīŧ ǿǿƞ ƒřǿǿḿ Ħǿǿḿḗḗ ŧǿǿ şŧȧȧřŧ ƈǿǿŀŀḗḗƈŧīīƞɠ ħīīşŧǿǿřẏ."
+    },
+    "DASHBOARD_GO_TO_HOME_I18N": {
+        "string": "Ɠǿǿ ŧǿǿ Ħǿǿḿḗḗ"
+    },
+    "DASHBOARD_EMPTY_DEVICE_NO_DATA_I18N": {
+        "string": "Ƞǿǿ ḓȧȧŧȧȧ ẏḗḗŧ ƒǿǿř ŧħīīş ƥḗḗřīīǿǿḓ. Ƈħḗḗƈķ ƀȧȧƈķ ǿǿƞƈḗḗ Ŧħīīş Ḓḗḗṽīīƈḗḗ ħȧȧş ƀḗḗḗḗƞ ǿǿƞ ƒǿǿř ȧȧ ẇħīīŀḗḗ."
+    },
+    "DASHBOARD_EMPTY_CLOUD_NO_DATA_I18N": {
+        "string": "Ƞǿǿ ḓȧȧŧȧȧ ẏḗḗŧ ƒǿǿř ŧħīīş ƥḗḗřīīǿǿḓ. Ƈħḗḗƈķ ƀȧȧƈķ ǿǿƞƈḗḗ ẏǿǿŭŭř Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ ħȧȧş ƀḗḗḗḗƞ ǿǿƞ ƒǿǿř ȧȧ ẇħīīŀḗḗ."
+    },
+    "DASHBOARD_NO_CLOUD_TITLE_I18N": {
+        "string": "Ƞǿǿ Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ ẏḗḗŧ"
+    },
+    "DASHBOARD_NO_CLOUD_BODY_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ řŭŭƞş ȧȧ şŧȧȧŧīīǿǿƞ ƒǿǿř ẏǿǿŭŭ 24/7, ḗḗṽḗḗƞ ẇħḗḗƞ ẏǿǿŭŭř ƥħǿǿƞḗḗ īīş ǿǿƒƒ. Īīŧş ȧȧƈŧīīṽīīŧẏ ẇīīŀŀ şħǿǿẇ ħḗḗřḗḗ."
+    },
+    "DASHBOARD_SET_UP_CLOUD_I18N": {
+        "string": "Şḗḗŧ ŭŭƥ Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ"
+    },
+    "DASHBOARD_UNSUPPORTED_TITLE_I18N": {
+        "string": "Ŧħīīş Ḓḗḗṽīīƈḗḗ řŭŭƞş ǿǿƞ Ȧȧƞḓřǿǿīīḓ"
+    },
+    "DASHBOARD_UNSUPPORTED_BODY_I18N": {
+        "string": "Ȧȧ ƀřǿǿẇşḗḗř ƈȧȧƞ’ŧ řŭŭƞ ȧȧ Ƈǿǿƞḓŭŭīīŧ şŧȧȧŧīīǿǿƞ, şǿǿ ŧħḗḗřḗḗ’ş ƞǿǿ Ŧħīīş Ḓḗḗṽīīƈḗḗ ȧȧƈŧīīṽīīŧẏ ħḗḗřḗḗ. Ƈŀǿǿŭŭḓ ȧȧƈŧīīṽīīŧẏ şħǿǿẇş ŭŭƞḓḗḗř Ƈŀǿǿŭŭḓ."
+    },
+    "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
+        "string": "Şīīɠƞ īīƞ ŧǿǿ şḗḗḗḗ ẏǿǿŭŭř Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ"
+    },
+    "DASHBOARD_SIGNED_OUT_BODY_I18N": {
+        "string": "Ẏǿǿŭŭ’řḗḗ şīīɠƞḗḗḓ ǿǿŭŭŧ. Şīīɠƞ īīƞ ŧǿǿ şḗḗḗḗ ẏǿǿŭŭř Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ’ş ȧȧƈŧīīṽīīŧẏ."
+    },
+    "DASHBOARD_SIGN_IN_I18N": {
+        "string": "Şīīɠƞ īīƞ"
+    },
+    "DASHBOARD_CLOUD_UNAVAILABLE_I18N": {
+        "string": "Ƈŀǿǿŭŭḓ ȧȧƈŧīīṽīīŧẏ īīşƞ’ŧ ȧȧṽȧȧīīŀȧȧƀŀḗḗ ƒǿǿř ŧħīīş ȧȧƈƈǿǿŭŭƞŧ ẏḗḗŧ."
+    },
+    "DASHBOARD_YOUR_CONDUITS_I18N": {
+        "string": "Ẏǿǿŭŭř Ƈǿǿƞḓŭŭīīŧş"
+    },
+    "DASHBOARD_CONDUIT_ID_I18N": {
+        "string": "ĪīḒ {{id}}…"
+    },
+    "DASHBOARD_CONNECTED_SUFFIX_I18N": {
+        "string": "ƈǿǿƞƞḗḗƈŧḗḗḓ"
+    },
+    "DASHBOARD_CONDUIT_ROW_ACCESSIBILITY_I18N": {
+        "string": "{{scope}}, ĪīḒ {{id}}, {{connected}} ƈǿǿƞƞḗḗƈŧḗḗḓ"
+    },
+    "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
+        "string": "Ḓȧȧŧȧȧ şħȧȧřḗḗḓ, {{period}}: Ƥḗḗřşǿǿƞȧȧŀ {{personal}}, Ƥŭŭƀŀīīƈ {{public}}."
+    },
+    "DASHBOARD_CHART_SUMMARY_CONNECTED_I18N": {
+        "string": "Ḿǿǿşŧ ƥḗḗǿǿƥŀḗḗ ƈǿǿƞƞḗḗƈŧḗḗḓ ȧȧŧ ǿǿƞƈḗḗ, {{period}}: Ƥḗḗřşǿǿƞȧȧŀ {{personal}}, Ƥŭŭƀŀīīƈ {{public}}."
+    },
+    "DASHBOARD_CHART_SUMMARY_GAPS_I18N": {
+        "string": "Ƞǿǿ ḓȧȧŧȧȧ ƒǿǿř ƥȧȧřŧ ǿǿƒ ŧħīīş ƥḗḗřīīǿǿḓ."
+    },
     "DASHBOARD_LOCAL_STATION_I18N": {
         "string": "Ŀǿǿƈȧȧŀ"
     },

@@ -315,6 +315,198 @@
     "DASHBOARD_I18N": {
         "string": "Dashboard"
     },
+    "DASHBOARD_STATION_SELECTOR_I18N": {
+        "string": "Station",
+        "developer_comment": "Accessible name of the Dashboard selector that switches between This Device and Cloud."
+    },
+    "DASHBOARD_THIS_DEVICE_I18N": {
+        "string": "This Device",
+        "developer_comment": "Dashboard station option for the station running on this phone."
+    },
+    "DASHBOARD_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Dashboard station option for the user's Conduit Cloud station."
+    },
+    "DASHBOARD_DATA_SHARED_I18N": {
+        "string": "Data shared",
+        "developer_comment": "Dashboard section heading above the total and chart of data the station shared."
+    },
+    "DASHBOARD_PERIOD_48H_I18N": {
+        "string": "last 48 hours",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 48 hours'."
+    },
+    "DASHBOARD_PERIOD_7D_I18N": {
+        "string": "last 7 days",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 7 days'."
+    },
+    "DASHBOARD_PERIOD_30D_I18N": {
+        "string": "last 30 days",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 30 days'."
+    },
+    "DASHBOARD_TOTAL_SUFFIX_I18N": {
+        "string": "{{unit}} · {{period}}",
+        "developer_comment": "Unit and period shown after the large Dashboard total number, e.g. 'GB · last 30 days'."
+    },
+    "DASHBOARD_WINDOW_SELECTOR_I18N": {
+        "string": "Period",
+        "developer_comment": "Accessible name of the Dashboard selector for 48 hours, 7 days or 30 days."
+    },
+    "DASHBOARD_WINDOW_48H_I18N": {
+        "string": "48h",
+        "developer_comment": "Short Dashboard period option: the last 48 hours."
+    },
+    "DASHBOARD_WINDOW_7D_I18N": {
+        "string": "7d",
+        "developer_comment": "Short Dashboard period option: the last 7 days."
+    },
+    "DASHBOARD_WINDOW_30D_I18N": {
+        "string": "30d",
+        "developer_comment": "Short Dashboard period option: the last 30 days."
+    },
+    "DASHBOARD_METRIC_SELECTOR_I18N": {
+        "string": "Chart",
+        "developer_comment": "Accessible name of the Dashboard selector between the Connected and Data charts."
+    },
+    "DASHBOARD_METRIC_CONNECTED_I18N": {
+        "string": "Connected",
+        "developer_comment": "Dashboard chart option showing how many people were connected."
+    },
+    "DASHBOARD_METRIC_DATA_I18N": {
+        "string": "Data",
+        "developer_comment": "Dashboard chart option showing how much data was shared."
+    },
+    "DASHBOARD_LEGEND_PERSONAL_I18N": {
+        "string": "Personal",
+        "developer_comment": "Dashboard chart legend for Personal (paired) connections."
+    },
+    "DASHBOARD_LEGEND_PUBLIC_I18N": {
+        "string": "Public",
+        "developer_comment": "Dashboard chart legend for Public connections."
+    },
+    "DASHBOARD_STATUS_OFF_I18N": {
+        "string": "Off",
+        "developer_comment": "Dashboard status when the selected station is off."
+    },
+    "DASHBOARD_STATUS_RUNNING_I18N": {
+        "string": "Running",
+        "developer_comment": "Dashboard status when the station is running and no update time is known yet."
+    },
+    "DASHBOARD_STATUS_RUNNING_UPDATED_I18N": {
+        "string": "Running · updated {{time}}",
+        "developer_comment": "Dashboard status for a running station with the time its data was last updated."
+    },
+    "DASHBOARD_STATUS_UPDATED_I18N": {
+        "string": "Updated {{time}}",
+        "developer_comment": "Dashboard status with the time the data was last updated."
+    },
+    "DASHBOARD_STATUS_STALE_I18N": {
+        "string": "Out of date · updated {{time}}",
+        "developer_comment": "Dashboard status when the shown data is older than expected."
+    },
+    "DASHBOARD_STATUS_ERROR_I18N": {
+        "string": "Couldn’t update · last updated {{time}}",
+        "developer_comment": "Dashboard status when refreshing failed and older data is shown."
+    },
+    "DASHBOARD_STATUS_ERROR_NO_TIME_I18N": {
+        "string": "Couldn’t update",
+        "developer_comment": "Dashboard status when refreshing failed and there is no earlier data."
+    },
+    "DASHBOARD_STATUS_LOADING_I18N": {
+        "string": "Updating…",
+        "developer_comment": "Dashboard status while data is loading."
+    },
+    "DASHBOARD_LOADING_I18N": {
+        "string": "Loading activity…",
+        "developer_comment": "Shown in place of the Dashboard chart while its data loads."
+    },
+    "DASHBOARD_ERROR_BODY_I18N": {
+        "string": "Couldn’t load your Cloud activity. Check your connection and try again.",
+        "developer_comment": "Shown in place of the Dashboard chart when Cloud data failed to load."
+    },
+    "DASHBOARD_RETRY_I18N": {
+        "string": "Try again",
+        "developer_comment": "Button that retries loading Dashboard data."
+    },
+    "DASHBOARD_EMPTY_DEVICE_OFF_I18N": {
+        "string": "This Device is off. Turn it on from Home to start collecting history.",
+        "developer_comment": "Dashboard message when This Device is off and has no history for the period."
+    },
+    "DASHBOARD_GO_TO_HOME_I18N": {
+        "string": "Go to Home",
+        "developer_comment": "Dashboard button that opens Home, where the station can be turned on."
+    },
+    "DASHBOARD_EMPTY_DEVICE_NO_DATA_I18N": {
+        "string": "No data yet for this period. Check back once This Device has been on for a while.",
+        "developer_comment": "Dashboard message when This Device is running but has no data for the period yet."
+    },
+    "DASHBOARD_EMPTY_CLOUD_NO_DATA_I18N": {
+        "string": "No data yet for this period. Check back once your Cloud station has been on for a while.",
+        "developer_comment": "Dashboard message when the Cloud station has no data for the period yet."
+    },
+    "DASHBOARD_NO_CLOUD_TITLE_I18N": {
+        "string": "No Cloud station yet",
+        "developer_comment": "Dashboard title when the user has no Conduit Cloud station."
+    },
+    "DASHBOARD_NO_CLOUD_BODY_I18N": {
+        "string": "Conduit Cloud runs a station for you 24/7, even when your phone is off. Its activity will show here.",
+        "developer_comment": "Dashboard explanation of Conduit Cloud when the user has none."
+    },
+    "DASHBOARD_SET_UP_CLOUD_I18N": {
+        "string": "Set up Conduit Cloud",
+        "developer_comment": "Dashboard button that starts Conduit Cloud setup."
+    },
+    "DASHBOARD_UNSUPPORTED_TITLE_I18N": {
+        "string": "This Device runs on Android",
+        "developer_comment": "Dashboard title in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_UNSUPPORTED_BODY_I18N": {
+        "string": "A browser can’t run a Conduit station, so there’s no This Device activity here. Cloud activity shows under Cloud.",
+        "developer_comment": "Dashboard explanation in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
+        "string": "Sign in to see your Cloud station",
+        "developer_comment": "Dashboard title when the user is signed out but previously used Conduit Cloud."
+    },
+    "DASHBOARD_SIGNED_OUT_BODY_I18N": {
+        "string": "You’re signed out. Sign in to see your Cloud station’s activity.",
+        "developer_comment": "Dashboard explanation when the user is signed out but previously used Conduit Cloud."
+    },
+    "DASHBOARD_SIGN_IN_I18N": {
+        "string": "Sign in",
+        "developer_comment": "Dashboard button that signs the user in to see their Cloud station."
+    },
+    "DASHBOARD_CLOUD_UNAVAILABLE_I18N": {
+        "string": "Cloud activity isn’t available for this account yet.",
+        "developer_comment": "Dashboard message when the account has no Cloud station data it may read."
+    },
+    "DASHBOARD_YOUR_CONDUITS_I18N": {
+        "string": "Your Conduits",
+        "developer_comment": "Dashboard section heading for the Personal and Public parts of the selected station."
+    },
+    "DASHBOARD_CONDUIT_ID_I18N": {
+        "string": "ID {{id}}…",
+        "developer_comment": "Shortened station ID on the Dashboard, e.g. 'ID OBGE…'."
+    },
+    "DASHBOARD_CONNECTED_SUFFIX_I18N": {
+        "string": "connected",
+        "developer_comment": "Shown after a number of people connected right now, e.g. '35 connected'."
+    },
+    "DASHBOARD_CONDUIT_ROW_ACCESSIBILITY_I18N": {
+        "string": "{{scope}}, ID {{id}}, {{connected}} connected",
+        "developer_comment": "Screen reader label for a Dashboard station row."
+    },
+    "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
+        "string": "Data shared, {{period}}: Personal {{personal}}, Public {{public}}.",
+        "developer_comment": "Screen reader summary of the Dashboard Data chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_CONNECTED_I18N": {
+        "string": "Most people connected at once, {{period}}: Personal {{personal}}, Public {{public}}.",
+        "developer_comment": "Screen reader summary of the Dashboard Connected chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_GAPS_I18N": {
+        "string": "No data for part of this period.",
+        "developer_comment": "Added to the Dashboard chart's screen reader summary when some of the period has no data."
+    },
     "DASHBOARD_LOCAL_STATION_I18N": {
         "string": "Local",
         "developer_comment": "Label for selecting local station stats on the dashboard."
