@@ -1,4 +1,4 @@
-import { type Href, useFocusEffect, usePathname } from "expo-router";
+import { useFocusEffect, usePathname } from "expo-router";
 import React from "react";
 import {
     type NativeScrollEvent,
@@ -7,23 +7,17 @@ import {
     type ScrollViewProps,
 } from "react-native";
 
-import {
-    type NavigationTab,
-    isNavigationVisible,
-    navigationTabForPath,
-} from "@/src/components/nav/navigationPolicy";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 interface NavigationMemory {
     readonly offsets: Map<string, number>;
-    readonly routes: Map<NavigationTab, Href>;
     readonly scrollToTop: Map<string, () => void>;
 }
 const NavigationScrollContext = React.createContext<NavigationMemory | null>(
     null,
 );
 
-/** Session-only per-route scroll and last sub-page memory; router owns actual history. */
+/** Session-only per-route scroll memory; tab switches restore roots, never remembered leaves. */
 export function NavigationScrollProvider({
     children,
 }: {
@@ -31,15 +25,8 @@ export function NavigationScrollProvider({
 }) {
     const [memory] = React.useState<NavigationMemory>(() => ({
         offsets: new Map(),
-        routes: new Map(),
         scrollToTop: new Map(),
     }));
-    const pathname = usePathname();
-    React.useEffect(() => {
-        // SAFETY: usePathname supplies an already-resolved router path, not external input.
-        if (isNavigationVisible(pathname))
-            memory.routes.set(navigationTabForPath(pathname), pathname as Href);
-    }, [memory, pathname]);
     return (
         <NavigationScrollContext.Provider value={memory}>
             {children}
@@ -47,7 +34,7 @@ export function NavigationScrollProvider({
     );
 }
 
-/** Shell restores last sub-page; active-tab taps use its registered scroll owner. */
+/** Active-tab taps use the current screen's registered scroll owner. */
 export function useNavigationMemory(): NavigationMemory | null {
     return React.useContext(NavigationScrollContext);
 }

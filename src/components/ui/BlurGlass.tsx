@@ -9,6 +9,8 @@ import {
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+
 const BlurTargetContext = React.createContext<
     React.RefObject<View | null> | undefined
 >(undefined);
@@ -85,11 +87,14 @@ export function BlurGlass({
     readonly testID?: string;
 }) {
     const target = React.useContext(BlurTargetContext);
+    const { skin } = useAppAppearance();
     const reduced = useReduceTransparency();
     const gradientId = React.useId().replace(/:/g, "");
     const [size, setSize] = React.useState({ width: 0, height: 0 });
     const opaque =
-        reduced || (Platform.OS === "android" && Number(Platform.Version) < 31);
+        reduced ||
+        (Platform.OS === "android" &&
+            (Number(Platform.Version) < 31 || !target));
     const webBackdrop: ViewStyle & {
         backdropFilter: string;
         WebkitBackdropFilter: string;
@@ -119,7 +124,11 @@ export function BlurGlass({
                             style={StyleSheet.absoluteFill}
                             intensity={blur}
                             blurReductionFactor={1}
-                            tint="default"
+                            tint={
+                                skin.navigationMode === "dark"
+                                    ? "dark"
+                                    : "default"
+                            }
                             blurMethod="dimezisBlurViewSdk31Plus"
                             blurTarget={target}
                         />

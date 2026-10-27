@@ -112,13 +112,13 @@ commit are byte-identical.
   and DOM/SVG antialiasing legitimately differ. Add opt-in, scenario-specific
   tolerances to `visual/tolerances.json` after observing real output:
 
-  ```json
-  { "mobile/swap-050": { "maxChangedPct": 1.5 } }
-  ```
+    ```json
+    { "mobile/swap-050": { "maxChangedPct": 1.5 } }
+    ```
 
-  Comparisons exceeding an explicit tolerance (or missing images) fail the
-  run; everything else is reported for human review. Human approval remains
-  authoritative for metaball and glow states.
+    Comparisons exceeding an explicit tolerance (or missing images) fail the
+    run; everything else is reported for human review. Human approval remains
+    authoritative for metaball and glow states.
 
 ## Browser isolation
 
@@ -148,7 +148,9 @@ and `verify-hosted-promotion.mjs`. writes only to ignored
 `artifacts/conduit-2.6/p3a/web/`, never accepted evidence. Navigation covers
 320/390/1280/1440 in both skins, 600px cap, measured target geometry, backdrop
 blur, keyboard/focus, delayed OAT tooltip, toast clearance, real Settings scroll
-retention/active-tab scroll-to-top and flow hiding. `navigation/geometry.json`
+retention/active-tab scroll-to-top, tab-root restoration/Account back, 320px en-XA
+fit and flow hiding. Foundations also verifies modal toast paint and keyboard action.
+`navigation/geometry.json`
 records browser measurements. Pixel native blur/performance acceptance is separate.
 
 - Goldens are captured on macOS Chromium at `deviceScaleFactor: 1`. Other

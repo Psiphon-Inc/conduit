@@ -63,7 +63,7 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, 200ms 
     expect(buttons()[0].props.accessibilityState.selected).toBe(true);
     expect(buttons()[0].props.style({ pressed: false })[0]).toMatchObject({
         minWidth: 48,
-        height: 48,
+        minHeight: 48,
     });
     expect(renderer.root.findAllByType(Text)[0].props.style).toMatchObject({
         fontFamily: "JuraBold",

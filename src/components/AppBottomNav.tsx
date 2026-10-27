@@ -77,6 +77,7 @@ export function AppBottomNav() {
     const activeTab = navigationTabForPath(path);
     return (
         <View
+            testID="app-bottom-nav"
             pointerEvents={isOpen ? "none" : "box-none"}
             accessibilityElementsHidden={isOpen}
             importantForAccessibility={isOpen ? "no-hide-descendants" : "auto"}
@@ -101,7 +102,9 @@ export function AppBottomNav() {
                         void Haptics.impactAsync(
                             Haptics.ImpactFeedbackStyle.Light,
                         );
-                    router.navigate(memory?.routes.get(tab) ?? tabRoutes[tab]);
+                    // Match the base shell: replace this entry with the tab root.
+                    // Remembering a leaf without its parent breaks Account's Back target.
+                    router.replace(tabRoutes[tab]);
                 }}
             />
         </View>

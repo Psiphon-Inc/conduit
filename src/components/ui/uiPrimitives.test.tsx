@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import React from "react";
-import { BackHandler, Modal, Platform, Text } from "react-native";
+import { Animated, BackHandler, Modal, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
@@ -153,6 +153,48 @@ function ToastControls() {
         </>
     );
 }
+
+test.each(["web", "android"] as const)(
+    "toast uses a platform-appropriate animation driver on %s",
+    async (os) => {
+        jest.useFakeTimers();
+        const original = Platform.OS;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: os,
+        });
+        const timing = jest.spyOn(Animated, "timing");
+        try {
+            const renderer = await render(
+                <ToastProvider>
+                    <ToastControls />
+                </ToastProvider>,
+            );
+            await act(async () => controls(renderer)[0].props.onPress());
+            expect(timing).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({
+                    duration: 200,
+                    useNativeDriver: os !== "web",
+                }),
+            );
+            await act(async () => controls(renderer)[2].props.onPress());
+            expect(timing).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({
+                    duration: 150,
+                    useNativeDriver: os !== "web",
+                }),
+            );
+        } finally {
+            timing.mockRestore();
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: original,
+            });
+        }
+    },
+);
 
 test("toast defaults to 4 seconds or 6 seconds with an action, then exits over 150ms", async () => {
     jest.useFakeTimers();

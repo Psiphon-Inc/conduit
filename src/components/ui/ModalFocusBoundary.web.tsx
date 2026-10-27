@@ -1,5 +1,7 @@
 import React from "react";
 
+import { ToastLayerContext } from "@/src/components/ui/ToastLayerContext";
+
 /** Web dialog focus trap; callers identify Cancel as initial focus for destructive dialogs. */
 export function ModalFocusBoundary({
     children,
@@ -11,6 +13,10 @@ export function ModalFocusBoundary({
     readonly restoreFocus?: () => void;
 }) {
     const container = React.useRef<HTMLDivElement>(null);
+    const registerToastLayer = React.useContext(ToastLayerContext)?.register;
+    React.useLayoutEffect(() => {
+        if (container.current) return registerToastLayer?.(container.current);
+    }, [registerToastLayer]);
     React.useEffect(() => {
         const root = container.current;
         if (!root) return;
@@ -85,6 +91,7 @@ export function ModalFocusBoundary({
                 flexDirection: "column",
                 flex: 1,
                 outline: "none",
+                position: "relative",
             }}
         >
             {children}

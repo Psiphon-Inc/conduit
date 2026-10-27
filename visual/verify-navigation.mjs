@@ -117,6 +117,13 @@ try {
             );
             await page.getByTestId("nav-ryve").hover();
             await page.getByText("Open Ryve", { exact: true }).waitFor();
+            const tooltip = page.getByRole("tooltip");
+            assert.equal(
+                await page
+                    .getByTestId("nav-ryve")
+                    .getAttribute("aria-describedby"),
+                await tooltip.getAttribute("id"),
+            );
             await page.keyboard.press("Enter");
             await page
                 .getByText("Open Ryve action invoked", { exact: true })
@@ -179,10 +186,71 @@ try {
             await page.getByTestId("nav-home").click();
             await page.waitForURL(`${BASE_URL}/`);
             await page.getByTestId("nav-settings").click();
+            await page.waitForURL("**/settings");
+            // Re-entering a leaf now goes through its parent, so Account Back cannot land on Home.
+            await page.getByText("Account", { exact: true }).click();
             await page.waitForURL("**/account");
+            await page.goBack();
+            await page.waitForURL("**/settings");
             assert.deepEqual(errors, []);
             await context.close();
         }
+    }
+    for (const skin of ["current", "classic-dark"]) {
+        const context = await browser.newContext({
+            viewport: { width: 320, height: 844 },
+            locale: "en-XA",
+            reducedMotion: "reduce",
+            serviceWorkers: "block",
+        });
+        const page = await context.newPage();
+        await page.goto(
+            labUrl({
+                scenario: "ux-foundations",
+                viewport: "fit",
+                chrome: "0",
+                skin,
+            }),
+        );
+        await page.waitForSelector(READY_SELECTOR);
+        const nav = await page.getByTestId("floating-bottom-nav").boundingBox();
+        assert(
+            nav.x >= 0 && nav.x + nav.width <= 320,
+            "Pseudo-locale navigation must fit without shrinking text/targets",
+        );
+        assert.notEqual(
+            await page.getByTestId("nav-home").getAttribute("aria-label"),
+            "Home",
+        );
+        for (const id of ["nav-home", "nav-dashboard", "nav-settings"]) {
+            const button = page.getByTestId(id);
+            const bounds = await button.boundingBox();
+            assert(bounds.width >= 48 && bounds.height >= 48);
+            const label = await button
+                .locator("[dir=auto]")
+                .last()
+                .evaluate((el) => ({
+                    width: el.scrollWidth,
+                    available: el.clientWidth,
+                    height: el.scrollHeight,
+                    availableHeight: el.clientHeight,
+                    font: getComputedStyle(el).fontSize,
+                }));
+            assert.equal(label.font, "12px");
+            assert(
+                label.width <= label.available + 1 &&
+                    label.height <= label.availableHeight + 1,
+            );
+        }
+        await page.screenshot({ path: join(output, `320-en-xa-${skin}.png`) });
+        measurements.push({
+            width: 320,
+            locale: "en-XA",
+            skin,
+            nav,
+            clearance: nav.height + 24,
+        });
+        await context.close();
     }
     const page = await browser.newPage({
         viewport: { width: 390, height: 480 },

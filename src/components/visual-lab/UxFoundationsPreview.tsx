@@ -23,6 +23,7 @@ import {
 } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { type NavigationTab } from "@/src/components/nav/navigationPolicy";
+import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { Button } from "@/src/components/ui/Button";
 import { GlassSurface } from "@/src/components/ui/GlassSurface";
 import { ListRow } from "@/src/components/ui/ListRow";
@@ -34,6 +35,7 @@ import {
     NavigationClearanceProvider,
     useNavigationClearance,
     useNavigationScrollPadding,
+    usePublishNavigationClearance,
 } from "@/src/layout/NavigationClearance";
 import { useLayoutMode } from "@/src/layout/appLayout";
 import { sharedStyles } from "@/src/styles";
@@ -41,6 +43,7 @@ import { sharedStyles } from "@/src/styles";
 function PendingDialog() {
     const { skin } = useAppAppearance();
     const { closeModal, completeModal } = useModal();
+    const { showToast } = useToast();
     return (
         <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
             <Pressable
@@ -71,6 +74,17 @@ function PendingDialog() {
                     variant="secondary"
                     onPress={closeModal}
                 />
+                <Button
+                    label="Copy pairing link (preview)"
+                    onPress={() =>
+                        showToast("Pairing link copied", {
+                            action: {
+                                label: "Toast action",
+                                onPress: () => showToast("Action completed"),
+                            },
+                        })
+                    }
+                />
                 <Button label="Complete action" onPress={completeModal} />
             </GlassSurface>
         </View>
@@ -90,206 +104,229 @@ function FoundationsContent() {
     const [segment, setSegment] = React.useState("first");
     const [enabled, setEnabled] = React.useState(true);
     const [presses, setPresses] = React.useState(0);
+    const publish = usePublishNavigationClearance();
+    const [navHeight, setNavHeight] = React.useState(56);
+    React.useEffect(() => {
+        publish(navHeight + 24);
+    }, [navHeight, publish]);
+    const navigation = (
+        <View
+            pointerEvents={isOpen ? "none" : "box-none"}
+            style={{
+                position: "absolute",
+                bottom: 8,
+                left: 0,
+                right: 0,
+                opacity: isOpen ? 0 : 1,
+            }}
+        >
+            <FloatingBottomNav
+                activeTab={activeTab}
+                onLayout={(event) =>
+                    setNavHeight(event.nativeEvent.layout.height)
+                }
+                onSelectTab={(tab) => {
+                    if (tab === activeTab)
+                        scrollRef.current?.scrollTo({
+                            y: 0,
+                            animated: !reducedMotion,
+                        });
+                    setActiveTab(tab);
+                }}
+                onOpenRyve={() => showToast("Open Ryve action invoked")}
+            />
+        </View>
+    );
     return (
         <View style={{ flex: 1 }} testID="ux-foundations">
-            <LinearGradient
-                colors={skin.screenGradient}
-                style={StyleSheet.absoluteFill}
-            />
-            <ScrollView
-                ref={scrollRef}
-                contentContainerStyle={[
-                    {
-                        padding: 16,
-                        gap: 16,
-                        width: "100%",
-                        maxWidth: layout.contentMaxWidth,
-                        alignSelf: "center",
-                    },
-                    scrollPadding,
-                ]}
-            >
-                <ScreenHeader
-                    title="UX foundations"
-                    back={{
-                        label: "Back to Settings",
-                        fallbackHref: "/settings",
-                    }}
-                    trailing={<Text style={{ color: skin.text }}></Text>}
+            <BlurGlassScope overlay={navigation}>
+                <LinearGradient
+                    colors={skin.screenGradient}
+                    style={StyleSheet.absoluteFill}
                 />
-                <Text
-                    testID="layout-readout"
-                    style={[sharedStyles.mediumBodyFont, { color: skin.text }]}
-                >{`${layout.mode} / ${layout.navigationPlacement} / ${layout.contentMaxWidth} / clearance ${clearance}`}</Text>
-                <Text
-                    testID="appearance-readout"
-                    style={{ color: skin.text }}
-                >{`${preference} / ${skin.id}`}</Text>
-                <Text testID="motion-readout" style={{ color: skin.text }}>
-                    {reducedMotion ? "Reduced motion" : "Full motion"}
-                </Text>
-                <SkinPicker />
-                <GlassSurface>
+                <ScrollView
+                    ref={scrollRef}
+                    contentContainerStyle={[
+                        {
+                            padding: 16,
+                            gap: 16,
+                            width: "100%",
+                            maxWidth: layout.contentMaxWidth,
+                            alignSelf: "center",
+                        },
+                        scrollPadding,
+                    ]}
+                >
+                    <ScreenHeader
+                        title="UX foundations"
+                        back={{
+                            label: "Back to Settings",
+                            fallbackHref: "/settings",
+                        }}
+                        trailing={<Text style={{ color: skin.text }}></Text>}
+                    />
                     <Text
-                        style={[sharedStyles.largeFont, { color: skin.text }]}
-                    >
-                        Jura Regular — Aa 0123456789
-                    </Text>
-                    <Text
-                        testID="jura-medium-sample"
+                        testID="layout-readout"
                         style={[
                             sharedStyles.mediumBodyFont,
                             { color: skin.text },
                         ]}
-                    >
-                        Jura Medium — Aa 0123456789
+                    >{`${layout.mode} / ${layout.navigationPlacement} / ${layout.contentMaxWidth} / clearance ${clearance}`}</Text>
+                    <Text
+                        testID="appearance-readout"
+                        style={{ color: skin.text }}
+                    >{`${preference} / ${skin.id}`}</Text>
+                    <Text testID="motion-readout" style={{ color: skin.text }}>
+                        {reducedMotion ? "Reduced motion" : "Full motion"}
                     </Text>
-                    <Text style={[sharedStyles.boldFont, { color: skin.text }]}>
-                        Jura Bold — Aa 0123456789
-                    </Text>
-                    <ListRow
-                        label="Static row"
-                        secondary="Secondary text"
-                        value="Value"
-                    />
-                    <ListRow
-                        label="Pressable row"
-                        secondary="Hover and focus"
-                        value="Open"
-                        onPress={() => setPresses((n) => n + 1)}
-                    />
-                    <ListRow
-                        label="Disabled row"
-                        disabled
-                        onPress={() => setPresses((n) => n + 1)}
-                    />
-                    <ListRow
-                        label="Switch row"
-                        trailing={
-                            <View
-                                style={{
-                                    minHeight: 44,
-                                    minWidth: 44,
-                                    justifyContent: "center",
-                                }}
-                            >
-                                <Switch
-                                    accessibilityLabel="Example switch"
-                                    value={enabled}
-                                    onValueChange={setEnabled}
-                                    trackColor={{
-                                        true: skin.switchActiveTrack,
+                    <SkinPicker />
+                    <GlassSurface>
+                        <Text
+                            style={[
+                                sharedStyles.largeFont,
+                                { color: skin.text },
+                            ]}
+                        >
+                            Jura Regular — Aa 0123456789
+                        </Text>
+                        <Text
+                            testID="jura-medium-sample"
+                            style={[
+                                sharedStyles.mediumBodyFont,
+                                { color: skin.text },
+                            ]}
+                        >
+                            Jura Medium — Aa 0123456789
+                        </Text>
+                        <Text
+                            style={[
+                                sharedStyles.boldFont,
+                                { color: skin.text },
+                            ]}
+                        >
+                            Jura Bold — Aa 0123456789
+                        </Text>
+                        <ListRow
+                            label="Static row"
+                            secondary="Secondary text"
+                            value="Value"
+                        />
+                        <ListRow
+                            label="Pressable row"
+                            secondary="Hover and focus"
+                            value="Open"
+                            onPress={() => setPresses((n) => n + 1)}
+                        />
+                        <ListRow
+                            label="Disabled row"
+                            disabled
+                            onPress={() => setPresses((n) => n + 1)}
+                        />
+                        <ListRow
+                            label="Switch row"
+                            trailing={
+                                <View
+                                    style={{
+                                        minHeight: 44,
+                                        minWidth: 44,
+                                        justifyContent: "center",
                                     }}
+                                >
+                                    <Switch
+                                        accessibilityLabel="Example switch"
+                                        value={enabled}
+                                        onValueChange={setEnabled}
+                                        trackColor={{
+                                            true: skin.switchActiveTrack,
+                                        }}
+                                    />
+                                </View>
+                            }
+                        />
+                        <ListRow
+                            label="From"
+                            value="10:00 pm"
+                            onPress={() => showToast("Time row pressed")}
+                        />
+                    </GlassSurface>
+                    <GlassSurface style={{ gap: 12 }}>
+                        {(
+                            [
+                                "primary",
+                                "secondary",
+                                "destructive",
+                                "ghost",
+                            ] as const
+                        ).map((variant) => (
+                            <View key={variant} style={{ gap: 8 }}>
+                                <Button
+                                    variant={variant}
+                                    label={`${variant} action`}
+                                    onPress={() => setPresses((n) => n + 1)}
+                                />
+                                <Button
+                                    variant={variant}
+                                    label={`${variant} disabled`}
+                                    disabled
+                                    onPress={() => setPresses((n) => n + 1)}
+                                />
+                                <Button
+                                    variant={variant}
+                                    label={`${variant} loading`}
+                                    loading
+                                    onPress={() => setPresses((n) => n + 1)}
                                 />
                             </View>
+                        ))}
+                        <Text testID="press-count" style={{ color: skin.text }}>
+                            {presses}
+                        </Text>
+                    </GlassSurface>
+                    <SegmentedControl
+                        label="Example segments"
+                        options={[
+                            { value: "first", label: "First" },
+                            {
+                                value: "unavailable",
+                                label: "Unavailable",
+                                disabled: true,
+                            },
+                            { value: "second", label: "Second" },
+                        ]}
+                        value={segment}
+                        onChange={setSegment}
+                    />
+                    <SegmentedControl
+                        label="Disabled segments"
+                        options={[
+                            { value: "first", label: "Disabled selected" },
+                            { value: "second", label: "Disabled idle" },
+                        ]}
+                        value="first"
+                        disabled
+                        onChange={setSegment}
+                    />
+                    <Text testID="segment-readout" style={{ color: skin.text }}>
+                        {segment}
+                    </Text>
+                    <Button
+                        label="Show toast"
+                        onPress={() =>
+                            showToast("Changes saved", { durationMs: 3000 })
                         }
                     />
-                    <ListRow
-                        label="From"
-                        value="10:00 pm"
-                        onPress={() => showToast("Time row pressed")}
+                    <Button
+                        label="Open pending modal"
+                        testID="open-pending-modal"
+                        onPress={() =>
+                            openModal(<PendingDialog />, {
+                                dismissible: false,
+                                initialFocusTestID: "dialog-cancel",
+                            })
+                        }
                     />
-                </GlassSurface>
-                <GlassSurface style={{ gap: 12 }}>
-                    {(
-                        [
-                            "primary",
-                            "secondary",
-                            "destructive",
-                            "ghost",
-                        ] as const
-                    ).map((variant) => (
-                        <View key={variant} style={{ gap: 8 }}>
-                            <Button
-                                variant={variant}
-                                label={`${variant} action`}
-                                onPress={() => setPresses((n) => n + 1)}
-                            />
-                            <Button
-                                variant={variant}
-                                label={`${variant} disabled`}
-                                disabled
-                                onPress={() => setPresses((n) => n + 1)}
-                            />
-                            <Button
-                                variant={variant}
-                                label={`${variant} loading`}
-                                loading
-                                onPress={() => setPresses((n) => n + 1)}
-                            />
-                        </View>
-                    ))}
-                    <Text testID="press-count" style={{ color: skin.text }}>
-                        {presses}
-                    </Text>
-                </GlassSurface>
-                <SegmentedControl
-                    label="Example segments"
-                    options={[
-                        { value: "first", label: "First" },
-                        {
-                            value: "unavailable",
-                            label: "Unavailable",
-                            disabled: true,
-                        },
-                        { value: "second", label: "Second" },
-                    ]}
-                    value={segment}
-                    onChange={setSegment}
-                />
-                <SegmentedControl
-                    label="Disabled segments"
-                    options={[
-                        { value: "first", label: "Disabled selected" },
-                        { value: "second", label: "Disabled idle" },
-                    ]}
-                    value="first"
-                    disabled
-                    onChange={setSegment}
-                />
-                <Text testID="segment-readout" style={{ color: skin.text }}>
-                    {segment}
-                </Text>
-                <Button
-                    label="Show toast"
-                    onPress={() =>
-                        showToast("Changes saved", { durationMs: 3000 })
-                    }
-                />
-                <Button
-                    label="Open pending modal"
-                    testID="open-pending-modal"
-                    onPress={() =>
-                        openModal(<PendingDialog />, {
-                            dismissible: false,
-                            initialFocusTestID: "dialog-cancel",
-                        })
-                    }
-                />
-            </ScrollView>
-            <View
-                pointerEvents={isOpen ? "none" : "box-none"}
-                style={{
-                    position: "absolute",
-                    bottom: 8,
-                    left: 0,
-                    right: 0,
-                    opacity: isOpen ? 0 : 1,
-                }}
-            >
-                <FloatingBottomNav
-                    activeTab={activeTab}
-                    onSelectTab={(tab) => {
-                        if (tab === activeTab)
-                            scrollRef.current?.scrollTo({
-                                y: 0,
-                                animated: !reducedMotion,
-                            });
-                        setActiveTab(tab);
-                    }}
-                    onOpenRyve={() => showToast("Open Ryve action invoked")}
-                />
-            </View>
+                </ScrollView>
+            </BlurGlassScope>
         </View>
     );
 }
@@ -319,7 +356,7 @@ export function UxFoundationsPreview({
     return (
         <QueryClientProvider client={client}>
             <AppAppearanceProvider storage={storage}>
-                <NavigationClearanceProvider bottom={80}>
+                <NavigationClearanceProvider>
                     <ModalProvider>
                         <ToastProvider>
                             <FoundationsContent />

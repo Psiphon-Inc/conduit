@@ -9,6 +9,7 @@ import {
     Pressable,
     Text,
     View,
+    useWindowDimensions,
 } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
@@ -27,6 +28,7 @@ function NavPressable({
     onLayout,
     children,
     oat = false,
+    maxWidth,
 }: {
     readonly label: string;
     readonly selected?: boolean;
@@ -35,6 +37,7 @@ function NavPressable({
     readonly onLayout?: (event: LayoutChangeEvent) => void;
     readonly children: React.ReactNode;
     readonly oat?: boolean;
+    readonly maxWidth?: number;
 }) {
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
@@ -44,6 +47,7 @@ function NavPressable({
     const scale = React.useRef(new Animated.Value(1)).current;
     React.useEffect(() => () => scale.stopAnimation(), [scale]);
     const [tooltip, setTooltip] = React.useState(false);
+    const tooltipId = React.useId();
     React.useEffect(() => {
         if (!oat || !hovered) {
             setTooltip(false);
@@ -69,6 +73,9 @@ function NavPressable({
                 accessibilityRole={oat ? "button" : "tab"}
                 accessibilityLabel={label}
                 aria-selected={selected}
+                aria-describedby={
+                    Platform.OS === "web" && tooltip ? tooltipId : undefined
+                }
                 accessibilityState={
                     selected === undefined ? undefined : { selected }
                 }
@@ -78,7 +85,8 @@ function NavPressable({
                 style={({ pressed }) => [
                     {
                         minWidth: oat ? 56 : 48,
-                        height: oat ? 56 : 48,
+                        minHeight: oat ? 56 : 48,
+                        maxWidth,
                         borderRadius: 28,
                         alignItems: "center",
                         justifyContent: "center",
@@ -99,6 +107,8 @@ function NavPressable({
             </Pressable>
             {tooltip && (
                 <View
+                    nativeID={tooltipId}
+                    role="tooltip"
                     pointerEvents="none"
                     style={{
                         position: "absolute",
@@ -139,6 +149,7 @@ export function FloatingBottomNav({
 }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
+    const { width: viewportWidth } = useWindowDimensions();
     const reduced = useReducedMotionPreference();
     const [layouts, setLayouts] = React.useState<
         Partial<Record<NavigationTab, LayoutRectangle>>
@@ -147,6 +158,21 @@ export function FloatingBottomNav({
     const width = React.useRef(new Animated.Value(0)).current;
     const measured = React.useRef(false);
     const selected = layouts[activeTab];
+    // Shrink whitespace, never labels or targets. Long translations may wrap
+    // and increase the measured footprint rather than overflow a narrow screen.
+    const maxItemWidth = Math.max(48, (viewportWidth - 16 - 64 - 16 - 8) / 3);
+    const itemsWidth = Object.values(layouts).reduce(
+        (total, item) => total + item.width,
+        0,
+    );
+    const gap = Math.max(
+        4,
+        Math.min(15, (viewportWidth - 16 - 64 - itemsWidth - 16) / 2),
+    );
+    const paddingHorizontal = Math.max(
+        8,
+        Math.min(17, (viewportWidth - 16 - 64 - itemsWidth - 2 * gap) / 2),
+    );
     React.useEffect(() => {
         if (!selected) return;
         const duration = reduced || !measured.current ? 0 : 200;
@@ -204,8 +230,9 @@ export function FloatingBottomNav({
                 opaqueFill={skin.bottomNav.opaqueSurface}
                 border={skin.bottomNav.border}
                 style={{
-                    height: 56,
-                    paddingHorizontal: 17,
+                    minHeight: 56,
+                    paddingVertical: 4,
+                    paddingHorizontal,
                     justifyContent: "center",
                 }}
             >
@@ -213,7 +240,7 @@ export function FloatingBottomNav({
                     accessibilityRole="tablist"
                     style={{
                         flexDirection: "row",
-                        gap: 15,
+                        gap,
                         alignItems: "center",
                     }}
                 >
@@ -224,8 +251,9 @@ export function FloatingBottomNav({
                             style={{
                                 position: "absolute",
                                 left: x,
+                                top: selected.y,
                                 width,
-                                height: 48,
+                                height: selected.height,
                                 borderRadius: 24,
                                 backgroundColor: skin.bottomNav.selected,
                             }}
@@ -242,13 +270,17 @@ export function FloatingBottomNav({
                                 testID={item.testID}
                                 label={item.label}
                                 selected={item.tab === activeTab}
+                                maxWidth={maxItemWidth}
                                 onPress={() => onSelectTab(item.tab)}
                                 onLayout={(event) => {
                                     const layout = event.nativeEvent.layout;
                                     setLayouts((previous) =>
                                         previous[item.tab]?.width ===
                                             layout.width &&
-                                        previous[item.tab]?.x === layout.x
+                                        previous[item.tab]?.x === layout.x &&
+                                        previous[item.tab]?.height ===
+                                            layout.height &&
+                                        previous[item.tab]?.y === layout.y
                                             ? previous
                                             : {
                                                   ...previous,
@@ -268,6 +300,8 @@ export function FloatingBottomNav({
                                         fontSize: 12,
                                         lineHeight: 14,
                                         color,
+                                        maxWidth: "100%",
+                                        textAlign: "center",
                                     }}
                                 >
                                     {item.label}

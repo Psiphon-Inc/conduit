@@ -20,7 +20,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@/src/hooks", () => ({ useReducedMotionPreference: () => true }));
 
-test("tab root restores scroll after remount and active-tab action scrolls to top; flows do not replace sub-page memory", async () => {
+test("tab root restores scroll after remount, ignores inactive events and scrolls to top", async () => {
     const scrollTo = jest.fn();
     let memory: ReturnType<typeof useNavigationMemory> = null;
     function getMemory() {
@@ -71,10 +71,9 @@ test("tab root restores scroll after remount and active-tab action scrolls to to
     expect(getMemory().offsets.get("/settings")).toBe(0);
     mockPath = "/account";
     await act(async () => renderer.update(tree(false)));
-    expect(getMemory().routes.get("settings")).toBe("/account");
     mockPath = "/hosted-setup";
     await act(async () => renderer.update(tree(false)));
-    expect(getMemory().routes.get("settings")).toBe("/account");
+    expect(getMemory().offsets.get("/settings")).toBe(0);
     await act(async () => renderer.unmount());
     expect(getMemory().scrollToTop.size).toBe(0);
     mockPath = "/settings";

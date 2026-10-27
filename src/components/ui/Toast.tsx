@@ -9,6 +9,8 @@ import {
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Button } from "@/src/components/ui/Button";
+import { ToastLayer } from "@/src/components/ui/ToastLayer";
+import { ToastLayerContext } from "@/src/components/ui/ToastLayerContext";
 import { useReducedMotionPreference } from "@/src/hooks";
 import { useNavigationClearance } from "@/src/layout/NavigationClearance";
 import { useLayoutMode } from "@/src/layout/appLayout";
@@ -44,6 +46,16 @@ export function ToastProvider({
     const { contentMaxWidth } = useLayoutMode();
     const reduced = useReducedMotionPreference();
     const progress = React.useRef(new Animated.Value(0)).current;
+    const [target, setTarget] = React.useState<HTMLElement | null>(null);
+    const register = React.useCallback((element: HTMLElement) => {
+        setTarget(element);
+        return () =>
+            setTarget((current) => (current === element ? null : current));
+    }, []);
+    const layer = React.useMemo(
+        () => ({ target, register }),
+        [target, register],
+    );
     const [toast, setToast] = React.useState<{
         message: string;
         duration: number;
@@ -78,7 +90,7 @@ export function ToastProvider({
         const animation = Animated.timing(progress, {
             toValue: 1,
             duration: 200,
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== "web",
         });
         animation.start();
         const timer = setTimeout(dismissToast, toast.duration);
@@ -92,7 +104,7 @@ export function ToastProvider({
         const animation = Animated.timing(progress, {
             toValue: 0,
             duration: 150,
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== "web",
         });
         animation.start();
         const timer = setTimeout(() => setToast(null), 150);
@@ -107,77 +119,91 @@ export function ToastProvider({
     );
     return (
         <ToastContext.Provider value={value}>
-            {children}
-            {hostEnabled && (
-                <View
-                    pointerEvents="box-none"
-                    accessibilityLiveRegion="polite"
-                    role="status"
-                    testID="toast-region"
-                    style={{
-                        position: "absolute",
-                        bottom,
-                        left: 16,
-                        right: 16,
-                        alignItems: "center",
-                    }}
-                >
-                    {toast && (
-                        <Animated.View
-                            key={toast.sequence}
-                            testID="toast-message"
+            <ToastLayerContext.Provider value={layer}>
+                {children}
+                {hostEnabled && (
+                    <ToastLayer>
+                        <View
+                            pointerEvents="box-none"
+                            accessibilityLiveRegion="polite"
+                            role="status"
+                            testID="toast-region"
                             style={{
-                                opacity: progress,
-                                transform: reduced
-                                    ? []
-                                    : [
-                                          {
-                                              translateY: progress.interpolate({
-                                                  inputRange: [0, 1],
-                                                  outputRange: [8, 0],
-                                              }),
-                                          },
-                                      ],
-                                backgroundColor: skin.sharedSurface,
-                                borderColor: skin.subtleBorder,
-                                borderWidth: 0.5,
-                                borderRadius: 24,
-                                paddingVertical: 12,
-                                paddingHorizontal: 16,
-                                maxWidth: contentMaxWidth - 32,
-                                flexDirection: "row",
+                                position: "absolute",
+                                bottom,
+                                left: 16,
+                                right: 16,
                                 alignItems: "center",
-                                gap: 10,
+                                zIndex: 1001,
+                                elevation: 1001,
                             }}
                         >
-                            <Text
-                                accessible={false}
-                                style={{ color: skin.text, fontSize: 20 }}
-                            >
-                                ✓
-                            </Text>
-                            <Text
-                                style={[
-                                    sharedStyles.mediumBodyFont,
-                                    { color: skin.text, flexShrink: 1 },
-                                ]}
-                            >
-                                {toast.message}
-                            </Text>
-                            {toast.action && (
-                                <Button
-                                    variant="ghost"
-                                    label={toast.action.label}
-                                    onPress={() => {
-                                        toast.action?.onPress();
-                                        dismissToast();
+                            {toast && (
+                                <Animated.View
+                                    key={toast.sequence}
+                                    testID="toast-message"
+                                    style={{
+                                        opacity: progress,
+                                        transform: reduced
+                                            ? []
+                                            : [
+                                                  {
+                                                      translateY:
+                                                          progress.interpolate({
+                                                              inputRange: [
+                                                                  0, 1,
+                                                              ],
+                                                              outputRange: [
+                                                                  8, 0,
+                                                              ],
+                                                          }),
+                                                  },
+                                              ],
+                                        backgroundColor: skin.sharedSurface,
+                                        borderColor: skin.subtleBorder,
+                                        borderWidth: 0.5,
+                                        borderRadius: 24,
+                                        paddingVertical: 12,
+                                        paddingHorizontal: 16,
+                                        maxWidth: contentMaxWidth - 32,
+                                        flexDirection: "row",
+                                        alignItems: "center",
+                                        gap: 10,
                                     }}
-                                />
+                                >
+                                    <Text
+                                        accessible={false}
+                                        style={{
+                                            color: skin.text,
+                                            fontSize: 20,
+                                        }}
+                                    >
+                                        ✓
+                                    </Text>
+                                    <Text
+                                        style={[
+                                            sharedStyles.mediumBodyFont,
+                                            { color: skin.text, flexShrink: 1 },
+                                        ]}
+                                    >
+                                        {toast.message}
+                                    </Text>
+                                    {toast.action && (
+                                        <Button
+                                            variant="ghost"
+                                            label={toast.action.label}
+                                            onPress={() => {
+                                                dismissToast();
+                                                toast.action?.onPress();
+                                            }}
+                                        />
+                                    )}
+                                </Animated.View>
                             )}
-                        </Animated.View>
-                    )}
-                </View>
-            )}
+                        </View>
+                    </ToastLayer>
+                )}
+            </ToastLayerContext.Provider>
         </ToastContext.Provider>
     );
 }

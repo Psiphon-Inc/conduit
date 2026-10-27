@@ -205,7 +205,60 @@ try {
             await page.screenshot({
                 path: join(output, `${viewport.width}-${skin}-modal.png`),
             });
+            await page
+                .getByRole("button", {
+                    name: "Copy pairing link (preview)",
+                    exact: true,
+                })
+                .click();
+            const modalToast = page.getByTestId("toast-message");
+            await modalToast
+                .getByText("Pairing link copied", { exact: true })
+                .waitFor();
+            await page.waitForFunction(
+                () =>
+                    getComputedStyle(
+                        document.querySelector('[data-testid="toast-message"]'),
+                    ).opacity === "1",
+            );
+            assert(
+                await modalToast.evaluate((el) => {
+                    const box = el.getBoundingClientRect();
+                    return el.contains(
+                        document.elementFromPoint(
+                            box.x + box.width / 2,
+                            box.y + box.height / 2,
+                        ),
+                    );
+                }),
+                "Modal toast must paint above the modal and scrim",
+            );
+            const toastAction = page.getByRole("button", {
+                name: "Toast action",
+                exact: true,
+            });
+            await toastAction.focus();
+            assert(
+                await toastAction.evaluate(
+                    (el) =>
+                        el === document.activeElement &&
+                        Boolean(el.closest('[aria-modal="true"]')),
+                ),
+            );
+            await page.screenshot({
+                path: join(output, `${viewport.width}-${skin}-modal-toast.png`),
+            });
+            await page.keyboard.press("Enter");
+            await modalToast
+                .getByText("Action completed", { exact: true })
+                .waitFor();
             await complete.click();
+            assert(
+                await page
+                    .getByTestId("toast-message")
+                    .evaluate((el) => !el.closest('[aria-modal="true"]')),
+                "Closing a modal returns the toast to the root host",
+            );
             await page.waitForFunction(
                 () =>
                     document.activeElement?.getAttribute("data-testid") ===

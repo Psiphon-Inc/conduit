@@ -176,7 +176,7 @@ export const APP_SKINS: {
             selected: "rgba(126,92,184,0.16)",
             hover: "rgba(126,92,184,0.08)",
             pressed: "rgba(126,92,184,0.12)",
-            focusGap: "#FFFFFF",
+            focusGap: palette.white,
             border: [
                 "#FFFFFF",
                 "rgba(255,255,255,0.15)",
@@ -314,7 +314,7 @@ export const APP_SKINS: {
             selected: "rgba(157,188,202,0.16)",
             hover: "rgba(157,188,202,0.08)",
             pressed: "rgba(157,188,202,0.12)",
-            focusGap: "#FFFFFF",
+            focusGap: palette.white,
             border: [
                 "#C4D7DF",
                 "rgba(196,215,223,0.15)",
