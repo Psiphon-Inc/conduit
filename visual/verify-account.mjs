@@ -121,20 +121,29 @@ async function openConfirm(page, rowId, dialogId) {
     await page.waitForTimeout(450);
 }
 
-/** Scrim, Escape do nothing on Account confirms (destructive and sign out). */
-async function assertNotDismissible(page, dialogId, label) {
+/**
+ * The scrim never dismisses Account confirms. Escape (web Back) does nothing
+ * on Delete or any pending confirm; on an idle Sign out it cancels, so pass
+ * `escape: false` there and check Escape separately.
+ */
+async function assertNotDismissible(
+    page,
+    dialogId,
+    label,
+    { escape = true } = {},
+) {
     const panel = await page.getByTestId(dialogId).boundingBox();
     const viewport = page.viewportSize();
     // Click the scrim well outside the panel.
     const x = Math.max(4, panel.x / 2);
     const y = panel.y > 24 ? panel.y / 2 : viewport.height - 8;
     await page.mouse.click(x, y);
-    await page.keyboard.press("Escape");
+    if (escape) await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
     assert.equal(
         await page.getByTestId(dialogId).count(),
         1,
-        `${label}: scrim/Escape must not dismiss`,
+        `${label}: scrim${escape ? "/Escape" : ""} must not dismiss`,
     );
 }
 
@@ -267,6 +276,7 @@ try {
                 page,
                 "account-signout-dialog",
                 `signout-${tag}`,
+                { escape: false },
             );
             await apca(
                 page,
@@ -276,7 +286,8 @@ try {
             await page.screenshot({
                 path: join(output, `confirm-signout-${tag}.png`),
             });
-            await page.getByTestId("account-signout-cancel").click();
+            // Escape (web Back) cancels an idle Sign out without signing out.
+            await page.keyboard.press("Escape");
             await page.getByTestId("account-signout-dialog").waitFor({
                 state: "detached",
             });
@@ -349,6 +360,33 @@ try {
             });
             await pending.context.close();
 
+            const pendingSignOut = await labPage(browser, {
+                width,
+                skin,
+                params: { accountSignOut: "hang" },
+            });
+            await openConfirm(
+                pendingSignOut.page,
+                "account-signout",
+                "account-signout-dialog",
+            );
+            await pendingSignOut.page
+                .getByTestId("account-signout-confirm")
+                .click();
+            await pendingSignOut.page.waitForTimeout(200);
+            assert.equal(
+                await pendingSignOut.page
+                    .getByTestId("account-signout-cancel")
+                    .count(),
+                0,
+            );
+            await assertNotDismissible(
+                pendingSignOut.page,
+                "account-signout-dialog",
+                `pending-signout-${tag}`,
+            );
+            await pendingSignOut.context.close();
+
             // --- Failure: inline after ≥400ms, modal stays, retryable ---------
             const failure = await labPage(browser, {
                 width,
@@ -391,6 +429,35 @@ try {
                 path: join(output, `failure-delete-${tag}.png`),
             });
             await failure.context.close();
+
+            // --- Cancel then an immediate Delete tap: nothing is deleted ------
+            const race = await labPage(browser, { width, skin });
+            await openConfirm(
+                race.page,
+                "account-delete",
+                "account-delete-dialog",
+            );
+            const confirmBox = await race.page
+                .getByTestId("account-delete-confirm")
+                .boundingBox();
+            await race.page.getByTestId("account-delete-cancel").click();
+            await race.page.mouse.click(
+                confirmBox.x + confirmBox.width / 2,
+                confirmBox.y + confirmBox.height / 2,
+            );
+            await race.page.getByTestId("account-delete-dialog").waitFor({
+                state: "detached",
+            });
+            await race.page.waitForTimeout(700);
+            await race.page.getByTestId("account-signed-in").waitFor();
+            assert.equal(
+                await race.page
+                    .getByText(TEXT.deleted, { exact: true })
+                    .count(),
+                0,
+                `${tag}: a Delete tap during the close morph must not delete`,
+            );
+            await race.context.close();
 
             // --- Success: closes to signed-out Account + toast ---------------
             const success = await labPage(browser, { width, skin });
