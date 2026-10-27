@@ -33,9 +33,35 @@ export interface AppSkinTokens {
         readonly gradient: readonly [string, string];
     };
     readonly segmentedControl: {
+        /** Legacy pill paint (hosted chart-mode/plan buttons), not the shared primitive. */
         readonly selectedSurface: string;
         readonly idleSurface: string;
         readonly groupSurface: string;
+        /** connected glass track for `SegmentedControl` (Figma `1492:8748`). */
+        readonly trackSurface: string;
+        readonly trackBorder: string;
+        readonly thumbSurface: string;
+        readonly thumbShadow: string;
+        readonly selectedText: string;
+        readonly idleText: string;
+        readonly disabledText: string;
+        readonly hoverSurface: string;
+    };
+    /**
+     * Dashboard chart and legend paint. Personal/Public line colours are
+     * the named legend roles; text roles are opaque.
+     */
+    readonly chart: {
+        readonly personal: string;
+        readonly public: string;
+        readonly personalOrb: string;
+        readonly publicOrb: string;
+        readonly orbCenter: string;
+        readonly gridline: string;
+        readonly axisText: string;
+        readonly emptySurface: string;
+        /** Text action inside the panel that replaces the chart (“Go to Home”). */
+        readonly emptyAction: string;
     };
     readonly chartNoticeButton: {
         readonly surface: string;
@@ -192,6 +218,25 @@ export const APP_SKINS: {
             selectedSurface: palette.selectedPurple,
             idleSurface: "rgba(25, 18, 36, 0.08)",
             groupSurface: "rgba(25, 18, 36, 0.06)",
+            trackSurface: "rgba(255,255,255,0.45)",
+            trackBorder: "#FFFFFF",
+            thumbSurface: "#FFFFFF",
+            thumbShadow: "rgba(0,0,0,0.12)",
+            selectedText: "#1A0F30",
+            idleText: "#1A0F30",
+            disabledText: "#6E6382",
+            hoverSurface: "rgba(126,92,184,0.08)",
+        },
+        chart: {
+            personal: "#4E3677",
+            public: "#C2522E",
+            personalOrb: "#9C81C9",
+            publicOrb: "#F5A086",
+            orbCenter: "rgba(255,255,255,0.95)",
+            gridline: "rgba(26,15,48,0.12)",
+            axisText: "#1A0F30",
+            emptySurface: "rgba(255,255,255,0.6)",
+            emptyAction: "#4E3677",
         },
         chartNoticeButton: {
             surface: "rgba(255, 255, 255, 0.78)",
@@ -357,6 +402,25 @@ export const APP_SKINS: {
             selectedSurface: classicOrbColors.deepBlue,
             idleSurface: "#10161c",
             groupSurface: "#10161c",
+            trackSurface: "rgba(16,22,28,0.6)",
+            trackBorder: "rgba(196,215,223,0.4)",
+            thumbSurface: "#F1F8FC",
+            thumbShadow: "rgba(0,0,0,0.4)",
+            selectedText: "#10161C",
+            idleText: "#F1F8FC",
+            disabledText: "#7F939C",
+            hoverSurface: "rgba(157,188,202,0.08)",
+        },
+        chart: {
+            personal: "#B9A3E3",
+            public: "#F0906E",
+            personalOrb: "#9C81C9",
+            publicOrb: "#F5A086",
+            orbCenter: "rgba(241,248,252,0.9)",
+            gridline: "rgba(196,215,223,0.16)",
+            axisText: "#F1F8FC",
+            emptySurface: "rgba(196,215,223,0.08)",
+            emptyAction: "#F1F8FC",
         },
         chartNoticeButton: {
             surface: classicOrbColors.deepBlue,
