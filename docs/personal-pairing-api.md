@@ -133,10 +133,16 @@ and rejects with `PersonalPairingResetError` (`unavailable`, `stale`,
   (`pollConduitsOnce`) but not awaited.
     - A retry replays the same server ID (idempotency). If it equals the
       desired ID already published, the identity effect would not run again,
-      so `publishDesired` re-selects the provider's loaded configuration
-      (`selectInproxyParameters`, the provider's identity API) when it
-      already carries that ID; native publishes readback even for unchanged
-      parameters, and a running station is not restarted again for a no-op.
+      so `publishDesired` consults the runtime owner's current snapshot:
+      `load-failed` → `owner.reload()` (the loaded parameters are validated
+      defaults; re-selecting them would overwrite stored settings, so storage
+      is re-read and a successful read dispatches the stored values with the
+      new ID); hydrating (`!ready`) → nothing, the pending hydration dispatches
+      it; ready without error → re-select the loaded configuration
+      (`selectInproxyParameters`, the provider's identity API), for which
+      native publishes readback even when unchanged and a running station is
+      not restarted again. With any other runtime error nothing is written and
+      the attempt ends at the acknowledgement deadline.
 - **Hosted only (web/iOS)** (scope `account`). Same roll; success requires an
   `active` personal conduit reporting the rolled ID, read straight from the
   query cache (`readHostedPairingSnapshot`) after each poll (every

@@ -21,6 +21,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { View } from "react-native";
 
+import { useOptionalConduitActions } from "@/src/components/ConduitActionsContext";
 import { useModal } from "@/src/components/ModalStore";
 import { AccountConfirmModal } from "@/src/components/account/AccountConfirmModal";
 import {
@@ -104,13 +105,16 @@ function PairingResetConfirmModal({
 }) {
     const { t } = useTranslation();
     const { data: status } = useInproxyStatus();
+    // Live scope: a sign-in/out while the dialog is open updates the copy.
+    const liveScope =
+        useOptionalConduitActions()?.personalPairingResetScope ?? scope;
     return (
         <AccountConfirmModal
             testID="pairing-reset-dialog"
             confirmTestID="pairing-reset-confirm"
             cancelTestID={PAIRING_RESET_CANCEL_TEST_ID}
             title={t("PAIRING_RESET_CONFIRM_TITLE_I18N.string")}
-            body={pairingResetConfirmBody(t, scope, status === "RUNNING")}
+            body={pairingResetConfirmBody(t, liveScope, status === "RUNNING")}
             confirmLabel={t("PAIRING_RESET_LINK_I18N.string")}
             confirmVariant="danger"
             source={source}
