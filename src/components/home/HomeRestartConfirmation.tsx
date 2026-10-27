@@ -67,14 +67,7 @@ export function HomeRestartConfirmation({
         >
             {(close) => {
                 closeRef.current = close;
-                return (
-                    <RestartConfirmation
-                        layout="dialog"
-                        pending={pending}
-                        onConfirm={onConfirm}
-                        onCancel={onCancel}
-                    />
-                );
+                return <RestartConfirmation layout="dialog" />;
             }}
         </MorphModalPanel>
     );

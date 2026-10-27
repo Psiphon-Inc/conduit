@@ -15,21 +15,20 @@ import { palette } from "@/src/styles";
  * (Home release-to-apply controls), whose buttons are
  * `RestartConfirmationDialogActions` in the panel's pinned `actions`.
  */
-export function RestartConfirmation({
-    onConfirm,
-    onCancel,
-    pending = false,
-    layout = "screen",
-}: {
-    onConfirm: () => void;
-    onCancel: () => void;
-    pending?: boolean;
-    layout?: "screen" | "dialog";
-}) {
+export function RestartConfirmation(
+    props:
+        | {
+              readonly layout?: "screen";
+              readonly onConfirm: () => void;
+              readonly onCancel: () => void;
+              readonly pending?: boolean;
+          }
+        | { readonly layout: "dialog" },
+) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
-    if (layout === "dialog") {
+    if (props.layout === "dialog") {
         return (
             <View style={{ gap: 16 }}>
                 <Text
@@ -58,6 +57,7 @@ export function RestartConfirmation({
             </View>
         );
     }
+    const { onConfirm, onCancel, pending = false } = props;
     return (
         <View style={[ss.flex]}>
             <View
