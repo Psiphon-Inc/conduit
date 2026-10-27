@@ -552,6 +552,9 @@ describe("useHostedStatsRecentQuery", () => {
             publicBytesTransferred: 30,
             bytesUp: 10,
             bytesDown: 20,
+            // The fixture omits the Personal split: its 0 is a schema
+            // fallback, flagged so the Dashboard never plots it as data.
+            segmentBytesReported: false,
         });
 
         const options = findQueryOptions(

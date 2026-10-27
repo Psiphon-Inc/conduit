@@ -26,7 +26,6 @@ import {
     useHostedStatsLiveQuery,
     useHostedStatsRecentQuery,
     useHostedStatsSessionQuery,
-    useHostedStatsSummaryQuery,
 } from "@/src/hosted/statsQueries";
 
 jest.mock("@/src/hooks", () => ({
@@ -47,7 +46,6 @@ jest.mock("@/src/hosted/statsQueries", () => ({
     useHostedStatsLiveQuery: jest.fn(),
     useHostedStatsRecentQuery: jest.fn(),
     useHostedStatsSessionQuery: jest.fn(),
-    useHostedStatsSummaryQuery: jest.fn(),
 }));
 
 describe("useHostedDashboardStatsQueries", () => {
@@ -63,80 +61,59 @@ describe("useHostedDashboardStatsQueries", () => {
         (useHostedStatsSessionQuery as jest.Mock).mockReturnValue({
             data: { statsToken: "stats-token", proxyId: "proxy-1" },
         });
-        (useHostedStatsSummaryQuery as jest.Mock).mockReturnValue({});
         (useHostedStatsRecentQuery as jest.Mock).mockReturnValue({});
         (useHostedStatsLiveQuery as jest.Mock).mockReturnValue({});
     });
 
-    it("composes all six queries with focus and foreground polling", () => {
-        let result: ReturnType<typeof useHostedDashboardStatsQueries> | null =
-            null;
-        function Probe() {
-            result = useHostedDashboardStatsQueries({
-                enabled: true,
-                isFocused: true,
-                recentWindow: "5m",
-                summaryWindow: "24h",
-                regionalBreakdownWindow: "48h",
+    it.each(["48h", "7d", "30d"] as const)(
+        "composes session, %s recent and live queries with focus polling",
+        (window) => {
+            let result: ReturnType<
+                typeof useHostedDashboardStatsQueries
+            > | null = null;
+            function Probe() {
+                result = useHostedDashboardStatsQueries({
+                    enabled: true,
+                    isFocused: true,
+                    window,
+                });
+                return null;
+            }
+
+            let renderer: ReturnType<typeof create>;
+            act(() => {
+                renderer = create(<Probe />);
             });
-            return null;
-        }
 
-        let renderer: ReturnType<typeof create>;
-        act(() => {
-            renderer = create(<Probe />);
-        });
+            const deps = expect.objectContaining({
+                baseUrl: "https://hosted.example.test",
+                hostedClient: { type: "hosted-client" },
+                sessionClient: { type: "session-client" },
+            });
+            const session = { statsToken: "stats-token", proxyId: "proxy-1" };
+            expect(useHostedStatsSessionQuery).toHaveBeenCalledWith(deps, true);
+            expect(useHostedStatsRecentQuery).toHaveBeenCalledTimes(1);
+            expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
+                deps,
+                session,
+                window,
+                true,
+                60_000,
+            );
+            expect(useHostedStatsLiveQuery).toHaveBeenCalledWith(
+                deps,
+                session,
+                true,
+                10_000,
+            );
+            expect(result).toMatchObject({
+                statsEnabled: true,
+                shouldPoll: true,
+            });
 
-        const deps = expect.objectContaining({
-            baseUrl: "https://hosted.example.test",
-            hostedClient: { type: "hosted-client" },
-            sessionClient: { type: "session-client" },
-        });
-        const session = { statsToken: "stats-token", proxyId: "proxy-1" };
-        expect(useHostedStatsSessionQuery).toHaveBeenCalledWith(deps, true);
-        expect(useHostedStatsSummaryQuery).toHaveBeenNthCalledWith(
-            1,
-            deps,
-            session,
-            "24h",
-            true,
-        );
-        expect(useHostedStatsSummaryQuery).toHaveBeenNthCalledWith(
-            2,
-            deps,
-            session,
-            "30d",
-            true,
-        );
-        expect(useHostedStatsRecentQuery).toHaveBeenNthCalledWith(
-            1,
-            deps,
-            session,
-            "5m",
-            true,
-            10_000,
-        );
-        expect(useHostedStatsRecentQuery).toHaveBeenNthCalledWith(
-            2,
-            deps,
-            session,
-            "48h",
-            true,
-            60_000,
-        );
-        expect(useHostedStatsLiveQuery).toHaveBeenCalledWith(
-            deps,
-            session,
-            true,
-            10_000,
-        );
-        expect(result).toMatchObject({
-            statsEnabled: true,
-            shouldPoll: true,
-        });
-
-        act(() => renderer!.unmount());
-    });
+            act(() => renderer!.unmount());
+        },
+    );
 
     it("disables every polling interval while the app is inactive", () => {
         (useAppIsActive as jest.Mock).mockReturnValue(false);
@@ -144,9 +121,7 @@ describe("useHostedDashboardStatsQueries", () => {
             useHostedDashboardStatsQueries({
                 enabled: true,
                 isFocused: true,
-                recentWindow: "5m",
-                summaryWindow: "24h",
-                regionalBreakdownWindow: "5m",
+                window: "7d",
             });
             return null;
         }
@@ -156,19 +131,10 @@ describe("useHostedDashboardStatsQueries", () => {
             renderer = create(<Probe />);
         });
 
-        expect(useHostedStatsRecentQuery).toHaveBeenNthCalledWith(
-            1,
+        expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
             expect.any(Object),
             expect.any(Object),
-            "5m",
-            true,
-            false,
-        );
-        expect(useHostedStatsRecentQuery).toHaveBeenNthCalledWith(
-            2,
-            expect.any(Object),
-            expect.any(Object),
-            "5m",
+            "7d",
             true,
             false,
         );

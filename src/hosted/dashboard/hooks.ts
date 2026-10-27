@@ -21,21 +21,29 @@ import React from "react";
 import { useAppIsActive } from "@/src/hooks";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
-import { RecentWindow, SummaryWindow } from "@/src/hosted/contracts";
+import type { DashboardWindow } from "@/src/hosted/dashboard/dashboardChart";
 import { createHostedSessionClient } from "@/src/hosted/sessionClient";
 import {
     useHostedStatsLiveQuery,
     useHostedStatsRecentQuery,
     useHostedStatsSessionQuery,
-    useHostedStatsSummaryQuery,
 } from "@/src/hosted/statsQueries";
 
+/** Recent series refresh while the Dashboard is focused and foregrounded. */
+export const DASHBOARD_RECENT_POLL_MS = 60_000;
+/** Live connected counts (YOUR CONDUITS) refresh faster. */
+export const DASHBOARD_LIVE_POLL_MS = 10_000;
+
+/**
+ * Cloud queries for Dashboard v1: the stats session, the recent series for
+ * the selected window (chart and total), and live counts (YOUR CONDUITS).
+ * Summary and regional queries are not used: summaries have no 48h window and
+ * country sections are gated.
+ */
 export function useHostedDashboardStatsQueries(input: {
     enabled: boolean;
     isFocused: boolean;
-    recentWindow: RecentWindow;
-    summaryWindow: SummaryWindow;
-    regionalBreakdownWindow: RecentWindow;
+    window: DashboardWindow;
 }) {
     const config = React.useMemo(readHostedRuntimeConfig, []);
     const hostedClient = React.useMemo(
@@ -62,51 +70,25 @@ export function useHostedDashboardStatsQueries(input: {
         statsDeps,
         statsEnabled,
     );
-    const summaryQuery = useHostedStatsSummaryQuery(
-        statsDeps,
-        statsSessionQuery.data,
-        input.summaryWindow,
-        statsEnabled,
-    );
-    const summaryThirtyDayQuery = useHostedStatsSummaryQuery(
-        statsDeps,
-        statsSessionQuery.data,
-        "30d",
-        statsEnabled,
-    );
     const recentQuery = useHostedStatsRecentQuery(
         statsDeps,
         statsSessionQuery.data,
-        input.recentWindow,
+        input.window,
         statsEnabled,
-        shouldPoll ? (input.recentWindow === "5m" ? 10_000 : 60_000) : false,
-    );
-    const regionalRecentQuery = useHostedStatsRecentQuery(
-        statsDeps,
-        statsSessionQuery.data,
-        input.regionalBreakdownWindow,
-        statsEnabled,
-        shouldPoll
-            ? input.regionalBreakdownWindow === "5m"
-                ? 10_000
-                : 60_000
-            : false,
+        shouldPoll ? DASHBOARD_RECENT_POLL_MS : false,
     );
     const liveQuery = useHostedStatsLiveQuery(
         statsDeps,
         statsSessionQuery.data,
         statsEnabled,
-        shouldPoll ? 10_000 : false,
+        shouldPoll ? DASHBOARD_LIVE_POLL_MS : false,
     );
 
     return {
         statsEnabled,
         shouldPoll,
         statsSessionQuery,
-        summaryQuery,
-        summaryThirtyDayQuery,
         recentQuery,
-        regionalRecentQuery,
         liveQuery,
     };
 }

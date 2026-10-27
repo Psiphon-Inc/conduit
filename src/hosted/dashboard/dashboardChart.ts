@@ -1,0 +1,644 @@
+/*
+ * Copyright (c) 2026, Psiphon Inc.
+ * All rights reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+/**
+ * Pure Dashboard chart rules (, plan §4 ): window bucketing, local
+ * day labels, label collision layout, y gridlines and gap segmentation. No
+ * React or platform imports so every rule is unit-testable with an explicit
+ * time zone and locale.
+ */
+
+export const DASHBOARD_WINDOWS = ["48h", "7d", "30d"] as const;
+export type DashboardWindow = (typeof DASHBOARD_WINDOWS)[number];
+
+export const DASHBOARD_METRICS = ["connected", "data"] as const;
+export type DashboardMetric = (typeof DASHBOARD_METRICS)[number];
+
+type DashboardBucketUnit = "hour" | "six-hours" | "day";
+
+interface DashboardWindowSpec {
+    readonly bucketUnit: DashboardBucketUnit;
+    readonly bucketCount: number;
+    readonly labelEveryDays: number;
+    readonly maxLabels: number;
+}
+
+/** table: 48 hourly, 28 six-hourly and 30 daily points. */
+export const DASHBOARD_WINDOW_SPECS: Readonly<
+    Record<DashboardWindow, DashboardWindowSpec>
+> = {
+    "48h": {
+        bucketUnit: "hour",
+        bucketCount: 48,
+        labelEveryDays: 1,
+        maxLabels: 2,
+    },
+    "7d": {
+        bucketUnit: "six-hours",
+        bucketCount: 28,
+        labelEveryDays: 2,
+        maxLabels: 4,
+    },
+    "30d": {
+        bucketUnit: "day",
+        bucketCount: 30,
+        labelEveryDays: 7,
+        maxLabels: 4,
+    },
+};
+
+/** Labels are never closer than this many points. */
+export const DASHBOARD_LABEL_MIN_GAP = 8;
+
+export function parseDashboardWindow(value: unknown): DashboardWindow | null {
+    return DASHBOARD_WINDOWS.find((window) => window === value) ?? null;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+interface LocalDateParts {
+    readonly year: number;
+    readonly month: number;
+    readonly day: number;
+    readonly hour: number;
+    readonly minute: number;
+}
+
+/** Wall-clock arithmetic in one IANA time zone (DST-safe). */
+export interface LocalCalendar {
+    readonly timeZone: string | undefined;
+    parts(ms: number): LocalDateParts;
+    /** Instant of a local wall-clock hour; DST gaps resolve to the next valid instant. */
+    instant(year: number, month: number, day: number, hour: number): number;
+    startOfDay(ms: number): number;
+}
+
+/**
+ * Creates a calendar for `timeZone`, or for the device's zone when omitted.
+ * Falls back to the JS engine's local `Date` methods if `Intl` time-zone
+ * support is unavailable.
+ */
+export function createLocalCalendar(timeZone?: string): LocalCalendar {
+    let formatter: Intl.DateTimeFormat | null = null;
+    try {
+        formatter = new Intl.DateTimeFormat("en-US", {
+            timeZone,
+            hourCycle: "h23",
+            year: "numeric",
+            month: "numeric",
+            day: "numeric",
+            hour: "numeric",
+            minute: "numeric",
+        });
+        if (typeof formatter.formatToParts !== "function") {
+            formatter = null;
+        }
+    } catch {
+        formatter = null;
+    }
+
+    const parts = (ms: number): LocalDateParts => {
+        if (!formatter) {
+            const date = new Date(ms);
+            return {
+                year: date.getFullYear(),
+                month: date.getMonth() + 1,
+                day: date.getDate(),
+                hour: date.getHours(),
+                minute: date.getMinutes(),
+            };
+        }
+        const values: Record<string, number> = {};
+        for (const part of formatter.formatToParts(new Date(ms))) {
+            if (part.type !== "literal") {
+                values[part.type] = Number(part.value);
+            }
+        }
+        return {
+            year: values.year,
+            month: values.month,
+            day: values.day,
+            hour: values.hour % 24,
+            minute: values.minute,
+        };
+    };
+
+    const offsetAt = (ms: number): number => {
+        const p = parts(ms);
+        const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+        return asUtc - Math.floor(ms / 60_000) * 60_000;
+    };
+
+    const instant = (
+        year: number,
+        month: number,
+        day: number,
+        hour: number,
+    ): number => {
+        if (!formatter) {
+            return new Date(year, month - 1, day, hour).getTime();
+        }
+        const guess = Date.UTC(year, month - 1, day, hour);
+        const first = guess - offsetAt(guess);
+        return guess - offsetAt(first);
+    };
+
+    return {
+        timeZone,
+        parts,
+        instant,
+        startOfDay: (ms) => {
+            const p = parts(ms);
+            return instant(p.year, p.month, p.day, 0);
+        },
+    };
+}
+
+function bucketStartOf(
+    unit: DashboardBucketUnit,
+    ms: number,
+    calendar: LocalCalendar,
+): number {
+    const p = calendar.parts(ms);
+    switch (unit) {
+        case "hour":
+            return calendar.instant(p.year, p.month, p.day, p.hour);
+        case "six-hours":
+            return calendar.instant(
+                p.year,
+                p.month,
+                p.day,
+                Math.floor(p.hour / 6) * 6,
+            );
+        case "day":
+            return calendar.instant(p.year, p.month, p.day, 0);
+    }
+}
+
+export interface DashboardBucket {
+    readonly startMs: number;
+    /** Exclusive; the newest bucket is open-ended. */
+    readonly endMs: number;
+}
+
+/**
+ * Local-aligned buckets for a window, oldest first, the newest containing
+ * `nowMs` (so the newest point is today).
+ */
+export function buildDashboardBuckets(
+    window: DashboardWindow,
+    nowMs: number,
+    calendar: LocalCalendar,
+): DashboardBucket[] {
+    const spec = DASHBOARD_WINDOW_SPECS[window];
+    const starts: number[] = [bucketStartOf(spec.bucketUnit, nowMs, calendar)];
+    while (starts.length < spec.bucketCount) {
+        starts.unshift(bucketStartOf(spec.bucketUnit, starts[0] - 1, calendar));
+    }
+    return starts.map((startMs, index) => ({
+        startMs,
+        endMs: starts[index + 1] ?? Number.POSITIVE_INFINITY,
+    }));
+}
+
+/** One reported interval: `null` means not measured (a gap), never zero. */
+export interface DashboardSourcePoint {
+    readonly timeMs: number;
+    readonly personal: number | null;
+    readonly public: number | null;
+}
+
+export interface DashboardSeries {
+    readonly buckets: readonly DashboardBucket[];
+    readonly personal: readonly (number | null)[];
+    readonly public: readonly (number | null)[];
+}
+
+/** Data sums per bucket; Connected keeps the peak, matching the source. */
+export function aggregationForMetric(metric: DashboardMetric): "sum" | "max" {
+    return metric === "data" ? "sum" : "max";
+}
+
+/**
+ * Assigns each measured source point to the bucket containing it. Buckets
+ * without a measured point stay `null` (a gap); points before the window are
+ * dropped so totals and plotted data always agree.
+ */
+export function aggregateIntoBuckets(
+    points: readonly DashboardSourcePoint[],
+    buckets: readonly DashboardBucket[],
+    aggregation: "sum" | "max",
+): DashboardSeries {
+    const personal: (number | null)[] = buckets.map(() => null);
+    const publicValues: (number | null)[] = buckets.map(() => null);
+    const combine = (current: number | null, next: number) =>
+        current === null
+            ? next
+            : aggregation === "sum"
+              ? current + next
+              : Math.max(current, next);
+    for (const point of points) {
+        const index = bucketIndexOf(buckets, point.timeMs);
+        if (index < 0) continue;
+        if (point.personal !== null && Number.isFinite(point.personal)) {
+            personal[index] = combine(personal[index], point.personal);
+        }
+        if (point.public !== null && Number.isFinite(point.public)) {
+            publicValues[index] = combine(publicValues[index], point.public);
+        }
+    }
+    return { buckets, personal, public: publicValues };
+}
+
+function bucketIndexOf(
+    buckets: readonly DashboardBucket[],
+    timeMs: number,
+): number {
+    if (!Number.isFinite(timeMs)) return -1;
+    for (let index = buckets.length - 1; index >= 0; index--) {
+        const bucket = buckets[index];
+        if (timeMs >= bucket.startMs && timeMs < bucket.endMs) return index;
+        if (timeMs >= bucket.startMs) return -1;
+    }
+    return -1;
+}
+
+export function seriesHasMeasuredData(series: DashboardSeries): boolean {
+    return (
+        series.personal.some((value) => value !== null) ||
+        series.public.some((value) => value !== null)
+    );
+}
+
+export interface DashboardSeriesStats {
+    readonly total: number;
+    readonly peak: number;
+    readonly measured: number;
+}
+
+export function seriesStats(
+    values: readonly (number | null)[],
+): DashboardSeriesStats {
+    let total = 0;
+    let peak = 0;
+    let measured = 0;
+    for (const value of values) {
+        if (value === null) continue;
+        total += value;
+        peak = Math.max(peak, value);
+        measured += 1;
+    }
+    return { total, peak, measured };
+}
+
+export interface DashboardLineRun {
+    readonly startIndex: number;
+    readonly values: readonly number[];
+}
+
+/** Splits at gaps: lines never bridge missing buckets; a run of one is a dot. */
+export function toLineRuns(
+    values: readonly (number | null)[],
+): DashboardLineRun[] {
+    const runs: DashboardLineRun[] = [];
+    let current: number[] = [];
+    let startIndex = 0;
+    values.forEach((value, index) => {
+        if (value === null) {
+            if (current.length > 0) runs.push({ startIndex, values: current });
+            current = [];
+            return;
+        }
+        if (current.length === 0) startIndex = index;
+        current.push(value);
+    });
+    if (current.length > 0) runs.push({ startIndex, values: current });
+    return runs;
+}
+
+// --- Y axis -----------------------------------------------------------------
+
+const MB = 1_000_000;
+const GB = 1_000_000_000;
+const NICE_MANTISSAS = [1, 2, 2.5, 5] as const;
+
+export interface DashboardYAxis {
+    /** Plot top in source units (bytes for Data, peers for Connected). */
+    readonly top: number;
+    /** Zero, middle and top gridline values in source units. */
+    readonly ticks: readonly [number, number, number];
+    readonly labels: readonly [string, string, string];
+}
+
+function hasAtMostOneDecimal(value: number): boolean {
+    const scaled = value * 10;
+    return Math.abs(scaled - Math.round(scaled)) < 1e-6;
+}
+
+function formatAxisNumber(value: number, locale: string): string {
+    try {
+        return new Intl.NumberFormat(locale, {
+            maximumFractionDigits: 1,
+        }).format(value);
+    } catch {
+        return String(Math.round(value * 10) / 10);
+    }
+}
+
+/**
+ * Three gridlines: zero, middle and a round top at or above `maxValue`
+ * (1, 2, 2.5 or 5 × 10ⁿ). Connected counts stay whole numbers on every line;
+ * Data uses MB or GB with at most one decimal on every line.
+ */
+export function buildYAxis(
+    maxValue: number,
+    metric: DashboardMetric,
+    locale: string,
+): DashboardYAxis {
+    const max = Number.isFinite(maxValue) && maxValue > 0 ? maxValue : 0;
+    if (metric === "connected") {
+        let top = 2;
+        search: for (let exponent = 0; exponent < 16; exponent++) {
+            for (const mantissa of NICE_MANTISSAS) {
+                const candidate = mantissa * 10 ** exponent;
+                if (
+                    candidate >= max &&
+                    Number.isInteger(candidate) &&
+                    Number.isInteger(candidate / 2) &&
+                    candidate >= 2
+                ) {
+                    top = candidate;
+                    break search;
+                }
+            }
+        }
+        const middle = top / 2;
+        return {
+            top,
+            ticks: [0, middle, top],
+            labels: [
+                formatAxisNumber(0, locale),
+                formatAxisNumber(middle, locale),
+                formatAxisNumber(top, locale),
+            ],
+        };
+    }
+
+    let topMb = 0.2;
+    search: for (let exponent = -1; exponent < 10; exponent++) {
+        for (const mantissa of NICE_MANTISSAS) {
+            const candidateMb = mantissa * 10 ** exponent;
+            const display =
+                candidateMb >= 1000 ? candidateMb / 1000 : candidateMb;
+            if (
+                candidateMb * MB >= max &&
+                hasAtMostOneDecimal(display) &&
+                hasAtMostOneDecimal(display / 2)
+            ) {
+                topMb = candidateMb;
+                break search;
+            }
+        }
+    }
+    const top = Math.round(topMb * MB);
+    const unit = top >= GB ? "GB" : "MB";
+    const divisor = unit === "GB" ? GB : MB;
+    const label = (bytes: number) =>
+        bytes === 0
+            ? formatAxisNumber(0, locale)
+            : `${formatAxisNumber(bytes / divisor, locale)} ${unit}`;
+    return {
+        top,
+        ticks: [0, top / 2, top],
+        labels: [label(0), label(top / 2), label(top)],
+    };
+}
+
+// --- Day labels ---------------------------------------------------------------
+
+/**
+ * Local midnights to label, oldest first: today's midnight, then every
+ * `labelEveryDays` days back while inside the plotted domain, keeping the
+ * newest `maxLabels`.
+ */
+export function buildDayLabelTimes(
+    window: DashboardWindow,
+    buckets: readonly DashboardBucket[],
+    nowMs: number,
+    calendar: LocalCalendar,
+): number[] {
+    if (buckets.length === 0) return [];
+    const spec = DASHBOARD_WINDOW_SPECS[window];
+    const domainStart = buckets[0].startMs;
+    const labels: number[] = [];
+    let day = calendar.startOfDay(nowMs);
+    while (day >= domainStart && labels.length < spec.maxLabels) {
+        labels.unshift(day);
+        for (let step = 0; step < spec.labelEveryDays; step++) {
+            day = calendar.startOfDay(day - 1);
+        }
+    }
+    return labels;
+}
+
+/** A label carries the year only when it is the first after crossing Jan 1. */
+export function dayLabelYearFlags(
+    labelTimes: readonly number[],
+    domainStartMs: number,
+    calendar: LocalCalendar,
+): boolean[] {
+    let previousYear = calendar.parts(domainStartMs).year;
+    return labelTimes.map((time) => {
+        const year = calendar.parts(time).year;
+        const crossed = year !== previousYear;
+        previousYear = year;
+        return crossed;
+    });
+}
+
+const ENGLISH_MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+];
+
+/** Day-only label in the device locale; never a time. */
+export function formatDayLabel(
+    timeMs: number,
+    options: {
+        readonly locale: string;
+        readonly timeZone?: string;
+        readonly withYear: boolean;
+    },
+): string {
+    try {
+        return new Intl.DateTimeFormat(options.locale, {
+            month: "short",
+            day: "numeric",
+            ...(options.withYear ? { year: "numeric" } : {}),
+            timeZone: options.timeZone,
+        }).format(new Date(timeMs));
+    } catch {
+        const parts = createLocalCalendar(options.timeZone).parts(timeMs);
+        const base = `${ENGLISH_MONTHS[parts.month - 1]} ${parts.day}`;
+        return options.withYear ? `${base}, ${parts.year}` : base;
+    }
+}
+
+export interface DashboardDayLabel {
+    readonly timeMs: number;
+    readonly text: string;
+    readonly width: number;
+}
+
+export interface PlacedDashboardDayLabel extends DashboardDayLabel {
+    readonly left: number;
+}
+
+/**
+ * Places labels centred on their midnight, pulls edge labels inward so they
+ * are never cut off, and drops the oldest label while two would be closer
+ * than `minGap`.
+ */
+export function layoutDayLabels(input: {
+    readonly labels: readonly DashboardDayLabel[];
+    readonly domainStartMs: number;
+    readonly domainEndMs: number;
+    readonly plotWidth: number;
+    readonly minGap?: number;
+}): PlacedDashboardDayLabel[] {
+    const minGap = input.minGap ?? DASHBOARD_LABEL_MIN_GAP;
+    const span = input.domainEndMs - input.domainStartMs;
+    const kept: PlacedDashboardDayLabel[] = [];
+    const newestFirst = [...input.labels].sort((a, b) => b.timeMs - a.timeMs);
+    for (const label of newestFirst) {
+        if (label.width > input.plotWidth) continue;
+        const ratio =
+            span > 0 ? (label.timeMs - input.domainStartMs) / span : 1;
+        const center = ratio * input.plotWidth;
+        const left = Math.min(
+            Math.max(center - label.width / 2, 0),
+            input.plotWidth - label.width,
+        );
+        const right = kept[0];
+        if (right && left + label.width + minGap > right.left) continue;
+        kept.unshift({ ...label, left });
+    }
+    return kept;
+}
+
+/**
+ * Full label plan. Re-plans after drops so a year moves to the first
+ * remaining label after Jan 1 and is never lost with a dropped label.
+ */
+export function planDayLabels(input: {
+    readonly window: DashboardWindow;
+    readonly buckets: readonly DashboardBucket[];
+    readonly nowMs: number;
+    readonly calendar: LocalCalendar;
+    readonly locale: string;
+    readonly plotWidth: number;
+    readonly measure: (text: string) => number;
+    readonly minGap?: number;
+}): PlacedDashboardDayLabel[] {
+    if (input.buckets.length === 0 || input.plotWidth <= 0) return [];
+    const domainStartMs = input.buckets[0].startMs;
+    const domainEndMs = input.buckets[input.buckets.length - 1].startMs;
+    let times = buildDayLabelTimes(
+        input.window,
+        input.buckets,
+        input.nowMs,
+        input.calendar,
+    );
+    let placed: PlacedDashboardDayLabel[] = [];
+    for (let pass = 0; pass < 5; pass++) {
+        const flags = dayLabelYearFlags(times, domainStartMs, input.calendar);
+        const labels = times.map((timeMs, index) => {
+            const text = formatDayLabel(timeMs, {
+                locale: input.locale,
+                timeZone: input.calendar.timeZone,
+                withYear: flags[index],
+            });
+            return { timeMs, text, width: input.measure(text) };
+        });
+        placed = layoutDayLabels({
+            labels,
+            domainStartMs,
+            domainEndMs,
+            plotWidth: input.plotWidth,
+            minGap: input.minGap,
+        });
+        if (placed.length === labels.length) break;
+        times = placed.map((label) => label.timeMs);
+    }
+    return placed;
+}
+
+/** Every label text the plan might use, for measuring before layout. */
+export function dayLabelTextCandidates(input: {
+    readonly window: DashboardWindow;
+    readonly buckets: readonly DashboardBucket[];
+    readonly nowMs: number;
+    readonly calendar: LocalCalendar;
+    readonly locale: string;
+}): string[] {
+    const times = buildDayLabelTimes(
+        input.window,
+        input.buckets,
+        input.nowMs,
+        input.calendar,
+    );
+    const texts = new Set<string>();
+    for (const timeMs of times) {
+        for (const withYear of [false, true]) {
+            texts.add(
+                formatDayLabel(timeMs, {
+                    locale: input.locale,
+                    timeZone: input.calendar.timeZone,
+                    withYear,
+                }),
+            );
+        }
+    }
+    return [...texts];
+}
+
+/** X position (0…plotWidth) of each bucket start in the plotted domain. */
+export function bucketXPositions(
+    buckets: readonly DashboardBucket[],
+    plotWidth: number,
+): number[] {
+    if (buckets.length === 0) return [];
+    const start = buckets[0].startMs;
+    const span = buckets[buckets.length - 1].startMs - start;
+    return buckets.map((bucket) =>
+        span > 0 ? ((bucket.startMs - start) / span) * plotWidth : plotWidth,
+    );
+}
+
+export const DASHBOARD_HOUR_MS = HOUR_MS;
