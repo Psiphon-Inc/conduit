@@ -453,8 +453,10 @@ try {
                         thumb,
                         `translateX(${WINDOWS.indexOf(window) * 100}%)`,
                     );
-                    // UTC-aligned server buckets in America/Toronto: the
-                    // newest (today) bucket is measured, at the right edge.
+                    // UTC-aligned server buckets at the lab's 09:28 in
+                    // America/Toronto (west of UTC; 09:28 is outside the
+                    // 6h gap hours): the newest bucket is measured, at the
+                    // right edge. Gap hours are covered by unit tests.
                     const newestX = await page
                         .getByTestId("dash-chart")
                         .evaluate((root) => {
