@@ -849,6 +849,23 @@ class RSBlock {
 
 QRCodeGenerator.initializeTables();
 
+/**
+ * Whether `QRDisplay` can encode `data`: the generator supports versions 1–10
+ * only and throws for longer data, so callers with variable-length content
+ * check first instead of rendering a component that would throw.
+ */
+export function canEncodeQRData(data: string): boolean {
+    if (data.length === 0) return false;
+    try {
+        const generator = new QRCodeGenerator();
+        generator.addData(data);
+        generator.make();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export const QRDisplay: React.FC<QRDisplayProps> = ({
     data,
     size = 200,

@@ -37,7 +37,7 @@ import { useConduitKeyPair } from "@/src/auth/hooks";
 import { keyPairToBase64nopad } from "@/src/common/cryptography";
 import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
-import { QRDisplay } from "@/src/components/QRDisplay";
+import { RevealableQR } from "@/src/components/RevealableQR";
 import {
     RyveClaimMaterial,
     buildRyveClaimDeepLink,
@@ -161,7 +161,6 @@ export function RyveClaimModalContent({
         return link;
     }, [claim, resolvedPreferredName]);
 
-    const [qrRevealed, setQrRevealed] = React.useState(Boolean(openToQr));
     const [canOpenInRyve, setCanOpenInRyve] = React.useState<boolean | null>(
         null,
     );
@@ -303,46 +302,11 @@ export function RyveClaimModalContent({
                     {t("SCAN_THIS_FROM_RYVE_APP_I18N.string")}
                 </Text>
 
-                {qrRevealed ? (
-                    <Pressable onPress={() => setQrRevealed(false)}>
-                        <QRDisplay data={claimDeepLink} size={qrSize} />
-                    </Pressable>
-                ) : (
-                    <View
-                        style={{
-                            width: qrSize,
-                            height: qrSize,
-                            justifyContent: "center",
-                            alignItems: "center",
-                            borderRadius: 15,
-                            overflow: "hidden",
-                            borderWidth: 1,
-                        }}
-                    >
-                        <Pressable
-                            onPress={() => setQrRevealed(true)}
-                            style={{
-                                paddingVertical: 12,
-                                paddingHorizontal: 24,
-                                borderColor: skin.accent,
-                                borderWidth: 1,
-                                borderRadius: 12,
-                            }}
-                        >
-                            <Text
-                                style={[
-                                    ss.bodyFont,
-                                    {
-                                        color: skin.accent,
-                                        fontSize: 14,
-                                    },
-                                ]}
-                            >
-                                {t("REVEAL_QR_I18N.string")}
-                            </Text>
-                        </Pressable>
-                    </View>
-                )}
+                <RevealableQR
+                    data={claimDeepLink}
+                    size={qrSize}
+                    initiallyRevealed={Boolean(openToQr)}
+                />
             </View>
         </RyveModalShell>
     );
