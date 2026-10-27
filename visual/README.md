@@ -167,6 +167,10 @@ preview → restart confirmation cancel/confirm, Quiet hours summary) at
 against its composited background (text hidden) and writes `home/home-report.json`.
 Lab parameters are documented in `HomeStatesPreview.tsx`; `play=1` animates the
 orb under the blurred nav as a web proxy only — Pixel frame pacing is a device check.
+adds the Home orbs (`HomeOrbs`): Figma geometry, live/off labels, Cloud orb
+only when owned, orb tap → card focus/collapse/scroll/PERSONAL emphasis, no
+modal/toggle/“Tap to Turn On”, and 600ms/shine motion. Run it with
+`CONDUIT_EVIDENCE_ROOT=artifacts/conduit-2.6/p3c/web`.
 
 - Goldens are captured on macOS Chromium at `deviceScaleFactor: 1`. Other
   OS/GPU stacks may rasterize differently; recapture baselines rather than

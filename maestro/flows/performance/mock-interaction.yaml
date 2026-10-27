@@ -1,5 +1,7 @@
 # The measured interaction. The runner owns the exact 20s dwell times so the
-# protocol is identical across APKs and repeated runs.
+# protocol is identical across APKs and repeated runs. Since an orb tap
+# shines and focuses its station card (no modal): collapse This Device, then
+# tap the centre orb to expand it again.
 appId: ca.psiphon.conduit.perf
 ---
 - extendedWaitUntil:
@@ -7,12 +9,16 @@ appId: ca.psiphon.conduit.perf
           id: "orb-primary"
       timeout: 180000
 - tapOn:
+      id: "home-card-this-device-toggle"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-card-this-device-body"
+      timeout: 10000
+- tapOn:
       id: "orb-primary"
 - extendedWaitUntil:
       visible:
-          id: "local-modal-close"
+          id: "home-card-this-device-body"
       timeout: 10000
-- tapOn:
-      id: "local-modal-close"
 - assertVisible:
       id: "orb-primary"

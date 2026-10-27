@@ -201,8 +201,11 @@ Branch with `when: { platform: Android|iOS }`.
   such as `local-pairing-ready`, `conduit-running`, and `hosted-api-offline` are
   intentionally nonzero so Maestro's Android visibility checks can resolve them.
 - **Do not gate mock local toggle on personal pairing.** `app-ready` only proves
-  the shell mounted. `local/toggle` then taps the orb and waits for
-  `conduit-running` in the mock APK. `wait-for-local-pairing-ready.yaml` is for
+  the shell mounted. `local/toggle` then taps the LIVE/OFF switch
+  (`home-station-switch`) and waits for `conduit-running` in the mock APK.
+  Since the orbs never toggle the station or open a modal: tapping
+  `orb-primary` (This Device), `home-orb-left` (Cloud) or `home-orb-pool`
+  (personal sharing) focuses that station card (`home-card-<id>-body`). `wait-for-local-pairing-ready.yaml` is for
   flows that actually open/share personal pairing.
 - **Do not assert real proxy running without real preconditions.** The real APK
   Cloud baseline stops at safe app/onboarding/hosted setup coverage. Real

@@ -19,10 +19,15 @@ import {
 // in `/orb-lab?scenario=home-states` against a fixture station. APCA measures
 // each Home text element's computed colour against its actual composited
 // background pixels (text hidden), not token presence.
+// : the Figma orb composition (centre 176 / left 73 / pool 53 px, sizes and
+// offsets from `Orbs` 1406:20497), LIVE/OFF orb paint, Cloud orb only when
+// owned, orb tap → station card focus (expand, collapse others, scroll into
+// view, PERSONAL emphasis from the pool orb), no “Tap to Turn On”, and APCA on
+// the purple → peach sky in both skins.
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "home"));
 const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [] };
+const report = { apca: [], geometry: [], states: [], orbs: [] };
 
 function hexToRgb(value) {
     const match = /rgba?\(([^)]+)\)/.exec(value);
@@ -176,6 +181,64 @@ async function labPage(
     return { page, context, errors };
 }
 
+/** Figma `Orbs` geometry (homeOrbGeometry.ts): diameters and centre offsets. */
+const ORB_SPEC = {
+    "orb-primary": { diameter: 175.75, dx: 157.875 - 146.355 - 5.64 },
+    "home-orb-left": { diameter: 73, dx: 36.5 - 146.355 - 5.64 },
+    "home-orb-pool": { diameter: 53.11, dx: 266.16 - 146.355 - 5.64 },
+};
+
+/** Orb composition present with Figma sizes, centred in the 600 clamp. */
+async function assertOrbComposition(page, { width, cloud, label }) {
+    const expected = ["orb-primary", "home-orb-pool"];
+    if (cloud) expected.splice(1, 0, "home-orb-left");
+    assert.equal(
+        await page.getByTestId("home-orb-left").count(),
+        cloud ? 1 : 0,
+        `${label}: Cloud orb only when Cloud is owned`,
+    );
+    // Home content is the 600 clamp centred in the window.
+    const contentCentre = width / 2;
+    const boxes = {};
+    for (const id of expected) {
+        const box = await page.getByTestId(id).boundingBox();
+        assert(box, `${label}: ${id} rendered`);
+        const spec = ORB_SPEC[id];
+        assert(
+            Math.abs(box.width - spec.diameter) <= 1.5 &&
+                Math.abs(box.height - spec.diameter) <= 1.5,
+            `${label}: ${id} is ${spec.diameter}px (got ${box.width}×${box.height})`,
+        );
+        assert(
+            Math.abs(box.x + box.width / 2 - (contentCentre + spec.dx)) <= 1.5,
+            `${label}: ${id} horizontal position follows Figma`,
+        );
+        boxes[id] = box;
+    }
+    const header = await page.getByTestId("home-header").boundingBox();
+    const centre = boxes["orb-primary"];
+    // 34 below the header + (114.85 − 87.875) inside the composition.
+    assert(
+        Math.abs(centre.y - (header.y + header.height + 34 + 26.975)) <= 2,
+        `${label}: centre orb sits below the header as in Figma`,
+    );
+    assert.equal(
+        await page.getByText("Tap to Turn On").count(),
+        0,
+        `${label}: no “Tap to Turn On” label`,
+    );
+    report.orbs.push({ state: label, boxes });
+    return boxes;
+}
+
+async function openModalCount(page) {
+    return page.locator('[aria-modal="true"], [role="dialog"]').count();
+}
+
+async function orbLabel(page, id) {
+    return page.getByTestId(id).getAttribute("aria-label");
+}
+
 async function switchChecked(page) {
     return page.getByTestId("home-station-switch").getAttribute("aria-checked");
 }
@@ -226,6 +289,25 @@ try {
                 logo,
                 cardsGap,
             });
+            await assertOrbComposition(page, {
+                width,
+                cloud: false,
+                label: `lab-off-${tag}`,
+            });
+            assert.match(
+                await orbLabel(page, "orb-primary"),
+                /^This Device station, off, 0 connected\. Shows its card\.$/,
+            );
+            assert.match(await orbLabel(page, "home-orb-pool"), /, off, /);
+            // An orb tap never toggles the station or opens a modal.
+            await page.getByTestId("orb-primary").click();
+            await page.waitForTimeout(400);
+            assert.equal(
+                await switchChecked(page),
+                "false",
+                "Orb is no toggle",
+            );
+            assert.equal(await openModalCount(page), 0, "Orb opens no modal");
             await measureApca(page, '[data-testid="home-lab"]', `off-${tag}`);
             await page.screenshot({ path: join(output, `lab-off-${tag}.png`) });
 
@@ -235,6 +317,11 @@ try {
             await page.waitForTimeout(500);
             assert.equal(await switchChecked(page), "true");
             await page.getByText("LIVE", { exact: true }).waitFor();
+            await page.waitForTimeout(300);
+            // Orbs follow LIVE: centre and pool bright (600ms, reduced 150ms).
+            assert.match(await orbLabel(page, "orb-primary"), /, live, /);
+            assert.match(await orbLabel(page, "home-orb-pool"), /, live, /);
+            await measureApca(page, '[data-testid="home-lab"]', `on-${tag}`);
             await page.screenshot({ path: join(output, `lab-on-${tag}.png`) });
             await off.context.close();
 
@@ -274,6 +361,27 @@ try {
             });
             await cloud.page.getByTestId("home-card-cloud").waitFor();
             assert.equal(await cloud.page.getByTestId("home-cards").count(), 0);
+            await assertOrbComposition(cloud.page, {
+                width,
+                cloud: true,
+                label: `lab-cloud-${tag}`,
+            });
+            assert.equal(
+                await orbLabel(cloud.page, "home-orb-left"),
+                "Cloud station, live, 87 connected. Shows its card.",
+            );
+            assert.equal(
+                await orbLabel(cloud.page, "orb-primary"),
+                "This Device station, live, 22 connected. Shows its card.",
+            );
+            assert.equal(
+                await orbLabel(cloud.page, "home-orb-pool"),
+                "Personal sharing, live, 39 personal connected. Shows the This Device card.",
+            );
+            // Personal peers mark the pool and their station; capped marks.
+            await cloud.page.getByTestId("home-orb-pool-marks").waitFor();
+            await cloud.page.getByTestId("orb-primary-marks").waitFor();
+            await cloud.page.getByTestId("home-orb-left-marks").waitFor();
             assert.match(
                 await cloud.page.getByTestId("home-cloud-total").innerText(),
                 /87\s*\/\s*198/,
@@ -305,13 +413,14 @@ try {
             await cloud.page.screenshot({
                 path: join(output, `lab-on-cloud-settings-${tag}.png`),
             });
-            await cloud.page.getByTestId("home-card-cloud-toggle").click();
+            // Cloud orb tap focuses the Cloud card: expands it, collapses
+            // This Device (single open card), no modal.
+            await cloud.page.getByTestId("home-orb-left").click();
             await cloud.page.getByTestId("home-cloud-public").waitFor();
-            assert.equal(
-                await cloud.page.getByTestId("home-this-device-public").count(),
-                0,
-                "Opening Cloud closes This Device",
-            );
+            await cloud.page
+                .getByTestId("home-this-device-public")
+                .waitFor({ state: "detached" });
+            assert.equal(await openModalCount(cloud.page), 0);
             await cloud.page
                 .getByText(/fixed limit of 99 public and 99 personal/)
                 .waitFor();
@@ -327,6 +436,28 @@ try {
             await cloud.page.screenshot({
                 path: join(output, `lab-cloud-expanded-${tag}.png`),
             });
+            // Centre orb → This Device again; pool orb → PERSONAL emphasis.
+            await cloud.page.getByTestId("orb-primary").click();
+            await cloud.page.getByTestId("home-this-device-public").waitFor();
+            await cloud.page
+                .getByTestId("home-cloud-public")
+                .waitFor({ state: "detached" });
+            await cloud.page
+                .getByTestId("home-card-this-device-toggle")
+                .click();
+            await cloud.page
+                .getByTestId("home-this-device-public")
+                .waitFor({ state: "detached" });
+            await cloud.page.getByTestId("home-orb-pool").click();
+            await cloud.page
+                .getByTestId("home-this-device-personal-emphasis")
+                .waitFor();
+            await cloud.page.screenshot({
+                path: join(output, `lab-pool-focus-${tag}.png`),
+            });
+            await cloud.page
+                .getByTestId("home-this-device-personal-emphasis")
+                .waitFor({ state: "detached", timeout: 4000 });
             await cloud.context.close();
 
             // Signed out with Cloud history: Primary Sign in card, no X, no Cloud card.
@@ -504,6 +635,60 @@ try {
             path: join(output, "lab-zero-peers-applied-390-current.png"),
         });
         report.states.push({ tag: "slider-zero-peers-no-prompt", applied });
+        await context.close();
+    }
+
+    // --- : orb tap scrolls the focused card into view (short viewport).
+    for (const skin of SKINS) {
+        const { page, context } = await labPage(browser, {
+            width: 390,
+            height: 640,
+            skin,
+            params: { homeStation: "on", homeCloud: "owned" },
+        });
+        await page.getByTestId("home-orb-left").click();
+        await page.getByTestId("home-cloud-public").waitFor();
+        await page.waitForTimeout(700);
+        const card = await page.getByTestId("home-card-cloud").boundingBox();
+        const nav = await page.getByTestId("floating-bottom-nav").boundingBox();
+        const header = await page.getByTestId("home-header").boundingBox();
+        assert(
+            card.y >= header.y + header.height - 1 &&
+                card.y + card.height <= nav.y + 1,
+            `${skin}: focused Cloud card scrolled fully into view (${card.y}–${card.y + card.height}, nav ${nav.y})`,
+        );
+        report.states.push({ tag: `orb-focus-scroll-${skin}`, card, nav });
+        await page.screenshot({
+            path: join(output, `lab-orb-focus-scroll-390x640-${skin}.png`),
+        });
+        await context.close();
+    }
+
+    // --- : orb motion — 600ms off→live transition and a tap shine
+    // (not reduced); Reduce Motion is covered by every other state.
+    {
+        const { page, context } = await labPage(browser, {
+            width: 390,
+            skin: "current",
+            reduced: false,
+            params: { homeCloud: "owned", homeStation: "on" },
+        });
+        await page.getByTestId("orb-primary").click();
+        await page.waitForTimeout(120);
+        await page.screenshot({
+            path: join(output, "lab-orb-shine-390-current.png"),
+        });
+        await page.waitForTimeout(800);
+        await page.getByTestId("home-station-switch").click();
+        await page.waitForTimeout(250);
+        await page.screenshot({
+            path: join(output, "lab-orb-transition-mid-390-current.png"),
+        });
+        await page.waitForTimeout(800);
+        assert.match(await orbLabel(page, "orb-primary"), /, off, /);
+        // Cloud stays live, so the pool stays bright.
+        assert.match(await orbLabel(page, "home-orb-pool"), /, live, /);
+        report.states.push({ tag: "orb-motion" });
         await context.close();
     }
 
@@ -701,6 +886,20 @@ try {
             await page.getByTestId("home-header").waitFor();
             await page.getByTestId("orb-primary").waitFor();
             await page.getByTestId("home-hosted-promotion").waitFor();
+            // Web has no local station; without Cloud the orbs are dim and
+            // decorative (no buttons, nothing to focus).
+            await assertOrbComposition(page, {
+                width,
+                cloud: false,
+                label: `web-${tag}`,
+            });
+            assert.equal(
+                await page
+                    .locator('[data-testid="orb-primary"][role="button"]')
+                    .count(),
+                0,
+                "Decorative web orb is not a button",
+            );
             const screen = await page.getByTestId("home-screen").boundingBox();
             const header = await page.getByTestId("home-header").boundingBox();
             const logo = await page.getByTestId("home-logo").boundingBox();
@@ -751,7 +950,7 @@ try {
         JSON.stringify(report, null, 2),
     );
     console.log(
-        `Home verified: lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
+        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
     );
 } finally {
     await browser.close();

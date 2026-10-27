@@ -1,7 +1,8 @@
 # Flow: launch-android (smoke)
-# Cold-starts a fresh install and confirms the app reaches an interactive shell.
-# This is the first flow to get green after the instrumentation pass adds the
-# `app-ready` marker and the `orb-primary` testID.
+# Cold-starts a fresh install and confirms the app reaches an interactive shell
+# with the Home orbs: the This Device centre orb (`orb-primary`) and the
+# personal sharing pool orb (`home-orb-pool`). No Cloud is owned on a fresh
+# install, so there is no Cloud orb, and no “Tap to Turn On” hint.
 appId: ca.psiphon.conduit
 tags:
     - smoke
@@ -15,3 +16,9 @@ tags:
       id: "app-ready"
 - assertVisible:
       id: "orb-primary"
+- assertVisible:
+      id: "home-orb-pool"
+- assertNotVisible:
+      id: "home-orb-left"
+- assertNotVisible:
+      text: "Tap to Turn On"
