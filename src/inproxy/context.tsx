@@ -59,6 +59,10 @@ import {
     type PairingConfiguration,
 } from "@/src/inproxy/pairingConfiguration";
 import {
+    INPROXY_LAST_FAILURE_QUERY_KEY,
+    type InproxyFailureReport,
+} from "@/src/inproxy/proxyFailures";
+import {
     InproxyRuntimeSettings,
     type RuntimeDispatchResult,
     type RuntimeSelectionGuard,
@@ -153,6 +157,7 @@ export function InproxyProvider({
     const parameterSelectionRevisionRef = useRef(0);
     const parameterWritesRef = useRef(Promise.resolve());
     const latestPairingRevisionRef = useRef(-1);
+    const failureSequenceRef = useRef(0);
     const runtimeSelectionRef = useRef(selectRuntimeParameters);
     runtimeSelectionRef.current = selectRuntimeParameters;
     const reloadParametersRef = useRef(reloadInproxyParameters);
@@ -357,6 +362,20 @@ export function InproxyProvider({
     function handleProxyError(inproxyError: ProxyError): void {
         if (inproxyError.action === "inProxyRestartFailed")
             runtimeSettings.restartFailed();
+        if (
+            inproxyError.action === "inProxyStartFailed" ||
+            inproxyError.action === "inProxyRestartFailed"
+        ) {
+            // Typed, sequenced signal so Home can roll back an optimistic start
+            // immediately instead of waiting for its deadline backstop.
+            queryClient.setQueryData<InproxyFailureReport>(
+                INPROXY_LAST_FAILURE_QUERY_KEY,
+                {
+                    action: inproxyError.action,
+                    sequence: ++failureSequenceRef.current,
+                },
+            );
+        }
         if (inproxyError.action !== "unimplemented") {
             playSound("warningAlert");
         }

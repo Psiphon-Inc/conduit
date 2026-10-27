@@ -99,6 +99,7 @@ import {
     useInproxyStatus,
     useInproxyTotalBytesTransferred,
 } from "@/src/inproxy/hooks";
+import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
 import { getProxyId } from "@/src/inproxy/utils";
 import { useNavigationClearance } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
@@ -133,6 +134,7 @@ export default function HomeScreen() {
     const { isPersonalPairingReady, toggleInproxy } = useInproxyContext();
     const { data: inproxyStatus } = useInproxyStatus();
     const { data: inproxyMustUpgrade } = useInproxyMustUpgrade();
+    const lastInproxyFailure = useInproxyLastFailure();
     const { data: localConnectedPeers } = useInproxyCurrentConnectedClients();
     const { data: localTotalBytesTransferred } =
         useInproxyTotalBytesTransferred();
@@ -311,6 +313,7 @@ export default function HomeScreen() {
     const stationSwitch = useOptimisticStationSwitch({
         status: inproxyStatus,
         toggle: toggleInproxy,
+        failure: lastInproxyFailure,
         blockedReason: inproxyMustUpgrade
             ? "upgrade-required"
             : !isPersonalPairingReady
@@ -714,7 +717,8 @@ export default function HomeScreen() {
     }
 
     function openQuietHours(): void {
-        router.push({
+        // Tab-root switch per the nav contract: replace, no extra stack entry.
+        router.replace({
             pathname: "/(app)/settings",
             params: { section: "quiet-hours" },
         });

@@ -24,6 +24,7 @@ import i18nService from "@/src/i18n/i18n";
 import translation from "@/src/i18n/locales/en/translation.json";
 import { InproxyProvider, useInproxyContext } from "@/src/inproxy/context";
 import type { ConduitModuleAPI } from "@/src/inproxy/module";
+import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
 import type { RuntimeSettingsSnapshot } from "@/src/inproxy/runtimeSettings";
 import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
@@ -235,6 +236,10 @@ function recordingNative() {
         module,
         starts,
         dispatched,
+        error: (action: "inProxyStartFailed" | "inProxyMustUpgrade") =>
+            listeners.forEach((listener) =>
+                listener({ type: "proxyError", data: { action } }),
+            ),
         status: (status: "RUNNING" | "STOPPED") =>
             listeners.forEach((listener) =>
                 listener({
@@ -383,6 +388,133 @@ test("releasing a running This Device slider opens restart consent; cancel resto
             dirty: false,
         });
         expect(h.native.dispatched).toHaveLength(hydrationDispatches);
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("a native start failure report rolls the Home switch back with a toast, before the deadline", async () => {
+    await AsyncStorage.clear();
+    let station: ReturnType<typeof useOptimisticStationSwitch> | undefined;
+    const failures: string[] = [];
+    function HomeSwitchProbe() {
+        const { toggleInproxy } = useInproxyContext();
+        const { state } = useInproxyRuntimeSettings();
+        station = useOptimisticStationSwitch({
+            status: state.station,
+            toggle: toggleInproxy,
+            failure: useInproxyLastFailure(),
+            onFailure: (failure) => failures.push(failure),
+        });
+        return (
+            <StationSwitch
+                value={station.displayedOn}
+                onValueChange={station.setOn}
+            />
+        );
+    }
+    jest.useFakeTimers();
+    const h = await mountAndroidHome(<HomeSwitchProbe />);
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await act(async () =>
+            pressable(h.renderer, "home-station-switch")?.props.onPress(),
+        );
+        expect(station?.displayedOn).toBe(true);
+        await act(async () => {
+            jest.advanceTimersByTime(500);
+            h.native.error("inProxyStartFailed");
+        });
+        // Flush TanStack Query's batched notification.
+        await act(async () => jest.advanceTimersByTime(10));
+        expect(station).toMatchObject({ displayedOn: false, pending: false });
+        expect(failures).toEqual(["start-failed"]);
+        await act(async () => jest.advanceTimersByTime(60_000));
+        expect(failures).toEqual(["start-failed"]);
+    } finally {
+        await h.dispose();
+        jest.useRealTimers();
+    }
+});
+
+function ThisDeviceProbe({
+    onRuntime,
+}: {
+    onRuntime: (runtime: ReturnType<typeof useInproxyRuntimeSettings>) => void;
+}) {
+    onRuntime(useInproxyRuntimeSettings());
+    return (
+        <ThisDeviceSection
+            expanded
+            onToggle={() => {}}
+            focused
+            onOpenQuietHours={() => {}}
+            scrollRef={createRef()}
+        />
+    );
+}
+
+test("confirming a running release through Home dispatches exactly once and closes the consent modal", async () => {
+    await AsyncStorage.clear();
+    let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
+    const h = await mountAndroidHome(
+        <ThisDeviceProbe onRuntime={(value) => (runtime = value)} />,
+    );
+    const hydrationDispatches = h.native.dispatched.length;
+    try {
+        await act(async () => h.native.status("RUNNING"));
+        await act(async () => {
+            runtime?.owner.stage({ maxClients: 9 });
+            expect(runtime?.owner.release()).toBe("confirmation-required");
+        });
+        const confirm = pressable(h.renderer, "runtime-settings-confirm");
+        expect(confirm).toBeDefined();
+        await act(async () => confirm?.props.onPress());
+        // Let the dispatch resolve and the 250ms close animation finish.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 700));
+        });
+        expect(h.native.dispatched).toHaveLength(hydrationDispatches + 1);
+        expect(h.native.dispatched.at(-1)?.maxClients).toBe(9);
+        expect(runtime?.state).toMatchObject({
+            phase: "dispatched",
+            baseline: { maxClients: 9 },
+        });
+        expect(
+            h.renderer.root.findAll(
+                (node) => node.props.testID === "home-restart-confirmation",
+            ),
+        ).toHaveLength(0);
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("releasing on a stopped station queues the change without a confirmation modal", async () => {
+    await AsyncStorage.clear();
+    let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
+    const h = await mountAndroidHome(
+        <ThisDeviceProbe onRuntime={(value) => (runtime = value)} />,
+    );
+    const hydrationDispatches = h.native.dispatched.length;
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await act(async () => {
+            runtime?.owner.stage({ maxClients: 4 });
+            expect(runtime?.owner.release()).toBe("queued");
+        });
+        expect(
+            h.renderer.root.findAll(
+                (node) =>
+                    node.props.testID === "runtime-settings-confirm" ||
+                    node.props.testID === "home-restart-confirmation",
+            ),
+        ).toHaveLength(0);
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(h.native.dispatched).toHaveLength(hydrationDispatches + 1);
+        expect(runtime?.state.baseline.maxClients).toBe(4);
     } finally {
         await h.dispose();
     }

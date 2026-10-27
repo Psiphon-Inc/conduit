@@ -221,6 +221,14 @@ ConduitModule.logWarn("MyTag", "This is a warning message");
 ConduitModule.logError("MyTag", "This is an error message");
 ```
 
+### Start/restart failure signal
+
+`InproxyProvider` publishes native `inProxyStartFailed` / `inProxyRestartFailed`
+reports as `{ action, sequence }` (`useInproxyLastFailure()` in
+`proxyFailures.ts`). Home's optimistic LIVE/OFF switch rolls back immediately on
+a report newer than its request; its deadline is only a backstop. The report
+does not change runtime-settings state beyond the existing `restartFailed()`.
+
 ### Events Emitted to React Native Host
 
 All events emitted to the React Native host follow the same structure:

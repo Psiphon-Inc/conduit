@@ -21,6 +21,7 @@ import {
     type PairingConfiguration,
     useNativePairingConfiguration,
 } from "@/src/inproxy/pairingConfiguration";
+import { INPROXY_LAST_FAILURE_QUERY_KEY } from "@/src/inproxy/proxyFailures";
 import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
 
@@ -723,6 +724,7 @@ async function mountRuntimeProvider(
     if (!runtime) throw new Error("Runtime provider test failed to mount");
     return {
         owner: runtime.owner,
+        queryClient,
         get context() {
             if (!context)
                 throw new Error("Runtime provider test context unavailable");
@@ -1161,6 +1163,43 @@ it("times out an unresolved dispatch, unlocks retry and ignores its late complet
         await h.dispose();
         errorLog.mockRestore();
         jest.useRealTimers();
+        await AsyncStorage.clear();
+    }
+});
+
+it("publishes native start/restart failures as sequenced reports for optimistic controls", async () => {
+    await AsyncStorage.clear();
+    const native = recordingNativeDispatch();
+    const h = await mountRuntimeProvider(native.nativeModule);
+    try {
+        expect(
+            h.queryClient.getQueryData(INPROXY_LAST_FAILURE_QUERY_KEY),
+        ).toBeUndefined();
+        await act(async () => {
+            native.emit({
+                type: "proxyError",
+                data: { action: "inProxyStartFailed" },
+            });
+        });
+        expect(
+            h.queryClient.getQueryData(INPROXY_LAST_FAILURE_QUERY_KEY),
+        ).toEqual({ action: "inProxyStartFailed", sequence: 1 });
+        await act(async () => {
+            native.emit({
+                type: "proxyError",
+                data: { action: "inProxyMustUpgrade" },
+            });
+            native.emit({
+                type: "proxyError",
+                data: { action: "inProxyRestartFailed" },
+            });
+        });
+        expect(
+            h.queryClient.getQueryData(INPROXY_LAST_FAILURE_QUERY_KEY),
+        ).toEqual({ action: "inProxyRestartFailed", sequence: 2 });
+        expect(h.owner.getSnapshot().error).toBe("restart-failed");
+    } finally {
+        await h.dispose();
         await AsyncStorage.clear();
     }
 });

@@ -50,6 +50,10 @@ import {
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
 import { InproxyProvider } from "@/src/inproxy/context";
+import {
+    INPROXY_LAST_FAILURE_QUERY_KEY,
+    useInproxyLastFailure,
+} from "@/src/inproxy/proxyFailures";
 import { InproxyRuntimeSettings } from "@/src/inproxy/runtimeSettings";
 import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
 import type { InproxyStatusEnum } from "@/src/inproxy/types";
@@ -66,8 +70,10 @@ import {
  * restart confirmation against an in-memory fixture station, because web has
  * no local station. Fixture counts are lab-only; the app never shows them.
  *
- * Query parameters: `homeStation=off|on`, `homeFailure=1` (requests never
- * settle → rollback), `homeCloud=none|owned|signed-out`,
+ * Query parameters: `homeStation=off|on`, `homeFailure=native` (native start
+ * failure report → immediate rollback), `homeFailure=stall` (no report →
+ * 1.5s deadline backstop), `homeFailure=late` (success after the deadline →
+ * reconciles to LIVE), `homeCloud=none|owned|signed-out`,
  * `homePromotion=visible|dismissed`, `homeExpanded=this-device|cloud|none`,
  * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`,
  * `homeLoadFailed=1`.
@@ -196,7 +202,7 @@ export function HomeStatesPreview({
 
 interface HomeLabParams {
     readonly station: "off" | "on";
-    readonly failure: boolean;
+    readonly failure: "none" | "native" | "stall" | "late";
     readonly cloud: "none" | "owned" | "signed-out";
     readonly promotion: "visible" | "dismissed";
     readonly expanded: "this-device" | "cloud" | "none" | null;
@@ -215,7 +221,11 @@ function readParams(): HomeLabParams {
     const expanded = search.get("homeExpanded");
     return {
         station: pick("homeStation", ["off", "on"] as const, "off"),
-        failure: search.get("homeFailure") === "1",
+        failure: pick(
+            "homeFailure",
+            ["none", "native", "stall", "late"] as const,
+            "none",
+        ),
         cloud: pick(
             "homeCloud",
             ["none", "owned", "signed-out"] as const,
@@ -271,25 +281,38 @@ function HomeStatesContent({
     const [status, setStatus] = React.useState<InproxyStatusEnum>(
         params.station === "on" ? "RUNNING" : "STOPPED",
     );
+    const lastFailure = useInproxyLastFailure();
+    const failureSequence = React.useRef(0);
+    const report = (next: InproxyStatusEnum) => {
+        const running = next === "RUNNING";
+        client.setQueryData([QUERYKEY_INPROXY_STATUS], next);
+        client.setQueryData([QUERYKEY_INPROXY_ACTIVITY_STATS_READY], running);
+        owner.observe(next);
+        setStatus(next);
+    };
     const station = useOptimisticStationSwitch({
         status,
+        failure: lastFailure,
         deadlineMs: 1500,
         onFailure: (failure) => showToast(t(FAILURE_MESSAGES[failure])),
         toggle: async () => {
-            if (params.failure) return;
-            setTimeout(() => {
-                setStatus((current) => {
-                    const next = current === "RUNNING" ? "STOPPED" : "RUNNING";
-                    const running = next === "RUNNING";
-                    client.setQueryData([QUERYKEY_INPROXY_STATUS], next);
-                    client.setQueryData(
-                        [QUERYKEY_INPROXY_ACTIVITY_STATS_READY],
-                        running,
-                    );
-                    owner.observe(next);
-                    return next;
-                });
-            }, 300);
+            const next = status === "RUNNING" ? "STOPPED" : "RUNNING";
+            if (params.failure === "stall") return;
+            if (params.failure === "native" && next === "RUNNING") {
+                setTimeout(
+                    () =>
+                        client.setQueryData(INPROXY_LAST_FAILURE_QUERY_KEY, {
+                            action: "inProxyStartFailed",
+                            sequence: ++failureSequence.current,
+                        }),
+                    300,
+                );
+                return;
+            }
+            setTimeout(
+                () => report(next),
+                params.failure === "late" ? 2500 : 300,
+            );
         },
     });
     const ids = ["this-device", ...(params.cloud === "owned" ? ["cloud"] : [])];
