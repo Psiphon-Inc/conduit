@@ -248,23 +248,40 @@ function nextBucketStart(
  * Local-aligned buckets for a window, oldest first, the newest containing
  * `nowMs` (so the newest point is today).
  */
+/**
+ * Window buckets plus the local buckets just outside it, used to decide that
+ * an interval mostly belonging to a neighbouring bucket is not in the window.
+ */
+export type DashboardBucketGrid = DashboardBucket[] & {
+    /** Start of the local bucket before the window (it ends at `[0].startMs`). */
+    readonly beforeStartMs: number;
+    /** End of the local bucket after the window (it starts at the last `endMs`). */
+    readonly afterEndMs: number;
+};
+
 export function buildDashboardBuckets(
     window: DashboardWindow,
     nowMs: number,
     calendar: LocalCalendar,
-): DashboardBucket[] {
+): DashboardBucketGrid {
     const spec = DASHBOARD_WINDOW_SPECS[window];
     const starts: number[] = [bucketStartOf(spec.bucketUnit, nowMs, calendar)];
     while (starts.length < spec.bucketCount) {
         starts.unshift(bucketStartOf(spec.bucketUnit, starts[0] - 1, calendar));
     }
-    const last = starts[starts.length - 1];
-    return starts.map((startMs, index) => ({
+    const lastEnd = nextBucketStart(
+        spec.bucketUnit,
+        starts[starts.length - 1],
+        calendar,
+    );
+    const buckets = starts.map((startMs, index) => ({
         startMs,
-        endMs:
-            starts[index + 1] ??
-            nextBucketStart(spec.bucketUnit, last, calendar),
+        endMs: starts[index + 1] ?? lastEnd,
     }));
+    return Object.assign(buckets, {
+        beforeStartMs: bucketStartOf(spec.bucketUnit, starts[0] - 1, calendar),
+        afterEndMs: nextBucketStart(spec.bucketUnit, lastEnd, calendar),
+    });
 }
 
 /** One reported interval: `null` means not measured (a gap), never zero. */
@@ -272,10 +289,10 @@ export interface DashboardSourcePoint {
     readonly timeMs: number;
     /**
      * Length of the reported interval `[timeMs, timeMs + durationMs)`. When
-     * set, the interval goes to the window bucket it overlaps most (ties to
-     * the newer bucket), so server buckets aligned to another clock (UTC)
-     * still land on the local day/6-hour/hour they mostly cover. Without it
-     * the point goes to the bucket containing `timeMs`.
+     * set, the interval goes to the local bucket it overlaps most (ties to
+     * the newer bucket) and is dropped if that bucket is outside the window
+     * (`bucketIndexByOverlap`). Without it the point goes to the bucket
+     * containing `timeMs`.
      */
     readonly durationMs?: number;
     readonly personal: number | null;
@@ -295,9 +312,9 @@ export function aggregationForMetric(metric: DashboardMetric): "sum" | "max" {
 
 /**
  * Assigns each measured source point (or interval) to one window bucket.
- * Buckets without a measured point stay `null` (a gap); points or intervals
- * entirely outside the window are dropped, and every interval overlapping it
- * is kept, so totals and plotted data always agree.
+ * Buckets without a measured point stay `null` (a gap); points outside the
+ * window, and intervals that mostly belong outside it, are dropped. Totals
+ * are computed from the result, so they always equal the plotted data.
  */
 export function aggregateIntoBuckets(
     points: readonly DashboardSourcePoint[],
@@ -343,17 +360,39 @@ function bucketIndexOf(
     return -1;
 }
 
-/** Window bucket overlapping `[startMs, startMs + durationMs)` the most. */
+/**
+ * Window bucket that `[startMs, startMs + durationMs)` overlaps most, judged
+ * against the local grid extended by one bucket on each side: an interval
+ * whose best bucket is outside the window returns -1 (dropped), so a server
+ * bucket that mostly covers the day before (or after) the window never piles
+ * onto the oldest (or newest) window bucket. Ties go to the newer bucket.
+ * Without grid edges (hand-built buckets) the neighbours are assumed to be as
+ * long as the edge buckets.
+ */
 export function bucketIndexByOverlap(
-    buckets: readonly DashboardBucket[],
+    buckets: readonly DashboardBucket[] &
+        Partial<Pick<DashboardBucketGrid, "beforeStartMs" | "afterEndMs">>,
     startMs: number,
     durationMs: number,
 ): number {
     if (!Number.isFinite(startMs) || buckets.length === 0) return -1;
+    const first = buckets[0];
+    const last = buckets[buckets.length - 1];
+    const before: DashboardBucket = {
+        startMs:
+            buckets.beforeStartMs ??
+            first.startMs - (first.endMs - first.startMs),
+        endMs: first.startMs,
+    };
+    const after: DashboardBucket = {
+        startMs: last.endMs,
+        endMs: buckets.afterEndMs ?? last.endMs + (last.endMs - last.startMs),
+    };
+    const grid = [before, ...buckets, after];
     const endMs = startMs + durationMs;
     let best = -1;
     let bestOverlap = 0;
-    buckets.forEach((bucket, index) => {
+    grid.forEach((bucket, index) => {
         const overlap =
             Math.min(endMs, bucket.endMs) - Math.max(startMs, bucket.startMs);
         // `>=` breaks ties towards the newer bucket (e.g. UTC+12 days).
@@ -362,11 +401,8 @@ export function bucketIndexByOverlap(
             bestOverlap = overlap;
         }
     });
-    if (best >= 0) return best;
-    // Skewed reports wholly after the newest bucket's end still belong to it.
-    return startMs >= buckets[buckets.length - 1].startMs
-        ? buckets.length - 1
-        : -1;
+    // Grid index 0 and the last are outside the window.
+    return best >= 1 && best <= buckets.length ? best - 1 : -1;
 }
 
 export function seriesHasMeasuredData(series: DashboardSeries): boolean {
@@ -531,14 +567,16 @@ export function formatDashboardBytes(
     const units = ["B", "KB", "MB", "GB"] as const;
     let value = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
     let unit = 0;
-    // Move up while the rounded value would read 1,000 or more.
-    while (unit < units.length - 1 && Math.round(value * 10) / 10 >= 1000) {
+    // Bytes show whole numbers, larger units one decimal; test the tier with
+    // the same rounding the display uses so nothing reads "1,000".
+    const displayed = (amount: number, tier: number) =>
+        tier === 0 ? Math.round(amount) : Math.round(amount * 10) / 10;
+    while (unit < units.length - 1 && displayed(value, unit) >= 1000) {
         value /= 1000;
         unit += 1;
     }
-    const rounded = unit === 0 ? Math.round(value) : value;
     return {
-        value: formatAxisNumber(rounded, locale),
+        value: formatAxisNumber(displayed(value, unit), locale),
         unit: units[unit],
     };
 }

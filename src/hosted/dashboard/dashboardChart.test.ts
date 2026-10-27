@@ -121,6 +121,21 @@ describe("windows and bucketing", () => {
         });
     });
 
+    test("a repeated fall-back hour is one 2-hour bucket with 48 unique starts", () => {
+        // Toronto repeats 01:00–02:00 on 2026-11-01.
+        const now = at(TORONTO, "2026-11-01T05:10");
+        const hourly = buildDashboardBuckets("48h", now, TORONTO);
+        const starts = hourly.map((bucket) => bucket.startMs);
+        expect(new Set(starts).size).toBe(48);
+        const lengths = hourly.map(
+            (bucket) => (bucket.endMs - bucket.startMs) / 3_600_000,
+        );
+        expect(lengths.filter((hours) => hours !== 1)).toEqual([2]);
+        const long = hourly[lengths.indexOf(2)];
+        expect(iso(TORONTO, long.startMs)).toBe("2026-11-01T01:00");
+        expect(iso(TORONTO, long.endMs)).toBe("2026-11-01T02:00");
+    });
+
     test("midnight transitions (America/Santiago) keep day and 6h boundaries valid", () => {
         // Santiago skips 00:00–01:00 on 2026-09-06 and repeats 23:00 on
         // 2026-04-04, so the day starting 2026-09-06 begins at 01:00.
@@ -468,6 +483,8 @@ describe("byte totals", () => {
         [1_240_000_000, "en-US", "1.2", "GB"],
         [436_149_000, "en-US", "436.1", "MB"],
         [999_960, "en-US", "1", "MB"],
+        [999.6, "en-US", "1", "KB"],
+        [999.4, "en-US", "999", "B"],
         [12_345, "de-DE", "12,3", "KB"],
         [1_250_000_000, "mr", "१.३", "GB"],
     ])("%p bytes in %s → %s %s", (bytes, locale, value, unit) => {

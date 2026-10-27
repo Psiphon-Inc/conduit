@@ -19,6 +19,7 @@
 import {
     DASHBOARD_HOUR_MS,
     type DashboardBucket,
+    type DashboardBucketGrid,
     type DashboardMetric,
     type DashboardSeries,
     type DashboardSourcePoint,
@@ -79,16 +80,19 @@ function buildStationSeries(
 /**
  * Cloud: the hosted recent series for the selected window. Each server
  * bucket is the interval `[ts, ts + bucket_seconds)` (UTC-aligned by the
- * server) and lands on the local bucket it overlaps most, so the newest local
- * bucket (today) is measured and every server bucket overlapping the window is
- * plotted and totalled. Zero-padded buckets (`isPadded`) are gaps. Buckets
- * that report only combined bytes (no Personal/Public split) are gaps in the
- * Data chart but still count towards the total, which therefore equals the
- * server's byte sum for the window.
+ * server) and lands on the local bucket it overlaps most; an interval whose
+ * best local bucket is outside the window is dropped (see
+ * `bucketIndexByOverlap`). So the newest local bucket can be a truthful gap
+ * for part of each day/6-hour period in non-UTC zones, edge buckets carry up
+ * to |UTC offset| hours of the adjacent server interval, and no bucket
+ * receives two server intervals from window-edge effects. Zero-padded buckets
+ * (`isPadded`) are gaps. The total is the sum of the plotted Data buckets,
+ * plus bytes of buckets the server reported without a Personal/Public split
+ * (they cannot be drawn per series, so they are a Data-chart gap).
  */
 export function hostedStationSeries(
     recent: DashboardRecentData,
-    buckets: readonly DashboardBucket[],
+    buckets: DashboardBucketGrid,
 ): DashboardStationSeries {
     const durationMs = recent.bucketSeconds * 1000;
     let unsplitBytes = 0;

@@ -115,7 +115,11 @@ describe("hostedStationSeries", () => {
     });
 });
 
-/** A full UTC-aligned server window, as the hosted API returns it. */
+/**
+ * A full UTC-aligned server window, as the hosted API returns it: `count`
+ * buckets ending with the one containing now, each with the same values
+ * (Connected 7 / 9, Data 1000 + 10 bytes) so a doubled bucket is visible.
+ */
 function serverWindow(
     window: "48h" | "7d" | "30d",
     bucketSeconds: number,
@@ -124,73 +128,111 @@ function serverWindow(
 ) {
     const bucketMs = bucketSeconds * 1000;
     const newest = nowMs - (nowMs % bucketMs);
-    const series = Array.from({ length: count }, (_, index) => {
-        const ts = new Date(newest - (count - 1 - index) * bucketMs);
-        return bucket(ts.toISOString(), {
-            personal_active_users: index + 1,
-            personal_bytes_transferred: 1_000 * (index + 1),
-            public_bytes_transferred: 10,
-        });
+    const series = Array.from({ length: count }, (_, index) =>
+        bucket(
+            new Date(newest - (count - 1 - index) * bucketMs).toISOString(),
+            {
+                personal_active_users: 7,
+                public_active_users: 9,
+                personal_bytes_transferred: 1_000,
+                public_bytes_transferred: 10,
+            },
+        ),
+    );
+    return toDashboardRecentData({
+        window,
+        bucket_seconds: bucketSeconds,
+        generated_at: new Date(nowMs).toISOString(),
+        proxy_id: "cloud",
+        series,
     });
-    const serverBytes = series.reduce(
-        (sum, b) =>
-            sum + b.personal_bytes_transferred! + b.public_bytes_transferred!,
+}
+
+const SPEC = {
+    "48h": { bucketSeconds: 3_600, count: 48 },
+    "7d": { bucketSeconds: 21_600, count: 28 },
+    "30d": { bucketSeconds: 86_400, count: 30 },
+} as const;
+
+function cloudSeriesAt(
+    window: "48h" | "7d" | "30d",
+    zone: string,
+    nowIso: string,
+) {
+    const nowMs = Date.parse(nowIso);
+    const { bucketSeconds, count } = SPEC[window];
+    return hostedStationSeries(
+        serverWindow(window, bucketSeconds, count, nowMs),
+        buildDashboardBuckets(window, nowMs, createLocalCalendar(zone)),
+    );
+}
+
+function plottedBytes(series: ReturnType<typeof cloudSeriesAt>): number {
+    return [...series.data.personal, ...series.data.public].reduce<number>(
+        (sum, value) => sum + (value ?? 0),
         0,
     );
-    return {
-        recent: toDashboardRecentData({
-            window,
-            bucket_seconds: bucketSeconds,
-            generated_at: new Date(nowMs).toISOString(),
-            proxy_id: "cloud",
-            series,
-        }),
-        serverBytes,
-    };
 }
 
 describe("hostedStationSeries in non-UTC zones (UTC-aligned server buckets)", () => {
-    const TORONTO = createLocalCalendar("America/Toronto");
-    const KOLKATA = createLocalCalendar("Asia/Kolkata");
-
+    // [window, zone, instant (UTC), newest local bucket measured?]
     test.each([
-        ["30d", 86_400, 30, TORONTO, "2026-10-26T13:28:00Z"],
-        ["7d", 21_600, 28, TORONTO, "2026-10-26T13:28:00Z"],
-        ["48h", 3_600, 48, TORONTO, "2026-10-26T13:28:00Z"],
-        ["30d", 86_400, 30, KOLKATA, "2026-10-26T05:10:00Z"],
-        ["7d", 21_600, 28, KOLKATA, "2026-10-26T05:10:00Z"],
+        // Negative offsets: the server day starts the previous local evening.
+        ["30d", "America/Toronto", "2026-10-26T13:28:00Z", true],
+        ["48h", "America/Toronto", "2026-10-26T13:28:00Z", true],
+        // Toronto 09:28: newest 6h server bucket (08–14 local) is mostly 06–12.
+        ["7d", "America/Toronto", "2026-10-26T13:28:00Z", true],
+        // Toronto 13:28: the server bucket covering 12–14 local is mostly
+        // 08–12, so the newest local bucket (12–18) is a truthful gap.
+        ["7d", "America/Toronto", "2026-10-26T17:28:00Z", false],
+        ["30d", "Asia/Kolkata", "2026-10-26T05:10:00Z", true],
+        ["7d", "Asia/Kolkata", "2026-10-26T05:10:00Z", true],
+        // Tokyo 08:00 JST: today's server day starts at 09:00 JST → gap.
+        ["30d", "Asia/Tokyo", "2026-10-25T23:00:00Z", false],
+        ["30d", "Asia/Tokyo", "2026-10-26T01:00:00Z", true],
+        // +9 ≡ 3 (mod 6): ties go to the newer bucket, so 6h never gaps.
+        ["7d", "Asia/Tokyo", "2026-10-25T23:00:00Z", true],
+        // Sydney 06:00 AEDT (+11): today's server day starts at 11:00 → gap.
+        ["30d", "Australia/Sydney", "2026-10-25T19:00:00Z", false],
+        ["30d", "Australia/Sydney", "2026-10-26T01:00:00Z", true],
+        // +11 ≡ 5 (mod 6): the previous server bucket covers the newest 6h.
+        ["7d", "Australia/Sydney", "2026-10-25T19:00:00Z", true],
+        // Singapore 07:00 (+8 ≡ 2 mod 6): gap until the 08:00 crossover.
+        ["7d", "Asia/Singapore", "2026-10-25T23:00:00Z", false],
+        ["7d", "Asia/Singapore", "2026-10-26T00:30:00Z", true],
     ] as const)(
-        "%s: newest local bucket measured, every server bucket lands once, total = server sum",
-        (window, bucketSeconds, count, calendar, now) => {
-            const nowMs = Date.parse(now);
-            const buckets = buildDashboardBuckets(window, nowMs, calendar);
-            const { recent, serverBytes } = serverWindow(
-                window,
-                bucketSeconds,
-                count,
-                nowMs,
+        "%s %s at %s: newest measured = %s, no doubled buckets, total = plotted sum",
+        (window, zone, now, newestMeasured) => {
+            const series = cloudSeriesAt(window, zone, now);
+            const count = SPEC[window].count;
+            for (const value of series.connected.personal) {
+                expect([null, 7]).toContain(value);
+            }
+            for (const value of series.data.personal) {
+                expect([null, 1_000]).toContain(value);
+            }
+            expect(series.data.personal[count - 1] !== null).toBe(
+                newestMeasured,
             );
-            const series = hostedStationSeries(recent, buckets);
-            expect(series.connected.personal[count - 1]).toBe(count);
-            expect(series.connected.personal).toEqual(
-                Array.from({ length: count }, (_, index) => index + 1),
-            );
-            expect(series.totalBytes).toBe(serverBytes);
+            // Window edges lose at most one server bucket.
+            const measured = series.data.personal.filter((v) => v !== null);
+            expect(measured.length).toBeGreaterThanOrEqual(count - 1);
+            expect(series.totalBytes).toBe(plottedBytes(series));
         },
     );
 
-    test("late evening in Toronto still measures today and totals the server window", () => {
-        // 21:00 local = 01:00Z: the newest server day began 4 hours ago.
-        const nowMs = Date.parse("2026-10-27T01:00:00Z");
-        const buckets = buildDashboardBuckets(
+    test("late evening in Toronto: today measured, the 1-hour-old server day is dropped", () => {
+        // 21:00 local = 01:00Z: the newest server day mostly covers tomorrow.
+        const series = cloudSeriesAt(
             "30d",
-            nowMs,
-            createLocalCalendar("America/Toronto"),
+            "America/Toronto",
+            "2026-10-27T01:00:00Z",
         );
-        const { recent, serverBytes } = serverWindow("30d", 86_400, 30, nowMs);
-        const series = hostedStationSeries(recent, buckets);
-        expect(series.data.personal[29]).not.toBeNull();
-        expect(series.totalBytes).toBe(serverBytes);
+        expect(series.data.personal[29]).toBe(1_000);
+        expect(series.totalBytes).toBe(plottedBytes(series));
+        // The server window starts at Sep 28Z, so local Sep 27 is a gap.
+        expect(series.data.personal[0]).toBeNull();
+        expect(series.totalBytes).toBe(29 * 1_010);
     });
 });
 
