@@ -187,10 +187,15 @@ export interface AndroidResetDependencies {
         attempt: PersonalPairingResetAttempt,
         accountId: string,
     ): Promise<HostedRollResult>;
-    /** Serialized SecureStore commit of desired identity. */
+    /**
+     * Serialized SecureStore commit of desired identity. `accountId` is the
+     * account whose roll returned `id` (: link it), or null for a
+     * signed-out reset (: pushed on the next sign-in to the linked account).
+     */
     commitDesired(
         id: PersonalCompartmentId,
         isCurrent: () => boolean,
+        accountId: string | null,
     ): Promise<PersonalCompartmentReconciliationResult>;
     /** Publishes desired identity to the inproxy owner, which dispatches it. */
     publishDesired(id: PersonalCompartmentId): Promise<void>;
@@ -250,7 +255,7 @@ export async function resetAndroidPersonalPairing(
     if (isPairingResetAcknowledged(current, nextId, baselineRevision))
         return nextId;
 
-    const committed = await deps.commitDesired(nextId, isCurrent);
+    const committed = await deps.commitDesired(nextId, isCurrent, accountId);
     if (committed === "stale") throw new PersonalPairingResetError("stale");
     if (committed === "unavailable")
         throw new PersonalPairingResetError("storage");

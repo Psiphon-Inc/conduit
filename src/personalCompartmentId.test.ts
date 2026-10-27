@@ -24,7 +24,11 @@ import {
     SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
 } from "@/src/constants";
 import {
+    SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+    linkPersonalPairingIdentity,
     loadAndroidPersonalCompartmentId,
+    loadPersonalPairingIdentity,
+    markPersonalPairingLinkUsed,
     parsePersonalCompartmentId,
     reconcileAndroidPersonalCompartmentId,
 } from "@/src/personalCompartmentId";
@@ -87,7 +91,8 @@ describe("personalCompartmentId", () => {
                 ),
             ).resolves.toBe(localId);
         } finally {
-            store.mockRestore();
+            // setItemAsync is the shared jestSetup mock; mockRestore would erase it.
+            store.mockImplementation(write);
         }
     });
 
@@ -106,5 +111,172 @@ describe("personalCompartmentId", () => {
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             personalCompartmentId,
         );
+    });
+
+    describe("identity record", () => {
+        // Redacted fixture IDs, not real pairing identities.
+        const OLD = `${"O".repeat(42)}A`;
+        const NEW = `${"N".repeat(42)}A`;
+        const rawRecord = async () =>
+            JSON.parse(
+                (await SecureStore.getItemAsync(
+                    SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+                )) ?? "null",
+            );
+
+        it("upgrade migration marks an existing stored local ID as used, under a new key only", async () => {
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                OLD,
+            );
+            await expect(loadPersonalPairingIdentity()).resolves.toEqual({
+                link: null,
+                usedId: OLD,
+                pendingResetId: null,
+            });
+            expect(await rawRecord()).toEqual({
+                version: 1,
+                link: null,
+                usedId: OLD,
+                pendingResetId: null,
+            });
+            // The existing key keeps its plain format (downgrade-safe).
+            await expect(
+                SecureStore.getItemAsync(
+                    SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                ),
+            ).resolves.toBe(OLD);
+        });
+
+        it("a fresh install's derived ID is not used", async () => {
+            const derived = await loadAndroidPersonalCompartmentId();
+            expect(derived).not.toBeNull();
+            await expect(loadPersonalPairingIdentity()).resolves.toEqual({
+                link: null,
+                usedId: null,
+                pendingResetId: null,
+            });
+        });
+
+        it("migrates from the ID stored before the first write, not the new one", async () => {
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                OLD,
+            );
+            await reconcileAndroidPersonalCompartmentId(NEW, () => true, {
+                kind: "signed-out-reset",
+            });
+            await expect(loadPersonalPairingIdentity()).resolves.toEqual({
+                link: null,
+                usedId: OLD,
+                pendingResetId: NEW,
+            });
+        });
+
+        it("marks shared/applied IDs used; ignores invalid IDs and other platforms", async () => {
+            await markPersonalPairingLinkUsed(NEW);
+            expect((await loadPersonalPairingIdentity()).usedId).toBe(NEW);
+            await markPersonalPairingLinkUsed("not-an-id");
+            await markPersonalPairingLinkUsed(null);
+            expect((await loadPersonalPairingIdentity()).usedId).toBe(NEW);
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: "ios",
+            });
+            await markPersonalPairingLinkUsed(OLD);
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: "android",
+            });
+            expect((await loadPersonalPairingIdentity()).usedId).toBe(NEW);
+        });
+
+        it("marking used never throws when storage fails", async () => {
+            jest.spyOn(SecureStore, "getItemAsync").mockRejectedValueOnce(
+                new Error("unavailable"),
+            );
+            await expect(markPersonalPairingLinkUsed(NEW)).resolves.toBe(
+                undefined,
+            );
+        });
+
+        it("links only the stored local ID; a concurrent write makes it stale", async () => {
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                OLD,
+            );
+            await expect(
+                linkPersonalPairingIdentity("acc_a", NEW, () => true),
+            ).resolves.toBe("stale");
+            await expect(
+                linkPersonalPairingIdentity("acc_a", OLD, () => false),
+            ).resolves.toBe("stale");
+            await expect(
+                linkPersonalPairingIdentity("acc_a", OLD, () => true),
+            ).resolves.toBe("committed");
+            expect((await loadPersonalPairingIdentity()).link).toEqual({
+                accountId: "acc_a",
+                linkedId: OLD,
+            });
+        });
+
+        it("linking persists a local ID known only to the query cache", async () => {
+            await expect(
+                linkPersonalPairingIdentity("acc_a", NEW, () => true),
+            ).resolves.toBe("committed");
+            await expect(
+                SecureStore.getItemAsync(
+                    SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                ),
+            ).resolves.toBe(NEW);
+            expect((await loadPersonalPairingIdentity()).usedId).toBeNull();
+        });
+
+        it("an adoption never reverts a concurrent write (expected local ID)", async () => {
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                NEW,
+            );
+            await expect(
+                reconcileAndroidPersonalCompartmentId(
+                    OLD,
+                    () => true,
+                    { kind: "link", accountId: "acc_a" },
+                    { expectedLocalId: OLD },
+                ),
+            ).resolves.toBe("stale");
+            await expect(
+                SecureStore.getItemAsync(
+                    SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                ),
+            ).resolves.toBe(NEW);
+        });
+
+        it("signed-in reset links the rolled ID and clears a pending reset", async () => {
+            await reconcileAndroidPersonalCompartmentId(OLD, () => true, {
+                kind: "signed-out-reset",
+            });
+            await reconcileAndroidPersonalCompartmentId(NEW, () => true, {
+                kind: "link",
+                accountId: "acc_a",
+            });
+            expect(await loadPersonalPairingIdentity()).toEqual({
+                link: { accountId: "acc_a", linkedId: NEW },
+                usedId: null,
+                pendingResetId: null,
+            });
+        });
+
+        it("an unreadable record is rebuilt as on first launch", async () => {
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                OLD,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+                "{not json",
+            );
+            expect((await loadPersonalPairingIdentity()).usedId).toBe(OLD);
+        });
     });
 });

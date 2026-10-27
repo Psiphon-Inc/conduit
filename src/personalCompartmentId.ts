@@ -22,6 +22,7 @@ import { Platform } from "react-native";
 
 import { createOrLoadAccount } from "@/src/auth/account";
 import { base64nopadToKeyPair } from "@/src/common/cryptography";
+import { timedLog } from "@/src/common/utils";
 import {
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
     SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
@@ -31,6 +32,20 @@ import {
     PersonalCompartmentIdSchema,
     PersonalCompartmentReconciliationResult,
 } from "@/src/pairing/compartmentId";
+import {
+    EMPTY_PERSONAL_PAIRING_IDENTITY,
+    PersonalPairingIdentity,
+    PersonalPairingIdentityEffect,
+    PersonalPairingIdentityRecordSchema,
+} from "@/src/pairing/identitySync";
+
+/**
+ * identity record (`link`, `usedId`, `pendingResetId`) as one JSON value
+ * under a new SecureStore key. Existing keys and formats are unchanged, so an
+ * older app version ignores it.
+ */
+export const SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY =
+    "personalPairingIdentity";
 
 // SecureStore cannot cancel an in-flight write. Serialize initialization and
 // reconciliation so an obsolete write can be restored before the next reader/writer.
@@ -87,6 +102,10 @@ async function loadAndroidPersonalCompartmentIdUnserialized(): Promise<PersonalC
         return storedPersonalCompartmentId;
     }
 
+    // Create the identity record before a fresh ID exists, so the upgrade
+    // migration never mistakes a just-derived ID for an existing (used) one.
+    await readIdentityRecordBestEffort();
+
     const derivedPersonalCompartmentId = await derivePersonalCompartmentId();
     if (!derivedPersonalCompartmentId) {
         const accountPersonalCompartmentId =
@@ -103,10 +122,23 @@ async function loadAndroidPersonalCompartmentIdUnserialized(): Promise<PersonalC
     return derivedPersonalCompartmentId;
 }
 
-/** Commits only for a current session; restores an already-started write if superseded. */
+/**
+ * Commits only for a current session; restores an already-started write if
+ * superseded. A committed write also updates the identity record: `effect`
+ * links an account or records a signed-out reset; any other write supersedes
+ * a pending reset for a different ID.
+ */
 export function reconcileAndroidPersonalCompartmentId(
     personalCompartmentId: PersonalCompartmentId,
     isCurrent: () => boolean,
+    effect?: PersonalPairingIdentityEffect,
+    options: {
+        /**
+         * Compare-and-set: commit only while the stored ID is still this one
+         * (or absent), so an adoption never reverts a concurrent reset.
+         */
+        readonly expectedLocalId?: PersonalCompartmentId;
+    } = {},
 ): Promise<PersonalCompartmentReconciliationResult> {
     return serializeIdentityOperation<PersonalCompartmentReconciliationResult>(
         async () => {
@@ -115,6 +147,12 @@ export function reconcileAndroidPersonalCompartmentId(
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             );
             if (!isCurrent()) return "stale";
+            if (
+                options.expectedLocalId !== undefined &&
+                previous !== null &&
+                parsePersonalCompartmentId(previous) !== options.expectedLocalId
+            )
+                return "stale";
             try {
                 await writeAndroidPersonalCompartmentId(personalCompartmentId);
             } finally {
@@ -126,9 +164,168 @@ export function reconcileAndroidPersonalCompartmentId(
                     await restoreObsoleteIdentityWrite();
                 }
             }
-            return isCurrent() ? "committed" : "stale";
+            if (!isCurrent()) return "stale";
+            // `previous` is the migration source: an upgrade marks the ID
+            // stored before this write (not this one) as used.
+            await updateIdentityRecordBestEffort(previous, (identity) => ({
+                link:
+                    effect?.kind === "link"
+                        ? {
+                              accountId: effect.accountId,
+                              linkedId: personalCompartmentId,
+                          }
+                        : identity.link,
+                pendingResetId:
+                    effect?.kind === "signed-out-reset"
+                        ? personalCompartmentId
+                        : effect?.kind === "link" ||
+                            identity.pendingResetId !== personalCompartmentId
+                          ? null
+                          : identity.pendingResetId,
+                usedId: identity.usedId,
+            }));
+            return "committed";
         },
     ).catch(() => "unavailable");
+}
+
+/**
+ * Reads the identity record (serialized with identity writes). First launch
+ * of this version creates it, marking an already stored local ID as used:
+ * there is no history, so prompting beats silently dropping a shared link.
+ */
+export function loadPersonalPairingIdentity(): Promise<PersonalPairingIdentity> {
+    return serializeIdentityOperation(async () => {
+        if (Platform.OS !== "android") return EMPTY_PERSONAL_PAIRING_IDENTITY;
+        return readIdentityRecord();
+    });
+}
+
+/**
+ * Records that `personalCompartmentId` was used: the station ran with it
+ * (native readback `applied`) or the user shared it (Copy, Share sheet, QR
+ * reveal). Android only; never throws (sharing must not fail on this).
+ */
+export function markPersonalPairingLinkUsed(
+    personalCompartmentId: string | null,
+): Promise<void> {
+    if (Platform.OS !== "android") return Promise.resolve();
+    const id = parsePersonalCompartmentId(personalCompartmentId);
+    if (!id) return Promise.resolve();
+    return serializeIdentityOperation(() =>
+        updateIdentityRecordBestEffort(undefined, (identity) =>
+            identity.usedId === id ? identity : { ...identity, usedId: id },
+        ),
+    ).catch(() => {});
+}
+
+/**
+ * Links the account to the stored local ID without changing it (reserve or
+ * replace success), clearing a pending reset (it is pushed). Skipped
+ * (`stale`) when another write replaced the stored ID meanwhile (for example
+ * a reset) or the scope is stale, so a late result never reverts it.
+ */
+export function linkPersonalPairingIdentity(
+    accountId: string,
+    personalCompartmentId: PersonalCompartmentId,
+    isCurrent: () => boolean,
+): Promise<PersonalCompartmentReconciliationResult> {
+    return serializeIdentityOperation<PersonalCompartmentReconciliationResult>(
+        async () => {
+            if (Platform.OS !== "android") return "unavailable";
+            if (!isCurrent()) return "stale";
+            const stored = parsePersonalCompartmentId(
+                await SecureStore.getItemAsync(
+                    SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                ),
+            );
+            if (
+                (stored !== null && stored !== personalCompartmentId) ||
+                !isCurrent()
+            )
+                return "stale";
+            const identity = await readIdentityRecord(stored);
+            // A local ID known only to the query cache (late derivation) is
+            // persisted here, as reconciliation did before .
+            if (stored === null)
+                await writeAndroidPersonalCompartmentId(personalCompartmentId);
+            await writeIdentityRecord({
+                ...identity,
+                link: { accountId, linkedId: personalCompartmentId },
+                pendingResetId: null,
+            });
+            return "committed";
+        },
+    ).catch(() => "unavailable");
+}
+
+/**
+ * `previousLocal`: the stored local ID before a write in progress (the
+ * migration source); omitted, the stored key is read.
+ */
+async function readIdentityRecord(
+    previousLocal?: string | null,
+): Promise<PersonalPairingIdentity> {
+    const raw = await SecureStore.getItemAsync(
+        SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+    );
+    if (raw) {
+        try {
+            const parsed = PersonalPairingIdentityRecordSchema.safeParse(
+                JSON.parse(raw),
+            );
+            if (parsed.success) {
+                const { link, usedId, pendingResetId } = parsed.data;
+                return { link, usedId, pendingResetId };
+            }
+        } catch {
+            // Unreadable: rebuilt below as on first launch.
+        }
+    }
+    const migrated: PersonalPairingIdentity = {
+        ...EMPTY_PERSONAL_PAIRING_IDENTITY,
+        usedId: parsePersonalCompartmentId(
+            previousLocal !== undefined
+                ? previousLocal
+                : await SecureStore.getItemAsync(
+                      SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                  ),
+        ),
+    };
+    await writeIdentityRecord(migrated);
+    return migrated;
+}
+
+async function writeIdentityRecord(
+    identity: PersonalPairingIdentity,
+): Promise<void> {
+    await SecureStore.setItemAsync(
+        SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+        JSON.stringify({ version: 1, ...identity }),
+    );
+}
+
+async function readIdentityRecordBestEffort(): Promise<void> {
+    try {
+        await readIdentityRecord();
+    } catch {
+        timedLog("Personal pairing identity record unavailable");
+    }
+}
+
+/** Identity bookkeeping never fails the identity write it follows. */
+async function updateIdentityRecordBestEffort(
+    previousLocal: string | null | undefined,
+    update: (identity: PersonalPairingIdentity) => PersonalPairingIdentity,
+): Promise<void> {
+    try {
+        const current = await readIdentityRecord(previousLocal);
+        const next = update(current);
+        if (next !== current) await writeIdentityRecord(next);
+    } catch {
+        // No identity in diagnostics.
+        timedLog("Personal pairing identity record update deferred");
+    }
 }
 
 async function writeAndroidPersonalCompartmentId(
