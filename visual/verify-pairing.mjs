@@ -22,6 +22,9 @@ import {
 // adds the pairing QR behind the shared “Reveal QR” gate on the page and
 // the Home modal (lab `pairingSurface=modal`), and the reset confirm's restart
 // sentence only with connected peers (`pairingPublicPeers`/`pairingPersonalPeers`).
+// adds the device/account pairing Choice (lab `pairingChoice=1`, fixture
+// outcomes `pairingChoiceUse` / `pairingChoiceKeep`): both skins at 320/390,
+// idle/pending/failure states, 409/404/429 notices and success toasts.
 // Evidence: artifacts/conduit-2.6/p4d/web/pairing (CONDUIT_EVIDENCE_ROOT).
 const output = ensureDir(
     join(
@@ -32,7 +35,7 @@ const output = ensureDir(
 );
 const WIDTHS = [320, 390, 1280];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [], qr: [] };
+const report = { apca: [], geometry: [], states: [], qr: [], choice: [] };
 
 const TEXT = {
     intro: "Share this link with friends and family and they will connect to your Conduit station. They will need to paste this link into the Psiphon app.",
@@ -56,6 +59,33 @@ const TEXT = {
     copiedToast: "Pairing link copied",
     revealQr: "Reveal QR",
     qrLabel: "QR code of your pairing link",
+};
+
+// Choice copy (en).
+const CHOICE = {
+    title: "Choose your pairing link",
+    body: "This phone and your Conduit account have different pairing links. Choose one for both.",
+    account: "Use your account’s link",
+    accountDetail:
+        "This phone switches to it. This phone’s current link stops working.",
+    keep: "Keep this phone’s link",
+    keepDetail:
+        "Other phones on your account and your Cloud station switch to it. Your account’s old link stops working.",
+    restart:
+        "Your station is on, so this restarts it and disconnects anyone connected now.",
+    later: "Decide later",
+    laterDetail:
+        "Decide later changes nothing for now. You’ll be asked again when Conduit next starts or you sign in.",
+    changed: "Your account’s link changed just now. Choose again.",
+    unavailable:
+        "Keeping this phone’s link isn’t available right now. You can use your account’s link or decide later.",
+    rateLimited:
+        "Your account’s link was changed a moment ago. Try again in a minute.",
+    failed: "Your choice wasn’t saved. Check your connection and try again.",
+    unconfirmed:
+        "This phone hasn’t switched to your account’s link yet. Try again in a moment.",
+    accountToast: "This phone now uses your account’s link",
+    keepToast: "Your account now uses this phone’s link",
 };
 
 // Independent encoder (transitive dependency, optional) used to prove the
@@ -910,6 +940,328 @@ try {
     assert(hit, "Background button receives pointer input after dismissal");
     await motion.context.close();
     console.log("PASS: reduced-motion dismissal leaves no input interception");
+
+    // --- device/account Choice --------------------------------------
+    // State checks use a viewport tall enough that nothing scrolls (APCA
+    // reads pixels, so text clipped by the panel's scroll area would be
+    // measured against the wrong background); the 640-high fit is separate.
+    async function choicePage(width, skin, params = {}, height = 1000) {
+        const lab = await labPage(browser, {
+            width,
+            height,
+            skin,
+            params: { pairingChoice: "1", ...params },
+        });
+        await lab.page.getByTestId("identity-choice").waitFor();
+        await lab.page.waitForTimeout(450);
+        return lab;
+    }
+    const choiceText = async (page) =>
+        (await page.getByTestId("identity-choice").innerText()).replace(
+            /\s+/g,
+            " ",
+        );
+    async function clickOutsideChoice(page) {
+        const panel = await page.getByTestId("identity-choice").boundingBox();
+        const viewport = page.viewportSize();
+        const y = panel.y > 24 ? panel.y / 2 : viewport.height - 8;
+        await page.mouse.click(Math.max(4, panel.x / 2), y);
+    }
+    for (const width of [320, 390]) {
+        for (const skin of SKINS) {
+            const tag = `choice-${width}-${skin}`;
+
+            // Fit at 640 high: ≤80% panel, actions pinned on screen, the
+            // content scrolls internally to its last line.
+            const fit = await choicePage(
+                width,
+                skin,
+                { pairingRunning: "1", pairingPublicPeers: "1" },
+                640,
+            );
+            const fitPanel = await fit.page
+                .getByTestId("identity-choice")
+                .boundingBox();
+            assert(fitPanel.height <= 640 * 0.8 + 1, `${tag}: ≤80% height`);
+            const fitActions = await fit.page
+                .getByTestId("identity-choice-actions")
+                .boundingBox();
+            assert(
+                fitActions.y + fitActions.height <= 640,
+                `${tag}: actions pinned at 640`,
+            );
+            await assertNoHorizontalOverflow(fit.page, `fit-${tag}`);
+            await fit.page
+                .getByText(CHOICE.laterDetail)
+                .scrollIntoViewIfNeeded();
+            const lastLine = await fit.page
+                .getByText(CHOICE.laterDetail)
+                .boundingBox();
+            assert(
+                lastLine.y + lastLine.height <= fitActions.y + 1,
+                `${tag}: last line reachable above the actions`,
+            );
+            report.choice.push({
+                state: `fit-640-${tag}`,
+                panel: fitPanel,
+                actions: fitActions,
+            });
+            await fit.page.screenshot({
+                path: join(output, `${tag}-fit-640.png`),
+            });
+            await fit.context.close();
+
+            // Idle: both options, restart note (running with a peer), focus later.
+            const idle = await choicePage(width, skin, {
+                pairingRunning: "1",
+                pairingPublicPeers: "1",
+            });
+            const { page } = idle;
+            const shown = await choiceText(page);
+            for (const text of [
+                CHOICE.title,
+                CHOICE.body,
+                CHOICE.accountDetail,
+                CHOICE.keepDetail,
+                CHOICE.restart,
+                CHOICE.laterDetail,
+                CHOICE.account,
+                CHOICE.keep,
+                CHOICE.later,
+            ])
+                assert(shown.includes(text), `${tag}: shows “${text}”`);
+            assert.equal(await activeTestId(page), "identity-choice-later");
+            const panel = await page
+                .getByTestId("identity-choice")
+                .boundingBox();
+            assert(panel.width <= 400.5, `${tag}: web modal max width 400`);
+            const actions = await page
+                .getByTestId("identity-choice-actions")
+                .boundingBox();
+            assert(
+                actions.y + actions.height <= page.viewportSize().height,
+                `${tag}: pinned actions on screen`,
+            );
+            await assertTargets(
+                page,
+                [
+                    "identity-choice-account",
+                    "identity-choice-keep",
+                    "identity-choice-later",
+                ],
+                tag,
+            );
+            await assertNoHorizontalOverflow(page, tag);
+            await apca(page, '[data-testid="identity-choice"]', tag);
+            report.choice.push({ state: `idle-${tag}`, panel, actions });
+            await page.screenshot({ path: join(output, `${tag}-idle.png`) });
+            // Idle scrim = Decide later.
+            await clickOutsideChoice(page);
+            await page
+                .getByTestId("identity-choice")
+                .waitFor({ state: "detached" });
+            assert.deepEqual(idle.errors, [], `${tag}: page errors`);
+            await idle.context.close();
+
+            // Pending: buttons keep width, later hidden, nothing dismisses.
+            const pending = await choicePage(width, skin, {
+                pairingChoiceKeep: "hang",
+            });
+            const keepBefore = await pending.page
+                .getByTestId("identity-choice-keep")
+                .boundingBox();
+            await pending.page.getByTestId("identity-choice-keep").click();
+            await pending.page.waitForTimeout(500);
+            assert.equal(
+                await pending.page.getByTestId("identity-choice-later").count(),
+                0,
+                `${tag}: Decide later hidden while pending`,
+            );
+            assert.equal(
+                await pending.page
+                    .getByTestId("identity-choice-keep")
+                    .getAttribute("aria-busy"),
+                "true",
+                `${tag}: keep busy`,
+            );
+            assert.equal(
+                await disabled(pending.page, "identity-choice-account"),
+                true,
+                `${tag}: other option blocked while pending`,
+            );
+            const keepPending = await pending.page
+                .getByTestId("identity-choice-keep")
+                .boundingBox();
+            assert(
+                Math.abs(keepPending.width - keepBefore.width) < 1,
+                `${tag}: loading keeps the button width`,
+            );
+            await clickOutsideChoice(pending.page);
+            await pending.page.keyboard.press("Escape");
+            await pending.page.waitForTimeout(400);
+            assert.equal(
+                await pending.page.getByTestId("identity-choice").count(),
+                1,
+                `${tag}: pending is not dismissible`,
+            );
+            await apca(
+                pending.page,
+                '[data-testid="identity-choice"]',
+                `pending-${tag}`,
+                { inactive: [CHOICE.account] },
+            );
+            await pending.page.screenshot({
+                path: join(output, `${tag}-pending.png`),
+            });
+            await pending.context.close();
+
+            // Failure: inline, retryable, later offered again.
+            const failure = await choicePage(width, skin, {
+                pairingChoiceUse: "fail",
+            });
+            await failure.page.getByTestId("identity-choice-account").click();
+            await failure.page
+                .getByTestId("identity-choice-error")
+                .waitFor({ timeout: 5000 });
+            assert.equal(
+                (
+                    await failure.page
+                        .getByTestId("identity-choice-error")
+                        .innerText()
+                ).trim(),
+                CHOICE.failed,
+            );
+            assert.equal(
+                await disabled(failure.page, "identity-choice-account"),
+                false,
+                `${tag}: retryable`,
+            );
+            await failure.page.getByTestId("identity-choice-later").waitFor();
+            await assertNoHorizontalOverflow(failure.page, `failure-${tag}`);
+            await apca(
+                failure.page,
+                '[data-testid="identity-choice"]',
+                `failure-${tag}`,
+            );
+            await failure.page.screenshot({
+                path: join(output, `${tag}-failure.png`),
+            });
+            await failure.context.close();
+            console.log(`PASS: identity Choice ${tag}`);
+        }
+    }
+
+    // Outcomes (390, current skin): success toasts, 409 notice, 404/405, 429.
+    for (const [params, expectText, label] of [
+        [{}, CHOICE.accountToast, "use-succeed"],
+        [
+            { pairingChoiceUse: "unconfirmed" },
+            CHOICE.unconfirmed,
+            "use-unconfirmed",
+        ],
+    ]) {
+        const lab = await choicePage(390, "current", params);
+        await lab.page.getByTestId("identity-choice-account").click();
+        await lab.page.getByText(expectText, { exact: true }).first().waitFor();
+        report.choice.push({ state: label, shown: expectText });
+        await lab.context.close();
+    }
+    {
+        const kept = await choicePage(390, "current");
+        await kept.page.getByTestId("identity-choice-keep").click();
+        await kept.page
+            .getByText(CHOICE.keepToast, { exact: true })
+            .first()
+            .waitFor();
+        await kept.page
+            .getByTestId("identity-choice")
+            .waitFor({ state: "detached" });
+        await kept.context.close();
+
+        const conflict = await choicePage(390, "current", {
+            pairingChoiceKeep: "conflict",
+        });
+        await conflict.page.getByTestId("identity-choice-keep").click();
+        await conflict.page.getByTestId("identity-choice-notice").waitFor();
+        assert.equal(
+            (
+                await conflict.page
+                    .getByTestId("identity-choice-notice")
+                    .innerText()
+            ).trim(),
+            CHOICE.changed,
+        );
+        await conflict.page.screenshot({
+            path: join(output, "choice-390-current-conflict.png"),
+        });
+        await conflict.page.getByTestId("identity-choice-keep").click();
+        await conflict.page
+            .getByText(CHOICE.keepToast, { exact: true })
+            .first()
+            .waitFor();
+        await conflict.context.close();
+
+        const unsupported = await choicePage(390, "current", {
+            pairingChoiceKeep: "unsupported",
+        });
+        await unsupported.page.getByTestId("identity-choice-keep").click();
+        await unsupported.page
+            .getByText(CHOICE.unavailable, { exact: true })
+            .first()
+            .waitFor();
+        await unsupported.page.waitForTimeout(500);
+        assert.equal(
+            await disabled(unsupported.page, "identity-choice-keep"),
+            true,
+            "404/405: keep unavailable",
+        );
+        assert.equal(
+            await disabled(unsupported.page, "identity-choice-account"),
+            false,
+            "404/405: account link offered",
+        );
+        await unsupported.page.getByTestId("identity-choice-later").waitFor();
+        await apca(
+            unsupported.page,
+            '[data-testid="identity-choice"]',
+            "choice-unsupported",
+            { inactive: [CHOICE.keep] },
+        );
+        await unsupported.page.screenshot({
+            path: join(output, "choice-390-current-unsupported.png"),
+        });
+        await unsupported.context.close();
+
+        const limited = await choicePage(390, "current", {
+            pairingChoiceKeep: "rate-limited",
+        });
+        await limited.page.getByTestId("identity-choice-keep").click();
+        await limited.page.getByTestId("identity-choice-error").waitFor();
+        assert.equal(
+            (
+                await limited.page
+                    .getByTestId("identity-choice-error")
+                    .innerText()
+            ).trim(),
+            CHOICE.rateLimited,
+        );
+        assert.equal(
+            await disabled(limited.page, "identity-choice-keep"),
+            true,
+            "429: keep blocked until retry_after_seconds",
+        );
+        // Fixture retry_after_seconds is 5.
+        await limited.page.waitForTimeout(5500);
+        assert.equal(
+            await disabled(limited.page, "identity-choice-keep"),
+            false,
+            "429: keep retryable after retry_after_seconds",
+        );
+        await limited.context.close();
+        console.log(
+            "PASS: identity Choice outcomes (409, 404/405, 429, success)",
+        );
+    }
 
     // --- Real web route: pushed sub-page, nav visible, signed out ---------
     for (const width of WIDTHS) {
