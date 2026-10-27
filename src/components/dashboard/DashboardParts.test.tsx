@@ -65,9 +65,21 @@ describe("DashboardConduitBadge (YOUR CONDUITS)", () => {
                 testID: `dash-conduit-${scope}-identicon`,
             });
             expect(slot.props.style).toMatchObject({ width: 40, height: 40 });
-            // Decorative: the row's label carries scope and short ID.
+            // Decorative: the row's label carries scope and short ID; the
+            // slot keeps its test ID and the drawing is hidden from AT.
             expect(slot.props.accessible).toBe(false);
             expect(slot.props.accessibilityLabel).toBeUndefined();
+            const art = renderer.root.findByProps({
+                testID: `dash-conduit-${scope}-badge-art`,
+            });
+            expect(art.props.importantForAccessibility).toBe(
+                "no-hide-descendants",
+            );
+            expect(art.props.accessibilityElementsHidden).toBe(true);
+            expect(art.props["aria-hidden"]).toBe(true);
+            expect(art.findByProps({ testID: "identicon" }).props.value).toBe(
+                id,
+            );
         },
     );
 

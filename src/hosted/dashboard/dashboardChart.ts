@@ -498,6 +498,26 @@ export function seriesStats(
     return { total, peak, measured };
 }
 
+/**
+ * True when a bucket the source could cover (from `coverageStartIndex`)
+ * is unmeasured in either series: the chart summary's “no data for part of
+ * this period” note. Buckets beyond the source's history horizon are gaps
+ * on the chart but not missing data.
+ */
+export function seriesHasCoverableGaps(
+    series: {
+        readonly personal: readonly (number | null)[];
+        readonly public: readonly (number | null)[];
+    },
+    coverageStartIndex = 0,
+): boolean {
+    const from = Math.max(0, coverageStartIndex);
+    return (
+        series.personal.slice(from).some((value) => value === null) ||
+        series.public.slice(from).some((value) => value === null)
+    );
+}
+
 export interface DashboardLineRun {
     readonly startIndex: number;
     readonly values: readonly number[];

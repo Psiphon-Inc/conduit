@@ -33,6 +33,7 @@ import {
     layoutDayLabels,
     parseDashboardWindow,
     planDayLabels,
+    seriesHasCoverableGaps,
     seriesStats,
     toLineRuns,
 } from "@/src/hosted/dashboard/dashboardChart";
@@ -555,6 +556,23 @@ describe("Live labels (clock times)", () => {
             }
         },
     );
+});
+
+describe("summary gap note", () => {
+    test("counts only gaps the source could have covered", () => {
+        const series = {
+            personal: [null, null, 1, 2],
+            public: [null, null, 3, 4],
+        };
+        expect(seriesHasCoverableGaps(series)).toBe(true);
+        expect(seriesHasCoverableGaps(series, 2)).toBe(false);
+        expect(
+            seriesHasCoverableGaps(
+                { ...series, public: [null, null, 3, null] },
+                2,
+            ),
+        ).toBe(true);
+    });
 });
 
 describe("y gridlines", () => {

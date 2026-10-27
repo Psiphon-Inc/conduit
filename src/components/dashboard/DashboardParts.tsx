@@ -260,9 +260,11 @@ export function DashboardConduitOrb({
  * YOUR CONDUITS badge (40pt, Figma `1485:11151` “orb” slot): the generated
  * Identicon of the row's real Conduit ID, as the pre-2.6 Dashboard showed it.
  * Until the ID is known the scope orb holds the slot (never a fixture ID).
- * Decorative: it sits inside the row's single accessible element, whose
- * label names the scope and short ID (the ID is never spelled out). It is
- * not hidden from the view hierarchy so UI tests can find it by test ID.
+ * Decorative: the row's single accessible element names the scope and short
+ * ID (the ID is never spelled out). The outer slot keeps the test ID UI
+ * tests look for; the drawing inside is hidden from assistive technology
+ * (Android `no-hide-descendants`, iOS `accessibilityElementsHidden`, web
+ * `aria-hidden`).
  */
 export function DashboardConduitBadge({
     scope,
@@ -286,11 +288,18 @@ export function DashboardConduitBadge({
                 overflow: "hidden",
             }}
         >
-            {conduitId ? (
-                <Identicon value={conduitId} size={40} />
-            ) : (
-                <DashboardConduitOrb scope={scope} />
-            )}
+            <View
+                testID={`dash-conduit-${scope}-badge-art`}
+                importantForAccessibility="no-hide-descendants"
+                accessibilityElementsHidden
+                aria-hidden
+            >
+                {conduitId ? (
+                    <Identicon value={conduitId} size={40} />
+                ) : (
+                    <DashboardConduitOrb scope={scope} />
+                )}
+            </View>
         </View>
     );
 }

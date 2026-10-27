@@ -39,6 +39,7 @@ import {
     type DashboardWindow,
     type LocalCalendar,
     formatDashboardBytes,
+    seriesHasCoverableGaps,
     seriesStats,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
@@ -349,6 +350,7 @@ function DataBody(props: DashboardContentProps & { readonly period: string }) {
                     locale={props.locale}
                     accessibilitySummary={chartSummary(
                         series,
+                        view.body.series.coverageStartIndex ?? 0,
                         metric,
                         props.period,
                         t,
@@ -659,6 +661,7 @@ function chartSummary(
         readonly personal: readonly (number | null)[];
         readonly public: readonly (number | null)[];
     },
+    coverageStartIndex: number,
     metric: DashboardMetric,
     period: string,
     t: Translate,
@@ -685,9 +688,7 @@ function chartSummary(
             public: format(pick(publicStats)),
         },
     );
-    const buckets = series.personal.length;
-    const gaps = personal.measured < buckets || publicStats.measured < buckets;
-    return gaps
+    return seriesHasCoverableGaps(series, coverageStartIndex)
         ? `${summary} ${t("DASHBOARD_CHART_SUMMARY_GAPS_I18N.string")}`
         : summary;
 }

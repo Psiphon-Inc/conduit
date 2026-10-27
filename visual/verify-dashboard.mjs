@@ -374,6 +374,9 @@ async function assertConduitIdenticons(page, label) {
                 height: rect.height,
                 radius: getComputedStyle(element).borderTopLeftRadius,
                 svgs: element.querySelectorAll("svg").length,
+                hiddenArt: Boolean(
+                    element.querySelector('[aria-hidden="true"] svg'),
+                ),
                 shapes: element.querySelectorAll("path, circle, polygon")
                     .length,
             };
@@ -382,6 +385,10 @@ async function assertConduitIdenticons(page, label) {
         assert.equal(Math.round(info.height), 40, `${label}: badge 40 tall`);
         assert.equal(info.radius, "20px", `${label}: round badge`);
         assert(info.svgs >= 1, `${label}: ${scope} identicon is drawn`);
+        assert(
+            info.hiddenArt,
+            `${label}: ${scope} identicon hidden from assistive technology`,
+        );
         assert(
             info.shapes >= 2,
             `${label}: ${scope} identicon has generated shapes (${info.shapes})`,
@@ -670,8 +677,8 @@ try {
                     (await page
                         .getByTestId("dash-chart")
                         .getAttribute("aria-label")) ?? "",
-                    /^Data shared, last 5 minutes: Personal .+, Public .+\.( No data for part of this period\.)?$/,
-                    "Live screen-reader summary",
+                    /^Data shared, last 5 minutes: Personal .+, Public .+\.$/,
+                    "Live screen-reader summary (no gap note for buckets beyond the native 288 s history)",
                 );
                 await page.getByTestId("dash-your-conduits").waitFor();
             },
@@ -913,6 +920,13 @@ try {
                 .first()
                 .getAttribute("r");
             assert.equal(r, "2", "Lone point is a 4pt dot");
+            assert.match(
+                (await gaps.page
+                    .getByTestId("dash-chart")
+                    .getAttribute("aria-label")) ?? "",
+                /No data for part of this period\.$/,
+                `gaps-${window}: real gaps are announced`,
+            );
         }
         await gaps.page.screenshot({
             path: join(output, `gaps-${window}.png`),

@@ -19,6 +19,7 @@
 import {
     buildDashboardBuckets,
     createLocalCalendar,
+    seriesHasCoverableGaps,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
     hostedStationSeries,
@@ -268,6 +269,7 @@ describe("localStationSeries", () => {
             NOW,
             buildDashboardBuckets("7d", NOW, UTC),
         );
+        expect(series.coverageStartIndex).toBeUndefined();
         // 13:28 UTC → newest 6h bucket 12:00–18:00, then 06:00–12:00, …
         expect(series.connected.public.slice(-4)).toEqual([null, 6, 6, 6]);
         expect(series.connected.personal.slice(-4)).toEqual([null, 2, 2, 2]);
@@ -367,6 +369,10 @@ describe("localLiveStationSeries (Live, native one-second samples)", () => {
         expect(measured).toEqual([26, 27, 28, 29]);
         expect(series.data.public[26]).toBe(9 * 1_000);
         expect(series.data.public[25]).toBeNull();
+        // A station that started 30 s ago leaves real (coverable) gaps.
+        expect(
+            seriesHasCoverableGaps(series.data, series.coverageStartIndex),
+        ).toBe(true);
     });
 
     test("the route grid ends with the newest complete 10 s bucket (no partial edge)", () => {
@@ -392,6 +398,13 @@ describe("localLiveStationSeries (Live, native one-second samples)", () => {
         expect(series.data.personal.slice(0, 2)).toEqual([null, null]);
         expect(measured).toHaveLength(28);
         expect(series.totalBytes).toBe(28 * 10 * 1_100);
+        // The two oldest buckets are beyond the native horizon: plotted as
+        // gaps, but not “no data for part of this period”.
+        expect(series.coverageStartIndex).toBe(2);
+        expect(
+            seriesHasCoverableGaps(series.data, series.coverageStartIndex),
+        ).toBe(false);
+        expect(seriesHasCoverableGaps(series.data)).toBe(true);
         // A snapshot at 13:28:09.999 still covers only up to 13:28:09:
         // the 13:28:00 bucket completes with the 13:28:09 second.
         expect(

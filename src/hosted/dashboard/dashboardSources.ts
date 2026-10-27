@@ -50,6 +50,12 @@ export interface DashboardStationSeries {
     readonly totalBytes: number;
     /** True when any bucket in the window was measured. */
     readonly hasHistory: boolean;
+    /**
+     * First bucket the source can cover at all (default 0). Older buckets
+     * are outside the source's history horizon (This Device Live: the
+     * native 288 s), plotted as gaps but not reported as missing data.
+     */
+    readonly coverageStartIndex?: number;
 }
 
 function buildStationSeries(
@@ -211,7 +217,7 @@ function nativeStationSeries(
     }
     const at = (period: InproxyActivityByPeriod, index: number) =>
         index + period.connectedClients.length - count;
-    return buildStationSeries(
+    const series = buildStationSeries(
         (metric) =>
             live.flatMap((isLive, index): DashboardSourcePoint[] => {
                 const timeMs = oldestStart + index * periodMs;
@@ -242,6 +248,14 @@ function nativeStationSeries(
         buckets,
         0,
     );
+    if (!fullBucketsOnly) return series;
+    const firstCovered = buckets.findIndex(
+        (bucket) => bucket.startMs === earliestMs,
+    );
+    return {
+        ...series,
+        coverageStartIndex: firstCovered < 0 ? buckets.length : firstCovered,
+    };
 }
 
 /**
@@ -264,6 +278,12 @@ export function localStationSeries(
  * second containing `anchorMs`). The chart therefore lags real time by at
  * most 10 s instead of ending in a partly filled bucket that would read as
  * a sudden drop.
+ *
+ * `anchorMs` is the segments query's `dataUpdatedAt`. Until the first
+ * native snapshot arrives that query holds its `initialData` (zeroed
+ * segments), so `dataUpdatedAt` is the cache creation time, not a snapshot
+ * time; harmless here because zeroed segments have no live seconds and plot
+ * nothing (the station is not RUNNING yet, or shows the off/no-data state).
  */
 export function localLiveBuckets(
     anchorMs: number,

@@ -62,6 +62,7 @@ import {
     resolveThisDeviceView,
 } from "@/src/hosted/dashboard/dashboardViewState";
 import { useHostedDashboardStatsQueries } from "@/src/hosted/dashboard/hooks";
+import { useDashboardClock } from "@/src/hosted/dashboard/useDashboardClock";
 import {
     useHostedExperienceInitialSessionResolved,
     useHostedExperienceLastAuthProvider,
@@ -79,22 +80,6 @@ import {
 import { getProxyId } from "@/src/inproxy/utils";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
-
-/** Clock tick: each minute (day labels and buckets roll over), Live every 5 s. */
-const DASHBOARD_CLOCK_MS = 60_000;
-const DASHBOARD_LIVE_CLOCK_MS = 5_000;
-
-/** Re-evaluates "now" every `intervalMs` while the Dashboard is focused. */
-function useDashboardClock(active: boolean, intervalMs: number): number {
-    const [nowMs, setNowMs] = React.useState(() => Date.now());
-    React.useEffect(() => {
-        if (!active) return;
-        setNowMs(Date.now());
-        const timer = setInterval(() => setNowMs(Date.now()), intervalMs);
-        return () => clearInterval(timer);
-    }, [active, intervalMs]);
-    return nowMs;
-}
 
 /** This Device series while Cloud is selected (not computed, never shown). */
 const EMPTY_LOCAL_SERIES: DashboardStationSeries = {
@@ -176,10 +161,7 @@ export default function HostedDashboardScreen() {
     const station = preferences?.station ?? "this-device";
     const metric = preferences?.metric ?? "data";
     const cloudSelected = station === "cloud";
-    const nowMs = useDashboardClock(
-        isFocused,
-        live ? DASHBOARD_LIVE_CLOCK_MS : DASHBOARD_CLOCK_MS,
-    );
+    const nowMs = useDashboardClock({ isFocused, live });
     const calendar = React.useMemo(() => createLocalCalendar(), []);
     const buckets = React.useMemo(
         () => buildDashboardBuckets(window, nowMs, calendar),
@@ -205,6 +187,8 @@ export default function HostedDashboardScreen() {
     );
     // Live ends at the newest 10 s bucket the latest native snapshot (pushed
     // every ~5 s while running) covers completely, never at the clock tick.
+    // Before the first native snapshot this is the query cache's creation
+    // time (initialData: zeroed segments, nothing plotted).
     const localAnchorMs = localSegments.dataUpdatedAt || nowMs;
     const localBuckets = React.useMemo(
         () => (live ? localLiveBuckets(localAnchorMs, calendar) : null),
