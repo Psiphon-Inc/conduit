@@ -46,6 +46,16 @@ export type PersonalPairingResetFailureReason =
     /** The new ID was not acknowledged before the deadline. */
     | "not-acknowledged";
 
+/**
+ * What a reset changes: this device only (Android signed out), this device and
+ * the hosted account (Android signed in; Cloud personal stations restart
+ * server-side), or the hosted account only (web/iOS).
+ */
+export type PersonalPairingResetScope =
+    | "device"
+    | "device-and-account"
+    | "account";
+
 export class PersonalPairingResetError extends Error {
     readonly reason: PersonalPairingResetFailureReason;
     readonly retryAfterSeconds: number | null;

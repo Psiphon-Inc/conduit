@@ -15,14 +15,18 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+import { QueryClient } from "@tanstack/react-query";
+
 import { HostedApiClientRequestError } from "@/src/hosted/apiClient";
 import type { ConduitView } from "@/src/hosted/contracts";
 import {
     HostedPersonalCompartmentRollRateLimitedError,
+    readHostedPairingSnapshot,
     resolveHostedPersonalPairingState,
     rollHostedPersonalCompartmentId,
     rollHostedPersonalCompartmentIdForReset,
 } from "@/src/hosted/personalPairing";
+import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import type { HostedSession } from "@/src/hosted/sessionClient";
 import { createPersonalPairingResetAttempt } from "@/src/pairing/reset";
 
@@ -101,6 +105,48 @@ describe("resolveHostedPersonalPairingState", () => {
                 conduits: [conduit({})],
             }).hostedPersonalCompartmentId,
         ).toBeNull();
+    });
+});
+
+describe("readHostedPairingSnapshot", () => {
+    it("reads the session's account and its active personal conduit from the cache", () => {
+        const client = new QueryClient();
+        const base = "https://hosted.example.test";
+        expect(readHostedPairingSnapshot(client, `${base}/`)).toEqual({
+            accountId: null,
+            acknowledgedId: null,
+        });
+        client.setQueryData(hostedQueryKeys.session(base), {
+            accountId: "acct_1",
+        });
+        const snapshot = (status: "active" | "provisioning") => ({
+            entitlement: { status: "active" },
+            conduits: [conduit({ status })],
+        });
+        client.setQueryData(
+            hostedQueryKeys.conduits(base, "acct_1"),
+            snapshot("provisioning"),
+        );
+        expect(readHostedPairingSnapshot(client, ` ${base}/`)).toEqual({
+            accountId: "acct_1",
+            acknowledgedId: null,
+        });
+        client.setQueryData(
+            hostedQueryKeys.conduits(base, "acct_1"),
+            snapshot("active"),
+        );
+        expect(readHostedPairingSnapshot(client, base)).toEqual({
+            accountId: "acct_1",
+            acknowledgedId: OLD,
+        });
+        client.setQueryData(hostedQueryKeys.conduits(base, "acct_1"), {
+            ...snapshot("active"),
+            entitlement: { status: "expired" },
+        });
+        expect(
+            readHostedPairingSnapshot(client, base).acknowledgedId,
+        ).toBeNull();
+        client.clear();
     });
 });
 

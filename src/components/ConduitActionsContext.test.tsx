@@ -27,6 +27,7 @@ import {
 } from "@/src/components/ConduitActionsContext";
 import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
 import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
+import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import {
     NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
     PairingConfigurationSchema,
@@ -60,9 +61,28 @@ const mockHostedActions = {
     refreshSessionIfNeeded: jest.fn(),
     refreshSession: jest.fn(),
 };
+const mockEnv = {
+    baseUrl: "",
+    initialSessionResolved: true,
+};
 jest.mock("@/src/hosted/experience/hooks", () => ({
     useHostedExperienceState: jest.fn(),
     useHostedExperienceActions: () => mockHostedActions,
+    useHostedExperienceInitialSessionResolved: () =>
+        mockEnv.initialSessionResolved,
+}));
+jest.mock("@/src/hosted/config", () => ({
+    readHostedRuntimeConfig: () => ({ baseUrl: mockEnv.baseUrl }),
+}));
+
+const mockInproxy = {
+    inproxyParameters: { personalCompartmentId: undefined } as {
+        personalCompartmentId?: string;
+    },
+    selectInproxyParameters: jest.fn(async (_params: unknown) => {}),
+};
+jest.mock("@/src/inproxy/context", () => ({
+    useInproxyContext: () => mockInproxy,
 }));
 
 jest.mock("@/src/personalCompartmentId", () => ({
@@ -76,6 +96,12 @@ const mockedUseHostedExperienceState =
 
 describe("ConduitActionsProvider", () => {
     afterEach(() => {
+        mockEnv.baseUrl = "";
+        mockEnv.initialSessionResolved = true;
+        mockInproxy.inproxyParameters = { personalCompartmentId: undefined };
+        mockInproxy.selectInproxyParameters.mockImplementation(async () => {});
+        mockHostedActions.pollConduitsOnce.mockImplementation(async () => {});
+        jest.restoreAllMocks();
         jest.clearAllMocks();
         mountedRenderers.splice(0).forEach((renderer) => {
             act(() => {
@@ -297,6 +323,181 @@ describe("ConduitActionsProvider", () => {
                 mockHostedActions.refreshSessionIfNeeded,
             ).not.toHaveBeenCalled();
         });
+
+        it("does not offer reset before the stored hosted session resolves", async () => {
+            mockEnv.initialSessionResolved = false;
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 5,
+                status: "persisted",
+                personalCompartmentId: OLD,
+            });
+            const contextValue = renderProvider(queryClient);
+            // Looks signed out until resolved; a local ID would later 409 back.
+            expect(contextValue.personalCompartmentId).toBe(OLD);
+            expect(contextValue.canResetPersonalPairingLink).toBe(false);
+            await expect(
+                contextValue.resetPersonalPairingLink(
+                    createPersonalPairingResetAttempt((n) => new Uint8Array(n)),
+                ),
+            ).rejects.toMatchObject({ reason: "unavailable" });
+            expect(
+                reconcileAndroidPersonalCompartmentId,
+            ).not.toHaveBeenCalled();
+        });
+
+        it("signed in without a hosted base URL refuses to reset", async () => {
+            mockedUseHostedExperienceState.mockReturnValue({
+                authPhase: "authenticated",
+                session: { accountId: "acct_1" },
+                stationPhase: "none",
+                entitlementSnapshot: null,
+                conduitsSnapshot: null,
+            } as never);
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 5,
+                status: "persisted",
+                personalCompartmentId: OLD,
+            });
+            const contextValue = renderProvider(queryClient);
+            expect(contextValue.canResetPersonalPairingLink).toBe(false);
+            expect(contextValue.personalPairingResetScope).toBe(
+                "device-and-account",
+            );
+            await expect(
+                contextValue.resetPersonalPairingLink(
+                    createPersonalPairingResetAttempt((n) => new Uint8Array(n)),
+                ),
+            ).rejects.toMatchObject({ reason: "unavailable" });
+            expect(
+                reconcileAndroidPersonalCompartmentId,
+            ).not.toHaveBeenCalled();
+            expect(
+                mockHostedActions.refreshSessionIfNeeded,
+            ).not.toHaveBeenCalled();
+        });
+
+        it("a signed-in retry replaying the unchanged server ID re-selects the loaded configuration", async () => {
+            const BASE = "https://hosted.example.test";
+            const NEW = `${"B".repeat(42)}A`;
+            mockEnv.baseUrl = BASE;
+            const session = { accountId: "acct_1", accessToken: "token" };
+            mockedUseHostedExperienceState.mockReturnValue({
+                authPhase: "authenticated",
+                session,
+                stationPhase: "none",
+                entitlementSnapshot: null,
+                conduitsSnapshot: null,
+            } as never);
+            mockHostedActions.refreshSessionIfNeeded.mockResolvedValue(session);
+            const fetchMock = jest
+                .spyOn(globalThis, "fetch")
+                .mockImplementation(
+                    async () =>
+                        new Response(
+                            JSON.stringify({ personal_compartment_id: NEW }),
+                            { status: 200 },
+                        ),
+                );
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryData(hostedQueryKeys.session(BASE), session);
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 5,
+                status: "applied",
+                personalCompartmentId: OLD,
+            });
+            // A first try already committed the server's ID, unacknowledged.
+            queryClient.setQueryData(
+                [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+                NEW,
+            );
+            mockInproxy.inproxyParameters = { personalCompartmentId: NEW };
+            mockInproxy.selectInproxyParameters.mockImplementation(async () => {
+                // Native publishes readback even for unchanged parameters.
+                queryClient.setQueryData(
+                    NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                    {
+                        revision: 6,
+                        status: "applied",
+                        personalCompartmentId: NEW,
+                    },
+                );
+            });
+            const contextValue = renderProvider(queryClient);
+            expect(contextValue.canResetPersonalPairingLink).toBe(true);
+            await act(async () => {
+                await contextValue.resetPersonalPairingLink(
+                    createPersonalPairingResetAttempt((n) => new Uint8Array(n)),
+                );
+            });
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(mockInproxy.selectInproxyParameters).toHaveBeenCalledWith({
+                personalCompartmentId: NEW,
+            });
+            expect(reconcileAndroidPersonalCompartmentId).toHaveBeenCalledWith(
+                NEW,
+                expect.any(Function),
+            );
+        });
+    });
+
+    it("hosted reset reads the polled snapshot from the cache, not the last render", async () => {
+        const BASE = "https://hosted.example.test";
+        const OLD = "A".repeat(43);
+        const NEW = `${"B".repeat(42)}A`;
+        mockEnv.baseUrl = BASE;
+        const session = { accountId: "acct_1", accessToken: "token" };
+        const snapshot = (id: string, status: string) => ({
+            entitlement: { status: "active" },
+            conduits: [
+                {
+                    conduit_id: "cond_1",
+                    proxy_id: "st_1",
+                    status,
+                    traffic_scope: "personal",
+                    personal_compartment_id: id,
+                },
+            ],
+        });
+        // Render state stays on the pre-reset snapshot throughout.
+        mockedUseHostedExperienceState.mockReturnValue({
+            authPhase: "authenticated",
+            session,
+            stationPhase: "active",
+            entitlementSnapshot: "active",
+            conduitsSnapshot: snapshot(OLD, "active"),
+        } as never);
+        const queryClient = createTestQueryClient();
+        const conduitsKey = hostedQueryKeys.conduits(BASE, "acct_1");
+        queryClient.setQueryData(hostedQueryKeys.session(BASE), session);
+        queryClient.setQueryData(conduitsKey, snapshot(OLD, "active"));
+        mockHostedActions.refreshSessionIfNeeded.mockResolvedValue(session);
+        jest.spyOn(globalThis, "fetch").mockImplementation(async () => {
+            queryClient.setQueryData(
+                conduitsKey,
+                snapshot(NEW, "provisioning"),
+            );
+            return new Response(
+                JSON.stringify({
+                    personal_compartment_id: NEW,
+                    poll_after_seconds: 5,
+                }),
+                { status: 200 },
+            );
+        });
+        mockHostedActions.pollConduitsOnce.mockImplementation(async () => {
+            queryClient.setQueryData(conduitsKey, snapshot(NEW, "active"));
+        });
+        const contextValue = renderProvider(queryClient);
+        expect(contextValue.personalPairingResetScope).toBe("account");
+        expect(contextValue.canResetPersonalPairingLink).toBe(true);
+        await expect(
+            contextValue.resetPersonalPairingLink(
+                createPersonalPairingResetAttempt((n) => new Uint8Array(n)),
+            ),
+        ).resolves.toBeUndefined();
+        expect(mockHostedActions.pollConduitsOnce).toHaveBeenCalledTimes(1);
     });
 });
 

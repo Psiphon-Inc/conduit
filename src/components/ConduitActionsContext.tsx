@@ -35,13 +35,16 @@ import { useConduitName } from "@/src/hooks";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
 import {
     useHostedExperienceActions,
+    useHostedExperienceInitialSessionResolved,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import {
+    readHostedPairingSnapshot,
     resolveHostedPersonalPairingState,
     rollHostedPersonalCompartmentIdForReset,
 } from "@/src/hosted/personalPairing";
+import { useInproxyContext } from "@/src/inproxy/context";
 import {
     NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
     type PairingConfiguration,
@@ -55,6 +58,7 @@ import {
     type NativePairingObserver,
     type PersonalPairingResetAttempt,
     PersonalPairingResetError,
+    type PersonalPairingResetScope,
     resetAndroidPersonalPairing,
     resetHostedPersonalPairing,
 } from "@/src/pairing/reset";
@@ -78,6 +82,12 @@ export interface ConduitActionsContextValue {
     personalPairingWrapperBaseUrl: string | null;
     /** True when there is an acknowledged link this platform can reset. */
     canResetPersonalPairingLink: boolean;
+    /**
+     * What a reset changes: this device only (Android signed out), this device
+     * and the hosted account (Android signed in; Cloud personal stations
+     * restart server-side), or the hosted account only (web/iOS).
+     */
+    personalPairingResetScope: PersonalPairingResetScope;
     /**
      * Resets the pairing link; resolves only once the new ID is acknowledged,
      * rejects with `PersonalPairingResetError`. Reuse one `attempt` per
@@ -114,6 +124,8 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     const { data: conduitName } = useConduitName();
     const state = useHostedExperienceState();
     const hostedActions = useHostedExperienceActions();
+    const initialSessionResolved = useHostedExperienceInitialSessionResolved();
+    const inproxy = useInproxyContext();
     const hostedBaseUrl = React.useMemo(
         () => readHostedRuntimeConfig().baseUrl,
         [],
@@ -156,16 +168,38 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     const hostedAccountId = hasHostedSession
         ? (state.session?.accountId ?? null)
         : null;
+    // Before the stored session resolves, Android looks signed out: a local
+    // reset then would be reverted by the account sync that follows.
     const canResetPersonalPairingLink = usesHostedPersonalPairing
         ? Boolean(hostedBaseUrl) &&
           hostedAccountId != null &&
           personalCompartmentId != null
-        : personalCompartmentId != null &&
+        : initialSessionResolved &&
+          personalCompartmentId != null &&
           (hostedAccountId == null || Boolean(hostedBaseUrl));
+    const personalPairingResetScope: PersonalPairingResetScope =
+        usesHostedPersonalPairing
+            ? "account"
+            : hostedAccountId != null
+              ? "device-and-account"
+              : "device";
 
-    // Async reset steps read the latest account/snapshot after each await.
-    const latest = React.useRef({ hostedAccountId, personalCompartmentId });
-    latest.current = { hostedAccountId, personalCompartmentId };
+    // Async reset steps read current values after each await; render-phase
+    // writes are avoided, so the ref is updated after commit.
+    const latest = React.useRef({
+        hostedAccountId,
+        initialSessionResolved,
+        inproxyParameters: inproxy.inproxyParameters,
+        selectInproxyParameters: inproxy.selectInproxyParameters,
+    });
+    React.useLayoutEffect(() => {
+        latest.current = {
+            hostedAccountId,
+            initialSessionResolved,
+            inproxyParameters: inproxy.inproxyParameters,
+            selectInproxyParameters: inproxy.selectInproxyParameters,
+        };
+    });
 
     const resetPersonalPairingLink = React.useCallback(
         async (attempt: PersonalPairingResetAttempt) => {
@@ -180,12 +214,15 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                     ensureSession: hostedActions.refreshSessionIfNeeded,
                     refreshSession: hostedActions.refreshSession,
                 });
+            // The query cache, not the last render, is read after each poll,
+            // so an acknowledgement on the final poll is not missed.
+            const readHosted = () =>
+                hostedBaseUrl
+                    ? readHostedPairingSnapshot(queryClient, hostedBaseUrl)
+                    : { accountId: null, acknowledgedId: null };
             if (usesHostedPersonalPairing) {
                 await resetHostedPersonalPairing(attempt, {
-                    read: () => ({
-                        accountId: latest.current.hostedAccountId,
-                        acknowledgedId: latest.current.personalCompartmentId,
-                    }),
+                    read: readHosted,
                     rollHosted,
                     poll: hostedActions.pollConduitsOnce,
                     delay: (ms) =>
@@ -194,23 +231,38 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                 });
                 return;
             }
-            if (Platform.OS !== "android")
+            if (
+                Platform.OS !== "android" ||
+                !latest.current.initialSessionResolved
+            )
                 throw new PersonalPairingResetError("unavailable");
             await resetAndroidPersonalPairing(attempt, {
                 pairing: nativePairingObserver(queryClient),
-                currentHostedAccountId: () => latest.current.hostedAccountId,
+                currentHostedAccountId: () =>
+                    hostedBaseUrl
+                        ? readHosted().accountId
+                        : latest.current.hostedAccountId,
                 rollHosted,
                 commitDesired: reconcileAndroidPersonalCompartmentId,
                 publishDesired: async (id: PersonalCompartmentId) => {
-                    // Same desired-identity path as hosted reconciliation: the
-                    // inproxy owner re-hydrates and dispatches `paramsChanged`.
-                    await queryClient.cancelQueries({
-                        queryKey: [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
-                    });
-                    queryClient.setQueryData(
-                        [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
-                        id,
-                    );
+                    const desiredKey = [
+                        QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+                    ];
+                    await queryClient.cancelQueries({ queryKey: desiredKey });
+                    if (queryClient.getQueryData(desiredKey) !== id) {
+                        // Same desired-identity path as hosted reconciliation:
+                        // the inproxy owner re-hydrates and dispatches it.
+                        queryClient.setQueryData(desiredKey, id);
+                        return;
+                    }
+                    // Unchanged (a retry replaying the server's ID): the identity
+                    // effect will not run again, so re-select the loaded
+                    // configuration through the provider's identity API. Native
+                    // publishes readback even for unchanged parameters.
+                    const { inproxyParameters, selectInproxyParameters } =
+                        latest.current;
+                    if (inproxyParameters.personalCompartmentId === id)
+                        await selectInproxyParameters(inproxyParameters);
                 },
                 generate: () => generatePersonalCompartmentId(randomBytes),
                 afterHostedRoll: () => {
@@ -260,6 +312,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             personalCompartmentId,
             personalPairingWrapperBaseUrl,
             canResetPersonalPairingLink,
+            personalPairingResetScope,
             resetPersonalPairingLink,
             isPersonalPairingPreparing,
             isPersonalPairingShareReady,
@@ -271,6 +324,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             personalCompartmentId,
             personalPairingWrapperBaseUrl,
             canResetPersonalPairingLink,
+            personalPairingResetScope,
             resetPersonalPairingLink,
             isPersonalPairingPreparing,
             isPersonalPairingShareReady,

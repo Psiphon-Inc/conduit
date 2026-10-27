@@ -382,6 +382,31 @@ describe("resetHostedPersonalPairing", () => {
         expect(polls).toBe(3);
     });
 
+    it("accepts an acknowledgement seen on the final poll before the deadline", async () => {
+        const harness = hostedDeps();
+        const pollTimes: number[] = [];
+        let clock = 0;
+        harness.deps = {
+            ...harness.deps,
+            now: () => clock,
+            delay: async (ms) => {
+                clock += ms;
+            },
+            poll: async () => {
+                pollTimes.push(clock);
+                // Becomes active exactly on the last allowed poll (t = 30 s).
+                if (clock === 30_000) harness.set({ acknowledgedId: NEW });
+            },
+        };
+        await expect(
+            resetHostedPersonalPairing(
+                createPersonalPairingResetAttempt(bytes(1)),
+                harness.deps,
+            ),
+        ).resolves.toBe(NEW);
+        expect(pollTimes).toEqual([0, 5000, 10000, 15000, 20000, 25000, 30000]);
+    });
+
     it("times out while still provisioning; a retry replays the same roll key", async () => {
         const harness = hostedDeps();
         const attempt = createPersonalPairingResetAttempt(bytes(2));

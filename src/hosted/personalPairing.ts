@@ -15,10 +15,20 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { HostedApiClientRequestError } from "@/src/hosted/apiClient";
-import { ConduitView, HostedApiErrorSchema } from "@/src/hosted/contracts";
+import {
+    ConduitView,
+    ConduitsSnapshot,
+    HostedApiErrorSchema,
+} from "@/src/hosted/contracts";
+import {
+    deriveHostedStationPhaseFromConduits,
+    isEntitlementAllowed,
+    normalizeHostedEntitlementStatus,
+} from "@/src/hosted/experience/stateMachine";
 import { HostedStationPhase } from "@/src/hosted/experience/types";
 import {
     createHostedResponseError,
@@ -26,12 +36,14 @@ import {
     normalizeHostedBaseUrl,
     parseHostedResponseBody,
 } from "@/src/hosted/http";
+import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import type { HostedSession } from "@/src/hosted/sessionClient";
 import {
     PersonalCompartmentId,
     PersonalCompartmentIdSchema,
 } from "@/src/pairing/compartmentId";
 import {
+    type HostedPairingSnapshot,
     type HostedRollResult,
     type PersonalPairingResetAttempt,
     PersonalPairingResetError,
@@ -66,11 +78,15 @@ export function resolveHostedPersonalPairingState(input: {
                 conduit.status === "active" && conduit.personal_compartment_id,
         );
 
+    const parsedId = PersonalCompartmentIdSchema.safeParse(
+        activeShareableConduit?.personal_compartment_id?.trim(),
+    );
+    // A malformed ID is not shareable, so pairing is not ready (still preparing).
     const ready =
         input.hasHostedSession &&
         input.entitlementAllowed &&
         input.stationPhase === "active" &&
-        activeShareableConduit != null;
+        parsedId.success;
     const preparing =
         input.hasHostedSession &&
         input.entitlementAllowed &&
@@ -78,15 +94,50 @@ export function resolveHostedPersonalPairingState(input: {
         (input.stationPhase === "none" ||
             input.stationPhase === "provisioning" ||
             input.stationPhase === "active");
-    const parsedId = PersonalCompartmentIdSchema.safeParse(
-        activeShareableConduit?.personal_compartment_id?.trim(),
-    );
 
     return {
-        hostedPersonalCompartmentId:
-            ready && parsedId.success ? parsedId.data : null,
+        hostedPersonalCompartmentId: ready ? parsedId.data : null,
         ready,
         preparing,
+    };
+}
+
+/**
+ * Current hosted account and acknowledged pairing ID straight from the query
+ * cache (session and conduits snapshot), with the same rules as the hosted
+ * experience state. Reset polling reads this after each fetch instead of the
+ * last render, which lags the cache by at least one notification tick.
+ */
+export function readHostedPairingSnapshot(
+    queryClient: QueryClient,
+    baseUrl: string,
+): HostedPairingSnapshot {
+    const normalizedBaseUrl = normalizeHostedBaseUrl(baseUrl, {
+        trimWhitespace: true,
+    });
+    const session = queryClient.getQueryData<HostedSession | null>(
+        hostedQueryKeys.session(normalizedBaseUrl),
+    );
+    if (!session) return { accountId: null, acknowledgedId: null };
+    const snapshot = queryClient.getQueryData<ConduitsSnapshot | null>(
+        hostedQueryKeys.conduits(normalizedBaseUrl, session.accountId),
+    );
+    const conduits = snapshot?.conduits ?? [];
+    const { hostedPersonalCompartmentId } = resolveHostedPersonalPairingState({
+        hasHostedSession: true,
+        entitlementAllowed: isEntitlementAllowed(
+            normalizeHostedEntitlementStatus(
+                snapshot?.entitlement.status ?? "inactive",
+            ),
+        ),
+        stationPhase: deriveHostedStationPhaseFromConduits(
+            conduits.map((conduit) => conduit.status),
+        ),
+        conduits,
+    });
+    return {
+        accountId: session.accountId,
+        acknowledgedId: hostedPersonalCompartmentId,
     };
 }
 
