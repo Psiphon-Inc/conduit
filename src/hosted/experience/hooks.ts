@@ -24,6 +24,7 @@ import {
     useHostedExperienceContext,
 } from "@/src/hosted/experience/context";
 import { HostedExperienceState } from "@/src/hosted/experience/types";
+import type { PersonalPairingIdentityChoiceController } from "@/src/pairing/identitySync";
 
 export function useHostedExperienceState(): HostedExperienceState {
     return useHostedExperienceContext().state;
@@ -92,4 +93,9 @@ export function useHostedExperienceRevenueCatNativeActionPending(): boolean {
 
 export function useHostedExperienceLastAuthProvider(): OAuthProvider | null {
     return useHostedExperienceContext().lastAuthProvider;
+}
+
+/** device/account pairing Choice controller (stable; inert off Android). */
+export function useHostedPersonalPairingIdentityChoice(): PersonalPairingIdentityChoiceController {
+    return useHostedExperienceContext().personalPairingIdentityChoice;
 }

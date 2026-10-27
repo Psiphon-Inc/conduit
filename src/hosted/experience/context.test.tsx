@@ -71,6 +71,26 @@ import type { ConduitModuleAPI } from "@/src/inproxy/module";
 import type { PairingConfiguration } from "@/src/inproxy/pairingConfiguration";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
 import { PairingTokenPayloadV1Schema } from "@/src/pairing/token";
+import { SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY } from "@/src/personalCompartmentId";
+
+/**
+ * : a stored local ID without an identity record counts as used (upgrade
+ * migration) and a conflict would ask the user. Tests of adoption mechanics
+ * seed the record: unused local, or linked to the account (reset elsewhere).
+ */
+async function seedPairingIdentity(
+    link: { accountId: string; linkedId: string } | null = null,
+) {
+    await SecureStore.setItemAsync(
+        SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+        JSON.stringify({
+            version: 1,
+            link,
+            usedId: null,
+            pendingResetId: null,
+        }),
+    );
+}
 
 describe("hosted experience context", () => {
     const originalPlatformOs = Platform.OS;
@@ -127,6 +147,12 @@ describe("hosted experience context", () => {
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
                 localId,
             );
+            // Linked to the account before its ID moved on (reset elsewhere):
+            // adopted without a prompt even though the link was shared.
+            await seedPairingIdentity({
+                accountId: "acc_123",
+                linkedId: localId,
+            });
             await SecureStore.setItemAsync(
                 SECURESTORE_CONDUIT_NAME_KEY,
                 "Pairing Station",
@@ -733,6 +759,7 @@ describe("hosted experience context", () => {
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
                 localId,
             );
+            await seedPairingIdentity();
             const session = makeSession({
                 accessToken: "access.old",
                 accessTokenExpiresAtMs: 90_000,
@@ -1065,6 +1092,8 @@ describe("hosted experience context", () => {
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
         );
+        // Never used locally: adopted silently.
+        await seedPairingIdentity();
 
         const session = makeSession({
             accessToken: "access.login",
@@ -1383,6 +1412,7 @@ describe("hosted experience context", () => {
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             localId,
         );
+        await seedPairingIdentity();
         const session = makeSession({
             accessToken: "access.old",
             accessTokenExpiresAtMs: 200_000,
@@ -1448,11 +1478,15 @@ describe("hosted experience context", () => {
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             ),
         ).resolves.toBe(canonicalId);
+        // : every foreground re-checks a synced account with the current token.
         await act(async () => {
             appStateListeners.forEach((listener) => listener("background"));
             appStateListeners.forEach((listener) => listener("active"));
         });
-        expect(requests).toHaveLength(2);
+        await waitFor(() => expect(requests).toHaveLength(3));
+        expect(requests[2]).toEqual({ token: "access.new", id: canonicalId });
+        expect(sessionClient.refresh).toHaveBeenCalledTimes(1);
+        expect(desiredId).toBe(canonicalId);
     });
 
     it("refreshes and retries hosted API calls after a still-current token 401", async () => {

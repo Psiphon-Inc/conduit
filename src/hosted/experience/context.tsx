@@ -96,6 +96,7 @@ import {
     setHostedSessionState,
     useHostedSessionQuery,
 } from "@/src/hosted/sessionQueries";
+import type { PersonalPairingIdentityChoiceController } from "@/src/pairing/identitySync";
 
 type HostedSessionClient = ReturnType<typeof createHostedSessionClient>;
 type HostedApiClient = ReturnType<typeof createHostedApiClient>;
@@ -128,6 +129,8 @@ export interface HostedExperienceContextValue extends HostedExperienceActions {
     hostedSnapshotBootstrapPending: boolean;
     revenueCatNativeActionPending: boolean;
     lastAuthProvider: OAuthProvider | null;
+    /** device/account pairing Choice (Android; inert elsewhere). */
+    personalPairingIdentityChoice: PersonalPairingIdentityChoiceController;
 }
 
 interface HostedExperienceProviderProps extends React.PropsWithChildren {
@@ -240,7 +243,7 @@ function HostedExperienceProviderInner(
     const isOffline =
         networkState.isConnected === false ||
         networkState.isInternetReachable === false;
-    const stopPersonalCompartmentSync = useHostedPersonalCompartmentSync({
+    const personalCompartmentSync = useHostedPersonalCompartmentSync({
         queryClient,
         sessionDeps,
         apiClient,
@@ -828,6 +831,7 @@ function HostedExperienceProviderInner(
         [completeEmailCodeSignInMutation],
     );
 
+    const stopPersonalCompartmentSync = personalCompartmentSync.stop;
     const signOut = React.useCallback(async () => {
         stopPersonalCompartmentSync();
         signInMutation.reset();
@@ -890,6 +894,7 @@ function HostedExperienceProviderInner(
             hostedSnapshotBootstrapPending,
             revenueCatNativeActionPending,
             lastAuthProvider,
+            personalPairingIdentityChoice: personalCompartmentSync.choice,
             signIn,
             startEmailCodeSignIn,
             completeEmailCodeSignIn,
@@ -911,6 +916,7 @@ function HostedExperienceProviderInner(
             deleteAccount,
             hostedSnapshotBootstrapPending,
             lastAuthProvider,
+            personalCompartmentSync.choice,
             pollConduitsOnce,
             purchaseMutation,
             revenueCatNativeActionPending,
