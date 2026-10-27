@@ -26,12 +26,19 @@ import {
     useAppAppearance,
 } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
-import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import {
+    ModalHost,
+    ModalProvider,
+    useModal,
+} from "@/src/components/ModalStore";
+import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
 import { PersonalPairingScreen } from "@/src/components/pairing/PersonalPairingScreen";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     APP_MAX_CONTENT_WIDTH,
     QUERYKEY_CONDUIT_NAME,
+    QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS,
+    QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS,
     QUERYKEY_INPROXY_STATUS,
 } from "@/src/constants";
 import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
@@ -56,7 +63,11 @@ interface PairingLabParams {
     readonly state: "acknowledged" | "applying" | "unavailable";
     readonly reset: ResetOutcome;
     readonly running: boolean;
+    /** Connected Public / Personal peers (restart sentence needs > 0 and running). */
+    readonly peers: { readonly public: number; readonly personal: number };
     readonly wrapper: boolean;
+    /** `modal` opens the Home Personal Pairing modal over the page. */
+    readonly surface: "page" | "modal";
     readonly scope: "device" | "device-and-account" | "account";
 }
 
@@ -78,12 +89,17 @@ function readParams(): PairingLabParams {
             "succeed",
         ),
         running: search.get("pairingRunning") === "1",
+        peers: {
+            public: Number(search.get("pairingPublicPeers") ?? 0) || 0,
+            personal: Number(search.get("pairingPersonalPeers") ?? 0) || 0,
+        },
         scope: pick(
             "pairingScope",
             ["device", "device-and-account", "account"] as const,
             "device",
         ),
         wrapper: search.get("pairingWrapper") === "1",
+        surface: pick("pairingSurface", ["page", "modal"] as const, "page"),
     };
 }
 
@@ -97,6 +113,14 @@ function PairingStatesPreview() {
         queryClient.setQueryData(
             [QUERYKEY_INPROXY_STATUS],
             params.running ? "RUNNING" : "STOPPED",
+        );
+        queryClient.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS],
+            params.peers.public,
+        );
+        queryClient.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS],
+            params.peers.personal,
         );
         return queryClient;
     });
@@ -166,8 +190,39 @@ function PairingLabContent({ params }: { readonly params: PairingLabParams }) {
                     reset={reset}
                 />
             </ScrollView>
+            {params.surface === "modal" ? (
+                <OpenPairingModal
+                    personalCompartmentId={id}
+                    wrapperBaseUrl={
+                        params.wrapper ? LAB_WRAPPER_BASE_URL : null
+                    }
+                />
+            ) : null}
         </View>
     );
+}
+
+/** Opens the Home pairing modal once, as Home's PP button does (no morph source). */
+function OpenPairingModal({
+    personalCompartmentId,
+    wrapperBaseUrl,
+}: {
+    readonly personalCompartmentId: string | null;
+    readonly wrapperBaseUrl: string | null;
+}) {
+    const { openModal } = useModal();
+    const opened = React.useRef(false);
+    React.useEffect(() => {
+        if (opened.current) return;
+        opened.current = true;
+        openModal(
+            <PersonalPairingShareModal
+                personalCompartmentId={personalCompartmentId}
+                wrapperBaseUrl={wrapperBaseUrl}
+            />,
+        );
+    }, [openModal, personalCompartmentId, wrapperBaseUrl]);
+    return null;
 }
 
 export function PairingStatesLab({

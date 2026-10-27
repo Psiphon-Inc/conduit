@@ -73,7 +73,11 @@ tags:
 - assertVisible:
       id: "pairing-page-copy"
       enabled: true
-# Reset while LIVE: the confirm states the restart; the station comes back.
+# Reset while LIVE: the station restarts with the new ID and comes back. The
+# confirm's “it will restart with the new link” sentence shows only while
+# peers are connected; the mock cannot control
+# peers, so the flow waits for the confirm itself, not that sentence (Jest and
+# visual/verify-pairing.mjs pin both bodies).
 - tapOn:
       id: "nav-home"
 - extendedWaitUntil:
@@ -96,7 +100,7 @@ tags:
       id: "pairing-page-reset"
 - extendedWaitUntil:
       visible:
-          text: "(?s).*it will restart with the new link.*"
+          id: "pairing-reset-confirm"
       timeout: 10000
 - tapOn:
       id: "pairing-reset-confirm"

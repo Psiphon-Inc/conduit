@@ -1109,6 +1109,15 @@
     "PAIRING_RESET_RESTART_NOTE_I18N": {
         "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬, ‮so‬ ‮ıʇ‬ ‮ʍıʅʅ‬ ‮ɹǝsʇɐɹʇ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ʅıuʞ‬. ‮∀uʎouǝ‬ ‮ɔouuǝɔʇǝp‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮pısɔouuǝɔʇǝp‬."
     },
+    "PAIRING_QR_ACCESSIBILITY_I18N": {
+        "string": "‮Òᴚ‬ ‮ɔopǝ‬ ‮oɟ‬ ‮ʎonɹ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬"
+    },
+    "HIDE_QR_ACCESSIBILITY_HINT_I18N": {
+        "string": "‮Hıpǝs‬ ‮ʇɥǝ‬ ‮Òᴚ‬ ‮ɔopǝ‬"
+    },
+    "PAIRING_QR_TOO_LONG_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ʅıuʞ‬ ‮ıs‬ ‮ʇoo‬ ‮ʅouƃ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮Òᴚ‬ ‮ɔopǝ‬. ‮∩sǝ‬ ‮Ↄodʎ‬ ‮oɹ‬ ‮Sɥɐɹǝ‬ ‮ʅıuʞ‬ ‮ıusʇǝɐp‬."
+    },
     "PAIRING_RESET_DONE_TOAST_I18N": {
         "string": "‮Nǝʍ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ɹǝɐpʎ‬"
     },

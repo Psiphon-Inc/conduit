@@ -28,7 +28,11 @@ import {
     type ModalSourceRect,
     measureModalSource,
 } from "@/src/components/home/MorphModalPanel";
-import { useInproxyStatus } from "@/src/inproxy/hooks";
+import {
+    useInproxyCurrentCommonConnectedClients,
+    useInproxyCurrentPersonalConnectedClients,
+    useInproxyStatus,
+} from "@/src/inproxy/hooks";
 import {
     type PersonalPairingResetAttempt,
     PersonalPairingResetError,
@@ -59,13 +63,15 @@ export function pairingResetFailureKey(error: unknown): string {
 /**
  * Confirm body for what the reset actually changes. A device-only reset stops
  * the old link at once (Figma copy); the hosted account's Cloud station only
- * stops serving it once the server has restarted it with the new ID, and a
- * running local station restarts (the consent for that restart).
+ * stops serving it once the server has restarted it with the new ID. The
+ * local restart sentence is added only when the restart disconnects someone
+ *;
+ * the confirm itself is always shown (Danger action).
  */
 export function pairingResetConfirmBody(
     t: (key: string) => string,
     scope: PersonalPairingResetScope,
-    stationRunning: boolean,
+    restartDisconnectsPeers: boolean,
 ): string {
     const parts = [
         t(
@@ -76,7 +82,7 @@ export function pairingResetConfirmBody(
     ];
     if (scope === "device-and-account")
         parts.push(t("PAIRING_RESET_CLOUD_NOTE_I18N.string"));
-    if (scope !== "account" && stationRunning)
+    if (scope !== "account" && restartDisconnectsPeers)
         parts.push(t("PAIRING_RESET_RESTART_NOTE_I18N.string"));
     return parts.join("\n\n");
 }
@@ -86,9 +92,10 @@ export function pairingResetConfirmBody(
  * confirm — nondismissible, scrim/Escape/Back ignored, Cancel focused first,
  * 400 ms minimum loading, Cancel hidden and duplicates blocked while pending,
  * presses ignored once closing, inline retryable failure. While the local
- * station runs, the body also says it restarts: this is the restart consent
- * for the identity change (semantics), so no second confirm follows.
- * ModalStore retains the element; the status subscription keeps it live.
+ * station runs with peers connected, the body also says it restarts; with or
+ * without that sentence this confirm is the restart consent for the identity
+ * change (semantics), so no second confirm follows. ModalStore retains the
+ * element; the status and connected-peer subscriptions keep it live.
  */
 function PairingResetConfirmModal({
     source,
@@ -105,6 +112,11 @@ function PairingResetConfirmModal({
 }) {
     const { t } = useTranslation();
     const { data: status } = useInproxyStatus();
+    const { data: publicConnected } = useInproxyCurrentCommonConnectedClients();
+    const { data: personalConnected } =
+        useInproxyCurrentPersonalConnectedClients();
+    const restartDisconnectsPeers =
+        status === "RUNNING" && publicConnected + personalConnected > 0;
     // Live scope: a sign-in/out while the dialog is open updates the copy.
     const liveScope =
         useOptionalConduitActions()?.personalPairingResetScope ?? scope;
@@ -114,7 +126,11 @@ function PairingResetConfirmModal({
             confirmTestID="pairing-reset-confirm"
             cancelTestID={PAIRING_RESET_CANCEL_TEST_ID}
             title={t("PAIRING_RESET_CONFIRM_TITLE_I18N.string")}
-            body={pairingResetConfirmBody(t, liveScope, status === "RUNNING")}
+            body={pairingResetConfirmBody(
+                t,
+                liveScope,
+                restartDisconnectsPeers,
+            )}
             confirmLabel={t("PAIRING_RESET_LINK_I18N.string")}
             confirmVariant="danger"
             source={source}

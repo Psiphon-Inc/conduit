@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
@@ -18,6 +19,9 @@ import {
 // shared copy/share owner, reset confirm, ModalStore and toast with redacted
 // fixture IDs and a fixture reset outcome: no native service or hosted API,
 // so nothing is reset. The real web route is checked signed out.
+// adds the pairing QR behind the shared “Reveal QR” gate on the page and
+// the Home modal (lab `pairingSurface=modal`), and the reset confirm's restart
+// sentence only with connected peers (`pairingPublicPeers`/`pairingPersonalPeers`).
 // Evidence: artifacts/conduit-2.6/p4d/web/pairing (CONDUIT_EVIDENCE_ROOT).
 const output = ensureDir(
     join(
@@ -28,7 +32,7 @@ const output = ensureDir(
 );
 const WIDTHS = [320, 390, 1280];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [] };
+const report = { apca: [], geometry: [], states: [], qr: [] };
 
 const TEXT = {
     intro: "Share this link with friends and family and they will connect to your Conduit station. They will need to paste this link into the Psiphon app.",
@@ -50,7 +54,106 @@ const TEXT = {
     rateLimited: "You reset your link a moment ago. Try again in a minute.",
     resetToast: "New pairing link ready",
     copiedToast: "Pairing link copied",
+    revealQr: "Reveal QR",
+    qrLabel: "QR code of your pairing link",
 };
+
+// Independent encoder (transitive dependency, optional) used to prove the
+// rendered code encodes exactly the copied link: the app's generator picks
+// byte mode, level L and the smallest version; the mask is matched by trying
+// all eight. Skipped (and recorded) if the module is not installed.
+let referenceQr = null;
+try {
+    referenceQr = createRequire(import.meta.url)("qrcode");
+} catch {
+    referenceQr = null;
+}
+
+/** Dark-module matrix of the revealed code `<prefix>-qr-code`, read from its SVG. */
+async function renderedQrMatrix(page, prefix) {
+    return page.getByTestId(`${prefix}-qr-code`).evaluate((element) => {
+        const svg = element.querySelector("svg");
+        const rects = [...svg.querySelectorAll("rect")];
+        const size = Number(rects[0].getAttribute("width"));
+        const modules = rects.slice(1);
+        const moduleSize = Number(modules[0].getAttribute("width"));
+        const count = Math.round(size / moduleSize);
+        const matrix = Array.from({ length: count }, () =>
+            Array(count).fill(false),
+        );
+        for (const rect of modules) {
+            const x = Math.round(Number(rect.getAttribute("x")) / moduleSize);
+            const y = Math.round(Number(rect.getAttribute("y")) / moduleSize);
+            matrix[y][x] = true;
+        }
+        return matrix.map((row) => row.map((dark) => (dark ? 1 : 0)).join(""));
+    });
+}
+
+/** Asserts the revealed code encodes `link` exactly (when the reference encoder exists). */
+async function assertQrEncodes(page, prefix, link, label) {
+    const rendered = await renderedQrMatrix(page, prefix);
+    if (!referenceQr) {
+        report.qr.push({ state: label, decoded: "skipped: no qrcode module" });
+        return rendered;
+    }
+    let matched = false;
+    for (let maskPattern = 0; maskPattern < 8 && !matched; maskPattern++) {
+        const reference = referenceQr.create([{ data: link, mode: "byte" }], {
+            errorCorrectionLevel: "L",
+            maskPattern,
+        });
+        const n = reference.modules.size;
+        if (n !== rendered.length) continue;
+        const rows = [];
+        for (let y = 0; y < n; y++) {
+            let row = "";
+            for (let x = 0; x < n; x++)
+                row += reference.modules.get(y, x) ? "1" : "0";
+            rows.push(row);
+        }
+        matched = rows.every((row, i) => row === rendered[i]);
+    }
+    assert(matched, `${label}: QR does not encode the copied link`);
+    report.qr.push({
+        state: label,
+        modules: rendered.length,
+        encodes: "copied link",
+    });
+    return rendered;
+}
+
+/** Hidden by default: placeholder + enabled Reveal QR, no code. */
+async function assertQrHidden(page, prefix, label, { enabled = true } = {}) {
+    assert.equal(
+        await page.getByTestId(`${prefix}-qr-code`).count(),
+        0,
+        `${label}: QR hidden`,
+    );
+    await page.getByTestId(`${prefix}-qr`).waitFor();
+    const reveal = page.getByTestId(`${prefix}-qr-reveal`);
+    assert.equal(
+        (await reveal.getAttribute("aria-disabled")) === "true",
+        !enabled,
+        `${label}: Reveal QR ${enabled ? "enabled" : "disabled"}`,
+    );
+    assert.equal((await reveal.innerText()).trim(), TEXT.revealQr);
+}
+
+/** Reveals the code; checks its accessible name (never the link) and box. */
+async function revealQr(page, prefix, label) {
+    await page.getByTestId(`${prefix}-qr-reveal`).click();
+    const code = page.getByTestId(`${prefix}-qr-code`);
+    await code.waitFor();
+    assert.equal(await code.getAttribute("aria-label"), TEXT.qrLabel, label);
+    const box = await code.boundingBox();
+    assert(box.width >= 120 && box.height >= 120, `${label}: QR size`);
+    assert(
+        box.x >= 0 && box.x + box.width <= page.viewportSize().width,
+        `${label}: QR inside the viewport width`,
+    );
+    return box;
+}
 
 async function labPage(
     browser,
@@ -270,6 +373,26 @@ try {
                 .waitFor({ state: "detached" });
             await page.getByText("Deutsch", { exact: true }).waitFor();
 
+            // --- QR: hidden by default, reveal shows the copied link --------
+            await assertQrHidden(page, "pairing-page", `qr-hidden-${tag}`);
+            await assertTargets(page, ["pairing-page-qr-reveal"], tag);
+            const qrBox = await revealQr(page, "pairing-page", `qr-${tag}`);
+            await assertQrEncodes(page, "pairing-page", copied, `page-${tag}`);
+            report.geometry.push({ state: `qr-revealed-${tag}`, qr: qrBox });
+            await assertNoHorizontalOverflow(page, `qr-revealed-${tag}`);
+            await page
+                .getByTestId("pairing-page-qr-code")
+                .scrollIntoViewIfNeeded();
+            await page.screenshot({
+                path: join(output, `qr-revealed-${tag}.png`),
+            });
+            // Tapping the code hides it again (Ryve gate behaviour).
+            await page.getByTestId("pairing-page-qr-code").click();
+            await page
+                .getByTestId("pairing-page-qr-code")
+                .waitFor({ state: "detached" });
+            await page.getByTestId("pairing-page-qr-reveal").waitFor();
+
             // --- Reset confirm (stopped): focus Cancel, Enter cancels -------
             await openConfirm(page);
             await page.getByText(TEXT.confirmTitle, { exact: true }).waitFor();
@@ -330,6 +453,15 @@ try {
                         true,
                         `${tag}: ${state} disables ${id}`,
                     );
+                await assertQrHidden(
+                    pending.page,
+                    "pairing-page",
+                    `${state}-${tag}`,
+                    { enabled: false },
+                );
+                await pending.page
+                    .getByTestId("pairing-page-qr-reveal")
+                    .click({ force: true });
                 await pending.page.getByTestId("pairing-page-reset").click({
                     force: true,
                 });
@@ -340,11 +472,25 @@ try {
                         .count(),
                     0,
                 );
+                assert.equal(
+                    await pending.page
+                        .getByTestId("pairing-page-qr-code")
+                        .count(),
+                    0,
+                    `${tag}: ${state} never reveals the QR`,
+                );
                 await apca(
                     pending.page,
                     '[data-testid="pairing-page"]',
                     `${state}-${tag}`,
-                    { inactive: ["Copy", "Share link", "Reset link"] },
+                    {
+                        inactive: [
+                            "Copy",
+                            "Share link",
+                            "Reset link",
+                            TEXT.revealQr,
+                        ],
+                    },
                 );
                 await pending.page.screenshot({
                     path: join(output, `${state}-${tag}.png`),
@@ -353,11 +499,28 @@ try {
                 await pending.context.close();
             }
 
-            // --- Running: the confirm states the restart --------------------
-            const running = await labPage(browser, {
+            // --- Running, nobody connected: no restart sentence -------------
+            const idle = await labPage(browser, {
                 width,
                 skin,
                 params: { pairingRunning: "1" },
+            });
+            await openConfirm(idle.page);
+            assert.equal(
+                await dialogBody(idle.page),
+                `${TEXT.confirmTitle} ${TEXT.confirmBody}`,
+                `${tag}: running without peers has no restart sentence`,
+            );
+            await idle.page.screenshot({
+                path: join(output, `confirm-running-idle-${tag}.png`),
+            });
+            await idle.context.close();
+
+            // --- Running with peers: the confirm states the restart ---------
+            const running = await labPage(browser, {
+                width,
+                skin,
+                params: { pairingRunning: "1", pairingPersonalPeers: "1" },
             });
             await openConfirm(running.page);
             assert.equal(
@@ -467,6 +630,11 @@ try {
             // --- Success: new acknowledged link, notice and toast -----------
             const success = await labPage(browser, { width, skin });
             const old = await linkText(success.page);
+            await revealQr(success.page, "pairing-page", `pre-reset-${tag}`);
+            const oldMatrix = await renderedQrMatrix(
+                success.page,
+                "pairing-page",
+            );
             await openConfirm(success.page);
             await success.page.getByTestId("pairing-reset-confirm").click();
             await success.page
@@ -480,6 +648,12 @@ try {
                 .getByText(TEXT.notice, { exact: true })
                 .waitFor();
             assert.notEqual(await linkText(success.page), old);
+            // The reveal collapsed with the reset: the old code is gone.
+            await assertQrHidden(
+                success.page,
+                "pairing-page",
+                `post-reset-${tag}`,
+            );
             assert.equal(
                 await success.page
                     .getByText(TEXT.intro, { exact: true })
@@ -494,12 +668,145 @@ try {
             await success.page.screenshot({
                 path: join(output, `success-${tag}.png`),
             });
+            await revealQr(success.page, "pairing-page", `new-qr-${tag}`);
+            await success.page.getByTestId("pairing-page-copy").click();
+            const newLink = await success.page.evaluate(() =>
+                navigator.clipboard.readText(),
+            );
+            const newMatrix = await assertQrEncodes(
+                success.page,
+                "pairing-page",
+                newLink,
+                `new-${tag}`,
+            );
+            assert.notDeepEqual(newMatrix, oldMatrix, `${tag}: new QR`);
             assert.deepEqual(success.errors, []);
             await success.context.close();
             report.states.push(tag);
             console.log(`PASS: Personal Pairing lab ${tag}`);
         }
     }
+
+    // --- Home pairing modal: QR gate, fit at 80% with pinned actions ------
+    for (const [width, height] of [
+        [320, 640],
+        [320, 844],
+        [390, 844],
+        [1280, 844],
+    ]) {
+        for (const skin of SKINS) {
+            const tag = `${width}x${height}-${skin}`;
+            const lab = await labPage(browser, {
+                width,
+                height,
+                skin,
+                params: { pairingSurface: "modal" },
+            });
+            const { page } = lab;
+            const modal = page.getByTestId("pairing-modal");
+            await modal.waitFor();
+            await page.waitForTimeout(450);
+            await assertQrHidden(page, "pairing-modal", `modal-${tag}`);
+            await assertTargets(page, ["pairing-modal-qr-reveal"], tag);
+            await apca(page, '[data-testid="pairing-modal"]', `modal-${tag}`);
+            await page.screenshot({
+                path: join(output, `modal-qr-hidden-${tag}.png`),
+            });
+
+            await revealQr(page, "pairing-modal", `modal-${tag}`);
+            await page.getByTestId("pairing-modal-copy").click();
+            await page
+                .getByText(TEXT.copiedToast, { exact: true })
+                .first()
+                .waitFor();
+            const link = await page.evaluate(() =>
+                navigator.clipboard.readText(),
+            );
+            await assertQrEncodes(page, "pairing-modal", link, `modal-${tag}`);
+            // Open the language list too: the tallest content still fits.
+            await page.getByTestId("pairing-modal-language").click();
+            await page.getByTestId("pairing-language-vi").waitFor();
+            await page.waitForTimeout(300);
+            const panel = await modal.boundingBox();
+            assert(
+                panel.height <= height * 0.8 + 1,
+                `${tag}: panel capped at 80% height (${panel.height})`,
+            );
+            const actions = await page
+                .getByTestId("pairing-modal-actions")
+                .boundingBox();
+            for (const id of ["pairing-modal-copy", "pairing-modal-share"]) {
+                const box = await page.getByTestId(id).boundingBox();
+                assert(
+                    box.y >= panel.y &&
+                        box.y + box.height <= panel.y + panel.height + 0.5 &&
+                        box.y + box.height <= height,
+                    `${tag}: ${id} stays pinned and visible`,
+                );
+            }
+            const code = page.getByTestId("pairing-modal-qr-code");
+            await code.scrollIntoViewIfNeeded();
+            await page.waitForTimeout(150);
+            const codeBox = await code.boundingBox();
+            assert(
+                codeBox.y >= panel.y - 0.5 &&
+                    codeBox.y + codeBox.height <= actions.y + 0.5,
+                `${tag}: revealed QR scrolls fully into view above the actions`,
+            );
+            assert(
+                codeBox.x >= panel.x &&
+                    codeBox.x + codeBox.width <= panel.x + panel.width,
+                `${tag}: QR inside the panel width`,
+            );
+            report.geometry.push({
+                state: `modal-qr-${tag}`,
+                panel,
+                actions,
+                qr: codeBox,
+            });
+            await assertNoHorizontalOverflow(page, `modal-${tag}`);
+            await page.screenshot({
+                path: join(output, `modal-qr-revealed-${tag}.png`),
+            });
+            assert.deepEqual(lab.errors, []);
+            await lab.context.close();
+        }
+    }
+    for (const skin of SKINS) {
+        for (const state of ["applying", "unavailable"]) {
+            const lab = await labPage(browser, {
+                width: 320,
+                height: 640,
+                skin,
+                params: { pairingSurface: "modal", pairingState: state },
+            });
+            await lab.page.getByTestId("pairing-modal").waitFor();
+            await lab.page.waitForTimeout(450);
+            await assertQrHidden(lab.page, "pairing-modal", `modal-${state}`, {
+                enabled: false,
+            });
+            await lab.page
+                .getByTestId("pairing-modal-qr-reveal")
+                .click({ force: true });
+            await lab.page.waitForTimeout(200);
+            assert.equal(
+                await lab.page.getByTestId("pairing-modal-qr-code").count(),
+                0,
+                `modal ${state}: never reveals the QR`,
+            );
+            await apca(
+                lab.page,
+                '[data-testid="pairing-modal"]',
+                `modal-${state}-320-${skin}`,
+                { inactive: ["Copy", "Share link", TEXT.revealQr] },
+            );
+            await lab.page.screenshot({
+                path: join(output, `modal-${state}-320x640-${skin}.png`),
+            });
+            await lab.context.close();
+        }
+    }
+    console.log("PASS: pairing modal QR gate and fit");
 
     // --- Other failure copy and the hosted wrapper link ------------------
     for (const [outcome, text] of [
@@ -532,7 +839,11 @@ try {
             const lab = await labPage(browser, {
                 width: 390,
                 skin,
-                params: { pairingScope: scope, pairingRunning: running },
+                params: {
+                    pairingScope: scope,
+                    pairingRunning: running,
+                    pairingPublicPeers: "2",
+                },
             });
             await openConfirm(lab.page);
             assert.equal(await dialogBody(lab.page), expected, `${scope} body`);
@@ -559,6 +870,13 @@ try {
         /^pairing\.example\.test\/pair\//,
         "wrapper link shown without scheme",
     );
+    await wrapper.page.getByTestId("pairing-page-copy").click();
+    const wrapperLink = await wrapper.page.evaluate(() =>
+        navigator.clipboard.readText(),
+    );
+    assert.match(wrapperLink, /^https:\/\/pairing\.example\.test\/pair\//);
+    await revealQr(wrapper.page, "pairing-page", "wrapper");
+    await assertQrEncodes(wrapper.page, "pairing-page", wrapperLink, "wrapper");
     await wrapper.context.close();
     console.log("PASS: failure copy and wrapper link");
 

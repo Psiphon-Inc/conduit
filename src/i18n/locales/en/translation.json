@@ -1409,7 +1409,19 @@
     },
     "PAIRING_RESET_RESTART_NOTE_I18N": {
         "string": "Your station is on, so it will restart with the new link. Anyone connected right now will be disconnected.",
-        "developer_comment": "Added to the reset confirmation when the local station is running: applying a new pairing identity restarts it."
+        "developer_comment": "Added to the reset confirmation only while the local station is running with people connected to it: applying a new pairing identity restarts the station and disconnects them."
+    },
+    "PAIRING_QR_ACCESSIBILITY_I18N": {
+        "string": "QR code of your pairing link",
+        "developer_comment": "Screen reader name of the revealed QR code that encodes the user's personal pairing link."
+    },
+    "HIDE_QR_ACCESSIBILITY_HINT_I18N": {
+        "string": "Hides the QR code",
+        "developer_comment": "Screen reader hint on a revealed QR code: activating it hides the code again."
+    },
+    "PAIRING_QR_TOO_LONG_I18N": {
+        "string": "This link is too long for a QR code. Use Copy or Share link instead.",
+        "developer_comment": "Shown instead of the pairing QR code when the link (which includes the station name) is too long to encode."
     },
     "PAIRING_RESET_DONE_TOAST_I18N": {
         "string": "New pairing link ready",

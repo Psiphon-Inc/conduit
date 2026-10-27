@@ -26,6 +26,8 @@ import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     QUERYKEY_CONDUIT_NAME,
+    QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS,
+    QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS,
     QUERYKEY_INPROXY_STATUS,
 } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
@@ -97,12 +99,27 @@ interface Props {
     readonly reset: (attempt: PersonalPairingResetAttempt) => Promise<void>;
 }
 
-async function mount(props: Props, status: string = "STOPPED") {
+async function mount(
+    props: Props,
+    status: string = "STOPPED",
+    peers: { readonly public: number; readonly personal: number } = {
+        public: 0,
+        personal: 0,
+    },
+) {
     const client = new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     });
     client.setQueryData([QUERYKEY_CONDUIT_NAME], "Dave’s Conduit");
     client.setQueryData([QUERYKEY_INPROXY_STATUS], status);
+    client.setQueryData(
+        [QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS],
+        peers.public,
+    );
+    client.setQueryData(
+        [QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS],
+        peers.personal,
+    );
     const tree = (next: Props) => (
         <QueryClientProvider client={client}>
             <ToastProvider>
@@ -218,7 +235,7 @@ test("applying/unavailable readback disables Copy, Share and Reset", async () =>
     }
 });
 
-test("reset: nondismissible confirm, restart note while running, failure inline and retryable, success shows the new link, notice and toast", async () => {
+test("reset: nondismissible confirm, restart note while running with peers, failure inline and retryable, success shows the new link, notice and toast", async () => {
     const attempts: PersonalPairingResetAttempt[] = [];
     let outcome: "fail" | "unconfirmed" | "succeed" = "fail";
     let props: Props;
@@ -237,6 +254,7 @@ test("reset: nondismissible confirm, restart note while running, failure inline 
             },
         }),
         "RUNNING",
+        { public: 0, personal: 1 },
     );
     try {
         await act(async () =>
@@ -358,25 +376,49 @@ test.each([
     [
         "device-and-account",
         "RUNNING",
+        { public: 2, personal: 0 },
         [
             en.PAIRING_RESET_CONFIRM_BODY_I18N.string,
             en.PAIRING_RESET_CLOUD_NOTE_I18N.string,
             en.PAIRING_RESET_RESTART_NOTE_I18N.string,
         ],
     ],
+    // Running with nobody connected: the confirm stays, without the restart sentence.
+    [
+        "device-and-account",
+        "RUNNING",
+        { public: 0, personal: 0 },
+        [
+            en.PAIRING_RESET_CONFIRM_BODY_I18N.string,
+            en.PAIRING_RESET_CLOUD_NOTE_I18N.string,
+        ],
+    ],
+    [
+        "device",
+        "RUNNING",
+        { public: 0, personal: 0 },
+        [en.PAIRING_RESET_CONFIRM_BODY_I18N.string],
+    ],
+    // Stale gauges after a stop never claim a restart.
     [
         "device-and-account",
         "STOPPED",
+        { public: 1, personal: 1 },
         [
             en.PAIRING_RESET_CONFIRM_BODY_I18N.string,
             en.PAIRING_RESET_CLOUD_NOTE_I18N.string,
         ],
     ],
     // Hosted only: the old link stops once the Cloud station is updated, not immediately.
-    ["account", "UNKNOWN", [en.PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N.string]],
+    [
+        "account",
+        "RUNNING",
+        { public: 1, personal: 1 },
+        [en.PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N.string],
+    ],
 ] as const)(
-    "the %s confirm body says what the reset changes (%s)",
-    async (resetScope, status, parts) => {
+    "the %s confirm body says what the reset changes (%s, %o)",
+    async (resetScope, status, peers, parts) => {
         const h = await mount(
             {
                 personalCompartmentId: OLD,
@@ -385,6 +427,7 @@ test.each([
                 reset: async () => {},
             },
             status,
+            peers,
         );
         try {
             await act(async () =>

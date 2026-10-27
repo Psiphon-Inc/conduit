@@ -18,7 +18,7 @@
  */
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
@@ -29,6 +29,7 @@ import {
     MorphModalPanel,
 } from "@/src/components/home/MorphModalPanel";
 import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
+import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
 import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 
@@ -39,7 +40,10 @@ import { useControlInteraction } from "@/src/components/ui/controlInteraction";
  * unavailable disables Copy and Share. Copy/Share/language come from the
  * shared `usePairingShare` owner, also used by the Personal Pairing page.
  * Link reset is only offered on that page, never here. The language
- * picker expands inline so no second app modal is stacked.
+ * picker expands inline so no second app modal is stacked. The link's QR sits
+ * behind the shared “Reveal QR” gate (`PairingQR`), disabled with Copy/Share.
+ * It follows the name/language rows so those keep their place; the actions
+ * stay pinned and the content scrolls above 80% height.
  */
 export function PersonalPairingShareModal({
     personalCompartmentId,
@@ -55,6 +59,9 @@ export function PersonalPairingShareModal({
     const { closeModal } = useModal();
     const pairing = usePairingShare({ personalCompartmentId, wrapperBaseUrl });
     const [languagesOpen, setLanguagesOpen] = React.useState(false);
+    const win = useWindowDimensions();
+    // Panel: 16px screen margin each side, 24px padding each side.
+    const qrSize = pairingQRSize(win.width - 80, 200);
 
     const textStyle = {
         fontFamily: "JuraMedium",
@@ -249,6 +256,11 @@ export function PersonalPairingShareModal({
                             />
                         ) : null}
                     </View>
+                    <PairingQR
+                        link={pairing.link}
+                        size={qrSize}
+                        testID="pairing-modal"
+                    />
                     {personalCompartmentId == null ? (
                         <Text
                             testID="pairing-modal-unavailable"

@@ -18,7 +18,7 @@
  */
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
@@ -30,11 +30,13 @@ import {
     PairingLinkIcon,
 } from "@/src/components/pairing/PairingChrome";
 import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
+import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
 import { usePairingResetConfirmation } from "@/src/components/pairing/PairingResetConfirm";
 import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { Button } from "@/src/components/ui/Button";
 import { useToast } from "@/src/components/ui/Toast";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import type {
     PersonalPairingResetAttempt,
     PersonalPairingResetScope,
@@ -43,8 +45,8 @@ import { previewPairingLink } from "@/src/pairing/token";
 
 /**
  * Personal Pairing sub-page (Figma `1440:8584`; flow `1406:21585` lane 2):
- * link + Copy, details (Sharing from, Send link in), Share link, and Reset
- * link last. Data comes from the shared pairing owner: the acknowledged
+ * link + Copy and its QR behind the shared “Reveal QR” gate (`PairingQR`),
+ * details (Sharing from, Send link in), Share link, and Reset link last. Data comes from the shared pairing owner: the acknowledged
  * `personalCompartmentId` (null disables Copy/Share/Reset) and `reset`,
  * which resolves only when the new link is acknowledged. The route adapter
  * is `PersonalPairingPage`; the visual lab passes fixtures.
@@ -69,6 +71,12 @@ export function PersonalPairingScreen({
     const [languagesOpen, setLanguagesOpen] = React.useState(false);
     const [resetDone, setResetDone] = React.useState(false);
     const resetButton = React.useRef<View>(null);
+    const win = useWindowDimensions();
+    // Page padding 16 and link group padding 12, each side, in the 600 clamp.
+    const qrSize = pairingQRSize(
+        Math.min(win.width, APP_MAX_CONTENT_WIDTH) - 56,
+        220,
+    );
     const { confirmReset } = usePairingResetConfirmation({
         reset,
         scope: resetScope,
@@ -171,6 +179,19 @@ export function PersonalPairingScreen({
                             )}
                             disabled={!pairing.canShare}
                             onPress={() => void pairing.copy()}
+                        />
+                    </View>
+                    <View
+                        style={{
+                            height: 1,
+                            backgroundColor: skin.home.divider,
+                        }}
+                    />
+                    <View style={{ paddingTop: 12, paddingBottom: 8 }}>
+                        <PairingQR
+                            link={pairing.link}
+                            size={qrSize}
+                            testID="pairing-page"
                         />
                     </View>
                 </AccountGroup>
