@@ -29,10 +29,6 @@ import {
 import { useAppearanceStyles } from "@/src/appearance/AppAppearance";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
-import {
-    StationSettings,
-    useStationSettingsModel,
-} from "@/src/components/home/StationSettings";
 import { useDiagnosticsAction } from "@/src/components/settings/DiagnosticsConfirmModal";
 import {
     SettingsGroup,
@@ -49,6 +45,7 @@ import {
     SoundEffectsRow,
     StationNameRow,
 } from "@/src/components/settings/SettingsSections";
+import { ThisDeviceSettingsGroup } from "@/src/components/settings/ThisDeviceSettingsGroup";
 import {
     MORE_INFO_HREF,
     QUIET_HOURS_HREF,
@@ -57,42 +54,6 @@ import { APPLE_STANDARD_EULA_URL, TERMS_OF_USE_URL } from "@/src/constants";
 import { useInproxyContext } from "@/src/inproxy/context";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
-
-// ---------------------------------------------------------------------------
-// This Device (Android) — the same `StationSettings` component Home's This
-// Device card renders: grouped sliders, Speed per peer, Quiet hours row,
-// next-start hint and runtime notice; auto-apply on release, no Save.
-// ---------------------------------------------------------------------------
-
-/** Settings › This Device: Home's Station settings in a Settings glass card. */
-export function ThisDeviceSettingsGroup({
-    scrollRef,
-    onOpenQuietHours,
-}: {
-    readonly scrollRef: React.RefObject<any>;
-    readonly onOpenQuietHours: () => void;
-}) {
-    const { t } = useTranslation();
-    const model = useStationSettingsModel();
-    return (
-        <SettingsGroup
-            heading={t("HOME_THIS_DEVICE_I18N.string")}
-            testID="settings-local-station"
-        >
-            <View style={{ paddingHorizontal: 5, paddingVertical: 6 }}>
-                <StationSettings
-                    controls={model.controls}
-                    quietHours={model.quietHours}
-                    onOpenQuietHours={onOpenQuietHours}
-                    notice={model.notice}
-                    onRetry={model.onRetry}
-                    scrollRef={scrollRef}
-                    leadingDivider={false}
-                />
-            </View>
-        </SettingsGroup>
-    );
-}
 
 /** Restart consent for Settings' This Device edits while Settings is focused. */
 function SettingsRestartConsent() {

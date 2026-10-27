@@ -1486,10 +1486,6 @@
         "string": "Your Conduit Cloud account needs a station name, so your current name will be kept.",
         "developer_comment": "Shown on the Station name page when a signed-in user empties the field."
     },
-    "SETTINGS_LOCAL_STATION_DESCRIPTION_I18N": {
-        "string": "Quiet hours and the limits this device uses",
-        "developer_comment": "Secondary text of the Station settings disclosure in Settings (Android)."
-    },
     "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
         "string": "Send diagnostic info?",
         "developer_comment": "Title of the confirmation before sending diagnostic logs to Psiphon."

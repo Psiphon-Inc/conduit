@@ -10,10 +10,12 @@ import { palette } from "@/src/styles";
 
 /**
  * Reusable restart consent; pending work blocks duplicate confirmation and
- * cancellation. `screen` is the Settings full-screen form with its buttons;
- * `dialog` renders only the title and explanation for a centred modal panel
- * (Home release-to-apply controls), whose buttons are
+ * cancellation. `dialog` renders only the title and explanation for the
+ * shared centred modal panel (`HomeRestartConfirmation`, used by Home,
+ * Settings and Quiet hours since ), whose buttons are
  * `RestartConfirmationDialogActions` in the panel's pinned `actions`.
+ * `screen` is the former Settings full-screen form, no longer used by a
+ * screen; kept with its buttons for compatibility.
  */
 export function RestartConfirmation(
     props:

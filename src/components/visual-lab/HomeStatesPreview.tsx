@@ -76,7 +76,8 @@ import {
  * reconciles to LIVE), `homeCloud=none|owned|signed-out`,
  * `homePromotion=visible|dismissed`, `homeExpanded=this-device|cloud|none`,
  * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`,
- * `homeLoadFailed=1`.
+ * `homeLoadFailed=1`, `homePeers=<n>` (running fixture's connected peers,
+ * default 22 = 18 Public + 4 Personal; `0` releases restart without a prompt).
  */
 export function HomeStatesPreview({
     initialSkin,
@@ -104,17 +105,18 @@ export function HomeStatesPreview({
             running ? "RUNNING" : "STOPPED",
         );
         created.setQueryData([QUERYKEY_INPROXY_ACTIVITY_STATS_READY], running);
+        const personal = running ? Math.min(4, params.peers) : 0;
         created.setQueryData(
             [QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS],
-            running ? 18 : 0,
+            running ? params.peers - personal : 0,
         );
         created.setQueryData(
             [QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS],
-            running ? 4 : 0,
+            personal,
         );
         created.setQueryData(
             [QUERYKEY_INPROXY_CURRENT_CONNECTED_CLIENTS],
-            running ? 22 : 0,
+            running ? params.peers : 0,
         );
         return created;
     });
@@ -165,6 +167,9 @@ export function HomeStatesPreview({
         created.replaceBaseline(base, { persisted: !params.runningHint });
         if (params.loadFailed) created.storageLoadFailed();
         created.observe(params.station === "on" ? "RUNNING" : "STOPPED", null);
+        created.observeConnectedPeers(
+            params.station === "on" ? params.peers : null,
+        );
         return created;
     });
     React.useEffect(() => () => client.clear(), [client]);
@@ -210,6 +215,7 @@ interface HomeLabParams {
     readonly quietHours: boolean;
     readonly runningHint: boolean;
     readonly loadFailed: boolean;
+    readonly peers: number;
 }
 
 function readParams(): HomeLabParams {
@@ -246,6 +252,12 @@ function readParams(): HomeLabParams {
         quietHours: search.get("homeQuietHours") === "1",
         runningHint: search.get("homeRunningHint") === "1",
         loadFailed: search.get("homeLoadFailed") === "1",
+        peers: (() => {
+            const value = Number(search.get("homePeers") ?? "22");
+            return Number.isFinite(value) && value >= 0
+                ? Math.floor(value)
+                : 22;
+        })(),
     };
 }
 
@@ -288,6 +300,7 @@ function HomeStatesContent({
         client.setQueryData([QUERYKEY_INPROXY_STATUS], next);
         client.setQueryData([QUERYKEY_INPROXY_ACTIVITY_STATS_READY], running);
         owner.observe(next);
+        owner.observeConnectedPeers(running ? params.peers : null);
         setStatus(next);
     };
     const station = useOptimisticStationSwitch({
@@ -440,9 +453,7 @@ function HomeStatesContent({
                                 onToggle={() => cards.toggle("this-device")}
                                 focused
                                 onOpenQuietHours={() =>
-                                    showToast(
-                                        "Lab: opens Settings › Quiet hours",
-                                    )
+                                    showToast("Lab: opens the Quiet hours page")
                                 }
                                 scrollRef={scrollRef}
                                 initialSettingsOpen={params.settings}

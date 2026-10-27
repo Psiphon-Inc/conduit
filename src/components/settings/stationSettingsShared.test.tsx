@@ -4,15 +4,13 @@ import { createRef, useState } from "react";
 import { AppState, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
-import {
-    ConduitSettings,
-    ThisDeviceSettingsGroup,
-} from "@/src/components/ConduitSettings";
+import { ConduitSettings } from "@/src/components/ConduitSettings";
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { StationSettings } from "@/src/components/home/StationSettings";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
 import { QuietHoursEditor } from "@/src/components/settings/QuietHoursEditor";
+import { ThisDeviceSettingsGroup } from "@/src/components/settings/ThisDeviceSettingsGroup";
 import {
     QUIET_HOURS_FROM_HOME_HREF,
     QUIET_HOURS_HREF,

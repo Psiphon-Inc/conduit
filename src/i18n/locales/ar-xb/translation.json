@@ -1166,9 +1166,6 @@
     "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
         "string": "‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɐɔɔonuʇ‬ ‮uǝǝps‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮uɐɯǝ‬, ‮so‬ ‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮uɐɯǝ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮ʞǝdʇ‬."
     },
-    "SETTINGS_LOCAL_STATION_DESCRIPTION_I18N": {
-        "string": "‮Ònıǝʇ‬ ‮ɥonɹs‬ ‮ɐup‬ ‮ʇɥǝ‬ ‮ʅıɯıʇs‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬ ‮nsǝs‬"
-    },
     "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
         "string": "‮Sǝup‬ ‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬?"
     },
