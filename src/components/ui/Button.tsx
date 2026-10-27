@@ -5,7 +5,14 @@ import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 import { palette, sharedStyles } from "@/src/styles";
 
-/** Accessible action button; loading prevents duplicate submission without hiding its label. */
+/**
+ * Accessible action button; loading prevents duplicate submission without
+ * hiding its label. `destructive` is the Figma “Danger” style (`1182:522`):
+ * 48px, radius 12, 1.5px danger outline and danger label, no fill, using the
+ * opaque APCA-checked `skin.home.errorText` in every state (the earlier
+ * filled red variant measured Lc 71). Loading keeps the danger paint;
+ * disabled adds a dashed outline like disabled Primary.
+ */
 export function Button({
     label,
     onPress,
@@ -27,16 +34,22 @@ export function Button({
     );
     const reducedMotion = useReducedMotionPreference();
     const blocked = disabled || loading;
-    const filled = variant === "primary" || variant === "destructive";
-    const text = blocked ? skin.text : filled ? palette.white : skin.text;
-    const background = blocked
-        ? variant === "primary"
-            ? skin.disabledPrimarySurface
-            : skin.controlSurface
-        : variant === "primary"
-          ? skin.action
-          : variant === "destructive"
-            ? palette.redShade2
+    const danger = variant === "destructive";
+    const text = danger
+        ? skin.home.errorText
+        : blocked
+          ? skin.text
+          : variant === "primary"
+            ? palette.white
+            : skin.text;
+    const background = danger
+        ? "transparent"
+        : blocked
+          ? variant === "primary"
+              ? skin.disabledPrimarySurface
+              : skin.controlSurface
+          : variant === "primary"
+            ? skin.action
             : variant === "secondary"
               ? skin.controlSurface
               : "transparent";
@@ -63,14 +76,19 @@ export function Button({
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
-                    backgroundColor: background,
-                    borderWidth: hovered || pressed ? 2 : 1,
+                    backgroundColor:
+                        danger && !blocked && pressed
+                            ? skin.bottomNav.pressed
+                            : danger && !blocked && hovered
+                              ? skin.bottomNav.hover
+                              : background,
+                    borderWidth: hovered || pressed ? 2 : danger ? 1.5 : 1,
                     borderStyle:
-                        disabled && variant === "primary" ? "dashed" : "solid",
-                    borderColor:
-                        variant === "destructive" && !blocked
-                            ? palette.redShade2
-                            : skin.accent,
+                        disabled &&
+                        (variant === "primary" || variant === "destructive")
+                            ? "dashed"
+                            : "solid",
+                    borderColor: danger ? skin.home.errorText : skin.accent,
                 },
                 focusStyle,
             ]}

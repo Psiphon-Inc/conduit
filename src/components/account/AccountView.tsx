@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { AccountHeader } from "@/src/components/account/AccountHeader";
 import { AccountGroup, AccountRow } from "@/src/components/account/AccountRows";
 import {
     type AccountSubscriptionChip,
@@ -11,6 +10,7 @@ import {
     accountMonogram,
     signInMethodKey,
 } from "@/src/components/account/accountModel";
+import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import type { HostedAccountSignInMethod } from "@/src/hosted/auth/accountIdentity";
 
 export interface AccountSubscriptionAction {
@@ -63,7 +63,18 @@ export function AccountView({
             testID={signedIn ? "account-signed-in" : "account-signed-out"}
             style={{ gap: 8, paddingHorizontal: 16, paddingTop: 8 }}
         >
-            <AccountHeader title={t("ACCOUNT_I18N.string")} />
+            <ScreenHeader
+                variant="subpage"
+                title={t("ACCOUNT_I18N.string")}
+                back={{
+                    label: t("SETTINGS_I18N.string"),
+                    accessibilityLabel: t(
+                        "ACCOUNT_BACK_ACCESSIBILITY_I18N.string",
+                    ),
+                    fallbackHref: "/(app)/settings",
+                    testID: "account-back",
+                }}
+            />
             <View style={{ gap: 20 }}>
                 {signedIn ? (
                     <SignedInGroups model={signedIn} />

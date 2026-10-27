@@ -412,3 +412,87 @@ test("Android modal consumes hardware Back without dismissing a pending action",
         subscribed.mockRestore();
     }
 });
+
+test.each(["current", "classic-dark"] as const)(
+    "destructive is the Danger outline with opaque danger text in %s, also while loading",
+    async (skinId) => {
+        const renderer = await render(
+            <AppSkinPreview skinId={skinId}>
+                <Button
+                    label="Delete"
+                    variant="destructive"
+                    onPress={() => {}}
+                />
+            </AppSkinPreview>,
+        );
+        const danger = APP_SKINS[skinId].home.errorText;
+        const paint = () => {
+            const [button] = controls(renderer);
+            return {
+                style: button.props.style({ pressed: false })[0],
+                text: renderer.root.findAllByType(Text)[0].props.style[1].color,
+            };
+        };
+        expect(paint().style).toMatchObject({
+            backgroundColor: "transparent",
+            borderColor: danger,
+            borderWidth: 1.5,
+            borderRadius: 12,
+            minHeight: 48,
+        });
+        expect(paint().text).toBe(danger);
+        await act(async () =>
+            renderer.update(
+                <AppSkinPreview skinId={skinId}>
+                    <Button
+                        label="Delete"
+                        variant="destructive"
+                        loading
+                        onPress={() => {}}
+                    />
+                </AppSkinPreview>,
+            ),
+        );
+        expect(paint().style.borderColor).toBe(danger);
+        expect(paint().text).toBe(danger);
+    },
+);
+
+test.each([true, false])(
+    "ScreenHeader subpage back row is one labelled 44px control using router history or fallback (%s)",
+    async (canGoBack) => {
+        jest.mocked(router.canGoBack).mockReturnValue(canGoBack);
+        jest.mocked(router.back).mockClear();
+        jest.mocked(router.replace).mockClear();
+        const renderer = await render(
+            <AppSkinPreview skinId="current">
+                <ScreenHeader
+                    variant="subpage"
+                    title="Station name"
+                    back={{
+                        label: "Settings",
+                        accessibilityLabel: "Back to Settings",
+                        fallbackHref: "/settings",
+                        testID: "station-name-back",
+                    }}
+                />
+            </AppSkinPreview>,
+        );
+        const [back] = controls(renderer);
+        expect(back.props.testID).toBe("station-name-back");
+        expect(back.props.accessibilityLabel).toBe("Back to Settings");
+        expect(back.props.style({ pressed: false })[0].minHeight).toBe(44);
+        const texts = renderer.root
+            .findAllByType(Text)
+            .map((node) => node.props.children);
+        expect(texts).toEqual(["Settings", "Station name"]);
+        expect(
+            renderer.root.findByProps({ accessibilityRole: "header" }).props
+                .style.color,
+        ).toBe(APP_SKINS.current.home.text);
+        await act(async () => back.props.onPress());
+        expect(router.back).toHaveBeenCalledTimes(canGoBack ? 1 : 0);
+        if (!canGoBack)
+            expect(router.replace).toHaveBeenCalledWith("/settings");
+    },
+);

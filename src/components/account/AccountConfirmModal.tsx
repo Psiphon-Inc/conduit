@@ -4,7 +4,6 @@ import { Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useModal } from "@/src/components/ModalStore";
-import { AccountDangerButton } from "@/src/components/account/AccountDangerButton";
 import {
     ACCOUNT_MINIMUM_PENDING_MS,
     settleAfterMinimum,
@@ -106,7 +105,8 @@ export function AccountConfirmModal({
             actions={(close) => (
                 <View style={{ gap: 10, paddingTop: 8 }}>
                     {confirmVariant === "danger" ? (
-                        <AccountDangerButton
+                        <Button
+                            variant="destructive"
                             testID={confirmTestID}
                             label={confirmLabel}
                             loading={pending}
