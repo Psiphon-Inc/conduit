@@ -86,10 +86,23 @@ it("keeps drag callbacks separate from release, and restores the controlled prev
         await act(async () => {
             gesture().handlers.onFinalize({});
         });
+        // Finger release must keep the committed value, not the stale echo (9).
         await act(async () => {
             gesture().handlers.onEnd({}, true);
         });
-        expect(commits).toEqual([5, 2, 11, 9]);
+        expect(commits).toEqual([5, 2, 11, 11]);
+        // The commit's own echo, then a later controlled restore (e.g. cancel),
+        // still synchronize the thumb outside a drag.
+        await act(async () => {
+            mounted.update(view(11));
+        });
+        await act(async () => {
+            mounted.update(view(4));
+        });
+        await act(async () => {
+            gesture().handlers.onEnd({}, true);
+        });
+        expect(commits).toEqual([5, 2, 11, 11, 4]);
     } finally {
         await act(async () => {
             mounted.unmount();

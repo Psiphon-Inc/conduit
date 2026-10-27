@@ -155,11 +155,14 @@ export function InproxyProvider({
     const latestPairingRevisionRef = useRef(-1);
     const runtimeSelectionRef = useRef(selectRuntimeParameters);
     runtimeSelectionRef.current = selectRuntimeParameters;
+    const reloadParametersRef = useRef(reloadInproxyParameters);
+    reloadParametersRef.current = reloadInproxyParameters;
     const [runtimeSettings] = useState(
         () =>
             new InproxyRuntimeSettings(inproxyParameters, {
                 select: (params, guard) =>
                     runtimeSelectionRef.current(params, guard),
+                reload: () => reloadParametersRef.current(),
             }),
     );
 
@@ -578,13 +581,22 @@ export function InproxyProvider({
                     persisted: false,
                 });
             }
-            runtimeSettings.selectionFailed();
+            // Release stays blocked until storage is read again, so validated
+            // defaults can never overwrite the user's stored values.
+            runtimeSettings.storageLoadFailed();
             logErrorToDiagnostic(
                 new Error(
-                    "Runtime settings load failed; defaults are available for retry",
+                    "Runtime settings load failed; reload storage to retry",
                 ),
             );
         }
+    }
+
+    /** User retry after a storage read failure: read storage again, never write defaults. */
+    function reloadInproxyParameters(): void {
+        runtimeSettings.beginHydration();
+        const revision = ++parameterSelectionRevisionRef.current;
+        void loadInproxyParameters(revision);
     }
 
     async function selectInproxyParameters(
@@ -772,11 +784,13 @@ export function InproxyProvider({
         armedForActivationSoundRef.current =
             lastInproxyStatusRef.current !== "RUNNING";
         const startParameters = nextStartParametersRef.current;
-        if (lastInproxyStatusRef.current === "STOPPED") {
+        // Only a different stored candidate replaces the control baseline; an
+        // equal one keeps any unsaved preview or in-flight stopped edit.
+        if (
+            lastInproxyStatusRef.current === "STOPPED" &&
+            runtimeSettings.adoptStartParameters(startParameters)
+        ) {
             setInproxyParameters(startParameters);
-            runtimeSettings.replaceBaseline(startParameters, {
-                persisted: false,
-            });
         }
         try {
             await ConduitModule.toggleInProxy(startParameters);

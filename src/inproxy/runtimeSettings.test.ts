@@ -433,3 +433,56 @@ it("ignores an old rejection after a newer edit is queued", async () => {
         desired: { maxClients: 4 },
     });
 });
+
+it("adopts a different start candidate but keeps the preview when the candidate is unchanged", () => {
+    const h = harness("STOPPED");
+    h.owner.stage({ maxClients: 9 });
+    expect(h.owner.adoptStartParameters({ ...parameters })).toBe(false);
+    expect(h.owner.getSnapshot()).toMatchObject({
+        desired: { maxClients: 9 },
+        dirty: true,
+    });
+    expect(h.owner.adoptStartParameters({ ...parameters, maxClients: 4 })).toBe(
+        true,
+    );
+    expect(h.owner.getSnapshot()).toMatchObject({
+        baseline: { maxClients: 4 },
+        desired: { maxClients: 4 },
+        dirty: false,
+    });
+    expect(h.persisted).toEqual([]);
+    expect(h.dispatched).toEqual([]);
+});
+
+it("blocks release after a storage read failure until reload succeeds", async () => {
+    const reloads: string[] = [];
+    const owner = new InproxyRuntimeSettings(parameters, {
+        async select() {
+            reloads.push("select");
+            return "dispatched";
+        },
+        reload: () => reloads.push("reload"),
+    });
+    owner.replaceBaseline(parameters, { persisted: false });
+    owner.observe("STOPPED", null);
+    owner.storageLoadFailed();
+    expect(owner.getSnapshot()).toMatchObject({
+        error: "load-failed",
+        phase: "failed",
+    });
+    expect(owner.release({ maxClients: 3 })).toBe("not-ready");
+    owner.cancel();
+    expect(owner.getSnapshot().error).toBe("load-failed");
+    owner.reload();
+    expect(reloads).toEqual(["reload"]);
+    owner.replaceBaseline({ ...parameters, maxClients: 6 });
+    expect(owner.getSnapshot()).toMatchObject({
+        error: null,
+        baseline: { maxClients: 6 },
+    });
+    owner.reload();
+    expect(reloads).toEqual(["reload"]);
+    expect(owner.release({ maxClients: 3 })).toBe("queued");
+    await flush();
+    expect(reloads).toEqual(["reload", "select"]);
+});

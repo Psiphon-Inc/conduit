@@ -32,6 +32,8 @@ export interface RuntimeSettingsSelection {
         params: InproxyParameters,
         guard: RuntimeSelectionGuard,
     ): Promise<RuntimeDispatchResult>;
+    /** Re-read stored settings after a storage read failure; never writes defaults. */
+    reload?(): void;
 }
 
 /** Outcomes of a release/Save or confirm; queued never means applied. */
@@ -56,7 +58,17 @@ export interface RuntimeSettingsSnapshot {
         | "applying"
         | "dispatched"
         | "failed";
-    readonly error: "invalid" | "selection-failed" | "restart-failed" | null;
+    /**
+     * `load-failed`: stored settings could not be read. Controls show validated
+     * defaults, but release is blocked (so defaults never overwrite storage)
+     * until `reload()` reads storage successfully.
+     */
+    readonly error:
+        | "invalid"
+        | "selection-failed"
+        | "restart-failed"
+        | "load-failed"
+        | null;
     readonly station: InproxyStatusEnum;
     readonly observedPairing: Readonly<PairingConfiguration> | null;
     readonly ready: boolean;
@@ -99,7 +111,11 @@ export class InproxyRuntimeSettings {
     private active: RuntimeEdit | null = null;
     private latestPairingRevision = -1;
     private disposed = false;
-    private applyError: "selection-failed" | "restart-failed" | null = null;
+    private applyError:
+        | "selection-failed"
+        | "restart-failed"
+        | "load-failed"
+        | null = null;
 
     constructor(
         parameters: InproxyParameters,
@@ -170,6 +186,38 @@ export class InproxyRuntimeSettings {
         });
     }
 
+    /**
+     * Starting from STOPPED adopts the stored next-start candidate as the
+     * control baseline. When it equals the current configuration (including
+     * identity) nothing is replaced, so an unsaved preview or in-flight stopped
+     * edit survives the start. Returns whether the baseline was replaced.
+     */
+    adoptStartParameters(params: InproxyParameters): boolean {
+        if (
+            sameRuntimeValues(runtimeValues(params), this.snapshot.baseline) &&
+            params.privateKey === this.parameters.privateKey &&
+            params.personalCompartmentId ===
+                this.parameters.personalCompartmentId
+        )
+            return false;
+        this.replaceBaseline(params, { persisted: false });
+        return true;
+    }
+
+    /** Stored settings could not be read: block release until a reload succeeds. */
+    storageLoadFailed(): void {
+        ++this.version;
+        this.pending = null;
+        this.applyError = "load-failed";
+        this.publish({ phase: "failed", error: this.applyError });
+    }
+
+    /** Retry reading storage after `load-failed`; a successful load replaces the baseline. */
+    reload(): void {
+        if (this.applyError !== "load-failed") return;
+        this.selection.reload?.();
+    }
+
     /** Block edits while identity or stored parameters are loading; old consent must not carry over. */
     beginHydration(): void {
         ++this.version;
@@ -194,7 +242,8 @@ export class InproxyRuntimeSettings {
 
     /** Release a drag or press Save; unknown/running stations always require explicit consent. */
     release(patch?: Partial<RuntimeSettingsValues>): RuntimeEditResult {
-        if (!this.snapshot.ready) return "not-ready";
+        if (!this.snapshot.ready || this.applyError === "load-failed")
+            return "not-ready";
         const desired = { ...this.snapshot.desired, ...patch };
         if (
             (this.pending &&

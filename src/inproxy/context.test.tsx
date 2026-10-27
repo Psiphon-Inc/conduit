@@ -884,7 +884,7 @@ it("keeps cancelled running controls old while a race-written configuration rema
     }
 });
 
-it("surfaces a storage read failure with a validated default baseline and no automatic write or dispatch", async () => {
+it("surfaces a storage read failure, blocks default writes and reloads storage on retry", async () => {
     await AsyncStorage.clear();
     await AsyncStorage.setItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY, "6");
     const originalGet = jest
@@ -901,7 +901,7 @@ it("surfaces a storage read failure with a validated default baseline and no aut
         expect(h.owner.getSnapshot()).toMatchObject({
             ready: true,
             phase: "failed",
-            error: "selection-failed",
+            error: "load-failed",
             persisted: null,
             baseline: { maxClients: 2, maxPersonalClients: 5 },
         });
@@ -912,9 +912,6 @@ it("surfaces a storage read failure with a validated default baseline and no aut
                 "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
         });
         expect(native.dispatched).toEqual([]);
-        expect(
-            await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
-        ).toBe("6");
         expect(native.diagnostics.join(" ")).toContain(
             "Runtime settings load failed",
         );
@@ -923,20 +920,79 @@ it("surfaces a storage read failure with a validated default baseline and no aut
                 type: "proxyState",
                 data: { status: "STOPPED", networkState: null },
             });
-            expect(h.owner.release()).toBe("queued");
+            // Neither "save again" nor an edit may write the defaults over storage.
+            expect(h.owner.release()).toBe("not-ready");
+            h.owner.stage({ maxClients: 3 });
+            expect(h.owner.release()).toBe("not-ready");
+            h.owner.cancel();
         });
-        expect(h.owner.getSnapshot()).toMatchObject({
-            phase: "dispatched",
-            error: null,
-        });
-        expect(native.dispatched[0]).toEqual(h.context.inproxyParameters);
+        expect(native.dispatched).toEqual([]);
         expect(
             await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
-        ).toBe("2");
+        ).toBe("6");
+        expect(h.owner.getSnapshot().error).toBe("load-failed");
+        await act(async () => {
+            h.owner.reload();
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            ready: true,
+            error: null,
+            baseline: { maxClients: 6 },
+        });
+        expect(h.context.inproxyParameters.maxClients).toBe(6);
+        expect(
+            await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
+        ).toBe("6");
     } finally {
         await h.dispose();
         getItem.mockReset().mockImplementation(originalGet);
         errorLog.mockRestore();
+        await AsyncStorage.clear();
+    }
+});
+
+it("keeps an unsaved stopped preview when the station starts with unchanged parameters", async () => {
+    await AsyncStorage.clear();
+    const native = recordingNativeDispatch();
+    const starts: InproxyParameters[] = [];
+    native.nativeModule.toggleInProxy = async (params) => {
+        starts.push(params);
+    };
+    const h = await mountRuntimeProvider(native.nativeModule);
+    const baseline = h.context.inproxyParameters;
+    try {
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "STOPPED", networkState: null },
+            });
+            h.owner.stage({ maxClients: 7 });
+        });
+        // The Home switch starts the station while the preview is unsaved.
+        await act(async () => {
+            await h.context.toggleInproxy();
+            native.emit({
+                type: "proxyState",
+                data: { status: "RUNNING", networkState: "HAS_INTERNET" },
+            });
+        });
+        expect(starts).toEqual([baseline]);
+        expect(h.owner.getSnapshot()).toMatchObject({
+            baseline: { maxClients: baseline.maxClients },
+            desired: { maxClients: 7 },
+            dirty: true,
+            phase: "editing",
+        });
+        // Releasing it while running now requires restart consent.
+        await act(async () => {
+            expect(h.owner.release()).toBe("confirmation-required");
+            h.owner.cancel();
+        });
+        expect(h.owner.getSnapshot().desired.maxClients).toBe(
+            baseline.maxClients,
+        );
+    } finally {
+        await h.dispose();
         await AsyncStorage.clear();
     }
 });
