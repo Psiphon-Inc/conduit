@@ -43,7 +43,6 @@ import {
 } from "@/src/constants";
 import { TIME_STEPS, formatTimeIndex } from "@/src/inproxy/reducedUsageTime";
 import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
-import type { InproxyParameters } from "@/src/inproxy/types";
 import { lineItemStyle, palette } from "@/src/styles";
 
 interface ReducedUsageWindowProps {
@@ -55,15 +54,25 @@ interface ReducedUsageWindowProps {
     reducedEnabled: SharedValue<boolean>;
     modifiedReducedStartTime: SharedValue<string>;
     modifiedReducedEndTime: SharedValue<string>;
-    inproxyParameters: InproxyParameters;
+    /** Applied (baseline) values the sliders mark changes against. */
+    inproxyParameters: RuntimeSettingsValues;
     stagedParameters?: RuntimeSettingsValues;
     onTimesChange?: () => void;
+    /** Time handle released: the Quiet hours page applies through the owner. */
+    onTimesCommit?: () => void;
     updateReducedMaxClients: (newValue: number) => Promise<void>;
     updateReducedLimitBytesPerSecond: (newValue: number) => Promise<void>;
+    /** Slider released (auto-apply); omitted, the slider only stages. */
+    commitReducedMaxClients?: (newValue: number) => void;
+    commitReducedLimitBytesPerSecond?: (newValue: number) => void;
     scrollRef: React.RefObject<any>;
     ensureReducedWindowDefaults: () => void;
     disableReducedWindow: () => void;
     showSelector: boolean;
+    /** Blocks edits while a change applies or settings could not be loaded. */
+    disabled?: boolean;
+    /** The page already titles itself “Quiet hours”; hide the inline label. */
+    showLabel?: boolean;
 }
 
 function ReducedUsageWindowSelector({
@@ -74,6 +83,8 @@ function ReducedUsageWindowSelector({
     endTime,
     scrollRef,
     onTimesChange,
+    onTimesCommit,
+    disabled = false,
 }: {
     startIndex: SharedValue<number>;
     endIndex: SharedValue<number>;
@@ -82,6 +93,8 @@ function ReducedUsageWindowSelector({
     endTime: SharedValue<string>;
     scrollRef: React.RefObject<any>;
     onTimesChange?: () => void;
+    onTimesCommit?: () => void;
+    disabled?: boolean;
 }) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
@@ -157,6 +170,7 @@ function ReducedUsageWindowSelector({
         };
     });
     const startHandleGesture = Gesture.Pan()
+        .enabled(!disabled)
         .blocksExternalGesture(scrollRef)
         .minDistance(0)
         .hitSlop({ top: 10, bottom: 10, left: 10, right: 10 })
@@ -178,8 +192,12 @@ function ReducedUsageWindowSelector({
             startIndex.value = nextIndex;
             startTime.value = formatTimeIndex(nextIndex);
             if (onTimesChange) runOnJS(onTimesChange)();
+        })
+        .onEnd(() => {
+            if (onTimesCommit) runOnJS(onTimesCommit)();
         });
     const endHandleGesture = Gesture.Pan()
+        .enabled(!disabled)
         .blocksExternalGesture(scrollRef)
         .minDistance(0)
         .hitSlop({ top: 10, bottom: 10, left: 10, right: 10 })
@@ -201,6 +219,9 @@ function ReducedUsageWindowSelector({
             endIndex.value = nextIndex;
             endTime.value = formatTimeIndex(nextIndex);
             if (onTimesChange) runOnJS(onTimesChange)();
+        })
+        .onEnd(() => {
+            if (onTimesCommit) runOnJS(onTimesCommit)();
         });
 
     return (
@@ -280,6 +301,7 @@ function ReducedUsageWindowSelector({
                 </View>
                 <GestureDetector gesture={startHandleGesture}>
                     <Animated.View
+                        testID="quiet-hours-start-handle"
                         style={[
                             {
                                 position: "absolute",
@@ -297,6 +319,7 @@ function ReducedUsageWindowSelector({
                 </GestureDetector>
                 <GestureDetector gesture={endHandleGesture}>
                     <Animated.View
+                        testID="quiet-hours-end-handle"
                         style={[
                             {
                                 position: "absolute",
@@ -339,12 +362,17 @@ export function ReducedUsageWindow({
     inproxyParameters,
     stagedParameters,
     onTimesChange,
+    onTimesCommit,
     updateReducedMaxClients,
     updateReducedLimitBytesPerSecond,
+    commitReducedMaxClients,
+    commitReducedLimitBytesPerSecond,
     scrollRef,
     ensureReducedWindowDefaults,
     disableReducedWindow,
     showSelector,
+    disabled = false,
+    showLabel = true,
 }: ReducedUsageWindowProps) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
@@ -377,10 +405,18 @@ export function ReducedUsageWindow({
                         ss.alignCenter,
                     ]}
                 >
-                    <Text style={[ss.bodyFont, ss.blackText]}>
-                        {t("REDUCED_USAGE_WINDOW_I18N.string")}
-                    </Text>
+                    {showLabel ? (
+                        <Text style={[ss.bodyFont, ss.blackText]}>
+                            {t("HOME_QUIET_HOURS_I18N.string")}
+                        </Text>
+                    ) : (
+                        <View />
+                    )}
                     <Pressable
+                        testID="quiet-hours-edit"
+                        accessibilityRole="button"
+                        disabled={disabled}
+                        accessibilityState={{ disabled }}
                         onPress={() => {
                             ensureReducedWindowDefaults();
                             setReducedExpanded(true);
@@ -426,11 +462,17 @@ export function ReducedUsageWindow({
                     ss.alignCenter,
                 ]}
             >
-                <Text style={[ss.bodyFont, ss.blackText]}>
-                    {t("REDUCED_USAGE_WINDOW_I18N.string")}
-                </Text>
+                {showLabel ? (
+                    <Text style={[ss.bodyFont, ss.blackText]}>
+                        {t("HOME_QUIET_HOURS_I18N.string")}
+                    </Text>
+                ) : (
+                    <View />
+                )}
                 <View style={[ss.row, ss.alignCenter, ss.halfGap]}>
                     <Pressable
+                        testID="quiet-hours-hide"
+                        accessibilityRole="button"
                         onPress={() => setReducedExpanded(false)}
                         accessibilityLabel={t("HIDE_I18N.string")}
                     >
@@ -466,6 +508,8 @@ export function ReducedUsageWindow({
                     endTime={modifiedReducedEndTime}
                     scrollRef={scrollRef}
                     onTimesChange={onTimesChange}
+                    onTimesCommit={onTimesCommit}
+                    disabled={disabled}
                 />
             ) : (
                 <View style={[ss.fullWidth, ss.height100]} />
@@ -499,6 +543,9 @@ export function ReducedUsageWindow({
                         { borderBottomWidth: 0 },
                     ]}
                     onChange={updateReducedMaxClients}
+                    onCommit={commitReducedMaxClients}
+                    disabled={disabled}
+                    testID="quiet-hours-peers"
                     scrollRef={scrollRef}
                 />
                 <EditableNumberSlider
@@ -524,6 +571,9 @@ export function ReducedUsageWindow({
                         { borderBottomWidth: 0 },
                     ]}
                     onChange={updateReducedLimitBytesPerSecond}
+                    onCommit={commitReducedLimitBytesPerSecond}
+                    disabled={disabled}
+                    testID="quiet-hours-speed"
                     scrollRef={scrollRef}
                 />
             </View>
@@ -548,6 +598,10 @@ export function ReducedUsageWindow({
                                 paddingVertical: 6,
                             },
                         ]}
+                        testID="quiet-hours-clear"
+                        accessibilityRole="button"
+                        disabled={disabled}
+                        accessibilityState={{ disabled }}
                         onPress={disableReducedWindow}
                         accessibilityLabel={t(
                             "REDUCED_WINDOW_CLEAR_I18N.string",

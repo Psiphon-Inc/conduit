@@ -28,7 +28,10 @@ import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
 import type { RuntimeSettingsSnapshot } from "@/src/inproxy/runtimeSettings";
 import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
-import { getDefaultInproxyParameters } from "@/src/inproxy/utils";
+import {
+    getDefaultInproxyParameters,
+    getZeroedInproxyActivityStats,
+} from "@/src/inproxy/utils";
 
 beforeAll(() => i18nService.initI18n());
 
@@ -182,6 +185,7 @@ test("This Device notices: next-start hint, load failure and apply failure", () 
             phase: "idle",
             error: null,
             station: "RUNNING",
+            connectedPeers: 0,
             observedPairing: null,
             ready: true,
             dirty: false,
@@ -240,6 +244,26 @@ function recordingNative() {
             listeners.forEach((listener) =>
                 listener({ type: "proxyError", data: { action } }),
             ),
+        /** Live connected-peer gauges (all Public) for the restart-prompt rule. */
+        peers: (connected: number) => {
+            const zeroed = getZeroedInproxyActivityStats();
+            listeners.forEach((listener) =>
+                listener({
+                    type: "inProxyActivityStats",
+                    data: {
+                        ...zeroed,
+                        currentConnectedClients: connected,
+                        segments: {
+                            ...zeroed.segments,
+                            common: {
+                                ...zeroed.segments.common,
+                                currentConnectedClients: connected,
+                            },
+                        },
+                    },
+                }),
+            );
+        },
         status: (status: "RUNNING" | "STOPPED") =>
             listeners.forEach((listener) =>
                 listener({
@@ -354,7 +378,7 @@ test("the Home switch starts the station without discarding an unsaved stopped p
     }
 });
 
-test("releasing a running This Device slider opens restart consent; cancel restores without dispatch", async () => {
+test("releasing a running This Device slider with connected peers opens restart consent; cancel restores without dispatch", async () => {
     await AsyncStorage.clear();
     let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
     function Probe() {
@@ -372,7 +396,10 @@ test("releasing a running This Device slider opens restart consent; cancel resto
     const h = await mountAndroidHome(<Probe />);
     const hydrationDispatches = h.native.dispatched.length;
     try {
-        await act(async () => h.native.status("RUNNING"));
+        await act(async () => {
+            h.native.status("RUNNING");
+            h.native.peers(2);
+        });
         const before = runtime?.state.baseline.maxClients;
         await act(async () => {
             runtime?.owner.stage({ maxClients: 9 });
@@ -454,7 +481,7 @@ function ThisDeviceProbe({
     );
 }
 
-test("confirming a running release through Home dispatches exactly once and closes the consent modal", async () => {
+test("confirming a running release with connected peers through Home dispatches exactly once and closes the consent modal", async () => {
     await AsyncStorage.clear();
     let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
     const h = await mountAndroidHome(
@@ -462,7 +489,10 @@ test("confirming a running release through Home dispatches exactly once and clos
     );
     const hydrationDispatches = h.native.dispatched.length;
     try {
-        await act(async () => h.native.status("RUNNING"));
+        await act(async () => {
+            h.native.status("RUNNING");
+            h.native.peers(1);
+        });
         await act(async () => {
             runtime?.owner.stage({ maxClients: 9 });
             expect(runtime?.owner.release()).toBe("confirmation-required");

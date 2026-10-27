@@ -188,9 +188,6 @@
     "REVEAL_QR_I18N": {
         "string": "QR दिखाएं"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "कम उपयोग विंडो"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "दैनिक विंडो के दौरान कम उपयोग सीमाएँ सेट करें। उदाहरण के लिए, दिन के समय जब आपको बैंडविड्थ और बैटरी को चलाना हो।"
     },

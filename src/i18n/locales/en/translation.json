@@ -240,9 +240,6 @@
     "REVEAL_QR_I18N": {
         "string": "Reveal QR"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Reduced Usage Window"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Configure lower usage limits during a daily window. For instance, during the daytime when you need your bandwidth and battery to last."
     },
@@ -1452,6 +1449,10 @@
     "SETTINGS_LEGAL_I18N": {
         "string": "Legal",
         "developer_comment": "Settings group heading for the privacy policy and terms of use."
+    },
+    "HOME_BACK_ACCESSIBILITY_I18N": {
+        "string": "Back to Home",
+        "developer_comment": "Accessible label for the back row at the top of a page opened from Home (e.g. Quiet hours)."
     },
     "SETTINGS_BACK_ACCESSIBILITY_I18N": {
         "string": "Back to Settings",

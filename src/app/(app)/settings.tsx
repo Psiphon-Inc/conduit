@@ -16,7 +16,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 
 import { ConduitSettings } from "@/src/components/ConduitSettings";
@@ -25,9 +24,6 @@ import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame"
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 
 export default function SettingsScreen() {
-    // Home's Quiet hours row opens the existing working schedule controls.
-    const { section } = useLocalSearchParams<{ section?: string }>();
-
     return (
         <View style={{ flex: 1 }}>
             <SettingsBackdrop />
@@ -40,12 +36,7 @@ export default function SettingsScreen() {
                         alignSelf: "center",
                     }}
                 >
-                    <ConduitSettings
-                        inline={true}
-                        initialSection={
-                            section === "quiet-hours" ? "quiet-hours" : null
-                        }
-                    />
+                    <ConduitSettings inline={true} />
                 </View>
             </SafeAreaView>
         </View>

@@ -188,9 +188,6 @@
     "REVEAL_QR_I18N": {
         "string": "QR'yi göster"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Azaltılmış Kullanım Penceresi"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Günlük bir zaman aralığında daha düşük kullanım sınırlarını yapılandırın. Örneğin, gündüzleri bant genişliği ve pilinizin dayanması gerektiğinde."
     },

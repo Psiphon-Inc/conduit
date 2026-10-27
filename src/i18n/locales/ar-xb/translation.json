@@ -218,9 +218,6 @@
     "REVEAL_QR_I18N": {
         "string": "‮ᴚǝʌǝɐʅ‬ ‮Òᴚ‬"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "‮ᴚǝpnɔǝp‬ ‮∩sɐƃǝ‬ ‮Ｍıupoʍ‬"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "‮Ↄouɟıƃnɹǝ‬ ‮ʅoʍǝɹ‬ ‮nsɐƃǝ‬ ‮ʅıɯıʇs‬ ‮pnɹıuƃ‬ ‮ɐ‬ ‮pɐıʅʎ‬ ‮ʍıupoʍ‬. ‮ɟoɹ‬ ‮ıusʇɐuɔǝ‬, ‮pnɹıuƃ‬ ‮ʇɥǝ‬ ‮pɐʎʇıɯǝ‬ ‮ʍɥǝu‬ ‮ʎon‬ ‮uǝǝp‬ ‮ʎonɹ‬ ‮qɐupʍıpʇɥ‬ ‮ɐup‬ ‮qɐʇʇǝɹʎ‬ ‮ʇo‬ ‮ʅɐsʇ‬."
     },
@@ -1141,6 +1138,9 @@
     },
     "SETTINGS_LEGAL_I18N": {
         "string": "‮˥ǝƃɐʅ‬"
+    },
+    "HOME_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Hoɯǝ‬"
     },
     "SETTINGS_BACK_ACCESSIBILITY_I18N": {
         "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"

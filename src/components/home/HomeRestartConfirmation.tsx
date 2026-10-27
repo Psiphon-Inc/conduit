@@ -12,6 +12,7 @@ import type {
     InproxyRuntimeSettings,
     RuntimeSettingsSnapshot,
 } from "@/src/inproxy/runtimeSettings";
+import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 
 /** The shared consent is visible while confirming or while a confirmed edit applies. */
 export function needsRestartConsentUi(state: RuntimeSettingsSnapshot): boolean {
@@ -22,7 +23,32 @@ export function needsRestartConsentUi(state: RuntimeSettingsSnapshot): boolean {
 }
 
 /**
- * Home's release-to-apply consent: the existing RestartConfirmation in a
+ * Opens `HomeRestartConfirmation` while the owner needs consent and the
+ * calling screen is focused, so only the visible screen (Home, Settings or
+ * Quiet hours) presents it. The owner only asks when a running station has
+ * connected peers (or an unknown count/state); otherwise no modal appears.
+ */
+export function useRestartConsentPrompt(focused: boolean): void {
+    const { owner, state } = useInproxyRuntimeSettings();
+    const { openModal } = useModal();
+    const consent = needsRestartConsentUi(state);
+    const consentOpen = React.useRef(false);
+    React.useEffect(() => {
+        if (!consent) {
+            consentOpen.current = false;
+            return;
+        }
+        if (!focused || consentOpen.current) return;
+        consentOpen.current = true;
+        openModal(<HomeRestartConfirmation owner={owner} />, {
+            dismissible: false,
+            initialFocusTestID: "runtime-settings-cancel",
+        });
+    }, [consent, focused, openModal, owner]);
+}
+
+/**
+ * The shared release-to-apply consent (Home, Settings, Quiet hours): the existing RestartConfirmation in a
  * centred, nondismissible ModalStore panel, its buttons in the panel's pinned
  * `actions`. Cancel restores the effective values; Confirm restarts (stats
  * reset). Pending work blocks both buttons.

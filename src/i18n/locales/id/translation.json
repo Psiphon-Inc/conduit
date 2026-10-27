@@ -188,9 +188,6 @@
     "REVEAL_QR_I18N": {
         "string": "Tampilkan QR"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Jendela Penggunaan Rendah"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Atur batas penggunaan yang lebih rendah selama jendela harian. Misalnya, pada siang hari saat Anda perlu agar bandwidth dan baterai tahan lama."
     },

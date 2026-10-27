@@ -218,9 +218,6 @@
     "REVEAL_QR_I18N": {
         "string": "Řḗḗṽḗḗȧȧŀ ɊŘ"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Řḗḗḓŭŭƈḗḗḓ Ŭŭşȧȧɠḗḗ Ẇīīƞḓǿǿẇ"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Ƈǿǿƞƒīīɠŭŭřḗḗ ŀǿǿẇḗḗř ŭŭşȧȧɠḗḗ ŀīīḿīīŧş ḓŭŭřīīƞɠ ȧȧ ḓȧȧīīŀẏ ẇīīƞḓǿǿẇ. Ƒǿǿř īīƞşŧȧȧƞƈḗḗ, ḓŭŭřīīƞɠ ŧħḗḗ ḓȧȧẏŧīīḿḗḗ ẇħḗḗƞ ẏǿǿŭŭ ƞḗḗḗḗḓ ẏǿǿŭŭř ƀȧȧƞḓẇīīḓŧħ ȧȧƞḓ ƀȧȧŧŧḗḗřẏ ŧǿǿ ŀȧȧşŧ."
     },
@@ -1141,6 +1138,9 @@
     },
     "SETTINGS_LEGAL_I18N": {
         "string": "Ŀḗḗɠȧȧŀ"
+    },
+    "HOME_BACK_ACCESSIBILITY_I18N": {
+        "string": "Ɓȧȧƈķ ŧǿǿ Ħǿǿḿḗḗ"
     },
     "SETTINGS_BACK_ACCESSIBILITY_I18N": {
         "string": "Ɓȧȧƈķ ŧǿǿ Şḗḗŧŧīīƞɠş"

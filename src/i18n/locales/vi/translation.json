@@ -188,9 +188,6 @@
     "REVEAL_QR_I18N": {
         "string": "Hiển thị QR"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Cửa sổ sử dụng giảm"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Cấu hình giới hạn sử dụng thấp hơn trong một khoảng thời gian hằng ngày. Ví dụ, vào ban ngày khi bạn cần băng thông và pin hoạt động lâu hơn."
     },

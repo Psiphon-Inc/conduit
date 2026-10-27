@@ -188,9 +188,6 @@
     "REVEAL_QR_I18N": {
         "string": "Mostrar QR"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Ventana de uso reducido"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Configura límites de uso más bajos durante una ventana diaria. Por ejemplo, durante el día cuando necesitas que tu ancho de banda y batería duren."
     },

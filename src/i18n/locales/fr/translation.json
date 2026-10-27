@@ -188,9 +188,6 @@
     "REVEAL_QR_I18N": {
         "string": "Afficher le QR"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Fenêtre d'utilisation réduite"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Configurez des limites d'utilisation réduites pendant une fenêtre quotidienne. Par exemple, en journée quand vous avez besoin que votre bande passante et votre batterie durent."
     },

@@ -188,9 +188,6 @@
     "REVEAL_QR_I18N": {
         "string": "QR anzeigen"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Fenster für reduzierte Nutzung"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Richten Sie niedrigere Nutzungsgrenzen für ein tägliches Zeitfenster ein. Zum Beispiel tagsüber, wenn Ihre Bandbreite und Ihr Akku reichen sollen."
     },

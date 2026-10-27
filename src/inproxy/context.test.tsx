@@ -1211,6 +1211,7 @@ function activityStats(common: number, personal: number) {
         ...zeroed,
         currentConnectedClients: common + personal,
         segments: {
+            ...zeroed.segments,
             personal: {
                 ...zeroed.segments.personal,
                 currentConnectedClients: personal,

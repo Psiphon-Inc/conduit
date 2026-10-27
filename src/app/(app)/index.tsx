@@ -68,6 +68,7 @@ import {
     resolveEvolutionLevel,
     toOrbLevelFromCount,
 } from "@/src/components/orb-scene/orbUtils";
+import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import {
@@ -717,11 +718,8 @@ export default function HomeScreen() {
     }
 
     function openQuietHours(): void {
-        // Tab-root switch per the nav contract: replace, no extra stack entry.
-        router.replace({
-            pathname: "/(app)/settings",
-            params: { section: "quiet-hours" },
-        });
+        // Interim Quiet hours page (rebuilds it); pushed so Back returns Home.
+        router.push(QUIET_HOURS_FROM_HOME_HREF);
     }
 
     function clearOrbHintTimeout() {
