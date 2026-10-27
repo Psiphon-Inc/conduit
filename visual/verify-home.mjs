@@ -488,6 +488,47 @@ try {
         await context.close();
     }
 
+    // --- Running with newer saved values, and a storage read failure.
+    for (const skin of SKINS) {
+        const hint = await labPage(browser, {
+            width: 390,
+            height: 1100,
+            skin,
+            params: { homeStation: "on", homeRunningHint: "1" },
+        });
+        await hint.page
+            .getByTestId("home-this-device-notice-next-start")
+            .waitFor();
+        await measureApca(
+            hint.page,
+            '[data-testid="home-lab"]',
+            `next-start-hint-${skin}`,
+        );
+        await hint.page.screenshot({
+            path: join(output, `lab-next-start-hint-390-${skin}.png`),
+        });
+        await hint.context.close();
+        const failed = await labPage(browser, {
+            width: 390,
+            height: 1100,
+            skin,
+            params: { homeLoadFailed: "1", homeSettings: "1" },
+        });
+        await failed.page
+            .getByTestId("home-this-device-notice-load-failed")
+            .waitFor();
+        await failed.page.getByTestId("home-this-device-retry").waitFor();
+        await measureApca(
+            failed.page,
+            '[data-testid="home-lab"]',
+            `load-failed-${skin}`,
+        );
+        await failed.page.screenshot({
+            path: join(output, `lab-load-failed-390-${skin}.png`),
+        });
+        await failed.context.close();
+    }
+
     // --- Motion: the pairing modal morphs from the PP button (not reduced).
     {
         const { page, context } = await labPage(browser, {

@@ -69,7 +69,8 @@ import {
  * Query parameters: `homeStation=off|on`, `homeFailure=1` (requests never
  * settle → rollback), `homeCloud=none|owned|signed-out`,
  * `homePromotion=visible|dismissed`, `homeExpanded=this-device|cloud|none`,
- * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`.
+ * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`,
+ * `homeLoadFailed=1`.
  */
 export function HomeStatesPreview({
     initialSkin,
@@ -152,9 +153,11 @@ export function HomeStatesPreview({
                 return "dispatched";
             },
         });
-        created.replaceBaseline(base);
+        // Running hint: storage holds newer values than the running baseline.
         if (params.runningHint)
-            created.replaceBaseline(base, { persisted: false });
+            created.replaceBaseline({ ...base, maxClients: 6 });
+        created.replaceBaseline(base, { persisted: !params.runningHint });
+        if (params.loadFailed) created.storageLoadFailed();
         created.observe(params.station === "on" ? "RUNNING" : "STOPPED", null);
         return created;
     });
@@ -200,6 +203,7 @@ interface HomeLabParams {
     readonly settings: boolean;
     readonly quietHours: boolean;
     readonly runningHint: boolean;
+    readonly loadFailed: boolean;
 }
 
 function readParams(): HomeLabParams {
@@ -231,6 +235,7 @@ function readParams(): HomeLabParams {
         settings: search.get("homeSettings") === "1",
         quietHours: search.get("homeQuietHours") === "1",
         runningHint: search.get("homeRunningHint") === "1",
+        loadFailed: search.get("homeLoadFailed") === "1",
     };
 }
 
