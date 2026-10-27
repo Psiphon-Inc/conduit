@@ -26,11 +26,34 @@ import {
     BASE_URL,
     PROJECT_ROOT,
     READY_SELECTOR,
-    apcaContrast,
     ensureDir,
     labUrl,
-    parseCssColor,
 } from "./lib.mjs";
+
+/** APCA-W3 0.0.98G contrast (Lc), opaque sRGB `[r, g, b]` text on background. */
+function apcaContrast(text, background) {
+    const luminance = ([r, g, b]) =>
+        0.2126729 * (r / 255) ** 2.4 +
+        0.7151522 * (g / 255) ** 2.4 +
+        0.072175 * (b / 255) ** 2.4;
+    const clamp = (y) => (y > 0.022 ? y : y + (0.022 - y) ** 1.414);
+    const yt = clamp(luminance(text));
+    const yb = clamp(luminance(background));
+    if (Math.abs(yb - yt) < 0.0005) return 0;
+    if (yb > yt) {
+        const s = (yb ** 0.56 - yt ** 0.57) * 1.14;
+        return s < 0.1 ? 0 : (s - 0.027) * 100;
+    }
+    const s = (yb ** 0.65 - yt ** 0.62) * 1.14;
+    return s > -0.1 ? 0 : (s + 0.027) * 100;
+}
+
+function parseCssColor(value) {
+    const match = /rgba?\(([^)]+)\)/.exec(value);
+    assert(match, `Unparseable colour ${value}`);
+    const [r, g, b, a = "1"] = match[1].split(",").map((part) => part.trim());
+    return { rgb: [Number(r), Number(g), Number(b)], alpha: Number(a) };
+}
 
 // Dashboard v1. The real web route is verified directly (truthful
 // browser states: no Cloud, This Device unsupported, 600 clamp, hidden /// sections). Station × window × metric, empty/loading/error/stale states,
@@ -408,7 +431,7 @@ try {
                     assert.match(
                         total,
                         new RegExp(
-                            `^\\d+(\\.\\d+)? (B|KB|MB|GB) · ${PERIODS[window]}$`,
+                            `^\\d+(\\.\\d)? (B|KB|MB|GB) · ${PERIODS[window]}$`,
                         ),
                         `${tag}: total+unit+period (${total})`,
                     );
@@ -429,6 +452,29 @@ try {
                     assert.equal(
                         thumb,
                         `translateX(${WINDOWS.indexOf(window) * 100}%)`,
+                    );
+                    // UTC-aligned server buckets in America/Toronto: the
+                    // newest (today) bucket is measured, at the right edge.
+                    const newestX = await page
+                        .getByTestId("dash-chart")
+                        .evaluate((root) => {
+                            const width = root
+                                .querySelector("svg")
+                                .getBoundingClientRect().width;
+                            const xs = [
+                                ...root.querySelectorAll("path"),
+                            ].flatMap((path) =>
+                                [
+                                    ...path
+                                        .getAttribute("d")
+                                        .matchAll(/[ML]([\d.]+),/g),
+                                ].map((match) => Number(match[1])),
+                            );
+                            return Math.max(...xs) / width;
+                        });
+                    assert(
+                        newestX > 0.99,
+                        `${tag}: newest bucket (today) measured (${newestX.toFixed(3)})`,
                     );
                     await page.getByTestId("dash-your-conduits").waitFor();
                     report.matrix.push({ tag, total, status });
@@ -596,6 +642,7 @@ try {
             },
         },
         {
+            // Non-product fixture: the app zeroes segments when not RUNNING.
             id: "device-off-history",
             params: { dashStation: "this-device", dashDevice: "off-history" },
             check: async (page) => {
@@ -608,7 +655,7 @@ try {
             params: { dashStation: "cloud", dashCloud: "signed-out" },
             check: async (page) => {
                 await page
-                    .getByText("Sign in to see your Cloud station", {
+                    .getByText("Sign in to Conduit Cloud", {
                         exact: true,
                     })
                     .waitFor();
@@ -627,6 +674,13 @@ try {
             check: async (page) => {
                 assert.equal(await text(page, "dash-status"), "Updating…");
                 assert.equal(await text(page, "dash-total"), "– last 30 days");
+                assert.equal(
+                    await page
+                        .getByTestId("dash-total")
+                        .getAttribute("aria-label"),
+                    "Data shared, last 30 days: loading",
+                    "Placeholder total is announced as loading, not “–”",
+                );
                 await page.getByTestId("dash-loading").waitFor();
             },
         },

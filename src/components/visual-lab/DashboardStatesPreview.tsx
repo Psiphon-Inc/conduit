@@ -66,6 +66,10 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * `dashCloud=live|partial|gaps|no-data|none|signed-out|loading|error|stale`,
  * `dashNow=YYYY-MM-DDTHH` (local wall clock), `dashTz=<IANA zone>`,
  * `dashLocale=<BCP 47>`.
+ *
+ * `dashDevice=off-history` is a NON-PRODUCT fixture: the inproxy context
+ * zeroes activity segments whenever the station is not RUNNING, so the app
+ * always shows the off state. It only exercises that view-state branch.
  */
 export function DashboardStatesLab({
     skinId,
@@ -276,6 +280,10 @@ export function DashboardStatesPreview() {
                                     kind: "ready",
                                     series: cloudSeries,
                                     generatedAtMs:
+                                        params.cloud === "stale"
+                                            ? nowMs - 2 * DASHBOARD_HOUR_MS
+                                            : nowMs,
+                                    receivedAtMs:
                                         params.cloud === "stale"
                                             ? nowMs - 2 * DASHBOARD_HOUR_MS
                                             : nowMs,

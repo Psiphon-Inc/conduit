@@ -1,6 +1,6 @@
 # Performance setup: preserve the existing signed-in hosted state and show the
-# Cloud Dashboard with its chart and YOUR CONDUITS (always shown in v1; there is
-# no expand control any more).
+# Cloud Dashboard (Data card; chart and YOUR CONDUITS when history exists —
+# v1 has no expand control).
 appId: ${APP_ID}
 ---
 - launchApp:
@@ -20,5 +20,15 @@ appId: ${APP_ID}
       id: "dash-station-hosted"
 - extendedWaitUntil:
       visible:
-          id: "dash-your-conduits"
+          id: "dash-data-card"
       timeout: 60000
+# YOUR CONDUITS is shown only beside a real chart (not in the no-data state).
+- runFlow:
+      when:
+          visible:
+              id: "dash-chart"
+      commands:
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-your-conduits"
+                timeout: 60000
