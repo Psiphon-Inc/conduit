@@ -12,11 +12,18 @@ import {
 import { useToast } from "@/src/components/ui/Toast";
 import type { HostedAccountSignInMethod } from "@/src/hosted/auth/accountIdentity";
 
-/** Deletion was refused before calling the API (web subscription still active). */
+/**
+ * Deletion was refused before calling the API (web subscription still
+ * active). `portalOpened` says whether the billing portal actually opened, so
+ * the message never claims a portal that failed to open.
+ */
 export class AccountDeletionBlockedError extends Error {
-    constructor() {
+    readonly portalOpened: boolean;
+
+    constructor(portalOpened: boolean) {
         super("Active web subscription must be cancelled before deletion");
         this.name = "AccountDeletionBlockedError";
+        this.portalOpened = portalOpened;
     }
 }
 
@@ -73,6 +80,7 @@ export function useAccountConfirmations({
                         body={t(signOutBodyKey(method))}
                         confirmLabel={t("SIGN_OUT_I18N.string")}
                         confirmVariant="primary"
+                        cancelOnBack
                         source={source}
                         onConfirm={() => latest.current.signOut()}
                         failureMessage={() =>
@@ -103,11 +111,15 @@ export function useAccountConfirmations({
                         source={source}
                         onConfirm={() => latest.current.deleteAccount()}
                         failureMessage={(error) =>
-                            error instanceof AccountDeletionBlockedError
-                                ? t(
-                                      "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N.string",
-                                  )
-                                : t("ACCOUNT_DELETE_FAILED_I18N.string")
+                            !(error instanceof AccountDeletionBlockedError)
+                                ? t("ACCOUNT_DELETE_FAILED_I18N.string")
+                                : error.portalOpened
+                                  ? t(
+                                        "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N.string",
+                                    )
+                                  : t(
+                                        "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N.string",
+                                    )
                         }
                         onSucceeded={() =>
                             showToast(t("ACCOUNT_DELETED_I18N.string"))

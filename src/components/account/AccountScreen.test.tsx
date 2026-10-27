@@ -227,7 +227,7 @@ test("delete confirm: verbatim copy, Cancel focus, scrim/Back/Escape ignored, pe
             deleteAccount={async () => {
                 attempts.push(outcome);
                 if (outcome === "blocked")
-                    throw new AccountDeletionBlockedError();
+                    throw new AccountDeletionBlockedError(true);
                 if (outcome === "fail") throw new Error("HTTP 503 upstream");
             }}
         />,
@@ -345,5 +345,104 @@ test("sign out confirm: verbatim copy, Cancel closes without signing out, confir
         expect(exists(renderer, "account-signout-dialog")).toBe(false);
     } finally {
         await act(async () => renderer.unmount());
+    }
+});
+
+test.each([
+    ["delete", "account-delete", "account-delete-dialog"],
+    ["signout", "account-signout", "account-signout-dialog"],
+] as const)(
+    "%s: a confirm press during the Cancel close morph never runs the action",
+    async (_name, rowId, dialogId) => {
+        const calls: string[] = [];
+        const renderer = await mount(
+            <SignedIn
+                signOut={async () => {
+                    calls.push("signOut");
+                }}
+                deleteAccount={async () => {
+                    calls.push("deleteAccount");
+                }}
+            />,
+        );
+        try {
+            await openFrom(renderer, rowId);
+            const prefix = dialogId.replace("-dialog", "");
+            // Both presses land before the panel re-renders (e.g. a double
+            // tap): Cancel starts the close morph, so confirm is ignored.
+            const cancel = pressable(renderer, `${prefix}-cancel`).props
+                .onPress;
+            const confirm = pressable(renderer, `${prefix}-confirm`).props
+                .onPress;
+            await act(async () => {
+                cancel();
+                confirm();
+            });
+            await advance(1000);
+            expect(calls).toEqual([]);
+            expect(exists(renderer, dialogId)).toBe(false);
+        } finally {
+            await act(async () => renderer.unmount());
+        }
+    },
+);
+
+test("Android Back cancels an idle Sign out confirm but is ignored while pending", async () => {
+    const platform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+        value: "android",
+        configurable: true,
+    });
+    const backHandlers: (() => boolean | null | undefined)[] = [];
+    jest.spyOn(BackHandler, "addEventListener").mockImplementation(
+        (_event, handler) => {
+            backHandlers.push(() =>
+                handler({ type: "hardwareBackPress", timeStamp: 0 }),
+            );
+            return { remove: () => {} };
+        },
+    );
+    const signOuts: string[] = [];
+    let finish: (() => void) | undefined;
+    const renderer = await mount(
+        <SignedIn
+            signOut={() =>
+                new Promise<void>((resolve) => {
+                    signOuts.push("signOut");
+                    finish = resolve;
+                })
+            }
+            deleteAccount={async () => {}}
+        />,
+    );
+    try {
+        await openFrom(renderer, "account-signout");
+        await act(async () => {
+            expect(backHandlers.at(-1)?.()).toBe(true);
+        });
+        await advance(300);
+        expect(exists(renderer, "account-signout-dialog")).toBe(false);
+        expect(signOuts).toEqual([]);
+
+        await openFrom(renderer, "account-signout");
+        await act(async () =>
+            pressable(renderer, "account-signout-confirm").props.onPress(),
+        );
+        await act(async () => {
+            expect(backHandlers.at(-1)?.()).toBe(true);
+        });
+        await advance(500);
+        expect(exists(renderer, "account-signout-dialog")).toBe(true);
+        await act(async () => finish?.());
+        await advance(10);
+        await advance(500);
+        expect(signOuts).toEqual(["signOut"]);
+        expect(exists(renderer, "account-signout-dialog")).toBe(false);
+    } finally {
+        await act(async () => renderer.unmount());
+        Object.defineProperty(Platform, "OS", {
+            value: platform,
+            configurable: true,
+        });
     }
 });

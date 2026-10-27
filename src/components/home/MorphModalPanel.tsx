@@ -59,7 +59,10 @@ export function measureModalSource(
  * into it over 250ms; Reduce Motion uses a 150ms crossfade. Info panels close
  * on X, scrim, Escape (web) and Android back — the latter two through
  * ModalStore's per-entry `useModalRequestClose`; `dismissible: false` panels
- * ignore scrim/Escape/back so pending work cannot be dismissed. Content
+ * ignore scrim/Escape/back so pending work cannot be dismissed, unless the
+ * caller supplies `onRequestClose` (e.g. Cancel on an idle confirm). Once
+ * closing starts the panel stops accepting presses (the scrim still absorbs
+ * them), so no action can run after Cancel/X during the close morph. Content
  * scrolls inside the 80%-height panel while `actions` stay pinned below it.
  */
 export function MorphModalPanel({
@@ -70,6 +73,8 @@ export function MorphModalPanel({
     testID,
     children,
     actions,
+    onCloseStart,
+    onRequestClose,
 }: {
     readonly source?: ModalSourceRect | null;
     readonly dismissible?: boolean;
@@ -80,6 +85,13 @@ export function MorphModalPanel({
     readonly children: (close: () => void) => React.ReactNode;
     /** Rendered below the scrolling content so buttons stay pinned above 80% height. */
     readonly actions?: (close: () => void) => React.ReactNode;
+    /** Called once when closing starts, from any source (X, Cancel, scrim, Back). */
+    readonly onCloseStart?: () => void;
+    /**
+     * Back/Escape for a `dismissible: false` panel; omit (or pass undefined
+     * while work is pending) to ignore them.
+     */
+    readonly onRequestClose?: (close: () => void) => void;
 }) {
     const { skin } = useAppAppearance();
     const reducedMotion = useReducedMotionPreference();
@@ -90,8 +102,11 @@ export function MorphModalPanel({
         null,
     );
     const closing = React.useRef(false);
+    const [isClosing, setIsClosing] = React.useState(false);
     const onDismissedRef = React.useRef(onDismissed);
     onDismissedRef.current = onDismissed;
+    const onCloseStartRef = React.useRef(onCloseStart);
+    onCloseStartRef.current = onCloseStart;
     const useNativeDriver = Platform.OS !== "web";
 
     // Start once the panel geometry is known (or immediately for a crossfade),
@@ -119,6 +134,8 @@ export function MorphModalPanel({
     const close = React.useCallback(() => {
         if (closing.current) return;
         closing.current = true;
+        setIsClosing(true);
+        onCloseStartRef.current?.();
         Animated.timing(progress, {
             toValue: 0,
             duration: reducedMotion
@@ -131,10 +148,22 @@ export function MorphModalPanel({
     const dismiss = React.useCallback(() => {
         if (dismissible) close();
     }, [close, dismissible]);
+    const requestClose = React.useMemo(
+        () =>
+            dismissible
+                ? dismiss
+                : onRequestClose
+                  ? () => {
+                        if (!closing.current) onRequestClose(close);
+                    }
+                  : null,
+        [close, dismiss, dismissible, onRequestClose],
+    );
 
     // Inside ModalStore, the host routes Android Back and web Escape to the
-    // top entry's registered handler; nondismissible panels register none.
-    const hosted = useModalRequestClose(dismissible ? dismiss : null);
+    // top entry's registered handler; nondismissible panels register none
+    // unless the caller supplies `onRequestClose`.
+    const hosted = useModalRequestClose(requestClose);
 
     // Standalone (isolated tests/lab without a ModalStore entry): own the input.
     React.useEffect(() => {
@@ -142,22 +171,22 @@ export function MorphModalPanel({
         const subscription = BackHandler.addEventListener(
             "hardwareBackPress",
             () => {
-                dismiss();
+                requestClose?.();
                 return true;
             },
         );
         return () => subscription.remove();
-    }, [dismiss, hosted]);
+    }, [hosted, requestClose]);
 
     React.useEffect(() => {
         if (hosted || Platform.OS !== "web") return;
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") dismiss();
+            if (event.key === "Escape") requestClose?.();
         };
         globalThis.addEventListener?.("keydown", onKeyDown, true);
         return () =>
             globalThis.removeEventListener?.("keydown", onKeyDown, true);
-    }, [dismiss, hosted]);
+    }, [hosted, requestClose]);
 
     const morph =
         !reducedMotion && source && panelRect
@@ -206,6 +235,7 @@ export function MorphModalPanel({
                 <Animated.View
                     ref={panelRef}
                     testID={testID}
+                    pointerEvents={isClosing ? "none" : "auto"}
                     accessibilityViewIsModal
                     accessibilityLabel={accessibilityLabel}
                     aria-label={accessibilityLabel}

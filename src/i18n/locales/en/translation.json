@@ -449,10 +449,6 @@
         "string": "Active",
         "developer_comment": "Subscription status chip for an active hosted subscription."
     },
-    "ACCOUNT_STATUS_EXPIRES_SOON_I18N": {
-        "string": "Expires soon",
-        "developer_comment": "Subscription status chip for a hosted subscription that is ending soon."
-    },
     "ACCOUNT_STATUS_EXPIRED_I18N": {
         "string": "Expired",
         "developer_comment": "Subscription status chip for an expired hosted subscription."
@@ -461,21 +457,9 @@
         "string": "Renews {{date}}",
         "developer_comment": "Subscription status chip showing an upcoming renewal date."
     },
-    "ACCOUNT_RENEWS_ON_I18N": {
-        "string": "Renews {{date}}",
-        "developer_comment": "Subscription detail text showing the renewal date."
-    },
     "ACCOUNT_EXPIRES_ON_I18N": {
         "string": "Expires {{date}}",
         "developer_comment": "Subscription detail text showing the expiration date."
-    },
-    "ACCOUNT_PLAN_YEARLY_I18N": {
-        "string": "Yearly",
-        "developer_comment": "Subscription billing interval label for yearly plans."
-    },
-    "ACCOUNT_PLAN_MONTHLY_I18N": {
-        "string": "Monthly",
-        "developer_comment": "Subscription billing interval label for monthly plans."
     },
     "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
         "string": "Back to Settings",
@@ -561,6 +545,10 @@
         "string": "Sign-in did not complete. Please try again.",
         "developer_comment": "Inline error under the Sign in row on the Account page when sign-in failed."
     },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N": {
+        "string": "Your account wasn’t deleted. Cancel your web subscription first from Conduit Cloud under Subscription, then try again once the cancellation shows here.",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled first and the billing portal could not be opened."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "Renew Subscription",
         "developer_comment": "Button label to renew a subscription."
@@ -572,14 +560,6 @@
     "RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N": {
         "string": "Opening the billing portal. Resume your subscription there, then return here and refresh your subscription status.",
         "developer_comment": "Notice shown after opening the web billing portal for subscription renewal."
-    },
-    "CANCEL_SUBSCRIPTION_I18N": {
-        "string": "Cancel subscription",
-        "developer_comment": "Button label that opens the web billing portal so the user can cancel a web subscription."
-    },
-    "CANCEL_SUBSCRIPTION_PORTAL_OPENED_I18N": {
-        "string": "Opening the billing portal. Cancel your subscription there, then return here and refresh your subscription status.",
-        "developer_comment": "Notice shown after opening the web billing portal for subscription cancellation."
     },
     "REFRESH_SUBSCRIPTION_STATUS_I18N": {
         "string": "Refresh subscription status",

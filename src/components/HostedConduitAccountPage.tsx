@@ -262,9 +262,12 @@ export function HostedConduitAccountPage() {
                     status === "grace" ||
                     hasRenewingRevenueCatEntitlement(customerInfo)
                 ) {
-                    await openBillingPortal().catch(() => {});
+                    const portalOpened = await openBillingPortal().then(
+                        () => true,
+                        () => false,
+                    );
                     setSubscriptionRefreshSuggested(true);
-                    throw new AccountDeletionBlockedError();
+                    throw new AccountDeletionBlockedError(portalOpened);
                 }
             }
             await actions.deleteAccount();

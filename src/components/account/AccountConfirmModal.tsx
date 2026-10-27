@@ -18,9 +18,10 @@ import { Button } from "@/src/components/ui/Button";
 /**
  * Account confirm modal (Figma `1427:9582`): centred glass panel grown out of
  * the tapped row, title, body and pinned actions (confirm, then Outline
- * Cancel). Opened as a nondismissible ModalStore entry, so scrim, Escape and
- * Android Back do nothing; initial focus is Cancel, so Enter never confirms
- * implicitly. Confirming shows loading for at least 400ms, blocks duplicate
+ * Cancel). Opened as a nondismissible ModalStore entry, so the scrim does
+ * nothing, and Escape/Android Back do nothing either unless `cancelOnBack`
+ * (Sign out) makes them Cancel while idle; initial focus is Cancel, so Enter
+ * never confirms implicitly. Once closing starts no confirm can run. Confirming shows loading for at least 400ms, blocks duplicate
  * submits and hides Cancel; success closes the panel (then `onSucceeded`),
  * failure stays inline and the action can be retried.
  */
@@ -36,6 +37,7 @@ export function AccountConfirmModal({
     onConfirm,
     failureMessage,
     onSucceeded,
+    cancelOnBack = false,
 }: {
     readonly testID: string;
     readonly confirmTestID: string;
@@ -50,6 +52,8 @@ export function AccountConfirmModal({
     readonly onConfirm: () => Promise<void>;
     readonly failureMessage: (error: unknown) => string;
     readonly onSucceeded?: () => void;
+    /** Android Back / web Escape cancel while idle (Sign out); never while pending. */
+    readonly cancelOnBack?: boolean;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -57,6 +61,8 @@ export function AccountConfirmModal({
     const [pending, setPending] = React.useState(false);
     const [error, setError] = React.useState<string | null>(null);
     const submitting = React.useRef(false);
+    // Set when closing starts (Cancel, Back): a late confirm press is ignored.
+    const closed = React.useRef(false);
     const mounted = React.useRef(true);
     React.useEffect(
         () => () => {
@@ -66,7 +72,7 @@ export function AccountConfirmModal({
     );
 
     const confirm = async (close: () => void) => {
-        if (submitting.current) return;
+        if (submitting.current || closed.current) return;
         submitting.current = true;
         setPending(true);
         setError(null);
@@ -89,6 +95,12 @@ export function AccountConfirmModal({
             source={source}
             dismissible={false}
             onDismissed={completeModal}
+            onCloseStart={() => {
+                closed.current = true;
+            }}
+            onRequestClose={
+                cancelOnBack && !pending ? (close) => close() : undefined
+            }
             accessibilityLabel={title}
             testID={testID}
             actions={(close) => (

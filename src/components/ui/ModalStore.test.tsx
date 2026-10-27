@@ -262,3 +262,47 @@ test("closed web modal unmounts its portal even when Reduce Motion changes durin
         await store.dispose();
     }
 });
+
+test("a closing panel stops accepting presses until it is gone", async () => {
+    jest.useFakeTimers();
+    // Web drives the morph on the JS thread, so fake timers pace it.
+    setPlatform("web");
+    const store = await mountStore();
+    try {
+        await act(async () =>
+            store.modal().openModal(
+                <MorphModalPanel
+                    onDismissed={store.modal().closeModal}
+                    accessibilityLabel="Panel"
+                    testID="panel"
+                    actions={(close) => (
+                        <Text testID="panel-close" onPress={close}>
+                            Close
+                        </Text>
+                    )}
+                >
+                    {() => <Text>Panel body</Text>}
+                </MorphModalPanel>,
+            ),
+        );
+        await act(async () => jest.advanceTimersByTime(500));
+        const panel = () =>
+            store.renderer.root.find(
+                (node) =>
+                    node.props.testID === "panel" &&
+                    node.props.pointerEvents !== undefined,
+            );
+        expect(panel().props.pointerEvents).toBe("auto");
+        await act(async () =>
+            store.renderer.root
+                .findByProps({ testID: "panel-close" })
+                .props.onPress(),
+        );
+        await act(async () => jest.advanceTimersByTime(100));
+        expect(panel().props.pointerEvents).toBe("none");
+        await act(async () => jest.advanceTimersByTime(400));
+        expect(store.modal().isOpen).toBe(false);
+    } finally {
+        await store.dispose();
+    }
+});

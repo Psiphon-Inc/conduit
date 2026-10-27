@@ -93,7 +93,7 @@ function outcomeAction(outcome: Outcome, onSuccess: () => void) {
         // Fixture latency below the 400ms minimum, so the minimum is visible.
         await new Promise((resolve) => setTimeout(resolve, 150));
         if (outcome === "hang") await new Promise(() => {});
-        if (outcome === "blocked") throw new AccountDeletionBlockedError();
+        if (outcome === "blocked") throw new AccountDeletionBlockedError(true);
         if (outcome === "fail") throw new Error("Lab fixture failure");
         onSuccess();
     };

@@ -389,26 +389,14 @@
     "ACCOUNT_STATUS_ACTIVE_I18N": {
         "string": "Ȧȧƈŧīīṽḗḗ"
     },
-    "ACCOUNT_STATUS_EXPIRES_SOON_I18N": {
-        "string": "Ḗḗẋƥīīřḗḗş şǿǿǿǿƞ"
-    },
     "ACCOUNT_STATUS_EXPIRED_I18N": {
         "string": "Ḗḗẋƥīīřḗḗḓ"
     },
     "ACCOUNT_RENEWS_DATE_I18N": {
         "string": "Řḗḗƞḗḗẇş {{date}}"
     },
-    "ACCOUNT_RENEWS_ON_I18N": {
-        "string": "Řḗḗƞḗḗẇş {{date}}"
-    },
     "ACCOUNT_EXPIRES_ON_I18N": {
         "string": "Ḗḗẋƥīīřḗḗş {{date}}"
-    },
-    "ACCOUNT_PLAN_YEARLY_I18N": {
-        "string": "Ẏḗḗȧȧřŀẏ"
-    },
-    "ACCOUNT_PLAN_MONTHLY_I18N": {
-        "string": "Ḿǿǿƞŧħŀẏ"
     },
     "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
         "string": "Ɓȧȧƈķ ŧǿǿ Şḗḗŧŧīīƞɠş"
@@ -473,6 +461,9 @@
     "ACCOUNT_SIGN_IN_FAILED_I18N": {
         "string": "Şīīɠƞ-īīƞ ḓīīḓ ƞǿǿŧ ƈǿǿḿƥŀḗḗŧḗḗ. Ƥŀḗḗȧȧşḗḗ ŧřẏ ȧȧɠȧȧīīƞ."
     },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N": {
+        "string": "Ẏǿǿŭŭř ȧȧƈƈǿǿŭŭƞŧ ẇȧȧşƞ’ŧ ḓḗḗŀḗḗŧḗḗḓ. Ƈȧȧƞƈḗḗŀ ẏǿǿŭŭř ẇḗḗƀ şŭŭƀşƈřīīƥŧīīǿǿƞ ƒīīřşŧ ƒřǿǿḿ Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ ŭŭƞḓḗḗř Şŭŭƀşƈřīīƥŧīīǿǿƞ, ŧħḗḗƞ ŧřẏ ȧȧɠȧȧīīƞ ǿǿƞƈḗḗ ŧħḗḗ ƈȧȧƞƈḗḗŀŀȧȧŧīīǿǿƞ şħǿǿẇş ħḗḗřḗḗ."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "Řḗḗƞḗḗẇ Şŭŭƀşƈřīīƥŧīīǿǿƞ"
     },
@@ -481,12 +472,6 @@
     },
     "RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N": {
         "string": "Ǿǿƥḗḗƞīīƞɠ ŧħḗḗ ƀīīŀŀīīƞɠ ƥǿǿřŧȧȧŀ. Řḗḗşŭŭḿḗḗ ẏǿǿŭŭř şŭŭƀşƈřīīƥŧīīǿǿƞ ŧħḗḗřḗḗ, ŧħḗḗƞ řḗḗŧŭŭřƞ ħḗḗřḗḗ ȧȧƞḓ řḗḗƒřḗḗşħ ẏǿǿŭŭř şŭŭƀşƈřīīƥŧīīǿǿƞ şŧȧȧŧŭŭş."
-    },
-    "CANCEL_SUBSCRIPTION_I18N": {
-        "string": "Ƈȧȧƞƈḗḗŀ şŭŭƀşƈřīīƥŧīīǿǿƞ"
-    },
-    "CANCEL_SUBSCRIPTION_PORTAL_OPENED_I18N": {
-        "string": "Ǿǿƥḗḗƞīīƞɠ ŧħḗḗ ƀīīŀŀīīƞɠ ƥǿǿřŧȧȧŀ. Ƈȧȧƞƈḗḗŀ ẏǿǿŭŭř şŭŭƀşƈřīīƥŧīīǿǿƞ ŧħḗḗřḗḗ, ŧħḗḗƞ řḗḗŧŭŭřƞ ħḗḗřḗḗ ȧȧƞḓ řḗḗƒřḗḗşħ ẏǿǿŭŭř şŭŭƀşƈřīīƥŧīīǿǿƞ şŧȧȧŧŭŭş."
     },
     "REFRESH_SUBSCRIPTION_STATUS_I18N": {
         "string": "Řḗḗƒřḗḗşħ şŭŭƀşƈřīīƥŧīīǿǿƞ şŧȧȧŧŭŭş"

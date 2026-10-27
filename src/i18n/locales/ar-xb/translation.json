@@ -389,26 +389,14 @@
     "ACCOUNT_STATUS_ACTIVE_I18N": {
         "string": "‮∀ɔʇıʌǝ‬"
     },
-    "ACCOUNT_STATUS_EXPIRES_SOON_I18N": {
-        "string": "‮Ǝxdıɹǝs‬ ‮soou‬"
-    },
     "ACCOUNT_STATUS_EXPIRED_I18N": {
         "string": "‮Ǝxdıɹǝp‬"
     },
     "ACCOUNT_RENEWS_DATE_I18N": {
         "string": "‮ᴚǝuǝʍs‬ {{date}}"
     },
-    "ACCOUNT_RENEWS_ON_I18N": {
-        "string": "‮ᴚǝuǝʍs‬ {{date}}"
-    },
     "ACCOUNT_EXPIRES_ON_I18N": {
         "string": "‮Ǝxdıɹǝs‬ {{date}}"
-    },
-    "ACCOUNT_PLAN_YEARLY_I18N": {
-        "string": "‮ʎǝɐɹʅʎ‬"
-    },
-    "ACCOUNT_PLAN_MONTHLY_I18N": {
-        "string": "‮Wouʇɥʅʎ‬"
     },
     "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
         "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"
@@ -473,6 +461,9 @@
     "ACCOUNT_SIGN_IN_FAILED_I18N": {
         "string": "‮Sıƃu‬-‮ıu‬ ‮pıp‬ ‮uoʇ‬ ‮ɔoɯdʅǝʇǝ‬. ‮Ԁʅǝɐsǝ‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
     },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʍɐsu‬’‮ʇ‬ ‮pǝʅǝʇǝp‬. ‮Ↄɐuɔǝʅ‬ ‮ʎonɹ‬ ‮ʍǝq‬ ‮snqsɔɹıdʇıou‬ ‮ɟıɹsʇ‬ ‮ɟɹoɯ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮nupǝɹ‬ ‮Snqsɔɹıdʇıou‬, ‮ʇɥǝu‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬ ‮ouɔǝ‬ ‮ʇɥǝ‬ ‮ɔɐuɔǝʅʅɐʇıou‬ ‮sɥoʍs‬ ‮ɥǝɹǝ‬."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "‮ᴚǝuǝʍ‬ ‮Snqsɔɹıdʇıou‬"
     },
@@ -481,12 +472,6 @@
     },
     "RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N": {
         "string": "‮Odǝuıuƃ‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬ ‮doɹʇɐʅ‬. ‮ᴚǝsnɯǝ‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮ʇɥǝɹǝ‬, ‮ʇɥǝu‬ ‮ɹǝʇnɹu‬ ‮ɥǝɹǝ‬ ‮ɐup‬ ‮ɹǝɟɹǝsɥ‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮sʇɐʇns‬."
-    },
-    "CANCEL_SUBSCRIPTION_I18N": {
-        "string": "‮Ↄɐuɔǝʅ‬ ‮snqsɔɹıdʇıou‬"
-    },
-    "CANCEL_SUBSCRIPTION_PORTAL_OPENED_I18N": {
-        "string": "‮Odǝuıuƃ‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬ ‮doɹʇɐʅ‬. ‮Ↄɐuɔǝʅ‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮ʇɥǝɹǝ‬, ‮ʇɥǝu‬ ‮ɹǝʇnɹu‬ ‮ɥǝɹǝ‬ ‮ɐup‬ ‮ɹǝɟɹǝsɥ‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮sʇɐʇns‬."
     },
     "REFRESH_SUBSCRIPTION_STATUS_I18N": {
         "string": "‮ᴚǝɟɹǝsɥ‬ ‮snqsɔɹıdʇıou‬ ‮sʇɐʇns‬"

@@ -25,8 +25,10 @@ import { useReducedMotionPreference } from "@/src/hooks";
 /**
  * Nondismissible entries ignore ordinary close/pop/open requests; completion
  * must be explicit. `onRequestClose` handles Android hardware Back and web
- * Escape for a dismissible top entry (content may instead register its own
- * handler with `useModalRequestClose`); without one, both stay ignored.
+ * Escape for a dismissible top entry. Content may instead register its own
+ * handler with `useModalRequestClose`, which applies to any entry because
+ * the content decides (it registers none while work is pending); without
+ * either, both stay ignored.
  */
 export interface ModalOptions {
     readonly dismissible?: boolean;
@@ -75,16 +77,26 @@ function retainPending(stack: readonly ModalEntry[]): ModalEntry[] {
     return [];
 }
 
-/** Back/Escape: ignored for nondismissible entries and entries without a handler. */
+/**
+ * Back/Escape go to the content-registered handler when there is one: the
+ * content owns that decision and registers none while work is pending (e.g.
+ * an idle Sign out confirm cancels). Otherwise `options.onRequestClose`, which
+ * nondismissible entries ignore; without either, Back/Escape are ignored.
+ */
 function requestEntryClose(entry: ModalEntry | null): void {
-    if (!entry || entry.options.dismissible === false) return;
-    (entry.requestClose.current ?? entry.options.onRequestClose)?.();
+    if (!entry) return;
+    if (entry.requestClose.current) {
+        entry.requestClose.current();
+        return;
+    }
+    if (entry.options.dismissible !== false) entry.options.onRequestClose?.();
 }
 
 /**
  * Registers the calling modal content's Back/Escape handler with its
- * ModalStore entry (replacing next-tick BackHandler ordering). Returns false
- * outside a ModalStore entry so isolated content can handle input itself.
+ * ModalStore entry (replacing next-tick BackHandler ordering); pass null while
+ * Back/Escape must be ignored (pending work). Returns false outside a
+ * ModalStore entry so isolated content can handle input itself.
  */
 export function useModalRequestClose(handler: (() => void) | null): boolean {
     const slot = React.useContext(ModalEntryContext);
@@ -217,8 +229,8 @@ export function ModalHost() {
     const topEntry = React.useRef(entry);
     topEntry.current = entry;
 
-    // One host-level Back handler: always consumed while a modal is open, and
-    // routed to the top entry only when that entry is dismissible.
+    // One host-level Back handler: always consumed while a modal is open and
+    // routed to the top entry's policy (`requestEntryClose`).
     React.useEffect(() => {
         if (Platform.OS !== "android" || !isOpen) {
             return;
