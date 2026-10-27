@@ -38,7 +38,7 @@ import { bytesToMB } from "@/src/common/utils";
 import { AnimatedText } from "@/src/components/AnimatedText";
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import {
-    INPROXY_MAX_CLIENTS_TOTAL_MAX,
+    INPROXY_MAX_CLIENTS_MAX,
     INPROXY_MAX_MBPS_PER_PEER_MAX,
 } from "@/src/constants";
 import { TIME_STEPS, formatTimeIndex } from "@/src/inproxy/reducedUsageTime";
@@ -491,7 +491,7 @@ export function ReducedUsageWindow({
                     }
                     stagedValue={stagedParameters?.reducedMaxClients}
                     min={1}
-                    max={INPROXY_MAX_CLIENTS_TOTAL_MAX}
+                    max={INPROXY_MAX_CLIENTS_MAX}
                     style={[
                         ...lineItemStyle,
                         ss.alignCenter,

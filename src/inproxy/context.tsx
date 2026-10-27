@@ -37,7 +37,7 @@ import {
     ASYNCSTORAGE_INPROXY_REDUCED_START_TIME_KEY,
     DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND,
     DEFAULT_INPROXY_MAX_CLIENTS,
-    INPROXY_MAX_CLIENTS_TOTAL_MAX,
+    INPROXY_MAX_CLIENTS_MAX,
     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
     QUERYKEY_INPROXY_ACTIVITY_SEGMENTS,
     QUERYKEY_INPROXY_ACTIVITY_STATS_READY,
@@ -96,6 +96,7 @@ import { playSound } from "@/src/sound";
 const InproxyContext = createContext<InproxyContextValue | null>(null);
 const DASHBOARD_STATS_THROTTLE_MS = 5_000;
 const MAX_IPC_EVENT_HISTORY = 20;
+const RUNTIME_DISPATCH_TIMEOUT_MS = 15_000;
 // Older app versions stored one rate for both directions. New writes keep each direction.
 const DOWNSTREAM_STORAGE_KEY = "InproxyLimitDownstreamBytesPerSecond";
 const REDUCED_DOWNSTREAM_STORAGE_KEY =
@@ -168,6 +169,10 @@ export function InproxyProvider({
         // this manages InproxyEvent subscription and connects it to the handler
         let active = true;
         queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, null);
+        runtimeSettings.observe(
+            lastInproxyStatusRef.current ?? "UNKNOWN",
+            null,
+        );
         const subscription = ConduitModule.addInproxyEventListener((event) => {
             if (active) handleInproxyEvent(event);
         });
@@ -178,6 +183,10 @@ export function InproxyProvider({
             subscription.remove();
             queryClient.setQueryData(
                 NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                null,
+            );
+            runtimeSettings.observe(
+                lastInproxyStatusRef.current ?? "UNKNOWN",
                 null,
             );
             timedLog("InproxyEvent subscription removed");
@@ -233,6 +242,10 @@ export function InproxyProvider({
                         null,
                     );
                     // Zod errors can contain payload values, including private identity.
+                    runtimeSettings.observe(
+                        lastInproxyStatusRef.current ?? "UNKNOWN",
+                        null,
+                    );
                     logErrorToDiagnostic(
                         new Error(
                             "Invalid native proxy state; pairing unavailable",
@@ -302,7 +315,7 @@ export function InproxyProvider({
             );
         }
         const inproxyStatus = InproxyStatusEnumSchema.parse(proxyState.status);
-        runtimeSettings.observe(inproxyStatus, pairingConfiguration ?? null);
+        runtimeSettings.observe(inproxyStatus, pairingConfiguration);
         const previousStatus = lastInproxyStatusRef.current;
         lastInproxyStatusRef.current = inproxyStatus;
 
@@ -491,7 +504,7 @@ export function InproxyProvider({
                 storedInproxyMaxClients
                     ? parseInt(storedInproxyMaxClients)
                     : DEFAULT_INPROXY_MAX_CLIENTS,
-                INPROXY_MAX_CLIENTS_TOTAL_MAX,
+                INPROXY_MAX_CLIENTS_MAX,
             );
             const personalCompartmentId =
                 androidPersonalCompartmentId ?? undefined;
@@ -550,14 +563,28 @@ export function InproxyProvider({
     async function selectInproxyParameters(
         params: InproxyParameters,
     ): Promise<void> {
+        const parsed = InproxyParametersSchema.safeParse(params);
+        if (!parsed.success) {
+            runtimeSettings.selectionFailed();
+            logErrorToDiagnostic(
+                new Error("Runtime settings parameters are invalid"),
+            );
+            return;
+        }
         runtimeSettings.beginHydration();
         const revision = parameterSelectionRevisionRef.current + 1;
         try {
-            await selectRuntimeParameters(params);
+            await selectRuntimeParameters(parsed.data);
         } catch {
             // Preserve the legacy hydration/reconciliation Promise<void> contract.
             // User controls use the owner, whose private selection adapter propagates failures.
             if (revision === parameterSelectionRevisionRef.current) {
+                // A valid loaded configuration is a safe retry candidate even when
+                // its migration/write failed. Do not claim that write completed.
+                setInproxyParameters(parsed.data);
+                runtimeSettings.replaceBaseline(parsed.data, {
+                    persisted: false,
+                });
                 runtimeSettings.selectionFailed();
                 logErrorToDiagnostic(
                     new Error(
@@ -635,31 +662,47 @@ export function InproxyProvider({
         );
         if (revision !== parameterSelectionRevisionRef.current)
             return "superseded";
+        if (guard?.check() === "superseded") return "superseded";
         guard?.persisted();
+        // Full JS persistence is the baseline for next start, including after a
+        // failed restart. The runtime owner separately exposes dispatch/readback.
+        setInproxyParameters(params);
         if (!guard) {
             // Loaded/identity-selected values are JS configuration, not a native acknowledgement.
-            setInproxyParameters(params);
             runtimeSettings.replaceBaseline(params);
         }
         const dispatchPermission = guard?.check() ?? "current";
         if (dispatchPermission !== "current") return dispatchPermission;
+        let timeout: ReturnType<typeof setTimeout> | undefined;
         try {
-            await ConduitModule.paramsChanged(params);
+            await Promise.race([
+                ConduitModule.paramsChanged(params),
+                new Promise<never>((_resolve, reject) => {
+                    timeout = setTimeout(
+                        () =>
+                            reject(
+                                new Error(
+                                    "Runtime settings dispatch timed out; check the station and retry",
+                                ),
+                            ),
+                        RUNTIME_DISPATCH_TIMEOUT_MS,
+                    );
+                }),
+            ]);
         } catch (error) {
             if (
-                error instanceof Error &&
-                error.name === "InproxyUnsupportedError"
+                Platform.OS === "ios" ||
+                (error instanceof Error &&
+                    error.name === "InproxyUnsupportedError") ||
+                (typeof error === "object" &&
+                    error !== null &&
+                    "code" in error &&
+                    error.code === "ERR_UNIMPLEMENTED")
             ) {
                 timedLog(
                     "Runtime settings dispatch is unsupported on this platform",
                 );
-                throw new Error(
-                    "Runtime settings are unavailable on this platform",
-                );
-            }
-            if (Platform.OS === "ios") {
-                timedLog("Runtime settings dispatch is unavailable on iOS");
-                throw new Error("Runtime settings are unavailable on iOS");
+                return "unsupported";
             }
             logErrorToDiagnostic(
                 new Error("Runtime settings dispatch failed; retry the change"),
@@ -667,13 +710,14 @@ export function InproxyProvider({
             throw new Error(
                 "Runtime settings dispatch failed; retry the change",
             );
+        } finally {
+            clearTimeout(timeout);
         }
         if (
             revision !== parameterSelectionRevisionRef.current ||
             guard?.check() === "superseded"
         )
             return "superseded";
-        setInproxyParameters(params);
         timedLog(
             "Runtime settings persisted in JS and dispatched; native numeric readback unavailable",
         );

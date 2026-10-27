@@ -54,8 +54,10 @@ import { RestartConfirmation } from "@/src/components/RestartConfirmation";
 import { RyveCallToAction } from "@/src/components/RyveCallToAction";
 import {
     APPLE_STANDARD_EULA_URL,
+    INPROXY_MAX_CLIENTS_MAX,
     INPROXY_MAX_CLIENTS_TOTAL_MAX,
     INPROXY_MAX_MBPS_PER_PEER_MAX,
+    INPROXY_MIN_PERSONAL_CLIENTS,
     PRIVACY_POLICY_URL,
     TERMS_OF_USE_URL,
 } from "@/src/constants";
@@ -218,7 +220,7 @@ function LocalConduitSettingsCard({
                             originalValue={inproxyParameters.maxClients}
                             stagedValue={stagedParameters.maxClients}
                             min={1}
-                            max={INPROXY_MAX_CLIENTS_TOTAL_MAX}
+                            max={INPROXY_MAX_CLIENTS_MAX}
                             style={[...expandedLineItemStyle, ss.alignCenter]}
                             onChange={updateMaxClients}
                             scrollRef={scrollRef}
@@ -227,8 +229,12 @@ function LocalConduitSettingsCard({
                             label={t("MAX_PERSONAL_PEERS_I18N.string")}
                             originalValue={inproxyParameters.maxPersonalClients}
                             stagedValue={stagedParameters.maxPersonalClients}
-                            min={0}
-                            max={INPROXY_MAX_CLIENTS_TOTAL_MAX}
+                            min={
+                                inproxyParameters.personalCompartmentId
+                                    ? INPROXY_MIN_PERSONAL_CLIENTS
+                                    : 0
+                            }
+                            max={INPROXY_MAX_CLIENTS_MAX}
                             style={[...expandedLineItemStyle, ss.alignCenter]}
                             onChange={updateMaxPersonalClients}
                             scrollRef={scrollRef}
@@ -396,8 +402,10 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         storedReducedStart.length > 0 && storedReducedEnd.length > 0;
 
     const [reducedExpanded, setReducedExpanded] = React.useState(false);
-    const [combinedPeersLimitExceeded, setCombinedPeersLimitExceeded] =
-        React.useState(false);
+    const combinedPeersLimitExceeded =
+        runtimeState.desired.maxClients +
+            runtimeState.desired.maxPersonalClients >
+        INPROXY_MAX_CLIENTS_TOTAL_MAX;
     const reducedStartIndex = useSharedValue(
         parseTimeIndex(storedReducedStart) ?? DEFAULT_REDUCED_START_INDEX,
     );
@@ -492,10 +500,6 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         const desired = runtimeSettings.getSnapshot().desired;
         modifiedMaxPeers.value = desired.maxClients;
         modifiedMaxPersonalPeers.value = desired.maxPersonalClients;
-        setCombinedPeersLimitExceeded(
-            desired.maxClients + desired.maxPersonalClients >
-                INPROXY_MAX_CLIENTS_TOTAL_MAX,
-        );
         modifiedMaxMBps.value = bytesToMB(desired.limitUpstreamBytesPerSecond);
         modifiedReducedMaxPeers.value =
             desired.reducedMaxClients ?? desired.maxClients;
@@ -517,11 +521,16 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         reducedStartIndex.value = startIndex;
         reducedEndIndex.value = endIndex;
         reducedEnabled.value = startTime.length > 0 && endTime.length > 0;
-        setReducedTimeError(null);
     }
     React.useEffect(() => {
         syncRuntimePreview();
     }, [runtimeState.desired]);
+    React.useEffect(() => {
+        setReducedTimeError(null);
+    }, [
+        runtimeState.desired.reducedStartTime,
+        runtimeState.desired.reducedEndTime,
+    ]);
 
     const settingsVisible = inline;
 
@@ -540,18 +549,11 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     async function updateInproxyMaxClients(newValue: number) {
         modifiedMaxPeers.value = newValue;
         runtimeSettings.stage({ maxClients: newValue });
-        setCombinedPeersLimitExceeded(
-            newValue + modifiedMaxPersonalPeers.value >
-                INPROXY_MAX_CLIENTS_TOTAL_MAX,
-        );
     }
 
     async function updateInproxyMaxPersonalClients(newValue: number) {
         modifiedMaxPersonalPeers.value = newValue;
         runtimeSettings.stage({ maxPersonalClients: newValue });
-        setCombinedPeersLimitExceeded(
-            modifiedMaxPeers.value + newValue > INPROXY_MAX_CLIENTS_TOTAL_MAX,
-        );
     }
 
     async function updateInproxyLimitBytesPerSecond(newValue: number) {

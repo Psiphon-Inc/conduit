@@ -28,7 +28,9 @@ import {
     DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND,
     DEFAULT_INPROXY_MAX_CLIENTS,
     DEFAULT_INPROXY_MAX_PERSONAL_CLIENTS,
+    INPROXY_MAX_CLIENTS_MAX,
     INPROXY_MAX_CLIENTS_TOTAL_MAX,
+    INPROXY_MIN_PERSONAL_CLIENTS,
 } from "@/src/constants";
 import {
     InproxyActivityStats,
@@ -54,8 +56,8 @@ export function getDefaultInproxyParameters(): InproxyParameters {
 
 /**
  * Resolves the personal peers limit to apply when a personal pairing ID is
- * configured. Zero disables personal peers and is preserved on reload. Caps use the
- * per-type maximum and the remaining share of the combined total.
+ * configured. Tunnel-core requires at least one personal peer with an ID, so
+ * legacy zero is raised to one. Apply the per-type cap (25) and combined cap (30).
  */
 export function resolveMaxPersonalClients(
     storedMaxPersonalClients: string | null,
@@ -69,8 +71,12 @@ export function resolveMaxPersonalClients(
         : stored;
 
     return Math.min(
-        Math.max(0, requested),
-        Math.max(0, INPROXY_MAX_CLIENTS_TOTAL_MAX - maxClients),
+        Math.max(INPROXY_MIN_PERSONAL_CLIENTS, requested),
+        INPROXY_MAX_CLIENTS_MAX,
+        Math.max(
+            INPROXY_MIN_PERSONAL_CLIENTS,
+            INPROXY_MAX_CLIENTS_TOTAL_MAX - maxClients,
+        ),
     );
 }
 

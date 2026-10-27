@@ -74,10 +74,22 @@ it("keeps drag callbacks separate from release, and restores the controlled prev
         });
         expect(changes).toEqual([8, 11]);
         expect(commits).toEqual([5, 2]);
+        // A delayed controlled echo must not move the thumb or its live value
+        // while the finger remains down.
+        await act(async () => {
+            mounted.update(view(9));
+        });
         await act(async () => {
             gesture().handlers.onEnd({}, true);
         });
         expect(commits).toEqual([5, 2, 11]);
+        await act(async () => {
+            gesture().handlers.onFinalize({});
+        });
+        await act(async () => {
+            gesture().handlers.onEnd({}, true);
+        });
+        expect(commits).toEqual([5, 2, 11, 9]);
     } finally {
         await act(async () => {
             mounted.unmount();

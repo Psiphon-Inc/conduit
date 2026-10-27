@@ -119,11 +119,66 @@ it("rejects invalid, no-op and duplicate submissions without extra effects", asy
 
 it("persists stopped edits without confirmation or starting the station", async () => {
     const h = harness("STOPPED");
-    expect(h.owner.release({ maxPersonalClients: 0 })).toBe("queued");
+    expect(h.owner.release({ maxPersonalClients: 1 })).toBe("queued");
     await flush();
-    expect(h.persisted[0].maxPersonalClients).toBe(0);
+    expect(h.persisted[0].maxPersonalClients).toBe(1);
     expect(h.effects).toEqual(["storage-start", "persisted", "dispatch"]);
     expect(h.owner.getSnapshot().station).toBe("STOPPED");
+});
+
+it("never persists or dispatches zero personal peers with a compartment ID", async () => {
+    const h = harness("STOPPED");
+    expect(h.owner.release({ maxPersonalClients: 0 })).toBe("invalid");
+    await flush();
+    expect(h.persisted).toEqual([]);
+    expect(h.dispatched).toEqual([]);
+    h.owner.replaceBaseline(getDefaultInproxyParameters());
+    expect(h.owner.release({ maxClients: 3, maxPersonalClients: 0 })).toBe(
+        "queued",
+    );
+    await flush();
+    expect(h.dispatched[0]).toMatchObject({ maxPersonalClients: 0 });
+    expect(h.dispatched[0].personalCompartmentId).toBeUndefined();
+});
+
+it("retains pairing on status-only events, but explicitly invalidates it on refresh", () => {
+    const h = harness();
+    const pairing = {
+        revision: 10,
+        status: "applied" as const,
+        personalCompartmentId: parameters.personalCompartmentId ?? null,
+    };
+    h.owner.observe("RUNNING", pairing);
+    h.owner.observe("STOPPED");
+    expect(h.owner.getSnapshot().observedPairing).toEqual(pairing);
+    h.owner.observe("STOPPED", { ...pairing, status: "persisted" });
+    expect(h.owner.getSnapshot().observedPairing).toEqual(pairing); // Same revision matches query-cache retention.
+    h.owner.observe("STOPPED", null);
+    expect(h.owner.getSnapshot().observedPairing).toBeNull();
+    h.owner.observe("STOPPED", { ...pairing, revision: 9 });
+    expect(h.owner.getSnapshot().observedPairing).toBeNull();
+    h.owner.observe("STOPPED", pairing);
+    expect(h.owner.getSnapshot().observedPairing).toEqual(pairing);
+});
+
+it("cancelled newer consent cannot revive an older stopped edit after storage completes", async () => {
+    const h = harness("STOPPED");
+    const blocked = deferred();
+    h.delayStorage(blocked.promise);
+    h.owner.release({ maxClients: 3 });
+    h.owner.observe("RUNNING");
+    expect(h.owner.release({ maxClients: 4 })).toBe("confirmation-required");
+    h.owner.cancel();
+    blocked.resolve();
+    await flush();
+    expect(h.dispatched).toEqual([]);
+    expect(h.owner.getSnapshot()).toMatchObject({
+        phase: "idle",
+        desired: { maxClients: parameters.maxClients },
+    });
+    expect(h.owner.confirm()).toBe("duplicate");
+    // The older accepted write was already in progress; cancellation cannot recall it.
+    expect(h.persisted.map((p) => p.maxClients)).toEqual([3]);
 });
 
 it("does not fabricate numeric readback or success from a resolved dispatch", async () => {
@@ -237,7 +292,7 @@ it("surfaces dispatch failure as retryable, preserving persisted vs dispatched d
         error: "selection-failed",
         dispatched: null,
         persisted: { maxClients: 3 },
-        baseline: { maxClients: parameters.maxClients },
+        baseline: { maxClients: 3 },
     });
     expect(h.owner.release()).toBe("queued");
     await flush();

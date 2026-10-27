@@ -82,12 +82,28 @@ it.each([
     ).toBe(false);
 });
 
-it("accepts a disabled schedule and Public 30 / Personal 0", () => {
+it("accepts a disabled schedule and Public 25 / Personal 0 without an ID", () => {
     expect(
         InproxyParametersSchema.safeParse({
             ...base,
-            maxClients: 30,
+            maxClients: 25,
             maxPersonalClients: 0,
         }).success,
     ).toBe(true);
+});
+
+it.each([
+    { maxClients: 26 },
+    { maxPersonalClients: 26, maxClients: 1 },
+    { maxPersonalClients: 0 },
+])("rejects core-incompatible personal/per-type settings: %j", (patch) => {
+    expect(
+        InproxyParametersSchema.safeParse({
+            ...base,
+            personalCompartmentId:
+                "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
+            maxPersonalClients: 1,
+            ...patch,
+        }).success,
+    ).toBe(false);
 });

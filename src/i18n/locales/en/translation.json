@@ -77,10 +77,12 @@
         "developer_comment": "Settings row label for the in-app sound effects toggle."
     },
     "RUNTIME_SETTINGS_INVALID_I18N": {
-        "string": "Check your settings: use valid peer counts and times, and keep reduced usage at or below normal limits. Then save again."
+        "string": "Check your settings: use valid peer counts and times, and keep reduced usage at or below normal limits. Then save again.",
+        "developer_comment": "Inline runtime-settings validation error. The user can correct peer counts, the daily time window, or reduced limits and retry Save."
     },
     "RUNTIME_SETTINGS_FAILED_I18N": {
-        "string": "The settings change could not be confirmed. Check the local station and save again to retry."
+        "string": "The settings change could not be confirmed. Check the local station and save again to retry.",
+        "developer_comment": "Inline recoverable runtime-settings storage, dispatch, timeout, or restart failure. Dispatch is not proof that native numeric limits were applied."
     },
     "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N": {
         "string": "Changing Conduit settings requires restarting your Conduit Station. Any connected users will be disconnected."

@@ -19,7 +19,11 @@
 import { z } from "zod";
 
 import { Base64Unpadded64Bytes } from "@/src/common/validators";
-import { INPROXY_MAX_CLIENTS_TOTAL_MAX } from "@/src/constants";
+import {
+    INPROXY_MAX_CLIENTS_MAX,
+    INPROXY_MAX_CLIENTS_TOTAL_MAX,
+    INPROXY_MIN_PERSONAL_CLIENTS,
+} from "@/src/constants";
 import { PairingConfigurationSchema } from "@/src/inproxy/pairingConfiguration";
 import { PersonalCompartmentIdSchema } from "@/src/pairing/compartmentId";
 
@@ -250,12 +254,12 @@ const InproxyTimeSchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/);
 export const InproxyParametersSchema = z
     .object({
         privateKey: Base64Unpadded64Bytes,
-        maxClients: z.number().int().min(1).max(INPROXY_MAX_CLIENTS_TOTAL_MAX),
+        maxClients: z.number().int().min(1).max(INPROXY_MAX_CLIENTS_MAX),
         maxPersonalClients: z
             .number()
             .int()
             .nonnegative()
-            .max(INPROXY_MAX_CLIENTS_TOTAL_MAX),
+            .max(INPROXY_MAX_CLIENTS_MAX),
         personalCompartmentId: PersonalCompartmentIdSchema.optional(),
         limitUpstreamBytesPerSecond: z.number().int().positive(),
         limitDownstreamBytesPerSecond: z.number().int().positive(),
@@ -344,6 +348,16 @@ export const InproxyParametersSchema = z
                 code: z.ZodIssueCode.custom,
                 message:
                     "Personal compartment ID is required when personal peers are enabled",
+            });
+        }
+        if (
+            params.personalCompartmentId !== undefined &&
+            params.maxPersonalClients < INPROXY_MIN_PERSONAL_CLIENTS
+        ) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message:
+                    "Personal peers must be at least 1 when a compartment ID is set",
             });
         }
     });

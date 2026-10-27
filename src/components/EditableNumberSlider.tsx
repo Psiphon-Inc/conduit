@@ -25,6 +25,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
     clamp,
     runOnJS,
+    useAnimatedReaction,
     useAnimatedStyle,
     useDerivedValue,
     useSharedValue,
@@ -109,25 +110,31 @@ export function EditableNumberSlider({
         return canvasSize.value.width - circleR.value * 2;
     });
     const prevCircleCxPct = useSharedValue(0);
+    const dragging = useSharedValue(false);
+    const controlledPreview = useSharedValue({ stagedValue, min, max });
     const circleCxPct = useSharedValue(
         ((stagedValue - min) / (max - min)) * 100,
     );
 
     React.useEffect(() => {
-        const range = max - min;
-        if (range <= 0) {
-            value.value = min;
-            circleCxPct.value = 0;
-            prevCircleCxPct.value = 0;
-            return;
-        }
-        const clampedOriginal = Math.min(max, Math.max(min, stagedValue));
-        value.value = clampedOriginal;
-        const nextPct = ((clampedOriginal - min) / range) * 100;
-        circleCxPct.value = nextPct;
-        // Only onStart captures the gesture origin. Controlled live previews must
-        // not add the gesture's total translation to an already-moved origin.
-    }, [circleCxPct, max, min, stagedValue, prevCircleCxPct, value]);
+        controlledPreview.value = { stagedValue, min, max };
+    }, [controlledPreview, max, min, stagedValue]);
+    useAnimatedReaction(
+        () => ({ ...controlledPreview.value, dragging: dragging.value }),
+        (preview) => {
+            // Keep the continuous finger position during drag. Rounded JS preview
+            // echoes (or delayed props) must not snap the thumb to a numeric step.
+            if (preview.dragging) return;
+            const range = preview.max - preview.min;
+            const clamped = Math.min(
+                preview.max,
+                Math.max(preview.min, preview.stagedValue),
+            );
+            value.value = range <= 0 ? preview.min : clamped;
+            circleCxPct.value =
+                range <= 0 ? 0 : ((clamped - preview.min) / range) * 100;
+        },
+    );
 
     const circleCx = useDerivedValue(() => {
         // offset circleX by 2x circleR so that it fits nicely in the bar
@@ -189,6 +196,7 @@ export function EditableNumberSlider({
         .blocksExternalGesture(scrollRef)
         .minDistance(0)
         .onStart(() => {
+            dragging.value = true;
             runOnJS(Haptics.impactAsync)(Haptics.ImpactFeedbackStyle.Soft);
             prevCircleCxPct.value = circleCxPct.value;
         })
@@ -208,6 +216,9 @@ export function EditableNumberSlider({
         })
         .onEnd((_event, success) => {
             if (success && onCommit) runOnJS(onCommit)(value.value);
+        })
+        .onFinalize(() => {
+            dragging.value = false;
         });
 
     return (

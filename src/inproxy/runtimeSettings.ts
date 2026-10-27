@@ -20,7 +20,8 @@ export interface RuntimeSelectionGuard {
 export type RuntimeDispatchResult =
     | "dispatched"
     | "superseded"
-    | "confirmation-required";
+    | "confirmation-required"
+    | "unsupported";
 
 /** The provider owns storage/native I/O; the runtime owner owns consent and edit ordering. */
 export interface RuntimeSettingsSelection {
@@ -124,7 +125,7 @@ export class InproxyRuntimeSettings {
             this.listeners.delete(listener);
         };
     };
-    /** Numeric baseline is last selected configuration, not native numeric readback. */
+    /** Numeric baseline is last loaded/persisted JS configuration, not native numeric readback. */
     getSnapshot = (): RuntimeSettingsSnapshot => this.snapshot;
 
     private publish(update: Partial<RuntimeSettingsSnapshot>) {
@@ -141,7 +142,10 @@ export class InproxyRuntimeSettings {
     }
 
     /** Hydration/identity reconciliation supersedes old edits and asynchronous completions. */
-    replaceBaseline(params: InproxyParameters): void {
+    replaceBaseline(
+        params: InproxyParameters,
+        options: { persisted?: boolean } = {},
+    ): void {
         ++this.version;
         ++this.draftVersion;
         this.pending = null;
@@ -150,7 +154,10 @@ export class InproxyRuntimeSettings {
         this.publish({
             baseline,
             desired: baseline,
-            persisted: baseline,
+            persisted:
+                options.persisted === false
+                    ? this.snapshot.persisted
+                    : baseline,
             phase: "idle",
             error: null,
             ready: true,
@@ -251,8 +258,9 @@ export class InproxyRuntimeSettings {
     /** Cancel an unsubmitted edit/confirmation. An already dispatched operation cannot be undone. */
     cancel(): void {
         if (this.snapshot.phase === "applying") return;
-        // A live preview does not revoke consent for an earlier already-applying edit.
-        if (!this.active) ++this.version;
+        // Cancel invalidates all pre-dispatch guards, including an older edit that
+        // might discover it needs consent after a stopped-to-running transition.
+        ++this.version;
         ++this.draftVersion;
         this.pending = null;
         this.publish({
@@ -262,14 +270,18 @@ export class InproxyRuntimeSettings {
         });
     }
 
-    /** Observe service state independently of dispatch; stale pairing revisions are discarded. */
+    /** Missing pairing retains readback; explicit null invalidates it on refresh/malformed state. */
     observe(
         station: InproxyStatusEnum,
-        pairing: PairingConfiguration | null,
+        pairing?: PairingConfiguration | null,
     ): void {
         let observedPairing = this.snapshot.observedPairing;
-        if (!pairing) observedPairing = null;
-        else if (pairing.revision >= this.latestPairingRevision) {
+        if (pairing === null) observedPairing = null;
+        else if (
+            pairing &&
+            pairing.revision >= this.latestPairingRevision &&
+            (!observedPairing || pairing.revision > observedPairing.revision)
+        ) {
             this.latestPairingRevision = pairing.revision;
             observedPairing = pairing;
         }
@@ -323,14 +335,24 @@ export class InproxyRuntimeSettings {
                           ? "confirmation-required"
                           : "current",
                 persisted: () => {
-                    if (current())
-                        this.publish({ persisted: runtimeValues(edit.params) });
+                    if (current()) {
+                        this.parameters = edit.params;
+                        const baseline = runtimeValues(edit.params);
+                        // Retain the stored configuration even if restart fails or
+                        // dispatch times out. It is not an effective-limit claim.
+                        this.publish({ persisted: baseline, baseline });
+                    }
                 },
             });
             if (current()) {
                 if (result === "confirmation-required") {
                     this.pending = edit;
                     this.publish({ phase: "confirming" });
+                } else if (result === "unsupported") {
+                    this.publish({
+                        phase: "failed",
+                        error: "selection-failed",
+                    });
                 } else if (result === "dispatched") {
                     this.parameters = edit.params;
                     const baseline = runtimeValues(edit.params);

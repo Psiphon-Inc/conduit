@@ -6,6 +6,7 @@ import { act, create } from "react-test-renderer";
 
 import {
     ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY,
+    ASYNCSTORAGE_INPROXY_MAX_PERSONAL_CLIENTS_KEY,
     ASYNCSTORAGE_INPROXY_REDUCED_END_TIME_KEY,
     ASYNCSTORAGE_INPROXY_REDUCED_LIMIT_BYTES_PER_SECOND_KEY,
     ASYNCSTORAGE_INPROXY_REDUCED_MAX_CLIENTS_KEY,
@@ -297,11 +298,13 @@ it("invalidates malformed/disconnected native state and refills the same revisio
         personalCompartmentId,
     );
     const native = recordingNativeDispatch();
+    let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
     const observed: { pairing: PairingConfiguration | null } = {
         pairing: null,
     };
     function Consumer() {
         observed.pairing = useNativePairingConfiguration();
+        runtime = useInproxyRuntimeSettings();
         return null;
     }
     let onAppStateChange: (state: AppStateStatus) => void = () => {};
@@ -344,12 +347,23 @@ it("invalidates malformed/disconnected native state and refills the same revisio
         expect(observed.pairing?.personalCompartmentId).toBe(
             personalCompartmentId,
         );
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "RUNNING", networkState: "HAS_INTERNET" },
+            });
+        });
+        expect(runtime?.owner.getSnapshot().observedPairing).toEqual(
+            observed.pairing,
+        );
+        expect(observed.pairing).toEqual(applied);
         await receive({
             revision: 11,
             status: "applied",
             personalCompartmentId: "private-invalid-identity",
         });
         expect(observed.pairing).toBeNull();
+        expect(runtime?.owner.getSnapshot().observedPairing).toBeNull();
         expect(native.diagnostics.join(" ")).toContain(
             "Invalid native proxy state",
         );
@@ -366,6 +380,7 @@ it("invalidates malformed/disconnected native state and refills the same revisio
         });
         expect(observed.pairing).toBeNull();
         expect(native.stateRequests).toEqual(["currentState"]);
+        expect(runtime?.owner.getSnapshot().observedPairing).toBeNull();
         await receive(applied); // Same revision is valid readback, not a newer application.
         expect(observed.pairing?.personalCompartmentId).toBe(
             personalCompartmentId,
@@ -444,6 +459,7 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
         .mockReturnValue({ remove: () => {} });
     await AsyncStorage.clear();
     await AsyncStorage.multiSet([
+        [ASYNCSTORAGE_INPROXY_MAX_PERSONAL_CLIENTS_KEY, "0"],
         [ASYNCSTORAGE_INPROXY_REDUCED_START_TIME_KEY, "07:17"],
         [ASYNCSTORAGE_INPROXY_REDUCED_END_TIME_KEY, "19:43"],
         [ASYNCSTORAGE_INPROXY_REDUCED_MAX_CLIENTS_KEY, "20"],
@@ -510,6 +526,7 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
         expect(owner.getSnapshot().ready).toBe(true);
         const baseline = inproxy.inproxyParameters;
         expect(baseline).toMatchObject({
+            maxPersonalClients: 1,
             reducedStartTime: "07:17",
             reducedEndTime: "19:43",
             reducedMaxClients: baseline.maxClients,
@@ -519,6 +536,28 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
                 baseline.limitDownstreamBytesPerSecond,
         });
         const dispatchCount = native.dispatched.length;
+        await act(async () => {
+            expect(owner.release({ maxPersonalClients: 0 })).toBe("invalid");
+            owner.cancel();
+            await inproxy?.selectInproxyParameters({
+                ...baseline,
+                maxPersonalClients: 0,
+            });
+            owner.cancel();
+        });
+        expect(
+            await AsyncStorage.getItem(
+                ASYNCSTORAGE_INPROXY_MAX_PERSONAL_CLIENTS_KEY,
+            ),
+        ).toBe("1");
+        expect(native.dispatched).toHaveLength(dispatchCount);
+        expect(
+            native.dispatched.every(
+                (params) =>
+                    !params.personalCompartmentId ||
+                    params.maxPersonalClients >= 1,
+            ),
+        ).toBe(true);
         await act(async () => {
             native.emit({
                 type: "proxyState",
@@ -555,7 +594,7 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
             persisted: { maxClients: 4 },
             dispatched: null,
         });
-        expect(inproxy.inproxyParameters.maxClients).toBe(baseline.maxClients);
+        expect(inproxy.inproxyParameters.maxClients).toBe(4);
         await act(async () => {
             native.emit({
                 type: "proxyState",
@@ -585,7 +624,7 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
         });
         failDispatch = true;
         await act(async () => {
-            owner.release({ maxClients: 6, maxPersonalClients: 0 });
+            owner.release({ maxClients: 6, maxPersonalClients: 1 });
         });
         expect(owner.getSnapshot()).toMatchObject({
             phase: "failed",
@@ -596,7 +635,7 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
         expect(native.diagnostics.join(" ")).not.toContain(
             "private native error",
         );
-        expect(inproxy.inproxyParameters.maxClients).toBe(4);
+        expect(inproxy.inproxyParameters.maxClients).toBe(6);
         failDispatch = false;
         await act(async () => {
             owner.release();
@@ -617,7 +656,7 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
         });
         expect(inproxy.inproxyParameters).toMatchObject({
             maxClients: 6,
-            maxPersonalClients: 0,
+            maxPersonalClients: 1,
             limitUpstreamBytesPerSecond: 3_000_000,
             limitDownstreamBytesPerSecond: 2_000_000,
             personalCompartmentId: id,
@@ -635,5 +674,292 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
             configurable: true,
             value: platform,
         });
+    }
+});
+
+// Uses the same real provider/storage queue as the app; only the native capability is injected.
+async function mountRuntimeProvider(
+    module: ConduitModuleAPI,
+    platform: "ios" | "android" = "android",
+) {
+    const previousPlatform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: platform,
+    });
+    const appState = jest
+        .spyOn(AppState, "addEventListener")
+        .mockReturnValue({ remove: () => {} });
+    const queryClient = new QueryClient({
+        defaultOptions: {
+            queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
+        },
+    });
+    queryClient.setQueryData([QUERYKEY_INPROXY_KEYPAIR], {
+        privateKey: new Uint8Array(32),
+        publicKey: new Uint8Array(32),
+    });
+    queryClient.setQueryData(
+        [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+        "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
+    );
+    let context: ReturnType<typeof useInproxyContext> | undefined;
+    let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
+    let renderer: ReturnType<typeof create> | undefined;
+    function Consumer() {
+        context = useInproxyContext();
+        runtime = useInproxyRuntimeSettings();
+        return null;
+    }
+    await act(async () => {
+        renderer = create(
+            <QueryClientProvider client={queryClient}>
+                <InproxyProvider module={module}>
+                    <Consumer />
+                </InproxyProvider>
+            </QueryClientProvider>,
+        );
+    });
+    if (!runtime) throw new Error("Runtime provider test failed to mount");
+    return {
+        owner: runtime.owner,
+        get context() {
+            if (!context)
+                throw new Error("Runtime provider test context unavailable");
+            return context;
+        },
+        async dispose() {
+            await act(async () => {
+                renderer?.unmount();
+            });
+            queryClient.clear();
+            appState.mockRestore();
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: previousPlatform,
+            });
+        },
+    };
+}
+
+it("makes failed hydration writes retryable using the validated loaded baseline", async () => {
+    await AsyncStorage.clear();
+    await AsyncStorage.multiSet([
+        [ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY, "6"],
+        [ASYNCSTORAGE_INPROXY_MAX_PERSONAL_CLIENTS_KEY, "0"],
+    ]);
+    const originalSet = jest
+        .mocked(AsyncStorage.setItem)
+        .getMockImplementation();
+    if (!originalSet) throw new Error("Runtime test storage unavailable");
+    const setItem = jest
+        .mocked(AsyncStorage.setItem)
+        .mockRejectedValueOnce(new Error("storage unavailable"));
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    const native = recordingNativeDispatch();
+    const h = await mountRuntimeProvider(native.nativeModule);
+    try {
+        expect(h.owner.getSnapshot()).toMatchObject({
+            ready: true,
+            phase: "failed",
+            error: "selection-failed",
+            baseline: { maxClients: 6, maxPersonalClients: 1 },
+            persisted: null,
+        });
+        expect(native.dispatched).toEqual([]);
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "STOPPED", networkState: null },
+            });
+            expect(h.owner.release()).toBe("queued");
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "dispatched",
+            error: null,
+            persisted: { maxClients: 6, maxPersonalClients: 1 },
+        });
+        expect(native.dispatched[0]).toMatchObject({
+            maxClients: 6,
+            maxPersonalClients: 1,
+        });
+        expect(
+            await AsyncStorage.getItem(
+                ASYNCSTORAGE_INPROXY_MAX_PERSONAL_CLIENTS_KEY,
+            ),
+        ).toBe("1");
+    } finally {
+        await h.dispose();
+        setItem.mockReset().mockImplementation(originalSet);
+        errorLog.mockRestore();
+        await AsyncStorage.clear();
+    }
+});
+
+it.each([
+    { platform: "ios", error: new Error("unimplemented") },
+    {
+        platform: "android",
+        error: Object.assign(new Error("unimplemented"), {
+            code: "ERR_UNIMPLEMENTED",
+        }),
+    },
+    {
+        platform: "android",
+        error: Object.assign(new Error("unimplemented"), {
+            name: "InproxyUnsupportedError",
+        }),
+    },
+] as const)(
+    "keeps unsupported $platform hydration informational rather than diagnostic",
+    async ({ platform, error }) => {
+        await AsyncStorage.clear();
+        const previousPlatform = Platform.OS;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: platform,
+        });
+        const native = recordingNativeDispatch();
+        native.nativeModule.paramsChanged = async () => {
+            throw error;
+        };
+        const h = await mountRuntimeProvider(native.nativeModule, platform);
+        try {
+            expect(native.diagnostics).toEqual([]);
+            expect(h.owner.getSnapshot()).toMatchObject({
+                ready: true,
+                error: null,
+                phase: "idle",
+                dispatched: null,
+            });
+        } finally {
+            await h.dispose();
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: previousPlatform,
+            });
+            await AsyncStorage.clear();
+        }
+    },
+);
+
+it("keeps owner/provider/next-start parameters on the persisted baseline after restart failure", async () => {
+    await AsyncStorage.clear();
+    const native = recordingNativeDispatch();
+    const h = await mountRuntimeProvider(native.nativeModule);
+    let finishDispatch = () => {};
+    const blocked = new Promise<void>((resolve) => {
+        finishDispatch = resolve;
+    });
+    const originalDispatch = native.nativeModule.paramsChanged;
+    native.nativeModule.paramsChanged = async (params) => {
+        await originalDispatch(params);
+        await blocked;
+    };
+    const starts: InproxyParameters[] = [];
+    native.nativeModule.toggleInProxy = async (params) => {
+        starts.push(params);
+    };
+    try {
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "RUNNING", networkState: "HAS_INTERNET" },
+            });
+            h.owner.release({ maxClients: 6 });
+            h.owner.confirm();
+        });
+        await act(async () => {
+            native.emit({
+                type: "proxyError",
+                data: { action: "inProxyRestartFailed" },
+            });
+            native.emit({
+                type: "proxyState",
+                data: { status: "STOPPED", networkState: null },
+            });
+            finishDispatch();
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "failed",
+            error: "restart-failed",
+            baseline: { maxClients: 6 },
+            persisted: { maxClients: 6 },
+            dispatched: null,
+        });
+        expect(h.context.inproxyParameters.maxClients).toBe(6);
+        expect(
+            await AsyncStorage.getItem(ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY),
+        ).toBe("6");
+        await act(async () => {
+            await h.context.toggleInproxy();
+        });
+        expect(starts[0]).toEqual(h.context.inproxyParameters);
+        expect(starts[0].maxClients).toBe(6);
+    } finally {
+        finishDispatch();
+        await h.dispose();
+        await AsyncStorage.clear();
+    }
+});
+
+it("times out an unresolved dispatch, unlocks retry and ignores its late completion", async () => {
+    await AsyncStorage.clear();
+    const native = recordingNativeDispatch();
+    const h = await mountRuntimeProvider(native.nativeModule);
+    let finishDispatch = () => {};
+    const blocked = new Promise<void>((resolve) => {
+        finishDispatch = resolve;
+    });
+    const originalDispatch = native.nativeModule.paramsChanged;
+    native.nativeModule.paramsChanged = async (params) => {
+        await originalDispatch(params);
+        await blocked;
+    };
+    const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    jest.useFakeTimers();
+    try {
+        await act(async () => {
+            native.emit({
+                type: "proxyState",
+                data: { status: "RUNNING", networkState: "HAS_INTERNET" },
+            });
+            h.owner.release({ maxClients: 6 });
+            h.owner.confirm();
+        });
+        expect(h.owner.getSnapshot().phase).toBe("applying");
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(15_000);
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            ready: true,
+            phase: "failed",
+            error: "selection-failed",
+            baseline: { maxClients: 6 },
+            dispatched: null,
+        });
+        native.nativeModule.paramsChanged = originalDispatch;
+        await act(async () => {
+            expect(h.owner.release({ maxClients: 7 })).toBe(
+                "confirmation-required",
+            );
+            h.owner.confirm();
+        });
+        expect(h.owner.getSnapshot()).toMatchObject({
+            phase: "dispatched",
+            error: null,
+            baseline: { maxClients: 7 },
+        });
+        await act(async () => {
+            finishDispatch();
+        });
+        expect(h.context.inproxyParameters.maxClients).toBe(7);
+        expect(h.owner.getSnapshot().baseline.maxClients).toBe(7);
+    } finally {
+        finishDispatch();
+        await h.dispose();
+        errorLog.mockRestore();
+        jest.useRealTimers();
+        await AsyncStorage.clear();
     }
 });

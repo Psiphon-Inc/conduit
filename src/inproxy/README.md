@@ -15,6 +15,10 @@ The latter remains the provider's low-level hydration/identity reconciliation AP
 Its legacy `Promise<void>` remains diagnostic-only on failure for existing pairing
 callers; the runtime owner uses a private selection adapter that propagates failure
 into `state.error`. No user control should infer success from the legacy promise.
+If a hydration write fails after valid stored parameters were read, those validated
+parameters remain a ready retry baseline; `persisted` is not advanced by the failed
+write. iOS and `ERR_UNIMPLEMENTED`/`InproxyUnsupportedError` dispatches remain
+informational at hydration, without a launch-time error diagnostic.
 Web has no local runtime controls or native bridge; this hook is native-only.
 
 - `owner.stage(patch: Partial<RuntimeSettingsValues>): void`: live preview only.
@@ -26,13 +30,18 @@ Web has no local runtime controls or native bridge; this hook is native-only.
 - `owner.cancel(): void`: discards the unsubmitted preview/confirmation and restores
   the baseline, with no persistence, dispatch or statistics reset for that edit.
   An already-applying edit cannot be cancelled/undone. Cancelling a newer preview
-  does not undo an earlier independently confirmed operation.
+  invalidates all older pre-dispatch guards/completions, so an older stopped edit
+  cannot reopen a confirmation after the station starts. An older write already
+  in progress may still finish on disk (loaded on subsequent hydration); cancellation
+  does not roll back that write or an already-delivered native intent.
 - `state.dirty`, `state.phase`, `state.error` and `state.ready` drive UI. Errors
   are `invalid`, `selection-failed` or `restart-failed`; correct the input or call
   `release()` again to retry. Never show a success toast/sound on `queued` or
   `dispatched`. `RestartConfirmation` is shared UI, with pending actions disabled.
   `EditableNumberSlider` has live `onChange`, optional release `onCommit`, and an
   optional controlled `stagedValue` for restoration without changing its baseline.
+  Controlled values synchronize only outside an active drag; the thumb tracks the
+  continuous finger position rather than rounded JS preview echoes.
 
 The owner serializes selections and coalesces queued releases to the latest.
 Each new committed edit needs its own consent when running (also when status is
@@ -47,7 +56,10 @@ stopped or stop-requested. No Cloud operations are involved.
 ### What the states actually prove
 
 - **Desired**: staged numeric values, potentially invalid while dragging.
-- **Baseline**: last loaded/selected JS configuration used to restore controls.
+- **Baseline**: last loaded/persisted JS configuration used to restore controls.
+  Full current writes advance both the provider and owner baseline **before** native
+  dispatch. A restart failure keeps these persisted values for retry/next start,
+  rather than reverting controls to old limits while disk/native retain new ones.
   It is not a measured effective numeric limit.
 - **Persisted**: full JS AsyncStorage write completed. This is separate from native
   persistence and may remain true even if subsequent dispatch fails.
@@ -60,6 +72,17 @@ stopped or stop-requested. No Cloud operations are involved.
   Numeric limits are **not read back by existing interfaces**; even a newer
   `applied` revision does not prove that a particular numeric edit was applied or
   that broker/peer limits are healthy. There is no request-to-revision correlation.
+  A status-only event retains the last pairing readback, matching the provider's
+  pairing query. Explicit refresh/malformed-state invalidation clears it; stale
+  revisions are still rejected and the current revision can refill a cleared cache.
+
+Native dispatch has a **15-second deadline**. An unresolved `paramsChanged` becomes
+`selection-failed`, releasing both the provider queue and pending confirmation UI.
+The user can inspect the station, edit/retry with fresh consent, or leave Settings.
+Late promise resolution/rejection cannot publish old values over a newer retry.
+The deadline does not cancel a native intent or prove whether it applied, and is
+not a timeout for local storage I/O. No success is inferred from the timeout or
+from a status event while waiting.
 
 Consent is rechecked before storage and immediately before dispatch. If a stopped
 station becomes running during storage, dispatch waits for confirmation; JS
@@ -67,26 +90,33 @@ storage may already contain the desired values, but no restart was dispatched.
 Neither an in-flight storage write nor a native intent can be recalled. Native
 state may race the last JS observation; the current bridge cannot provide an
 atomic check-and-apply or a numeric acknowledgement. Tests prove ordering and
-readback boundaries, not live peer limits (including Personal zero support in the
-pinned core). Device acceptance is separate.
+readback boundaries, not live peer limits. Device acceptance is separate.
 
 ### Shared reduced usage and persistence
 
-`InproxyParametersSchema` owns the contract: Public integer >=1, Personal integer
+`InproxyParametersSchema` owns the contract: Public integer 1–25, Personal integer
+0–25, combined at most 30; positive integer upstream/downstream bytes/s. Personal
+**>=1 when a compartment ID is set (tunnel-core constraint), 0 only without an ID**.
+Positive Personal peers require an ID. This is a confirmed plan/core conflict:
+the plan's unrestricted “Personal >=0” is incompatible with the pinned core's
+`psiphon/config.go` validation (“invalid InproxyMaxPersonalClients when personal
+compartment IDs are provided”). Preserve the prior `eeef516` safety behavior; do
+not expose zero with an ID or increase either per-type cap above 25.
 
-> =0, combined <=30; positive integer upstream/downstream bytes/s; Personal >0
-> requires a compartment ID. Reduced usage is all five fields together or all
-> `undefined`: `reducedStartTime`, `reducedEndTime` (UTC `HH:MM`, unequal),
-> `reducedMaxClients`, `reducedLimitUpstreamBytesPerSecond`, and
-> `reducedLimitDownstreamBytesPerSecond`. Reduced clients/rates cannot exceed their
-> corresponding normal values. There is no weekday model. Decimal `MBToBytes` and
-> `bytesToMB` multiply/divide by 1,000,000, not 1,048,576.
+Reduced usage is all five fields together or all `undefined`: `reducedStartTime`,
+`reducedEndTime` (UTC `HH:MM`, unequal), `reducedMaxClients`,
+`reducedLimitUpstreamBytesPerSecond`, and `reducedLimitDownstreamBytesPerSecond`.
+Reduced clients/rates cannot exceed their corresponding normal values. There is
+no weekday model. Decimal `MBToBytes` and `bytesToMB` multiply/divide by 1,000,000,
+not 1,048,576.
 
 Up/down rates remain independent through staging, dispatch and reload. Legacy
 single-rate keys retain upstream values; `InproxyLimitDownstreamBytesPerSecond`
 and `InproxyReducedLimitDownstreamBytesPerSecond` store downstream separately.
-Absent downstream keys fall back to the legacy corresponding rate. Personal zero
-is preserved on load. Storage is an ordered set of AsyncStorage writes, not a
+Absent downstream keys fall back to the legacy corresponding rate. Stored Personal
+zero is raised to one by `resolveMaxPersonalClients` when an ID is configured;
+Public/Personal retain the per-type cap of 25 and combined cap of 30. Storage is an
+ordered set of AsyncStorage writes, not a
 crash-atomic transaction; a write failure is actionable, not reported as success.
 
 On load, `parseStoredRuntimeParameters` clamps legacy reduced clients/rates to
