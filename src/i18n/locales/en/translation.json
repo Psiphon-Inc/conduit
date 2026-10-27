@@ -331,6 +331,10 @@
         "string": "Data shared",
         "developer_comment": "Dashboard section heading above the total and chart of data the station shared."
     },
+    "DASHBOARD_PERIOD_LIVE_I18N": {
+        "string": "last 5 minutes",
+        "developer_comment": "Period after the Dashboard total for the Live window, e.g. '12.4 MB · last 5 minutes'."
+    },
     "DASHBOARD_PERIOD_48H_I18N": {
         "string": "last 48 hours",
         "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 48 hours'."
@@ -357,7 +361,11 @@
     },
     "DASHBOARD_WINDOW_SELECTOR_I18N": {
         "string": "Period",
-        "developer_comment": "Accessible name of the Dashboard selector for 48 hours, 7 days or 30 days."
+        "developer_comment": "Accessible name of the Dashboard selector for Live (last 5 minutes), 48 hours, 7 days or 30 days."
+    },
+    "DASHBOARD_WINDOW_LIVE_I18N": {
+        "string": "Live",
+        "developer_comment": "Short Dashboard period option: live activity over the last 5 minutes. Keep it short (shares a row with 48h, 7d and 30d)."
     },
     "DASHBOARD_WINDOW_48H_I18N": {
         "string": "48h",

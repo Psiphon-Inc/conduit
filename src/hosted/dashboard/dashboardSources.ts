@@ -18,14 +18,18 @@
  */
 import {
     DASHBOARD_HOUR_MS,
+    DASHBOARD_LIVE_DEFAULT_BUCKET_MS,
+    DASHBOARD_LIVE_WINDOW,
     type DashboardBucket,
     type DashboardBucketGrid,
     type DashboardMetric,
     type DashboardSeries,
     type DashboardSourcePoint,
+    type LocalCalendar,
     aggregateIntoBuckets,
     aggregationForMetric,
     bucketIndexByOverlap,
+    buildDashboardBuckets,
 } from "@/src/hosted/dashboard/dashboardChart";
 import type { DashboardRecentData } from "@/src/hosted/dashboard/transforms";
 import type {
@@ -135,10 +139,18 @@ export function hostedStationSeries(
     );
 }
 
-function hourlyPeriod(
+type NativePeriodKey = "1000ms" | "3600000ms";
+
+const NATIVE_PERIOD_MS: Readonly<Record<NativePeriodKey, number>> = {
+    "1000ms": 1000,
+    "3600000ms": DASHBOARD_HOUR_MS,
+};
+
+function nativePeriod(
     segment: InproxyActivitySegments["total"],
+    key: NativePeriodKey,
 ): InproxyActivityByPeriod | null {
-    return segment.dataByPeriod["3600000ms"] ?? null;
+    return segment.dataByPeriod[key] ?? null;
 }
 
 function valueAt(values: readonly number[], index: number): number {
@@ -147,30 +159,44 @@ function valueAt(values: readonly number[], index: number): number {
 }
 
 /**
- * This Device: the native service's hourly series (epoch-hour aligned,
- * newest entry = the hour containing `anchorMs`). The native snapshot fills
- * hours without a bucket with zeros, so an hour counts as measured only when
- * the total segment shows the station was live in it (announcing, connecting,
- * connected or transferring); other hours are gaps, not zero. Connected is
- * the native per-hour peak; Data is bytes up + down.
+ * Shared native rule for both native series. The snapshot fills periods
+ * without a sample with zeros, so a period counts as measured only when the
+ * total segment shows the station was live in it (announcing, connecting,
+ * connected or transferring); other periods are gaps, not zero. The newest
+ * entry is the period containing `anchorMs`. With `fullBucketsOnly`, only
+ * window buckets the series covers completely receive points: the oldest
+ * bucket the series only partly covers is a gap rather than a partial sum,
+ * and samples after the newest bucket are dropped (never piled onto it).
  */
-export function localStationSeries(
+function nativeStationSeries(
     segments: InproxyActivitySegments,
+    key: NativePeriodKey,
     anchorMs: number,
     buckets: readonly DashboardBucket[],
+    fullBucketsOnly: boolean,
 ): DashboardStationSeries {
-    const total = hourlyPeriod(segments.total);
-    const personal = hourlyPeriod(segments.personal);
-    const common = hourlyPeriod(segments.common);
+    const total = nativePeriod(segments.total, key);
+    const personal = nativePeriod(segments.personal, key);
+    const common = nativePeriod(segments.common, key);
     if (!total || !personal || !common || !Number.isFinite(anchorMs)) {
         return buildStationSeries(() => [], buckets, 0);
     }
+    const periodMs = NATIVE_PERIOD_MS[key];
     const count = Math.min(
         total.connectedClients.length,
         personal.connectedClients.length,
         common.connectedClients.length,
     );
-    const newestHourStart = anchorMs - (anchorMs % DASHBOARD_HOUR_MS);
+    const newestStart = anchorMs - (anchorMs % periodMs);
+    const oldestStart = newestStart - (count - 1) * periodMs;
+    const earliestMs = fullBucketsOnly
+        ? (buckets.find((bucket) => bucket.startMs >= oldestStart)?.startMs ??
+          Number.POSITIVE_INFINITY)
+        : Number.NEGATIVE_INFINITY;
+    const latestMs =
+        fullBucketsOnly && buckets.length > 0
+            ? buckets[buckets.length - 1].endMs
+            : Number.POSITIVE_INFINITY;
     const live: boolean[] = [];
     const offset = total.connectedClients.length - count;
     for (let index = 0; index < count; index++) {
@@ -187,31 +213,86 @@ export function localStationSeries(
         index + period.connectedClients.length - count;
     return buildStationSeries(
         (metric) =>
-            live.map((isLive, index) => {
-                const timeMs =
-                    newestHourStart - (count - 1 - index) * DASHBOARD_HOUR_MS;
+            live.flatMap((isLive, index): DashboardSourcePoint[] => {
+                const timeMs = oldestStart + index * periodMs;
+                if (timeMs < earliestMs || timeMs >= latestMs) return [];
                 if (!isLive) {
-                    return { timeMs, personal: null, public: null };
+                    return [{ timeMs, personal: null, public: null }];
                 }
                 const p = at(personal, index);
                 const c = at(common, index);
-                return metric === "connected"
-                    ? {
-                          timeMs,
-                          personal: valueAt(personal.connectedClients, p),
-                          public: valueAt(common.connectedClients, c),
-                      }
-                    : {
-                          timeMs,
-                          personal:
-                              valueAt(personal.bytesUp, p) +
-                              valueAt(personal.bytesDown, p),
-                          public:
-                              valueAt(common.bytesUp, c) +
-                              valueAt(common.bytesDown, c),
-                      };
+                return [
+                    metric === "connected"
+                        ? {
+                              timeMs,
+                              personal: valueAt(personal.connectedClients, p),
+                              public: valueAt(common.connectedClients, c),
+                          }
+                        : {
+                              timeMs,
+                              personal:
+                                  valueAt(personal.bytesUp, p) +
+                                  valueAt(personal.bytesDown, p),
+                              public:
+                                  valueAt(common.bytesUp, c) +
+                                  valueAt(common.bytesDown, c),
+                          },
+                ];
             }),
         buckets,
         0,
     );
+}
+
+/**
+ * This Device: the native service's hourly series (epoch-hour aligned,
+ * newest entry = the hour containing `anchorMs`). Hours are measured only
+ * when the station was live in them (see `nativeStationSeries`). Connected
+ * is the native per-hour peak; Data is bytes up + down.
+ */
+export function localStationSeries(
+    segments: InproxyActivitySegments,
+    anchorMs: number,
+    buckets: readonly DashboardBucket[],
+): DashboardStationSeries {
+    return nativeStationSeries(segments, "3600000ms", anchorMs, buckets, false);
+}
+
+/**
+ * This Device Live grid: the 10-second Live buckets ending with the newest
+ * bucket the native series covers completely (its newest entry is the
+ * second containing `anchorMs`). The chart therefore lags real time by at
+ * most 10 s instead of ending in a partly filled bucket that would read as
+ * a sudden drop.
+ */
+export function localLiveBuckets(
+    anchorMs: number,
+    calendar: LocalCalendar,
+): DashboardBucketGrid {
+    const bucketMs = DASHBOARD_LIVE_DEFAULT_BUCKET_MS;
+    const coveredEndMs = Math.floor(anchorMs / 1000) * 1000 + 1000;
+    const lastCompleteEndMs = Math.floor(coveredEndMs / bucketMs) * bucketMs;
+    return buildDashboardBuckets(
+        DASHBOARD_LIVE_WINDOW,
+        lastCompleteEndMs - 1,
+        calendar,
+    );
+}
+
+/**
+ * This Device, Live: the native service's one-second series
+ * (`dataByPeriod["1000ms"]`, 288 entries ≈ the last 4 min 48 s; newest =
+ * the second containing `anchorMs`, the snapshot's receipt time). tunnel-core
+ * reports activity every second, so each live second carries a sample;
+ * Connected is the per-second peak (native keeps `max`), Data the
+ * per-second byte delta. Seconds are measured only while the station was
+ * live; Live buckets the 288 seconds only partly cover are gaps, so every
+ * plotted bucket is a full sum/peak of real samples (use `localLiveBuckets`).
+ */
+export function localLiveStationSeries(
+    segments: InproxyActivitySegments,
+    anchorMs: number,
+    buckets: readonly DashboardBucket[],
+): DashboardStationSeries {
+    return nativeStationSeries(segments, "1000ms", anchorMs, buckets, true);
 }

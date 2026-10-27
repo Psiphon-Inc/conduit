@@ -117,6 +117,18 @@ test.each<[string, Partial<DashboardCloudFacts>, unknown]>([
         { kind: "owned", running: true, stats: { kind: "loading" } },
     ],
     [
+        "Live selected while the previous 48h response is kept",
+        {
+            window: "5m",
+            recent: {
+                ...OWNED.recent,
+                data: recent("48h"),
+                isPlaceholderData: true,
+            },
+        },
+        { kind: "owned", running: true, stats: { kind: "loading" } },
+    ],
+    [
         "first load failed",
         {
             recent: { ...OWNED.recent, data: undefined, isError: true, error },

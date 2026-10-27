@@ -18,6 +18,7 @@
  */
 import type { DashboardStationSeries } from "@/src/hosted/dashboard/dashboardSources";
 import {
+    DASHBOARD_LIVE_STALE_AFTER_MS,
     DASHBOARD_STALE_AFTER_MS,
     defaultDashboardStation,
     parseStoredDashboardStation,
@@ -134,6 +135,39 @@ describe("Cloud", () => {
         expect(view.status).toEqual({ kind: "running", updatedAtMs: NOW });
         expect(view.body).toEqual({ kind: "empty", empty: "cloud-no-data" });
         expect(view.showConduits).toBe(false);
+    });
+
+    test("Live is out of date after one minute without a refresh", () => {
+        const status = (receivedAtMs: number, staleAfterMs?: number) =>
+            resolveCloudView(
+                {
+                    kind: "owned",
+                    running: true,
+                    stats: {
+                        kind: "ready",
+                        series: series(true, 5),
+                        generatedAtMs: NOW - 20_000,
+                        receivedAtMs,
+                        fetching: false,
+                    },
+                },
+                NOW,
+                staleAfterMs,
+            ).status;
+        const received = NOW - DASHBOARD_LIVE_STALE_AFTER_MS - 1;
+        expect(status(received, DASHBOARD_LIVE_STALE_AFTER_MS)).toEqual({
+            kind: "stale",
+            updatedAtMs: NOW - 20_000,
+        });
+        expect(status(NOW - 5_000, DASHBOARD_LIVE_STALE_AFTER_MS)).toEqual({
+            kind: "running",
+            updatedAtMs: NOW - 20_000,
+        });
+        // The day windows keep five minutes.
+        expect(status(received)).toEqual({
+            kind: "running",
+            updatedAtMs: NOW - 20_000,
+        });
     });
 
     test("distinguishes updated, stale, loading and error", () => {

@@ -296,6 +296,9 @@
     "DASHBOARD_DATA_SHARED_I18N": {
         "string": "Ḓȧȧŧȧȧ şħȧȧřḗḗḓ"
     },
+    "DASHBOARD_PERIOD_LIVE_I18N": {
+        "string": "ŀȧȧşŧ 5 ḿīīƞŭŭŧḗḗş"
+    },
     "DASHBOARD_PERIOD_48H_I18N": {
         "string": "ŀȧȧşŧ 48 ħǿǿŭŭřş"
     },
@@ -316,6 +319,9 @@
     },
     "DASHBOARD_WINDOW_SELECTOR_I18N": {
         "string": "Ƥḗḗřīīǿǿḓ"
+    },
+    "DASHBOARD_WINDOW_LIVE_I18N": {
+        "string": "Ŀīīṽḗḗ"
     },
     "DASHBOARD_WINDOW_48H_I18N": {
         "string": "48ħ"

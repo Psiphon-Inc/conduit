@@ -36,15 +36,24 @@ import {
 } from "@/src/constants";
 import { orderedConduitsForDisplay } from "@/src/hosted/conduitDisplay";
 import {
+    DASHBOARD_LIVE_WINDOW,
     type DashboardMetric,
     type DashboardWindow,
     buildDashboardBuckets,
     createLocalCalendar,
+    isDashboardLiveWindow,
     parseDashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
 import { resolveCloudInput } from "@/src/hosted/dashboard/dashboardCloudInput";
-import { localStationSeries } from "@/src/hosted/dashboard/dashboardSources";
 import {
+    type DashboardStationSeries,
+    localLiveBuckets,
+    localLiveStationSeries,
+    localStationSeries,
+} from "@/src/hosted/dashboard/dashboardSources";
+import {
+    DASHBOARD_LIVE_STALE_AFTER_MS,
+    DASHBOARD_STALE_AFTER_MS,
     type DashboardConduitRow,
     type DashboardStation,
     defaultDashboardStation,
@@ -71,17 +80,29 @@ import { getProxyId } from "@/src/inproxy/utils";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 
-/** Re-evaluates "now" each minute so day labels and buckets roll over. */
-function useMinuteClock(active: boolean): number {
+/** Clock tick: each minute (day labels and buckets roll over), Live every 5 s. */
+const DASHBOARD_CLOCK_MS = 60_000;
+const DASHBOARD_LIVE_CLOCK_MS = 5_000;
+
+/** Re-evaluates "now" every `intervalMs` while the Dashboard is focused. */
+function useDashboardClock(active: boolean, intervalMs: number): number {
     const [nowMs, setNowMs] = React.useState(() => Date.now());
     React.useEffect(() => {
         if (!active) return;
         setNowMs(Date.now());
-        const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+        const timer = setInterval(() => setNowMs(Date.now()), intervalMs);
         return () => clearInterval(timer);
-    }, [active]);
+    }, [active, intervalMs]);
     return nowMs;
 }
+
+/** This Device series while Cloud is selected (not computed, never shown). */
+const EMPTY_LOCAL_SERIES: DashboardStationSeries = {
+    connected: { buckets: [], personal: [], public: [] },
+    data: { buckets: [], personal: [], public: [] },
+    totalBytes: 0,
+    hasHistory: false,
+};
 
 interface DashboardPreferences {
     readonly station: DashboardStation;
@@ -89,7 +110,7 @@ interface DashboardPreferences {
     readonly metric: DashboardMetric;
 }
 
-/** Loads the stored station/window/metric; legacy `5m` falls back to 48h. */
+/** Loads the stored station/window/metric; a stored `5m` restores Live. */
 function useDashboardPreferences(thisDeviceSupported: boolean) {
     const [preferences, setPreferences] =
         React.useState<DashboardPreferences | null>(null);
@@ -151,7 +172,14 @@ export default function HostedDashboardScreen() {
     const { preferences, update } =
         useDashboardPreferences(thisDeviceSupported);
     const window = preferences?.window ?? "48h";
-    const nowMs = useMinuteClock(isFocused);
+    const live = isDashboardLiveWindow(window);
+    const station = preferences?.station ?? "this-device";
+    const metric = preferences?.metric ?? "data";
+    const cloudSelected = station === "cloud";
+    const nowMs = useDashboardClock(
+        isFocused,
+        live ? DASHBOARD_LIVE_CLOCK_MS : DASHBOARD_CLOCK_MS,
+    );
     const calendar = React.useMemo(() => createLocalCalendar(), []);
     const buckets = React.useMemo(
         () => buildDashboardBuckets(window, nowMs, calendar),
@@ -175,14 +203,36 @@ export default function HostedDashboardScreen() {
                 : null,
         [conduitKeyPair.data],
     );
+    // Live ends at the newest 10 s bucket the latest native snapshot (pushed
+    // every ~5 s while running) covers completely, never at the clock tick.
+    const localAnchorMs = localSegments.dataUpdatedAt || nowMs;
+    const localBuckets = React.useMemo(
+        () => (live ? localLiveBuckets(localAnchorMs, calendar) : null),
+        [calendar, live, localAnchorMs],
+    );
+    const thisDeviceSelected = station === "this-device";
     const localSeries = React.useMemo(
         () =>
-            localStationSeries(
-                localSegments.data,
-                localSegments.dataUpdatedAt || nowMs,
-                buckets,
-            ),
-        [buckets, localSegments.data, localSegments.dataUpdatedAt, nowMs],
+            !thisDeviceSelected
+                ? EMPTY_LOCAL_SERIES
+                : localBuckets
+                  ? localLiveStationSeries(
+                        localSegments.data,
+                        localAnchorMs,
+                        localBuckets,
+                    )
+                  : localStationSeries(
+                        localSegments.data,
+                        localAnchorMs,
+                        buckets,
+                    ),
+        [
+            buckets,
+            localAnchorMs,
+            localBuckets,
+            localSegments.data,
+            thisDeviceSelected,
+        ],
     );
 
     // --- Cloud --------------------------------------------------------------
@@ -207,9 +257,6 @@ export default function HostedDashboardScreen() {
     const cloudRunning = conduits.some(
         (conduit) => conduit.status === "active",
     );
-    const station = preferences?.station ?? "this-device";
-    const metric = preferences?.metric ?? "data";
-    const cloudSelected = station === "cloud";
     const { statsEnabled, statsSessionQuery, recentQuery, liveQuery } =
         useHostedDashboardStatsQueries({
             enabled: preferences !== null && cloudOwned,
@@ -250,6 +297,19 @@ export default function HostedDashboardScreen() {
     const recentFetching = recentQuery.isFetching;
     const recentError = recentQuery.error;
     const recentUpdatedAt = recentQuery.dataUpdatedAt;
+    // Live Cloud: the grid uses the server's bucket size and ends at the
+    // snapshot (`generated_at`), so server buckets map one-to-one.
+    // Keyed on the response only, so the grid (and the plotted series) keep
+    // their identity between clock ticks.
+    const liveCloudBuckets = React.useMemo(() => {
+        if (!live || recentData?.window !== DASHBOARD_LIVE_WINDOW) return null;
+        const generatedAtMs = Date.parse(recentData.generatedAt);
+        if (!Number.isFinite(generatedAtMs)) return null;
+        return buildDashboardBuckets(window, generatedAtMs, calendar, {
+            liveBucketMs: recentData.bucketSeconds * 1000,
+        });
+    }, [calendar, live, recentData, window]);
+    const cloudBuckets = liveCloudBuckets ?? buckets;
     const cloud = React.useMemo(
         () =>
             resolveCloudInput({
@@ -274,10 +334,10 @@ export default function HostedDashboardScreen() {
                     dataUpdatedAt: recentUpdatedAt,
                 },
                 window,
-                buckets,
+                buckets: cloudBuckets,
             }),
         [
-            buckets,
+            cloudBuckets,
             cloudOwned,
             cloudProvisioning,
             cloudRunning,
@@ -313,7 +373,13 @@ export default function HostedDashboardScreen() {
                         }
                       : { kind: "unsupported" },
               )
-            : resolveCloudView(cloud, nowMs);
+            : resolveCloudView(
+                  cloud,
+                  nowMs,
+                  live
+                      ? DASHBOARD_LIVE_STALE_AFTER_MS
+                      : DASHBOARD_STALE_AFTER_MS,
+              );
 
     const localRunning = localStatus.data === "RUNNING";
     const conduitRows: DashboardConduitRow[] =

@@ -65,9 +65,14 @@ describe("useHostedDashboardStatsQueries", () => {
         (useHostedStatsLiveQuery as jest.Mock).mockReturnValue({});
     });
 
-    it.each(["48h", "7d", "30d"] as const)(
-        "composes session, %s recent and live queries with focus polling",
-        (window) => {
+    it.each([
+        ["5m", 10_000],
+        ["48h", 60_000],
+        ["7d", 60_000],
+        ["30d", 60_000],
+    ] as const)(
+        "composes session, %s recent (polled every %i ms) and live queries with focus polling",
+        (window, recentPollMs) => {
             let result: ReturnType<
                 typeof useHostedDashboardStatsQueries
             > | null = null;
@@ -99,7 +104,7 @@ describe("useHostedDashboardStatsQueries", () => {
                 session,
                 window,
                 true,
-                60_000,
+                recentPollMs,
             );
             expect(useHostedStatsLiveQuery).toHaveBeenCalledWith(
                 deps,
@@ -116,35 +121,38 @@ describe("useHostedDashboardStatsQueries", () => {
         },
     );
 
-    it("does not poll while This Device is the selected station", () => {
-        function Probe() {
-            useHostedDashboardStatsQueries({
-                enabled: true,
-                isFocused: true,
-                polling: false,
-                window: "30d",
+    it.each(["30d", "5m"] as const)(
+        "does not poll %s while This Device is the selected station",
+        (window) => {
+            function Probe() {
+                useHostedDashboardStatsQueries({
+                    enabled: true,
+                    isFocused: true,
+                    polling: false,
+                    window,
+                });
+                return null;
+            }
+            let renderer: ReturnType<typeof create>;
+            act(() => {
+                renderer = create(<Probe />);
             });
-            return null;
-        }
-        let renderer: ReturnType<typeof create>;
-        act(() => {
-            renderer = create(<Probe />);
-        });
-        expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
-            expect.any(Object),
-            expect.any(Object),
-            "30d",
-            true,
-            false,
-        );
-        expect(useHostedStatsLiveQuery).toHaveBeenCalledWith(
-            expect.any(Object),
-            expect.any(Object),
-            true,
-            false,
-        );
-        act(() => renderer!.unmount());
-    });
+            expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
+                expect.any(Object),
+                expect.any(Object),
+                window,
+                true,
+                false,
+            );
+            expect(useHostedStatsLiveQuery).toHaveBeenCalledWith(
+                expect.any(Object),
+                expect.any(Object),
+                true,
+                false,
+            );
+            act(() => renderer!.unmount());
+        },
+    );
 
     it("disables every polling interval while the app is inactive", () => {
         (useAppIsActive as jest.Mock).mockReturnValue(false);

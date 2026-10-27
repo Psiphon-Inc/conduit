@@ -24,8 +24,38 @@
  * time zone and locale.
  */
 
-export const DASHBOARD_WINDOWS = ["48h", "7d", "30d"] as const;
+/**
+ * Selector order: Live (the last 5 minutes, decision,
+ * overriding 's removal of `5m`), then 48h, 7d and 30d. The Live ID
+ * is `5m`: it is the stored preference value, the hosted recent window and
+ * the `dash-window-5m` test ID used before 2.6.
+ */
+export const DASHBOARD_WINDOWS = ["5m", "48h", "7d", "30d"] as const;
 export type DashboardWindow = (typeof DASHBOARD_WINDOWS)[number];
+
+/** The Live window (last 5 minutes). */
+export const DASHBOARD_LIVE_WINDOW = "5m" satisfies DashboardWindow;
+export type DashboardLiveWindow = typeof DASHBOARD_LIVE_WINDOW;
+/** Windows bucketed on the local calendar with day labels. */
+export type DashboardDayWindow = Exclude<DashboardWindow, DashboardLiveWindow>;
+
+export function isDashboardLiveWindow(
+    window: DashboardWindow,
+): window is DashboardLiveWindow {
+    return window === DASHBOARD_LIVE_WINDOW;
+}
+
+/** Live covers the last five minutes. */
+export const DASHBOARD_LIVE_SPAN_MS = 5 * 60_000;
+/**
+ * Live bucket size when the source does not dictate one: This Device's
+ * native one-second samples are summed (Data) or peaked (Connected) into
+ * 10-second buckets (30 points). Cloud uses the server's `bucket_seconds`.
+ */
+export const DASHBOARD_LIVE_DEFAULT_BUCKET_MS = 10_000;
+/** Live x labels: clock times at local even minutes, newest first. */
+export const DASHBOARD_LIVE_LABEL_EVERY_MINUTES = 2;
+export const DASHBOARD_LIVE_MAX_LABELS = 4;
 
 export const DASHBOARD_METRICS = ["connected", "data"] as const;
 export type DashboardMetric = (typeof DASHBOARD_METRICS)[number];
@@ -41,7 +71,7 @@ interface DashboardWindowSpec {
 
 /** table: 48 hourly, 28 six-hourly and 30 daily points. */
 export const DASHBOARD_WINDOW_SPECS: Readonly<
-    Record<DashboardWindow, DashboardWindowSpec>
+    Record<DashboardDayWindow, DashboardWindowSpec>
 > = {
     "48h": {
         bucketUnit: "hour",
@@ -263,7 +293,14 @@ export function buildDashboardBuckets(
     window: DashboardWindow,
     nowMs: number,
     calendar: LocalCalendar,
+    options?: {
+        /** Live bucket size (default 10 s); ignored by the day windows. */
+        readonly liveBucketMs?: number;
+    },
 ): DashboardBucketGrid {
+    if (isDashboardLiveWindow(window)) {
+        return buildLiveBuckets(nowMs, options?.liveBucketMs);
+    }
     const spec = DASHBOARD_WINDOW_SPECS[window];
     const starts: number[] = [bucketStartOf(spec.bucketUnit, nowMs, calendar)];
     while (starts.length < spec.bucketCount) {
@@ -281,6 +318,34 @@ export function buildDashboardBuckets(
     return Object.assign(buckets, {
         beforeStartMs: bucketStartOf(spec.bucketUnit, starts[0] - 1, calendar),
         afterEndMs: nextBucketStart(spec.bucketUnit, lastEnd, calendar),
+    });
+}
+
+/**
+ * Live grid: `round(5 min / bucketMs)` equal buckets aligned to the Unix
+ * epoch (so to UTC, like the server's buckets; sub-hour boundaries are the
+ * same in every whole-minute time zone), the newest containing `nowMs`.
+ */
+function buildLiveBuckets(
+    nowMs: number,
+    requestedBucketMs: number | undefined,
+): DashboardBucketGrid {
+    const bucketMs =
+        requestedBucketMs !== undefined &&
+        Number.isFinite(requestedBucketMs) &&
+        requestedBucketMs >= 1000
+            ? Math.round(requestedBucketMs)
+            : DASHBOARD_LIVE_DEFAULT_BUCKET_MS;
+    const count = Math.max(1, Math.round(DASHBOARD_LIVE_SPAN_MS / bucketMs));
+    const newestStart = Math.floor(nowMs / bucketMs) * bucketMs;
+    const buckets: DashboardBucket[] = [];
+    for (let index = 0; index < count; index++) {
+        const startMs = newestStart - (count - 1 - index) * bucketMs;
+        buckets.push({ startMs, endMs: startMs + bucketMs });
+    }
+    return Object.assign(buckets, {
+        beforeStartMs: buckets[0].startMs - bucketMs,
+        afterEndMs: newestStart + 2 * bucketMs,
     });
 }
 
@@ -460,6 +525,7 @@ export function toLineRuns(
 
 // --- Y axis -----------------------------------------------------------------
 
+const KB = 1_000;
 const MB = 1_000_000;
 const GB = 1_000_000_000;
 const NICE_MANTISSAS = [1, 2, 2.5, 5] as const;
@@ -490,12 +556,15 @@ function formatAxisNumber(value: number, locale: string): string {
 /**
  * Three gridlines: zero, middle and a round top at or above `maxValue`
  * (1, 2, 2.5 or 5 × 10ⁿ). Connected counts stay whole numbers on every line;
- * Data uses MB or GB with at most one decimal on every line.
+ * Data uses MB or GB with at most one decimal on every line. Live passes
+ * `allowKilobytes` (10-second buckets carry kilobytes): its Data axis may
+ * also use KB, from a 1 KB top.
  */
 export function buildYAxis(
     maxValue: number,
     metric: DashboardMetric,
     locale: string,
+    options?: { readonly allowKilobytes?: boolean },
 ): DashboardYAxis {
     const max = Number.isFinite(maxValue) && maxValue > 0 ? maxValue : 0;
     if (metric === "connected") {
@@ -526,25 +595,34 @@ export function buildYAxis(
         };
     }
 
-    let topMb = 0.2;
-    search: for (let exponent = -1; exponent < 10; exponent++) {
+    const allowKilobytes = options?.allowKilobytes === true;
+    const unitFor = (bytes: number) =>
+        bytes >= GB ? "GB" : bytes >= MB || !allowKilobytes ? "MB" : "KB";
+    const divisorFor = (unit: "KB" | "MB" | "GB") =>
+        unit === "GB" ? GB : unit === "MB" ? MB : KB;
+    // Smallest top: 0.2 MB (0.1 MB would put 0.05 MB on the middle line), or
+    // 1 KB for Live.
+    let top = allowKilobytes ? KB : 2 * 10 ** 5;
+    search: for (
+        let exponent = allowKilobytes ? 3 : 5;
+        exponent < 16;
+        exponent++
+    ) {
         for (const mantissa of NICE_MANTISSAS) {
-            const candidateMb = mantissa * 10 ** exponent;
-            const display =
-                candidateMb >= 1000 ? candidateMb / 1000 : candidateMb;
+            const candidate = Math.round(mantissa * 10 ** exponent);
+            const display = candidate / divisorFor(unitFor(candidate));
             if (
-                candidateMb * MB >= max &&
+                candidate >= max &&
                 hasAtMostOneDecimal(display) &&
                 hasAtMostOneDecimal(display / 2)
             ) {
-                topMb = candidateMb;
+                top = candidate;
                 break search;
             }
         }
     }
-    const top = Math.round(topMb * MB);
-    const unit = top >= GB ? "GB" : "MB";
-    const divisor = unit === "GB" ? GB : MB;
+    const unit = unitFor(top);
+    const divisor = divisorFor(unit);
     const label = (bytes: number) =>
         bytes === 0
             ? formatAxisNumber(0, locale)
@@ -595,6 +673,9 @@ export function buildDayLabelTimes(
     calendar: LocalCalendar,
 ): number[] {
     if (buckets.length === 0) return [];
+    if (isDashboardLiveWindow(window)) {
+        return buildLiveLabelTimes(buckets, calendar);
+    }
     const spec = DASHBOARD_WINDOW_SPECS[window];
     const domainStart = buckets[0].startMs;
     const labels: number[] = [];
@@ -606,6 +687,52 @@ export function buildDayLabelTimes(
         }
     }
     return labels;
+}
+
+/**
+ * Live label instants, oldest first: whole local minutes divisible by
+ * `DASHBOARD_LIVE_LABEL_EVERY_MINUTES`, counting back from the newest one
+ * inside the plotted domain (first to last bucket start), at most
+ * `DASHBOARD_LIVE_MAX_LABELS`.
+ */
+export function buildLiveLabelTimes(
+    buckets: readonly DashboardBucket[],
+    calendar: LocalCalendar,
+): number[] {
+    if (buckets.length === 0) return [];
+    const domainStart = buckets[0].startMs;
+    const domainEnd = buckets[buckets.length - 1].startMs;
+    const minuteMs = 60_000;
+    let time = Math.floor(domainEnd / minuteMs) * minuteMs;
+    while (
+        time >= domainStart &&
+        calendar.parts(time).minute % DASHBOARD_LIVE_LABEL_EVERY_MINUTES !== 0
+    ) {
+        time -= minuteMs;
+    }
+    const labels: number[] = [];
+    while (time >= domainStart && labels.length < DASHBOARD_LIVE_MAX_LABELS) {
+        labels.unshift(time);
+        time -= DASHBOARD_LIVE_LABEL_EVERY_MINUTES * minuteMs;
+    }
+    return labels;
+}
+
+/** Live label: a clock time (hour and minute) in the device locale. */
+export function formatLiveLabel(
+    timeMs: number,
+    options: { readonly locale: string; readonly timeZone?: string },
+): string {
+    try {
+        return new Intl.DateTimeFormat(options.locale, {
+            hour: "numeric",
+            minute: "2-digit",
+            timeZone: options.timeZone,
+        }).format(new Date(timeMs));
+    } catch {
+        const parts = createLocalCalendar(options.timeZone).parts(timeMs);
+        return `${parts.hour}:${String(parts.minute).padStart(2, "0")}`;
+    }
 }
 
 /** A label carries the year only when it is the first after crossing Jan 1. */
@@ -720,6 +847,24 @@ export function planDayLabels(input: {
     if (input.buckets.length === 0 || input.plotWidth <= 0) return [];
     const domainStartMs = input.buckets[0].startMs;
     const domainEndMs = input.buckets[input.buckets.length - 1].startMs;
+    if (isDashboardLiveWindow(input.window)) {
+        // Clock times: no year, so one layout pass (same collision rules).
+        return layoutDayLabels({
+            labels: buildLiveLabelTimes(input.buckets, input.calendar).map(
+                (timeMs) => {
+                    const text = formatLiveLabel(timeMs, {
+                        locale: input.locale,
+                        timeZone: input.calendar.timeZone,
+                    });
+                    return { timeMs, text, width: input.measure(text) };
+                },
+            ),
+            domainStartMs,
+            domainEndMs,
+            plotWidth: input.plotWidth,
+            minGap: input.minGap,
+        });
+    }
     let times = buildDayLabelTimes(
         input.window,
         input.buckets,
@@ -758,6 +903,15 @@ export function dayLabelTextCandidates(input: {
     readonly calendar: LocalCalendar;
     readonly locale: string;
 }): string[] {
+    if (isDashboardLiveWindow(input.window)) {
+        return buildLiveLabelTimes(input.buckets, input.calendar).map(
+            (timeMs) =>
+                formatLiveLabel(timeMs, {
+                    locale: input.locale,
+                    timeZone: input.calendar.timeZone,
+                }),
+        );
+    }
     const times = buildDayLabelTimes(
         input.window,
         input.buckets,

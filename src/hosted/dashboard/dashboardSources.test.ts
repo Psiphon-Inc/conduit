@@ -22,6 +22,8 @@ import {
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
     hostedStationSeries,
+    localLiveBuckets,
+    localLiveStationSeries,
     localStationSeries,
 } from "@/src/hosted/dashboard/dashboardSources";
 import { toDashboardRecentData } from "@/src/hosted/dashboard/transforms";
@@ -292,5 +294,151 @@ describe("localStationSeries", () => {
         );
         const index = series.connected.personal.findIndex((v) => v !== null);
         expect(index).toBe(47 - 30);
+    });
+});
+
+/** Native one-second series (288 entries); `live` by seconds ago. */
+function liveSegments(
+    live: (secondsAgo: number) => boolean,
+): InproxyActivitySegments {
+    const segments = getZeroedInproxyActivityStats().segments;
+    const total = segments.total.dataByPeriod["1000ms"];
+    const personal = segments.personal.dataByPeriod["1000ms"];
+    const common = segments.common.dataByPeriod["1000ms"];
+    const n = total.numBuckets;
+    for (let index = 0; index < n; index++) {
+        const secondsAgo = n - 1 - index;
+        if (!live(secondsAgo)) continue;
+        total.announcingWorkers[index] = 1;
+        personal.connectedClients[index] = secondsAgo % 3 === 0 ? 3 : 1;
+        common.connectedClients[index] = 5;
+        personal.bytesUp[index] = 10;
+        personal.bytesDown[index] = 90;
+        common.bytesUp[index] = 200;
+        common.bytesDown[index] = 800;
+    }
+    return segments;
+}
+
+describe("localLiveStationSeries (Live, native one-second samples)", () => {
+    // 13:28:00.500 UTC: the newest 10 s bucket is 13:28:00–13:28:10.
+    const anchor = NOW + 500;
+
+    test("sums 10-second Data buckets and keeps Connected peaks", () => {
+        const buckets = buildDashboardBuckets("5m", anchor, UTC);
+        expect(buckets).toHaveLength(30);
+        const series = localLiveStationSeries(
+            liveSegments(() => true),
+            anchor,
+            buckets,
+        );
+        // The newest bucket holds only the current second (13:28:00).
+        expect(series.data.personal.at(-1)).toBe(100);
+        expect(series.data.public.at(-1)).toBe(1_000);
+        // Full buckets: 10 seconds each.
+        expect(series.data.personal.at(-2)).toBe(1_000);
+        expect(series.data.public.at(-2)).toBe(10_000);
+        expect(series.connected.personal.at(-2)).toBe(3);
+        expect(series.connected.public.at(-2)).toBe(5);
+        // 288 s cover 28 full buckets back from now; the oldest bucket is
+        // only partly covered, so it is a gap, never a partial sum.
+        expect(series.data.personal[0]).toBeNull();
+        expect(series.data.personal[1]).not.toBeNull();
+        const plotted = [...series.data.personal, ...series.data.public]
+            .filter((value): value is number => value !== null)
+            .reduce((sum, value) => sum + value, 0);
+        expect(series.totalBytes).toBe(plotted);
+        // 1 current second + 28 full buckets × 10 s, both series.
+        expect(series.totalBytes).toBe((1 + 28 * 10) * 1_100);
+    });
+
+    test("seconds without a live station are gaps, not zero", () => {
+        const buckets = buildDashboardBuckets("5m", anchor, UTC);
+        const series = localLiveStationSeries(
+            liveSegments((secondsAgo) => secondsAgo < 30),
+            anchor,
+            buckets,
+        );
+        const measured = series.data.public.flatMap((value, index) =>
+            value === null ? [] : [index],
+        );
+        // Bucket 29 holds now (0 s ago), 28 holds 1–10 s ago, 27 11–20 s,
+        // 26 21–30 s (nine live seconds); older buckets are gaps.
+        expect(measured).toEqual([26, 27, 28, 29]);
+        expect(series.data.public[26]).toBe(9 * 1_000);
+        expect(series.data.public[25]).toBeNull();
+    });
+
+    test("the route grid ends with the newest complete 10 s bucket (no partial edge)", () => {
+        const buckets = localLiveBuckets(anchor, UTC);
+        expect(buckets).toHaveLength(30);
+        // Newest native second 13:28:00 is the start of an incomplete
+        // bucket, so the grid ends at 13:28:00.
+        expect(new Date(buckets[29].endMs).toISOString()).toBe(
+            "2026-10-26T13:28:00.000Z",
+        );
+        const series = localLiveStationSeries(
+            liveSegments(() => true),
+            anchor,
+            buckets,
+        );
+        // Every plotted bucket is a full 10 s sum; the current second is
+        // not piled onto the newest bucket.
+        const measured = series.data.personal.filter(
+            (value): value is number => value !== null,
+        );
+        expect(new Set(measured)).toEqual(new Set([1_000]));
+        // 288 s (13:23:13–13:28:00) fully cover the newest 28 buckets.
+        expect(series.data.personal.slice(0, 2)).toEqual([null, null]);
+        expect(measured).toHaveLength(28);
+        expect(series.totalBytes).toBe(28 * 10 * 1_100);
+        // A snapshot at 13:28:09.999 still covers only up to 13:28:09:
+        // the 13:28:00 bucket completes with the 13:28:09 second.
+        expect(
+            new Date(
+                localLiveBuckets(NOW + 9_999, UTC)[29].endMs,
+            ).toISOString(),
+        ).toBe("2026-10-26T13:28:10.000Z");
+    });
+
+    test("an all-zero (stopped or fallback) snapshot has no history", () => {
+        const series = localLiveStationSeries(
+            getZeroedInproxyActivityStats().segments,
+            anchor,
+            buildDashboardBuckets("5m", anchor, UTC),
+        );
+        expect(series.hasHistory).toBe(false);
+        expect(series.totalBytes).toBe(0);
+    });
+});
+
+describe("hostedStationSeries, Live (hosted 5m recent window)", () => {
+    test("server buckets map one-to-one onto a Live grid of the same size", () => {
+        // Server snapshot at 13:28:20 with 60 s buckets; the newest minute
+        // has not been reported yet (a padded gap, not zero).
+        const generatedAt = NOW + 20_000;
+        const recent = toDashboardRecentData({
+            window: "5m",
+            bucket_seconds: 60,
+            generated_at: new Date(generatedAt).toISOString(),
+            proxy_id: "cloud",
+            series: [1, 2, 3, 4].map((minutesAgo) =>
+                bucket(new Date(NOW - minutesAgo * 60_000).toISOString()),
+            ),
+        });
+        const buckets = buildDashboardBuckets("5m", generatedAt, UTC, {
+            liveBucketMs: 60_000,
+        });
+        expect(buckets).toHaveLength(5);
+        const series = hostedStationSeries(recent, buckets);
+        expect(series.data.personal).toEqual([
+            1_000_000,
+            1_000_000,
+            1_000_000,
+            1_000_000,
+            null,
+        ]);
+        expect(series.connected.public).toEqual([7, 7, 7, 7, null]);
+        expect(series.totalBytes).toBe(4 * 3_000_000);
     });
 });

@@ -29,6 +29,7 @@ import {
     dayLabelYearFlags,
     formatDashboardBytes,
     formatDayLabel,
+    formatLiveLabel,
     layoutDayLabels,
     parseDashboardWindow,
     planDayLabels,
@@ -63,10 +64,45 @@ function iso(calendar: ReturnType<typeof createLocalCalendar>, ms: number) {
 const measure = (text: string) => text.length * 7;
 
 describe("windows and bucketing", () => {
-    test("only 48h, 7d and 30d exist; stored 5m is rejected", () => {
-        expect(DASHBOARD_WINDOWS).toEqual(["48h", "7d", "30d"]);
-        expect(parseDashboardWindow("5m")).toBeNull();
+    test("Live (5m), 48h, 7d and 30d in selector order; a stored 5m restores Live", () => {
+        expect(DASHBOARD_WINDOWS).toEqual(["5m", "48h", "7d", "30d"]);
+        expect(parseDashboardWindow("5m")).toBe("5m");
         expect(parseDashboardWindow("7d")).toBe("7d");
+        expect(parseDashboardWindow("live")).toBeNull();
+        expect(parseDashboardWindow(null)).toBeNull();
+    });
+
+    test("Live has 30 epoch-aligned 10 s buckets ending with the one containing now", () => {
+        const now = Date.parse("2026-10-26T17:28:37.250Z");
+        const buckets = buildDashboardBuckets("5m", now, TORONTO);
+        expect(buckets).toHaveLength(30);
+        expect(new Date(buckets[29].startMs).toISOString()).toBe(
+            "2026-10-26T17:28:30.000Z",
+        );
+        expect(new Date(buckets[0].startMs).toISOString()).toBe(
+            "2026-10-26T17:23:40.000Z",
+        );
+        buckets.forEach((bucket) =>
+            expect(bucket.endMs - bucket.startMs).toBe(10_000),
+        );
+        expect(buckets.beforeStartMs).toBe(buckets[0].startMs - 10_000);
+        expect(buckets.afterEndMs).toBe(buckets[29].endMs + 10_000);
+    });
+
+    test.each([
+        [60_000, 5],
+        [30_000, 10],
+        [10_000, 30],
+        [undefined, 30],
+        [0, 30],
+    ])("Live with %p ms server buckets has %i buckets", (bucketMs, count) => {
+        const now = Date.parse("2026-10-26T17:28:37Z");
+        const buckets = buildDashboardBuckets("5m", now, KOLKATA, {
+            liveBucketMs: bucketMs,
+        });
+        expect(buckets).toHaveLength(count);
+        expect(buckets[count - 1].startMs).toBeLessThanOrEqual(now);
+        expect(buckets[count - 1].endMs).toBeGreaterThan(now);
     });
 
     test.each([
@@ -377,7 +413,7 @@ describe("day labels", () => {
         }
     });
 
-    test.each(DASHBOARD_WINDOWS)(
+    test.each(DASHBOARD_WINDOWS.filter((window) => window !== "5m"))(
         "%s at 320px fits without overlap, rotation or clipping in long locales",
         (window) => {
             // 320 − 2×16 page − 2×16 card − 52 y-axis gutter.
@@ -436,6 +472,91 @@ describe("day labels", () => {
     });
 });
 
+describe("Live labels (clock times)", () => {
+    test("labels whole local even minutes inside the domain, newest last", () => {
+        const now = at(TORONTO, "2026-10-26T13:28") + 37_000;
+        const buckets = buildDashboardBuckets("5m", now, TORONTO);
+        const times = buildDayLabelTimes("5m", buckets, now, TORONTO);
+        expect(times.map((ms) => iso(TORONTO, ms))).toEqual([
+            "2026-10-26T13:24",
+            "2026-10-26T13:26",
+            "2026-10-26T13:28",
+        ]);
+        expect(times.length).toBeLessThanOrEqual(4);
+    });
+
+    test("even minutes follow the local clock in a 45-minute-offset zone", () => {
+        const kathmandu = createLocalCalendar("Asia/Kathmandu");
+        const now = Date.parse("2026-10-26T07:43:10Z");
+        const times = buildDayLabelTimes(
+            "5m",
+            buildDashboardBuckets("5m", now, kathmandu),
+            now,
+            kathmandu,
+        );
+        expect(times.length).toBeGreaterThan(0);
+        for (const ms of times) {
+            expect(kathmandu.parts(ms).minute % 2).toBe(0);
+        }
+    });
+
+    test("clock times use the device locale and time zone", () => {
+        const ms = Date.parse("2026-10-26T17:28:00Z");
+        expect(
+            formatLiveLabel(ms, {
+                locale: "en-US",
+                timeZone: "America/Toronto",
+            }),
+        ).toMatch(/^1:28\sPM$/);
+        expect(
+            formatLiveLabel(ms, { locale: "de-DE", timeZone: "Europe/Berlin" }),
+        ).toBe("18:28");
+    });
+
+    test.each(["en-US", "de-DE", "pt-BR", "mr", "ar"])(
+        "Live at 320px in %s: ≤4 labels, inside the plot, ≥8pt apart, newest kept",
+        (locale) => {
+            const plotWidth = 204;
+            const now = at(TORONTO, "2026-10-26T13:28") + 37_000;
+            const buckets = buildDashboardBuckets("5m", now, TORONTO);
+            const placed = planDayLabels({
+                window: "5m",
+                buckets,
+                nowMs: now,
+                calendar: TORONTO,
+                locale,
+                plotWidth,
+                measure,
+            });
+            expect(placed.length).toBeGreaterThan(0);
+            expect(placed.length).toBeLessThanOrEqual(4);
+            expect(iso(TORONTO, placed[placed.length - 1].timeMs)).toBe(
+                "2026-10-26T13:28",
+            );
+            placed.forEach((label, index) => {
+                expect(label.left).toBeGreaterThanOrEqual(0);
+                expect(label.left + label.width).toBeLessThanOrEqual(plotWidth);
+                if (index > 0) {
+                    const previous = placed[index - 1];
+                    expect(
+                        label.left - (previous.left + previous.width),
+                    ).toBeGreaterThanOrEqual(8);
+                }
+            });
+            const candidates = dayLabelTextCandidates({
+                window: "5m",
+                buckets,
+                nowMs: now,
+                calendar: TORONTO,
+                locale,
+            });
+            for (const label of placed) {
+                expect(candidates).toContain(label.text);
+            }
+        },
+    );
+});
+
 describe("y gridlines", () => {
     test.each([
         [0, [0, 1, 2]],
@@ -467,6 +588,21 @@ describe("y gridlines", () => {
         for (const label of axis.labels) {
             expect(label).not.toMatch(/\.\d\d/);
         }
+    });
+
+    test.each([
+        [0, ["0", "0.5 KB", "1 KB"]],
+        [700, ["0", "0.5 KB", "1 KB"]],
+        [37_000, ["0", "25 KB", "50 KB"]],
+        [150_000, ["0", "100 KB", "200 KB"]],
+        [999_000, ["0", "0.5 MB", "1 MB"]],
+        [3_400_000, ["0", "2.5 MB", "5 MB"]],
+    ])("Live Data max %p bytes → KB/MB labels %p", (max, labels) => {
+        const axis = buildYAxis(max, "data", "en-US", {
+            allowKilobytes: true,
+        });
+        expect(axis.labels).toEqual(labels);
+        expect(axis.top).toBeGreaterThanOrEqual(max);
     });
 
     test("gridline numbers use the device locale", () => {

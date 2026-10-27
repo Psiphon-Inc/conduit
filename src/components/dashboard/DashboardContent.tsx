@@ -34,6 +34,7 @@ import {
 } from "@/src/components/dashboard/DashboardParts";
 import { SegmentedControl } from "@/src/components/ui/SegmentedControl";
 import {
+    DASHBOARD_WINDOWS,
     type DashboardMetric,
     type DashboardWindow,
     type LocalCalendar,
@@ -68,12 +69,14 @@ export interface DashboardContentProps {
 }
 
 const PERIOD_KEYS: Record<DashboardWindow, string> = {
+    "5m": "DASHBOARD_PERIOD_LIVE_I18N.string",
     "48h": "DASHBOARD_PERIOD_48H_I18N.string",
     "7d": "DASHBOARD_PERIOD_7D_I18N.string",
     "30d": "DASHBOARD_PERIOD_30D_I18N.string",
 };
 
 const WINDOW_LABEL_KEYS: Record<DashboardWindow, string> = {
+    "5m": "DASHBOARD_WINDOW_LIVE_I18N.string",
     "48h": "DASHBOARD_WINDOW_48H_I18N.string",
     "7d": "DASHBOARD_WINDOW_7D_I18N.string",
     "30d": "DASHBOARD_WINDOW_30D_I18N.string",
@@ -235,7 +238,7 @@ function DataSharedSection(props: DashboardContentProps) {
                 <SegmentedControl
                     testID="dash-window"
                     label={t("DASHBOARD_WINDOW_SELECTOR_I18N.string")}
-                    options={(["48h", "7d", "30d"] as const).map((value) => ({
+                    options={DASHBOARD_WINDOWS.map((value) => ({
                         value,
                         label: t(WINDOW_LABEL_KEYS[value]),
                         testID: `dash-window-${value}`,

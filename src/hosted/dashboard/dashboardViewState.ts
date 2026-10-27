@@ -33,6 +33,11 @@ export const DASHBOARD_STATIONS: readonly DashboardStation[] = [
 
 /** Cloud data received longer ago than this, while not refreshing, is out of date. */
 export const DASHBOARD_STALE_AFTER_MS = 5 * 60_000;
+/**
+ * Live (5m) polls every 10 s, so its data is out of date after one minute
+ * without a successful refresh (six missed polls), not five.
+ */
+export const DASHBOARD_LIVE_STALE_AFTER_MS = 60_000;
 
 export type ThisDeviceInput =
     | { readonly kind: "unsupported" }
@@ -167,6 +172,7 @@ export function resolveThisDeviceView(
 export function resolveCloudView(
     input: CloudInput,
     nowMs: number,
+    staleAfterMs: number = DASHBOARD_STALE_AFTER_MS,
 ): DashboardViewState {
     switch (input.kind) {
         case "none":
@@ -213,8 +219,7 @@ export function resolveCloudView(
             };
         case "ready": {
             const stale =
-                !stats.fetching &&
-                nowMs - stats.receivedAtMs > DASHBOARD_STALE_AFTER_MS;
+                !stats.fetching && nowMs - stats.receivedAtMs > staleAfterMs;
             const status: DashboardStatus = stale
                 ? { kind: "stale", updatedAtMs: stats.generatedAtMs }
                 : input.running

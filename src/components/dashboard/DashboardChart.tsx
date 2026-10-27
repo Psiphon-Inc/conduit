@@ -30,6 +30,7 @@ import {
     bucketXPositions,
     buildYAxis,
     dayLabelTextCandidates,
+    isDashboardLiveWindow,
     planDayLabels,
     seriesStats,
     toLineRuns,
@@ -52,8 +53,8 @@ const LABEL_STYLE: TextStyle = {
 
 /**
  * Dashboard chart: real bucketed Personal/Public series, three
- * gridlines, day labels at local midnight, gaps break lines, a lone point is
- * a 4pt dot. Screen readers get one summary (`accessibilitySummary`) instead
+ * gridlines, day labels at local midnight (Live: clock times at even
+ * minutes; Data may use KB), gaps break lines, a lone point is a 4pt dot. Screen readers get one summary (`accessibilitySummary`) instead
  * of every label.
  */
 export function DashboardChart({
@@ -79,9 +80,10 @@ export function DashboardChart({
         seriesStats(series.personal).peak,
         seriesStats(series.public).peak,
     );
+    const live = isDashboardLiveWindow(window);
     const yAxis = React.useMemo(
-        () => buildYAxis(peak, metric, locale),
-        [locale, metric, peak],
+        () => buildYAxis(peak, metric, locale, { allowKilobytes: live }),
+        [live, locale, metric, peak],
     );
     const dayTexts = React.useMemo(
         () =>

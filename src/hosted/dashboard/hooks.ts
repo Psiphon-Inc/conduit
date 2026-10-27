@@ -21,7 +21,10 @@ import React from "react";
 import { useAppIsActive } from "@/src/hooks";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
-import type { DashboardWindow } from "@/src/hosted/dashboard/dashboardChart";
+import {
+    type DashboardWindow,
+    isDashboardLiveWindow,
+} from "@/src/hosted/dashboard/dashboardChart";
 import { createHostedSessionClient } from "@/src/hosted/sessionClient";
 import {
     useHostedStatsLiveQuery,
@@ -31,12 +34,16 @@ import {
 
 /** Recent series refresh while the Dashboard is focused and foregrounded. */
 export const DASHBOARD_RECENT_POLL_MS = 60_000;
+/** The Live (5m) recent series refreshes like the pre-2.6 5m window. */
+export const DASHBOARD_LIVE_RECENT_POLL_MS = 10_000;
 /** Live connected counts (YOUR CONDUITS) refresh faster. */
 export const DASHBOARD_LIVE_POLL_MS = 10_000;
 
 /**
  * Cloud queries for Dashboard v1: the stats session, the recent series for
- * the selected window (chart and total), and live counts (YOUR CONDUITS).
+ * the selected window (chart and total; every 60 s, Live every 10 s), and
+ * live counts (YOUR CONDUITS). Polling runs only while the Dashboard is
+ * focused, the app is foregrounded and Cloud is the selected station.
  * Summary and regional queries are not used: summaries have no 48h window and
  * country sections are gated.
  */
@@ -77,7 +84,11 @@ export function useHostedDashboardStatsQueries(input: {
         statsSessionQuery.data,
         input.window,
         statsEnabled,
-        shouldPoll ? DASHBOARD_RECENT_POLL_MS : false,
+        shouldPoll
+            ? isDashboardLiveWindow(input.window)
+                ? DASHBOARD_LIVE_RECENT_POLL_MS
+                : DASHBOARD_RECENT_POLL_MS
+            : false,
     );
     const liveQuery = useHostedStatsLiveQuery(
         statsDeps,
