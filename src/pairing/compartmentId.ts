@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { randomBytes } from "@noble/hashes/utils.js";
 import { base64nopad } from "@scure/base";
 import { z } from "zod";
 
@@ -30,6 +31,18 @@ export const PersonalCompartmentIdSchema = z
         }
     });
 export type PersonalCompartmentId = z.infer<typeof PersonalCompartmentIdSchema>;
+
+/**
+ * A fresh personal compartment ID from 32 cryptographically random bytes, in
+ * the same unpadded standard base64 form the hosted roll endpoint generates.
+ * Used by the signed-out Android reset; a hosted account gets its new ID from
+ * the server instead. `random` is a test seam.
+ */
+export function generatePersonalCompartmentId(
+    random: (bytes: number) => Uint8Array = randomBytes,
+): PersonalCompartmentId {
+    return PersonalCompartmentIdSchema.parse(base64nopad.encode(random(32)));
+}
 
 /** Reconciliation either commits, loses its scope, or cannot access supported storage. */
 export type PersonalCompartmentReconciliationResult =
