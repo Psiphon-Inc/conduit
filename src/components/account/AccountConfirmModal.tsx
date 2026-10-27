@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useModal } from "@/src/components/ModalStore";
+import { AccountDangerButton } from "@/src/components/account/AccountDangerButton";
 import {
     ACCOUNT_MINIMUM_PENDING_MS,
     settleAfterMinimum,
@@ -43,7 +44,8 @@ export function AccountConfirmModal({
     readonly title: string;
     readonly body: string;
     readonly confirmLabel: string;
-    readonly confirmVariant: "primary" | "destructive";
+    /** Figma Primary (Sign out) or Danger (Delete account). */
+    readonly confirmVariant: "primary" | "danger";
     readonly source: ModalSourceRect | null;
     readonly onConfirm: () => Promise<void>;
     readonly failureMessage: (error: unknown) => string;
@@ -91,13 +93,21 @@ export function AccountConfirmModal({
             testID={testID}
             actions={(close) => (
                 <View style={{ gap: 10, paddingTop: 8 }}>
-                    <Button
-                        testID={confirmTestID}
-                        variant={confirmVariant}
-                        label={confirmLabel}
-                        loading={pending}
-                        onPress={() => void confirm(close)}
-                    />
+                    {confirmVariant === "danger" ? (
+                        <AccountDangerButton
+                            testID={confirmTestID}
+                            label={confirmLabel}
+                            loading={pending}
+                            onPress={() => void confirm(close)}
+                        />
+                    ) : (
+                        <Button
+                            testID={confirmTestID}
+                            label={confirmLabel}
+                            loading={pending}
+                            onPress={() => void confirm(close)}
+                        />
+                    )}
                     {pending ? null : (
                         <Button
                             testID={cancelTestID}

@@ -87,7 +87,6 @@ export function AccountIcon({
             height={size}
             viewBox={`0 0 ${icon.viewBox} ${icon.viewBox}`}
             fill="none"
-            accessible={false}
             aria-hidden
         >
             {icon.paths.map((d) => (

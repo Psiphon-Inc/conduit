@@ -99,7 +99,7 @@ export function useAccountConfirmations({
                         title={t("ACCOUNT_DELETE_CONFIRM_TITLE_I18N.string")}
                         body={t("ACCOUNT_DELETE_CONFIRM_BODY_I18N.string")}
                         confirmLabel={t("DELETE_ACCOUNT_I18N.string")}
-                        confirmVariant="destructive"
+                        confirmVariant="danger"
                         source={source}
                         onConfirm={() => latest.current.deleteAccount()}
                         failureMessage={(error) =>

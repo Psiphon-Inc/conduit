@@ -106,3 +106,104 @@ export async function fetchScenarios(page) {
     }
     return scenarios;
 }
+
+/** APCA-W3 0.0.98G contrast (Lc) for opaque sRGB text on a background. */
+export function apcaLc(text, background) {
+    const luminance = ([r, g, b]) =>
+        0.2126729 * (r / 255) ** 2.4 +
+        0.7151522 * (g / 255) ** 2.4 +
+        0.072175 * (b / 255) ** 2.4;
+    const clamp = (y) => (y > 0.022 ? y : y + (0.022 - y) ** 1.414);
+    const yt = clamp(luminance(text));
+    const yb = clamp(luminance(background));
+    if (Math.abs(yb - yt) < 0.0005) return 0;
+    if (yb > yt) {
+        const s = (yb ** 0.56 - yt ** 0.57) * 1.14;
+        return s < 0.1 ? 0 : (s - 0.027) * 100;
+    }
+    const s = (yb ** 0.65 - yt ** 0.62) * 1.14;
+    return s > -0.1 ? 0 : (s + 0.027) * 100;
+}
+
+/**
+ * APCA for every visible text element under `rootSelector`: the computed
+ * text colour against the median of its composited background pixels with
+ * the text hidden. Returns entries `{text, fontSize, color, background, lc,
+ * required, opacity, alpha}`; callers assert (Lc ≥ 75 below 24px, else 45).
+ */
+export async function measureTextApca(page, rootSelector) {
+    const { PNG } = await import("pngjs");
+    const handles = await page.$$(`${rootSelector} [dir="auto"]`);
+    const results = [];
+    for (const handle of handles) {
+        const info = await handle.evaluate((element) => {
+            const own = Array.from(element.childNodes)
+                .filter((node) => node.nodeType === Node.TEXT_NODE)
+                .map((node) => node.textContent)
+                .join("")
+                .trim();
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            let opacity = 1;
+            for (let node = element; node; node = node.parentElement)
+                opacity *= Number(getComputedStyle(node).opacity);
+            return {
+                text: own,
+                color: style.color,
+                fontSize: Number.parseFloat(style.fontSize),
+                visible:
+                    rect.width > 0 &&
+                    rect.height > 0 &&
+                    style.visibility !== "hidden" &&
+                    rect.bottom > 0 &&
+                    rect.top < window.innerHeight,
+                rect: {
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                },
+                opacity,
+            };
+        });
+        if (!info.text || !info.visible) continue;
+        const match = /rgba?\(([^)]+)\)/.exec(info.color);
+        if (!match) throw new Error(`Unparseable colour ${info.color}`);
+        const [r, g, b, a = "1"] = match[1].split(",").map((p) => p.trim());
+        await handle.evaluate((element) => {
+            element.dataset.apcaColor = element.style.color;
+            element.style.color = "transparent";
+        });
+        const clip = {
+            x: Math.max(0, Math.floor(info.rect.x)),
+            y: Math.max(0, Math.floor(info.rect.y)),
+            width: Math.max(1, Math.floor(info.rect.width)),
+            height: Math.max(1, Math.floor(info.rect.height)),
+        };
+        const png = PNG.sync.read(await page.screenshot({ clip }));
+        await handle.evaluate((element) => {
+            element.style.color = element.dataset.apcaColor ?? "";
+        });
+        const channels = [[], [], []];
+        for (let i = 0; i < png.data.length; i += 4)
+            for (let c = 0; c < 3; c++) channels[c].push(png.data[i + c]);
+        const background = channels.map((values) => {
+            values.sort((x, y) => x - y);
+            return values[Math.floor(values.length / 2)];
+        });
+        const lc = Math.abs(
+            apcaLc([Number(r), Number(g), Number(b)], background),
+        );
+        results.push({
+            text: info.text.slice(0, 60),
+            fontSize: info.fontSize,
+            color: info.color,
+            background: `rgb(${background.join(", ")})`,
+            lc: Math.round(lc * 10) / 10,
+            required: info.fontSize >= 24 ? 45 : 75,
+            opacity: info.opacity,
+            alpha: Number(a),
+        });
+    }
+    return results;
+}

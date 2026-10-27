@@ -38,6 +38,10 @@ import {
     findVisualScenario,
 } from "@/src/components/orb-scene/visualScenarios";
 import { clampVisualProgress } from "@/src/components/orb-scene/visualTestControl";
+import {
+    ACCOUNT_STATES_SCENARIO_ID,
+    AccountStatesLab,
+} from "@/src/components/visual-lab/AccountStatesPreview";
 import { AppearanceControlsPreview } from "@/src/components/visual-lab/AppearanceControlsPreview";
 import { HomeStatesPreview } from "@/src/components/visual-lab/HomeStatesPreview";
 import { UxFoundationsPreview } from "@/src/components/visual-lab/UxFoundationsPreview";
@@ -356,6 +360,9 @@ export function VisualLabScreen() {
         },
         [router],
     );
+
+    if (scenarioId === ACCOUNT_STATES_SCENARIO_ID)
+        return <AccountStatesLab skinId={skinId} ready={ready} />;
 
     if (!scenario) {
         return (
