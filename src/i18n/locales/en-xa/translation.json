@@ -736,5 +736,131 @@
     },
     "UPDATED_AT_I18N": {
         "string": "Ŭŭƥḓȧȧŧḗḗḓ ȧȧŧ {{time}}"
+    },
+    "HOME_STATION_LIVE_I18N": {
+        "string": "ĿĪīṼḖḗ"
+    },
+    "HOME_STATION_OFF_I18N": {
+        "string": "ǾǿƑƑ"
+    },
+    "HOME_STATION_SWITCH_ACCESSIBILITY_I18N": {
+        "string": "Şŧȧȧŧīīǿǿƞ ǿǿƞ ŧħīīş ḓḗḗṽīīƈḗḗ"
+    },
+    "HOME_LOGO_ACCESSIBILITY_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ"
+    },
+    "HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N": {
+        "string": "Ƥḗḗřşǿǿƞȧȧŀ Ƥȧȧīīřīīƞɠ"
+    },
+    "HOME_THIS_DEVICE_I18N": {
+        "string": "Ŧħīīş Ḓḗḗṽīīƈḗḗ"
+    },
+    "HOME_CLOUD_I18N": {
+        "string": "Ƈŀǿǿŭŭḓ"
+    },
+    "HOME_STATION_CARD_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: {{connected}} ǿǿƒ {{cap}} ƈǿǿƞƞḗḗƈŧḗḗḓ"
+    },
+    "HOME_CONNECTED_SUFFIX_I18N": {
+        "string": "ƈǿǿƞƞḗḗƈŧḗḗḓ"
+    },
+    "HOME_CONNECTED_NOW_I18N": {
+        "string": "Ƈǿǿƞƞḗḗƈŧḗḗḓ ƞǿǿẇ"
+    },
+    "HOME_PUBLIC_I18N": {
+        "string": "Ƥŭŭƀŀīīƈ"
+    },
+    "HOME_PERSONAL_I18N": {
+        "string": "Ƥḗḗřşǿǿƞȧȧŀ"
+    },
+    "HOME_STATION_SETTINGS_I18N": {
+        "string": "Şŧȧȧŧīīǿǿƞ şḗḗŧŧīīƞɠş"
+    },
+    "HOME_PUBLIC_PEERS_I18N": {
+        "string": "Ƥŭŭƀŀīīƈ ƥḗḗḗḗřş"
+    },
+    "HOME_PERSONAL_PEERS_I18N": {
+        "string": "Ƥḗḗřşǿǿƞȧȧŀ ƥḗḗḗḗřş"
+    },
+    "HOME_UP_TO_I18N": {
+        "string": "Ŭŭƥ ŧǿǿ {{value}}"
+    },
+    "HOME_UP_TO_MBPS_I18N": {
+        "string": "Ŭŭƥ ŧǿǿ {{value}} ḾƁ/ş"
+    },
+    "HOME_COMBINED_PEERS_NOTE_I18N": {
+        "string": "Ŧǿǿɠḗḗŧħḗḗř, ŧħḗḗẏ ƈȧȧƞ’ŧ ɠǿǿ ǿǿṽḗḗř {{max}} ƥḗḗḗḗřş."
+    },
+    "HOME_SPEED_PER_PEER_I18N": {
+        "string": "Şƥḗḗḗḗḓ ƥḗḗř ƥḗḗḗḗř"
+    },
+    "HOME_FULL_USE_BANDWIDTH_I18N": {
+        "string": "Ȧȧŧ ƒŭŭŀŀ ŭŭşḗḗ, ŧħīīş ƞḗḗḗḗḓş ȧȧƀǿǿŭŭŧ {{value}} ḾƁ/ş ǿǿƒ ẏǿǿŭŭř ƈǿǿƞƞḗḗƈŧīīǿǿƞ."
+    },
+    "HOME_FULL_USE_BANDWIDTH_SPLIT_I18N": {
+        "string": "Ȧȧŧ ƒŭŭŀŀ ŭŭşḗḗ, ŧħīīş ƞḗḗḗḗḓş ȧȧƀǿǿŭŭŧ {{up}} ḾƁ/ş ŭŭƥ ȧȧƞḓ {{down}} ḾƁ/ş ḓǿǿẇƞ ǿǿƒ ẏǿǿŭŭř ƈǿǿƞƞḗḗƈŧīīǿǿƞ."
+    },
+    "HOME_QUIET_HOURS_I18N": {
+        "string": "Ɋŭŭīīḗḗŧ ħǿǿŭŭřş"
+    },
+    "HOME_QUIET_HOURS_DESCRIPTION_I18N": {
+        "string": "Şħȧȧřḗḗ ŀḗḗşş ǿǿƞ ȧȧ şƈħḗḗḓŭŭŀḗḗ"
+    },
+    "HOME_QUIET_HOURS_OFF_I18N": {
+        "string": "Ǿǿƒƒ"
+    },
+    "HOME_QUIET_HOURS_RANGE_I18N": {
+        "string": "{{start}}–{{end}}"
+    },
+    "HOME_NEXT_START_SETTINGS_I18N": {
+        "string": "Şȧȧṽḗḗḓ ƈħȧȧƞɠḗḗş ẇīīŀŀ ƀḗḗ ŭŭşḗḗḓ ŧħḗḗ ƞḗḗẋŧ ŧīīḿḗḗ ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ şŧȧȧřŧş."
+    },
+    "HOME_SETTINGS_INVALID_I18N": {
+        "string": "Ŧħǿǿşḗḗ ŀīīḿīīŧş ƈȧȧƞ’ŧ ƀḗḗ ŭŭşḗḗḓ ŧǿǿɠḗḗŧħḗḗř. Ȧȧḓĵŭŭşŧ ŧħḗḗ şŀīīḓḗḗřş ȧȧƞḓ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "HOME_SETTINGS_APPLY_FAILED_I18N": {
+        "string": "Ŧħḗḗ ƈħȧȧƞɠḗḗ ƈǿǿŭŭŀḓƞ’ŧ ƀḗḗ ƈǿǿƞƒīīřḿḗḗḓ. Ƈħḗḗƈķ ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ ȧȧƞḓ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "RUNTIME_SETTINGS_LOAD_FAILED_I18N": {
+        "string": "Ẏǿǿŭŭř şȧȧṽḗḗḓ şŧȧȧŧīīǿǿƞ şḗḗŧŧīīƞɠş ƈǿǿŭŭŀḓƞ’ŧ ƀḗḗ ŀǿǿȧȧḓḗḗḓ. Ŧřẏ ȧȧɠȧȧīīƞ ŧǿǿ řḗḗŀǿǿȧȧḓ ŧħḗḗḿ; ƞǿǿŧħīīƞɠ ħȧȧş ƀḗḗḗḗƞ ƈħȧȧƞɠḗḗḓ."
+    },
+    "HOME_CLOUD_FIXED_LIMIT_I18N": {
+        "string": "Ƈŀǿǿŭŭḓ ħȧȧş ȧȧ ƒīīẋḗḗḓ ŀīīḿīīŧ ǿǿƒ {{publicCap}} ƥŭŭƀŀīīƈ ȧȧƞḓ {{personalCap}} ƥḗḗřşǿǿƞȧȧŀ ƥḗḗḗḗřş. Ẏǿǿŭŭ ḓǿǿƞ’ŧ ƞḗḗḗḗḓ ŧǿǿ şḗḗŧ ȧȧƞẏŧħīīƞɠ."
+    },
+    "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
+        "string": "Şīīɠƞ īīƞ ŧǿǿ şḗḗḗḗ ẏǿǿŭŭř Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ"
+    },
+    "HOME_SIGN_IN_CLOUD_BODY_I18N": {
+        "string": "Ẏǿǿŭŭ’řḗḗ şīīɠƞḗḗḓ ǿǿŭŭŧ. Şīīɠƞ ƀȧȧƈķ īīƞ ŧǿǿ ƈħḗḗƈķ ǿǿƞ ẏǿǿŭŭř Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ ȧȧƞḓ ƥīīƈķ ŭŭƥ ẇħḗḗřḗḗ ẏǿǿŭŭ ŀḗḗƒŧ ǿǿƒƒ."
+    },
+    "HOME_SET_UP_CLOUD_TITLE_I18N": {
+        "string": "Ķḗḗḗḗƥ ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ ǿǿƞ 24/7"
+    },
+    "HOME_SET_UP_CLOUD_BODY_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ řŭŭƞş ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ īīƞ ŧħḗḗ ƈŀǿǿŭŭḓ, şǿǿ ƥḗḗǿǿƥŀḗḗ şŧȧȧẏ ƈǿǿƞƞḗḗƈŧḗḗḓ ḗḗṽḗḗƞ ẇħḗḗƞ ẏǿǿŭŭř ƥħǿǿƞḗḗ īīş ǿǿƒƒ."
+    },
+    "HOME_SET_UP_CLOUD_ACTION_I18N": {
+        "string": "Şḗḗŧ ŭŭƥ Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ"
+    },
+    "HOME_STATION_START_FAILED_I18N": {
+        "string": "Ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ ƈǿǿŭŭŀḓƞ’ŧ ŧŭŭřƞ ǿǿƞ. Ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "HOME_STATION_STOP_FAILED_I18N": {
+        "string": "Ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ ƈǿǿŭŭŀḓƞ’ŧ ŧŭŭřƞ ǿǿƒƒ. Ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "HOME_STATION_PREPARING_I18N": {
+        "string": "Ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ īīş şŧīīŀŀ ɠḗḗŧŧīīƞɠ řḗḗȧȧḓẏ. Ŧřẏ ȧȧɠȧȧīīƞ īīƞ ȧȧ ḿǿǿḿḗḗƞŧ."
+    },
+    "PAIRING_LINK_COPIED_I18N": {
+        "string": "Ƥȧȧīīřīīƞɠ ŀīīƞķ ƈǿǿƥīīḗḗḓ"
+    },
+    "PAIRING_SHARING_FROM_I18N": {
+        "string": "Şħȧȧřīīƞɠ ƒřǿǿḿ"
+    },
+    "PAIRING_COPY_I18N": {
+        "string": "Ƈǿǿƥẏ"
+    },
+    "HOSTED_CLOUD_ON_TOAST_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ īīş ǿǿƞ"
     }
 }

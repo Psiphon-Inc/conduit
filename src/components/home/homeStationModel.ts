@@ -1,0 +1,156 @@
+import { bytesToMB } from "@/src/common/utils";
+import { INPROXY_MAX_CLIENTS_TOTAL_MAX } from "@/src/constants";
+import { convertUtcTimeToLocal } from "@/src/inproxy/reducedUsageTime";
+import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
+
+/** Conduit Cloud limits are fixed by the hosted service; Home never offers controls. */
+export const CLOUD_PUBLIC_PEER_CAP = 99;
+export const CLOUD_PERSONAL_PEER_CAP = 99;
+
+/** One live pool count against its configured limit; counts never exceed what was reported. */
+export interface PeerPool {
+    readonly connected: number;
+    readonly cap: number;
+}
+
+/** Tile/header values for a station; `connected` is a live report, `cap` is configuration. */
+export interface StationCapacity {
+    readonly public: PeerPool;
+    readonly personal: PeerPool;
+    readonly total: PeerPool;
+}
+
+function wholeCount(value: number | undefined): number {
+    return Number.isFinite(value) ? Math.max(0, Math.round(value ?? 0)) : 0;
+}
+
+/**
+ * This Device capacity uses the configured JS baseline (not a native numeric
+ * acknowledgement) and the live segment reports. A stopped station reports 0.
+ */
+export function resolveThisDeviceCapacity({
+    running,
+    publicConnected,
+    personalConnected,
+    configured,
+}: {
+    readonly running: boolean;
+    readonly publicConnected: number | undefined;
+    readonly personalConnected: number | undefined;
+    readonly configured: Pick<
+        RuntimeSettingsValues,
+        "maxClients" | "maxPersonalClients"
+    >;
+}): StationCapacity {
+    const publicCount = running ? wholeCount(publicConnected) : 0;
+    const personalCount = running ? wholeCount(personalConnected) : 0;
+    return {
+        public: { connected: publicCount, cap: configured.maxClients },
+        personal: {
+            connected: personalCount,
+            cap: configured.maxPersonalClients,
+        },
+        total: {
+            connected: publicCount + personalCount,
+            cap: configured.maxClients + configured.maxPersonalClients,
+        },
+    };
+}
+
+/** Cloud: fixed 99 Public / 99 Personal (198 total), with reported hosted counts. */
+export function resolveCloudCapacity({
+    publicConnected,
+    personalConnected,
+}: {
+    readonly publicConnected: number | undefined;
+    readonly personalConnected: number | undefined;
+}): StationCapacity {
+    const publicCount = wholeCount(publicConnected);
+    const personalCount = wholeCount(personalConnected);
+    return {
+        public: { connected: publicCount, cap: CLOUD_PUBLIC_PEER_CAP },
+        personal: { connected: personalCount, cap: CLOUD_PERSONAL_PEER_CAP },
+        total: {
+            connected: publicCount + personalCount,
+            cap: CLOUD_PUBLIC_PEER_CAP + CLOUD_PERSONAL_PEER_CAP,
+        },
+    };
+}
+
+/** Bar fill in [0, 1]; a zero cap renders empty rather than dividing by zero. */
+export function capacityFraction(pool: PeerPool): number {
+    if (pool.cap <= 0) return 0;
+    return Math.max(0, Math.min(1, pool.connected / pool.cap));
+}
+
+/** Decimal MB/s for display, rounded to one decimal place. */
+export function formatMegabytesPerSecond(bytesPerSecond: number): string {
+    const value = bytesToMB(bytesPerSecond);
+    return Number.isInteger(value)
+        ? String(value)
+        : (Math.round(value * 10) / 10).toString();
+}
+
+/**
+ * Real helper formula per direction:
+ * `(public cap + personal cap) × per-peer MB/s`, using decimal megabytes.
+ */
+export function resolveFullUseBandwidth(
+    values: Pick<
+        RuntimeSettingsValues,
+        | "maxClients"
+        | "maxPersonalClients"
+        | "limitUpstreamBytesPerSecond"
+        | "limitDownstreamBytesPerSecond"
+    >,
+): { readonly upstream: string; readonly downstream: string } {
+    const peers = values.maxClients + values.maxPersonalClients;
+    return {
+        upstream: formatMegabytesPerSecond(
+            peers * values.limitUpstreamBytesPerSecond,
+        ),
+        downstream: formatMegabytesPerSecond(
+            peers * values.limitDownstreamBytesPerSecond,
+        ),
+    };
+}
+
+/**
+ * Keep the dragged pool within the combined cap (30) and its own range. The
+ * other pool is never changed implicitly.
+ */
+export function clampPeerLimit(
+    value: number,
+    otherPool: number,
+    range: { readonly min: number; readonly max: number },
+): number {
+    const ceiling = Math.min(
+        range.max,
+        INPROXY_MAX_CLIENTS_TOTAL_MAX - otherPool,
+    );
+    return Math.max(range.min, Math.min(Math.round(value), ceiling));
+}
+
+/** Quiet hours summary: `null` means Off; otherwise local `HH:MM` start/end. */
+export function resolveQuietHoursSummary(
+    values: Pick<RuntimeSettingsValues, "reducedStartTime" | "reducedEndTime">,
+    toLocal: (utc: string) => string = convertUtcTimeToLocal,
+): { readonly start: string; readonly end: string } | null {
+    if (!values.reducedStartTime || !values.reducedEndTime) return null;
+    return {
+        start: toLocal(values.reducedStartTime),
+        end: toLocal(values.reducedEndTime),
+    };
+}
+
+/** Same JS configuration (identity excluded) — used for the next-start hint. */
+export function sameRuntimeConfiguration(
+    a: RuntimeSettingsValues,
+    b: RuntimeSettingsValues,
+): boolean {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
+        keyof RuntimeSettingsValues
+    >;
+    for (const key of keys) if (a[key] !== b[key]) return false;
+    return true;
+}

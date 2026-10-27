@@ -55,6 +55,38 @@ export interface AppSkinTokens {
         readonly focusGap: string;
         readonly border: readonly [string, string, string];
     };
+    /**
+     * Home paint. Every text role is opaque (no text opacity) and was
+     * chosen for APCA Lc ≥ 75 on the composited card/glass over the sky
+     * gradient (`visual/verify-home.mjs` measures actual pixels).
+     */
+    readonly home: {
+        readonly logo: string;
+        readonly text: string;
+        readonly secondaryText: string;
+        readonly cardSurface: string;
+        readonly cardBorder: string;
+        readonly tileSurface: string;
+        readonly divider: string;
+        readonly capacityTrack: string;
+        readonly capacityFill: string;
+        readonly sliderTrack: string;
+        readonly sliderFill: string;
+        readonly sliderThumb: string;
+        readonly switchSurface: string;
+        readonly switchBorder: string;
+        readonly switchTrackOff: string;
+        readonly switchTrackOn: string;
+        readonly switchThumb: string;
+        readonly homeCardSurface: string;
+        readonly actionPrimary: string;
+        readonly onActionPrimary: string;
+        readonly outlineBorder: string;
+        readonly outlineSurface: string;
+        readonly modalSurface: string;
+        readonly scrim: string;
+        readonly errorText: string;
+    };
     readonly switchActiveTrack: string;
     readonly selectedBackground: string;
     readonly action: string;
@@ -182,6 +214,33 @@ export const APP_SKINS: {
                 "rgba(255,255,255,0.15)",
                 "rgba(255,255,255,0.4)",
             ],
+        },
+        home: {
+            logo: "#000000",
+            text: "#1A0F30",
+            secondaryText: "#1A0F30",
+            cardSurface: "rgba(255,255,255,0.72)",
+            cardBorder: "#FFFFFF",
+            tileSurface: "rgba(47,32,71,0.05)",
+            divider: "rgba(47,32,71,0.12)",
+            capacityTrack: "rgba(78,54,119,0.15)",
+            capacityFill: "#4E3677",
+            sliderTrack: "#4E3677",
+            sliderFill: "#9C81C9",
+            sliderThumb: "#FFFFFF",
+            switchSurface: "rgba(255,255,255,0.72)",
+            switchBorder: "#FFFFFF",
+            switchTrackOff: "rgba(78,54,119,0.25)",
+            switchTrackOn: "#F59F86",
+            switchThumb: "#FFFFFF",
+            homeCardSurface: "rgba(255,255,255,0.72)",
+            actionPrimary: "#4E3677",
+            onActionPrimary: "#FFFFFF",
+            outlineBorder: "#4E3677",
+            outlineSurface: "rgba(255,255,255,0.35)",
+            modalSurface: "rgba(255,255,255,0.9)",
+            scrim: "rgba(26,15,48,0.24)",
+            errorText: "#6B0F0F",
         },
         switchActiveTrack: palette.purple,
         selectedBackground: "rgba(126, 92, 184, 0.16)",
@@ -320,6 +379,33 @@ export const APP_SKINS: {
                 "rgba(196,215,223,0.15)",
                 "rgba(196,215,223,0.4)",
             ],
+        },
+        home: {
+            logo: "#FFFFFF",
+            text: "#F1F8FC",
+            secondaryText: classicOrbColors.rim,
+            cardSurface: "rgba(16,22,28,0.86)",
+            cardBorder: "rgba(196,215,223,0.24)",
+            tileSurface: "rgba(196,215,223,0.08)",
+            divider: "rgba(196,215,223,0.16)",
+            capacityTrack: "rgba(196,215,223,0.18)",
+            capacityFill: "#9DBCCA",
+            sliderTrack: "#34434E",
+            sliderFill: "#9DBCCA",
+            sliderThumb: "#F1F8FC",
+            switchSurface: "rgba(16,22,28,0.86)",
+            switchBorder: "rgba(196,215,223,0.4)",
+            switchTrackOff: "rgba(196,215,223,0.25)",
+            switchTrackOn: "#9DBCCA",
+            switchThumb: "#F1F8FC",
+            homeCardSurface: "rgba(16,22,28,0.92)",
+            actionPrimary: classicOrbColors.deepBlue,
+            onActionPrimary: "#F1F8FC",
+            outlineBorder: "#9DBCCA",
+            outlineSurface: "rgba(16,22,28,0.6)",
+            modalSurface: "rgba(16,22,28,0.96)",
+            scrim: "rgba(26,15,48,0.24)",
+            errorText: "#FFC9C2",
         },
         switchActiveTrack: "#9dbcca",
         selectedBackground: "#23495a",

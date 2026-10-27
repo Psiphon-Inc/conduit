@@ -478,6 +478,9 @@ function NativeProvisioningMarker({
     );
 }
 
+/** Home LIVE/OFF: orbs brighten or dim over 600ms (in-use colour keeps 1300ms). */
+export const ORB_POWER_TRANSITION_MS = 600;
+
 /**
  * The native (non-Skia) OrbScene renderer: plan phases 8-9. Shares the
  * scene contract (themes, layouts, motion plans, seeds, gesture overlays)
@@ -690,7 +693,7 @@ export function OrbSceneNative(props: OrbSceneProps) {
             }
             cancelAnimation(indexValue);
             indexValue.value = withTiming(target, {
-                duration: mode === "in_use" ? 1300 : 500,
+                duration: mode === "in_use" ? 1300 : ORB_POWER_TRANSITION_MS,
             });
         });
         previousModesRef.current = modes;

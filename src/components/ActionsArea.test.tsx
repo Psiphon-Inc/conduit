@@ -49,10 +49,7 @@ async function mountActions(
                 <I18nextProvider i18n={i18n}>
                     <HostedPromotionProvider storage={storage}>
                         <ActionsArea
-                            width={390}
-                            height={180}
                             hostedCallToActionMode="setup"
-                            onSharePersonalPairing={() => {}}
                             {...props}
                         />
                     </HostedPromotionProvider>
@@ -69,7 +66,12 @@ async function mountActions(
 }
 
 function hostedAction(renderer: ReactTestRenderer) {
-    return renderer.root.findAllByProps({ testID: "hosted-cta" })[0];
+    // The accessible pressable, not the card component wrapping it.
+    return renderer.root.findAll(
+        (node) =>
+            node.props.testID === "hosted-cta" &&
+            node.props.accessibilityRole === "button",
+    )[0];
 }
 
 function expectPlainHostingAction(renderer: ReactTestRenderer) {
@@ -176,18 +178,13 @@ test.each([
         disabled: true,
     },
     {
-        mode: "share",
-        label: translation.SHARE_PERSONAL_PAIRING_LINK_I18N.string,
-        disabled: false,
-    },
-    {
         mode: "restore",
         label: translation.RESTORE_YOUR_CONDUIT_I18N.string,
         disabled: false,
     },
     {
         mode: "setup",
-        label: translation.VIEW_YOUR_CONDUIT_I18N.string,
+        label: translation.SIGN_IN_I18N.string,
         disabled: false,
     },
 ] as const)(
@@ -199,8 +196,8 @@ test.each([
             {
                 hostedCallToActionMode: mode,
                 hasRecentHostedSignIn: true,
-                onSharePersonalPairing: () => {
-                    actions.push("share");
+                onHostedCallToActionPress: () => {
+                    actions.push(mode);
                 },
             },
         );
@@ -210,12 +207,65 @@ test.each([
         expect(
             action?.findAllByType(Text).map((node) => node.props.children),
         ).toContain(label);
-        if (mode === "share") {
+        if (!disabled) {
             await act(async () => action?.props.onPress());
-            expect(actions).toEqual(["share"]);
+            expect(actions).toEqual([mode]);
         }
     },
 );
+
+test("signed out after a hosted sign-in shows a non-dismissible Sign in card, never a Cloud card", async () => {
+    const renderer = await mountActions(
+        { getItem: async () => null, setItem: async () => {} },
+        { hostedCallToActionMode: "setup", hasRecentHostedSignIn: true },
+    );
+    expect(
+        renderer.root.findAllByProps({ testID: "home-cloud-sign-in" }),
+    ).not.toHaveLength(0);
+    expect(
+        renderer.root.findAllByProps({ testID: "dismiss-hosted-promotion" }),
+    ).toHaveLength(0);
+    expect(
+        renderer.root.findAllByProps({ testID: "home-card-cloud" }),
+    ).toHaveLength(0);
+    expect(
+        renderer.root.findAllByType(Text).map((node) => node.props.children),
+    ).toContain(translation.HOME_SIGN_IN_CLOUD_TITLE_I18N.string);
+});
+
+test("the Set up Conduit Cloud promotion is outline with an X and opens setup", async () => {
+    const actions: string[] = [];
+    const renderer = await mountActions(
+        { getItem: async () => null, setItem: async () => {} },
+        { onHostedCallToActionPress: () => actions.push("setup") },
+    );
+    const card = renderer.root.findAllByProps({
+        testID: "home-hosted-promotion",
+    })[0];
+    expect(card).toBeDefined();
+    expect(
+        card?.findAllByType(Text).map((node) => node.props.children),
+    ).toEqual(
+        expect.arrayContaining([
+            translation.HOME_SET_UP_CLOUD_TITLE_I18N.string,
+            translation.HOME_SET_UP_CLOUD_ACTION_I18N.string,
+        ]),
+    );
+    expect(
+        card?.findAllByProps({ testID: "dismiss-hosted-promotion" }),
+    ).not.toHaveLength(0);
+    await act(async () => hostedAction(renderer)?.props.onPress());
+    expect(actions).toEqual(["setup"]);
+});
+
+test("share mode adds no Home card; pairing opens from the header PP button", async () => {
+    const renderer = await mountActions(
+        { getItem: async () => String(START), setItem: async () => {} },
+        { hostedCallToActionMode: "share" },
+    );
+    expect(hostedAction(renderer)).toBeUndefined();
+    expect(renderer.toJSON()).toBeNull();
+});
 
 test("renew and provisioning retain precedence over the hosted setup action", async () => {
     const storage: HostedPromotionStorage = {

@@ -17,6 +17,7 @@
  *
  */
 import { LinearGradient } from "expo-linear-gradient";
+import { useLocalSearchParams } from "expo-router";
 import { View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
@@ -27,6 +28,8 @@ import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 export default function SettingsScreen() {
     const { skin } = useAppAppearance();
     const win = useWindowDimensions();
+    // Home's Quiet hours row opens the existing working schedule controls.
+    const { section } = useLocalSearchParams<{ section?: string }>();
 
     return (
         <View style={{ flex: 1 }}>
@@ -50,7 +53,12 @@ export default function SettingsScreen() {
                         alignSelf: "center",
                     }}
                 >
-                    <ConduitSettings inline={true} />
+                    <ConduitSettings
+                        inline={true}
+                        initialSection={
+                            section === "quiet-hours" ? "quiet-hours" : null
+                        }
+                    />
                 </View>
             </SafeAreaView>
         </View>

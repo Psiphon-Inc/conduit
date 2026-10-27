@@ -1,0 +1,371 @@
+import React from "react";
+import { Animated, Platform, Pressable, Text, View } from "react-native";
+
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { Icon } from "@/src/components/Icon";
+import {
+    type PeerPool,
+    capacityFraction,
+} from "@/src/components/home/homeStationModel";
+import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { useReducedMotionPreference } from "@/src/hooks";
+
+export const STATION_CARD_HEIGHT_MS = 250;
+export const STATION_CARD_CHEVRON_MS = 200;
+
+const TABULAR = { fontVariant: ["tabular-nums" as const] };
+
+/** Height disclosure: 250ms, unmounting hidden content; Reduce Motion is instant. */
+export function Disclosure({
+    expanded,
+    durationMs = STATION_CARD_HEIGHT_MS,
+    children,
+    testID,
+}: {
+    readonly expanded: boolean;
+    readonly durationMs?: number;
+    readonly children: React.ReactNode;
+    readonly testID?: string;
+}) {
+    const reducedMotion = useReducedMotionPreference();
+    const progress = React.useRef(new Animated.Value(expanded ? 1 : 0)).current;
+    const [mounted, setMounted] = React.useState(expanded);
+    const [contentHeight, setContentHeight] = React.useState(0);
+
+    React.useEffect(() => {
+        if (expanded) setMounted(true);
+        if (reducedMotion) {
+            progress.stopAnimation();
+            progress.setValue(expanded ? 1 : 0);
+            if (!expanded) setMounted(false);
+            return;
+        }
+        const animation = Animated.timing(progress, {
+            toValue: expanded ? 1 : 0,
+            duration: durationMs,
+            useNativeDriver: false,
+        });
+        animation.start(({ finished }) => {
+            if (finished && !expanded) setMounted(false);
+        });
+        return () => animation.stop();
+    }, [durationMs, expanded, progress, reducedMotion]);
+
+    if (!mounted) return null;
+    return (
+        <Animated.View
+            testID={testID}
+            style={{
+                overflow: "hidden",
+                height: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, contentHeight],
+                }),
+            }}
+        >
+            <View
+                style={{ position: "absolute", left: 0, right: 0, top: 0 }}
+                onLayout={(event) =>
+                    setContentHeight(event.nativeEvent.layout.height)
+                }
+            >
+                {children}
+            </View>
+        </Animated.View>
+    );
+}
+
+/** Chevron rotating 180° over 200ms (instant with Reduce Motion). */
+export function DisclosureChevron({
+    expanded,
+    color,
+}: {
+    readonly expanded: boolean;
+    readonly color: string;
+}) {
+    const reducedMotion = useReducedMotionPreference();
+    const rotation = React.useRef(new Animated.Value(expanded ? 1 : 0)).current;
+    React.useEffect(() => {
+        if (reducedMotion) {
+            rotation.stopAnimation();
+            rotation.setValue(expanded ? 1 : 0);
+            return;
+        }
+        const animation = Animated.timing(rotation, {
+            toValue: expanded ? 1 : 0,
+            duration: STATION_CARD_CHEVRON_MS,
+            useNativeDriver: Platform.OS !== "web",
+        });
+        animation.start();
+        return () => animation.stop();
+    }, [expanded, reducedMotion, rotation]);
+    return (
+        <Animated.View
+            style={{
+                transform: [
+                    {
+                        rotate: rotation.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ["0deg", "180deg"],
+                        }),
+                    },
+                ],
+            }}
+        >
+            <Icon name="chevron-down" color={color} size={24} />
+        </Animated.View>
+    );
+}
+
+/** Live count with its configured limit, e.g. “22 / 30” or “22 connected”. */
+export function CountValue({
+    count,
+    suffix,
+    testID,
+}: {
+    readonly count: string;
+    readonly suffix: string;
+    readonly testID?: string;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <View
+            testID={testID}
+            style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}
+        >
+            <Text
+                style={[
+                    {
+                        fontFamily: "JuraBold",
+                        fontSize: 26,
+                        color: skin.home.text,
+                    },
+                    TABULAR,
+                ]}
+            >
+                {count}
+            </Text>
+            <Text
+                style={[
+                    {
+                        fontFamily: "JuraMedium",
+                        fontSize: 13,
+                        letterSpacing: 0.65,
+                        color: skin.home.secondaryText,
+                    },
+                    TABULAR,
+                ]}
+            >
+                {suffix}
+            </Text>
+        </View>
+    );
+}
+
+/** Glass station card with a disclosure header; content is caller-owned. */
+export function StationCard({
+    id,
+    title,
+    value,
+    expanded,
+    onToggle,
+    accessibilityLabel,
+    children,
+}: {
+    readonly id: string;
+    readonly title: string;
+    readonly value: React.ReactNode;
+    readonly expanded: boolean;
+    readonly onToggle: () => void;
+    readonly accessibilityLabel: string;
+    readonly children?: React.ReactNode;
+}) {
+    const { skin } = useAppAppearance();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
+    return (
+        <View
+            testID={`home-card-${id}`}
+            style={{
+                backgroundColor: skin.home.cardSurface,
+                borderColor: skin.home.cardBorder,
+                borderWidth: 0.5,
+                borderRadius: 24,
+                paddingHorizontal: 17,
+                paddingTop: 6,
+                paddingBottom: expanded ? 20 : 6,
+                overflow: "hidden",
+            }}
+        >
+            <Pressable
+                {...interaction}
+                testID={`home-card-${id}-toggle`}
+                accessibilityRole="button"
+                accessibilityLabel={accessibilityLabel}
+                accessibilityState={{ expanded }}
+                aria-expanded={expanded}
+                onPress={onToggle}
+                style={[
+                    {
+                        minHeight: 56,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        borderRadius: 16,
+                        backgroundColor: hovered
+                            ? skin.home.tileSurface
+                            : "transparent",
+                    },
+                    focusStyle,
+                ]}
+            >
+                <Text
+                    style={{
+                        fontFamily: "JuraBold",
+                        fontSize: 12,
+                        letterSpacing: 0.96,
+                        color: skin.home.text,
+                        flexShrink: 1,
+                        textTransform: "uppercase",
+                    }}
+                >
+                    {title}
+                </Text>
+                <View style={{ flex: 1 }} />
+                {value}
+                <View style={{ marginLeft: 16 }}>
+                    <DisclosureChevron
+                        expanded={expanded}
+                        color={skin.home.text}
+                    />
+                </View>
+            </Pressable>
+            <Disclosure expanded={expanded} testID={`home-card-${id}-body`}>
+                {children}
+            </Disclosure>
+        </View>
+    );
+}
+
+/** Thin token divider. */
+export function CardDivider() {
+    const { skin } = useAppAppearance();
+    return (
+        <View
+            style={{
+                height: 1,
+                backgroundColor: skin.home.divider,
+                marginVertical: 10,
+            }}
+        />
+    );
+}
+
+/** Small caps section label (12 Medium, opaque token colour). */
+export function SectionLabel({ children }: { readonly children: string }) {
+    const { skin } = useAppAppearance();
+    return (
+        <Text
+            style={{
+                fontFamily: "JuraMedium",
+                fontSize: 12,
+                letterSpacing: 0.96,
+                color: skin.home.secondaryText,
+                textTransform: "uppercase",
+            }}
+        >
+            {children}
+        </Text>
+    );
+}
+
+/** One pool tile: label, tabular “n / cap” and a capacity bar (Figma `1158:13`). */
+export function ConnectionStat({
+    label,
+    pool,
+    pending = false,
+    testID,
+}: {
+    readonly label: string;
+    readonly pool: PeerPool;
+    readonly pending?: boolean;
+    readonly testID?: string;
+}) {
+    const { skin } = useAppAppearance();
+    const fraction = pending ? 0 : capacityFraction(pool);
+    return (
+        <View
+            testID={testID}
+            accessible
+            accessibilityLabel={`${label} ${pending ? "…" : pool.connected} / ${pool.cap}`}
+            style={{
+                flex: 1,
+                minWidth: 0,
+                backgroundColor: skin.home.tileSurface,
+                borderRadius: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                gap: 2,
+            }}
+        >
+            <Text
+                style={{
+                    fontFamily: "JuraMedium",
+                    fontSize: 12,
+                    letterSpacing: 0.96,
+                    color: skin.home.secondaryText,
+                    textTransform: "uppercase",
+                }}
+            >
+                {label}
+            </Text>
+            <CountValue
+                count={pending ? "–" : String(pool.connected)}
+                suffix={`/ ${pool.cap}`}
+            />
+            <View
+                testID={testID ? `${testID}-bar` : undefined}
+                style={{
+                    height: 5,
+                    borderRadius: 3,
+                    backgroundColor: skin.home.capacityTrack,
+                    overflow: "hidden",
+                    marginTop: 4,
+                }}
+            >
+                <View
+                    style={{
+                        width: `${fraction * 100}%`,
+                        height: "100%",
+                        backgroundColor: skin.home.capacityFill,
+                    }}
+                />
+            </View>
+        </View>
+    );
+}
+
+/**
+ * One station card open at a time; the first card starts expanded. A card that
+ * disappears (e.g. Cloud access lost) simply closes.
+ */
+export function useSingleOpenStationCard(ids: readonly string[]): {
+    readonly openId: string | null;
+    readonly toggle: (id: string) => void;
+} {
+    const [chosen, setChosen] = React.useState<string | null | undefined>(
+        undefined,
+    );
+    const openId =
+        chosen === undefined
+            ? (ids[0] ?? null)
+            : chosen !== null && ids.includes(chosen)
+              ? chosen
+              : null;
+    const toggle = React.useCallback(
+        (id: string) => setChosen(openId === id ? null : id),
+        [openId],
+    );
+    return { openId, toggle };
+}

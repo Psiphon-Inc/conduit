@@ -1,0 +1,119 @@
+import {
+    CLOUD_PERSONAL_PEER_CAP,
+    CLOUD_PUBLIC_PEER_CAP,
+    capacityFraction,
+    clampPeerLimit,
+    resolveCloudCapacity,
+    resolveFullUseBandwidth,
+    resolveQuietHoursSummary,
+    resolveThisDeviceCapacity,
+    sameRuntimeConfiguration,
+} from "@/src/components/home/homeStationModel";
+import { getDefaultInproxyParameters } from "@/src/inproxy/utils";
+
+test("This Device uses configured caps (not the 30/5 references) and live reports", () => {
+    expect(
+        resolveThisDeviceCapacity({
+            running: true,
+            publicConnected: 3,
+            personalConnected: 2,
+            configured: { maxClients: 2, maxPersonalClients: 5 },
+        }),
+    ).toEqual({
+        public: { connected: 3, cap: 2 },
+        personal: { connected: 2, cap: 5 },
+        total: { connected: 5, cap: 7 },
+    });
+    expect(
+        resolveThisDeviceCapacity({
+            running: true,
+            publicConnected: 18,
+            personalConnected: 4,
+            configured: { maxClients: 25, maxPersonalClients: 5 },
+        }).total,
+    ).toEqual({ connected: 22, cap: 30 });
+});
+
+test("a stopped station reports zero connected and never fabricates counts", () => {
+    expect(
+        resolveThisDeviceCapacity({
+            running: false,
+            publicConnected: 9,
+            personalConnected: undefined,
+            configured: { maxClients: 2, maxPersonalClients: 5 },
+        }).total,
+    ).toEqual({ connected: 0, cap: 7 });
+});
+
+test("Cloud is fixed at 99 public / 99 personal (198 total)", () => {
+    const capacity = resolveCloudCapacity({
+        publicConnected: 52,
+        personalConnected: 35,
+    });
+    expect(CLOUD_PUBLIC_PEER_CAP).toBe(99);
+    expect(CLOUD_PERSONAL_PEER_CAP).toBe(99);
+    expect(capacity.total).toEqual({ connected: 87, cap: 198 });
+    expect(
+        resolveCloudCapacity({
+            publicConnected: undefined,
+            personalConnected: Number.NaN,
+        }).total.connected,
+    ).toBe(0);
+});
+
+test("capacity bars clamp to [0, 1] and tolerate a zero cap", () => {
+    expect(capacityFraction({ connected: 18, cap: 25 })).toBeCloseTo(0.72);
+    expect(capacityFraction({ connected: 40, cap: 25 })).toBe(1);
+    expect(capacityFraction({ connected: 1, cap: 0 })).toBe(0);
+});
+
+test("the bandwidth helper is (public + personal) × per-peer MB/s per direction", () => {
+    expect(
+        resolveFullUseBandwidth({
+            maxClients: 25,
+            maxPersonalClients: 5,
+            limitUpstreamBytesPerSecond: 2_000_000,
+            limitDownstreamBytesPerSecond: 2_000_000,
+        }),
+    ).toEqual({ upstream: "60", downstream: "60" });
+    expect(
+        resolveFullUseBandwidth({
+            maxClients: 2,
+            maxPersonalClients: 5,
+            limitUpstreamBytesPerSecond: 1_500_000,
+            limitDownstreamBytesPerSecond: 3_000_000,
+        }),
+    ).toEqual({ upstream: "10.5", downstream: "21" });
+});
+
+test("peer limits clamp to the combined 30 and the per-type range", () => {
+    const range = { min: 1, max: 25 };
+    expect(clampPeerLimit(25, 5, range)).toBe(25);
+    expect(clampPeerLimit(25, 10, range)).toBe(20);
+    expect(clampPeerLimit(0, 5, range)).toBe(1);
+    expect(clampPeerLimit(3.6, 5, range)).toBe(4);
+});
+
+test("Quiet hours summary is Off or the actual local schedule", () => {
+    expect(resolveQuietHoursSummary({})).toBeNull();
+    expect(
+        resolveQuietHoursSummary(
+            { reducedStartTime: "21:00", reducedEndTime: "05:30" },
+            (utc) => `local ${utc}`,
+        ),
+    ).toEqual({ start: "local 21:00", end: "local 05:30" });
+});
+
+test("runtime configuration equality ignores identity and compares every value", () => {
+    const { privateKey: _key, ...values } = getDefaultInproxyParameters();
+    expect(sameRuntimeConfiguration(values, { ...values })).toBe(true);
+    expect(sameRuntimeConfiguration(values, { ...values, maxClients: 9 })).toBe(
+        false,
+    );
+    expect(
+        sameRuntimeConfiguration(values, {
+            ...values,
+            reducedStartTime: "01:00",
+        }),
+    ).toBe(false);
+});

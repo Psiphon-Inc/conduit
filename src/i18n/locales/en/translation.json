@@ -912,5 +912,173 @@
     "UPDATED_AT_I18N": {
         "string": "Updated at {{time}}",
         "developer_comment": "Label showing when stats were last refreshed. {{time}} is a localized time, or \"--\" when unknown."
+    },
+    "HOME_STATION_LIVE_I18N": {
+        "string": "LIVE",
+        "developer_comment": "Home header switch label when This Device's station is on. Short, shown in capitals."
+    },
+    "HOME_STATION_OFF_I18N": {
+        "string": "OFF",
+        "developer_comment": "Home header switch label when This Device's station is off. Short, shown in capitals."
+    },
+    "HOME_STATION_SWITCH_ACCESSIBILITY_I18N": {
+        "string": "Station on this device",
+        "developer_comment": "Screen reader name of the Home switch that turns this phone's station on or off."
+    },
+    "HOME_LOGO_ACCESSIBILITY_I18N": {
+        "string": "Conduit",
+        "developer_comment": "Screen reader name of the Conduit logo at the top of Home."
+    },
+    "HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N": {
+        "string": "Personal Pairing",
+        "developer_comment": "Screen reader name of the Home header button that opens the Personal Pairing link."
+    },
+    "HOME_THIS_DEVICE_I18N": {
+        "string": "This Device",
+        "developer_comment": "Home card title for the station running on this phone."
+    },
+    "HOME_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Home card title for the user's Conduit Cloud station."
+    },
+    "HOME_STATION_CARD_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: {{connected}} of {{cap}} connected",
+        "developer_comment": "Screen reader label for a Home station card header. {{station}} is the card name; {{connected}} people are connected out of a limit of {{cap}}."
+    },
+    "HOME_CONNECTED_SUFFIX_I18N": {
+        "string": "connected",
+        "developer_comment": "Shown after the live number of connected people on an expanded Home station card, e.g. '22 connected'."
+    },
+    "HOME_CONNECTED_NOW_I18N": {
+        "string": "Connected now",
+        "developer_comment": "Section label above the live Public and Personal connection counts on a Home station card."
+    },
+    "HOME_PUBLIC_I18N": {
+        "string": "Public",
+        "developer_comment": "Label for the count of public peers (anyone in Psiphon's network) connected through a station."
+    },
+    "HOME_PERSONAL_I18N": {
+        "string": "Personal",
+        "developer_comment": "Label for the count of personal peers (people the user paired with) connected through a station."
+    },
+    "HOME_STATION_SETTINGS_I18N": {
+        "string": "Station settings",
+        "developer_comment": "Disclosure row on the This Device card that shows the peer and speed limits."
+    },
+    "HOME_PUBLIC_PEERS_I18N": {
+        "string": "Public peers",
+        "developer_comment": "Slider label: the maximum number of public peers this phone's station accepts."
+    },
+    "HOME_PERSONAL_PEERS_I18N": {
+        "string": "Personal peers",
+        "developer_comment": "Slider label: the maximum number of personal (paired) peers this phone's station accepts."
+    },
+    "HOME_UP_TO_I18N": {
+        "string": "Up to {{value}}",
+        "developer_comment": "Slider value: the configured maximum number of peers, e.g. 'Up to 25'."
+    },
+    "HOME_UP_TO_MBPS_I18N": {
+        "string": "Up to {{value}} MB/s",
+        "developer_comment": "Slider value: the configured maximum speed for each peer in megabytes per second, e.g. 'Up to 2 MB/s'."
+    },
+    "HOME_COMBINED_PEERS_NOTE_I18N": {
+        "string": "Together, they can’t go over {{max}} peers.",
+        "developer_comment": "Note under the Public and Personal peer sliders: the two limits added together cannot exceed {{max}}."
+    },
+    "HOME_SPEED_PER_PEER_I18N": {
+        "string": "Speed per peer",
+        "developer_comment": "Slider label: the maximum speed each connected peer may use."
+    },
+    "HOME_FULL_USE_BANDWIDTH_I18N": {
+        "string": "At full use, this needs about {{value}} MB/s of your connection.",
+        "developer_comment": "Helper under the speed slider. {{value}} = (public peer limit + personal peer limit) × speed per peer, in megabytes per second."
+    },
+    "HOME_FULL_USE_BANDWIDTH_SPLIT_I18N": {
+        "string": "At full use, this needs about {{up}} MB/s up and {{down}} MB/s down of your connection.",
+        "developer_comment": "Helper under the speed slider when upload and download limits differ. Values are (public + personal peer limits) × the per-peer speed for each direction, in megabytes per second."
+    },
+    "HOME_QUIET_HOURS_I18N": {
+        "string": "Quiet hours",
+        "developer_comment": "Row on the This Device card that opens the daily schedule when the station shares less."
+    },
+    "HOME_QUIET_HOURS_DESCRIPTION_I18N": {
+        "string": "Share less on a schedule",
+        "developer_comment": "Secondary text under the Quiet hours row."
+    },
+    "HOME_QUIET_HOURS_OFF_I18N": {
+        "string": "Off",
+        "developer_comment": "Quiet hours row value when no schedule is set."
+    },
+    "HOME_QUIET_HOURS_RANGE_I18N": {
+        "string": "{{start}}–{{end}}",
+        "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
+    },
+    "HOME_NEXT_START_SETTINGS_I18N": {
+        "string": "Saved changes will be used the next time your station starts.",
+        "developer_comment": "Hint on the This Device card when newer saved limits are waiting for the station's next start."
+    },
+    "HOME_SETTINGS_INVALID_I18N": {
+        "string": "Those limits can’t be used together. Adjust the sliders and try again.",
+        "developer_comment": "Inline error on the This Device card when the chosen peer or speed limits are invalid."
+    },
+    "HOME_SETTINGS_APPLY_FAILED_I18N": {
+        "string": "The change couldn’t be confirmed. Check your station and try again.",
+        "developer_comment": "Inline error on the This Device card when saving or restarting with new limits failed. Try again resubmits the same change."
+    },
+    "RUNTIME_SETTINGS_LOAD_FAILED_I18N": {
+        "string": "Your saved station settings couldn’t be loaded. Try again to reload them; nothing has been changed.",
+        "developer_comment": "Inline error when stored station limits could not be read. Try again reloads them; defaults are never saved over them."
+    },
+    "HOME_CLOUD_FIXED_LIMIT_I18N": {
+        "string": "Cloud has a fixed limit of {{publicCap}} public and {{personalCap}} personal peers. You don’t need to set anything.",
+        "developer_comment": "Explains on the Cloud card that Conduit Cloud's peer limits are fixed by the service."
+    },
+    "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
+        "string": "Sign in to see your Cloud station",
+        "developer_comment": "Home card title for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SIGN_IN_CLOUD_BODY_I18N": {
+        "string": "You’re signed out. Sign back in to check on your Conduit Cloud and pick up where you left off.",
+        "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_TITLE_I18N": {
+        "string": "Keep your station on 24/7",
+        "developer_comment": "Title of the dismissable Home card that offers Conduit Cloud to people without a Cloud station."
+    },
+    "HOME_SET_UP_CLOUD_BODY_I18N": {
+        "string": "Conduit Cloud runs your station in the cloud, so people stay connected even when your phone is off.",
+        "developer_comment": "Body of the dismissable Home card that offers Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_ACTION_I18N": {
+        "string": "Set up Conduit Cloud",
+        "developer_comment": "Button on the Home card that opens Conduit Cloud setup."
+    },
+    "HOME_STATION_START_FAILED_I18N": {
+        "string": "Your station couldn’t turn on. Try again.",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station on but it did not start; the switch returns to OFF."
+    },
+    "HOME_STATION_STOP_FAILED_I18N": {
+        "string": "Your station couldn’t turn off. Try again.",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station off but it did not stop; the switch returns to LIVE."
+    },
+    "HOME_STATION_PREPARING_I18N": {
+        "string": "Your station is still getting ready. Try again in a moment.",
+        "developer_comment": "Toast when the Home switch is used before the station's pairing identity has loaded."
+    },
+    "PAIRING_LINK_COPIED_I18N": {
+        "string": "Pairing link copied",
+        "developer_comment": "Toast after the Personal Pairing link was copied to the clipboard."
+    },
+    "PAIRING_SHARING_FROM_I18N": {
+        "string": "Sharing from",
+        "developer_comment": "Personal Pairing modal row label before the station name the link points to."
+    },
+    "PAIRING_COPY_I18N": {
+        "string": "Copy",
+        "developer_comment": "Personal Pairing modal button that copies the pairing link."
+    },
+    "HOSTED_CLOUD_ON_TOAST_I18N": {
+        "string": "Conduit Cloud is on",
+        "developer_comment": "Toast after a Conduit Cloud purchase completed successfully."
     }
 }

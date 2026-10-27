@@ -1,0 +1,261 @@
+import React from "react";
+import {
+    Animated,
+    BackHandler,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    View,
+    useWindowDimensions,
+} from "react-native";
+
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { useReducedMotionPreference } from "@/src/hooks";
+
+/** Window-coordinate rectangle of the control that opened the modal. */
+export interface ModalSourceRect {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+export const MODAL_MORPH_OPEN_MS = 350;
+export const MODAL_MORPH_CLOSE_MS = 250;
+export const MODAL_REDUCED_MOTION_MS = 150;
+
+/** Measure a still-mounted source control for the morph; absent measurement falls back to a fade. */
+export function measureModalSource(
+    node: View | null,
+): Promise<ModalSourceRect | null> {
+    return new Promise((resolve) => {
+        if (!node || typeof node.measureInWindow !== "function") {
+            resolve(null);
+            return;
+        }
+        node.measureInWindow((x, y, width, height) => {
+            resolve(width > 0 && height > 0 ? { x, y, width, height } : null);
+        });
+    });
+}
+
+/**
+ * Centred glass panel rendered inside ModalStore (no separate overlay stack).
+ * Opens by morphing out of the still-mounted source over 350ms and closes back
+ * into it over 250ms; Reduce Motion uses a 150ms crossfade. Info panels close
+ * on X, scrim, Escape (web) and Android back; `dismissible: false` panels ignore
+ * scrim/Escape/back so pending work cannot be dismissed.
+ */
+export function MorphModalPanel({
+    source,
+    dismissible = true,
+    onDismissed,
+    accessibilityLabel,
+    testID,
+    children,
+}: {
+    readonly source?: ModalSourceRect | null;
+    readonly dismissible?: boolean;
+    /** Called after the close animation; the caller releases the ModalStore entry. */
+    readonly onDismissed: () => void;
+    readonly accessibilityLabel: string;
+    readonly testID?: string;
+    readonly children: (close: () => void) => React.ReactNode;
+}) {
+    const { skin } = useAppAppearance();
+    const reducedMotion = useReducedMotionPreference();
+    const viewport = useWindowDimensions();
+    const progress = React.useRef(new Animated.Value(0)).current;
+    const panelRef = React.useRef<View>(null);
+    const [panelRect, setPanelRect] = React.useState<ModalSourceRect | null>(
+        null,
+    );
+    const closing = React.useRef(false);
+    const onDismissedRef = React.useRef(onDismissed);
+    onDismissedRef.current = onDismissed;
+    const useNativeDriver = Platform.OS !== "web";
+
+    // Start once the panel geometry is known (or immediately for a crossfade),
+    // so the first frame already grows out of the source instead of flashing.
+    const opened = React.useRef(false);
+    const [measureTimedOut, setMeasureTimedOut] = React.useState(false);
+    React.useEffect(() => {
+        const timer = setTimeout(() => setMeasureTimedOut(true), 120);
+        return () => clearTimeout(timer);
+    }, []);
+    const canOpen =
+        reducedMotion || !source || panelRect !== null || measureTimedOut;
+    React.useEffect(() => {
+        if (opened.current || !canOpen) return;
+        opened.current = true;
+        Animated.timing(progress, {
+            toValue: 1,
+            duration: reducedMotion
+                ? MODAL_REDUCED_MOTION_MS
+                : MODAL_MORPH_OPEN_MS,
+            useNativeDriver,
+        }).start();
+    }, [canOpen, progress, reducedMotion, useNativeDriver]);
+
+    const close = React.useCallback(() => {
+        if (closing.current) return;
+        closing.current = true;
+        Animated.timing(progress, {
+            toValue: 0,
+            duration: reducedMotion
+                ? MODAL_REDUCED_MOTION_MS
+                : MODAL_MORPH_CLOSE_MS,
+            useNativeDriver,
+        }).start(() => onDismissedRef.current());
+    }, [progress, reducedMotion, useNativeDriver]);
+
+    const dismiss = React.useCallback(() => {
+        if (dismissible) close();
+    }, [close, dismissible]);
+
+    // ModalHost swallows Android back while any modal is open. Registering on
+    // the next tick makes this handler newer, so it runs first for info panels.
+    React.useEffect(() => {
+        if (Platform.OS !== "android") return;
+        let subscription: { remove: () => void } | undefined;
+        const timer = setTimeout(() => {
+            subscription = BackHandler.addEventListener(
+                "hardwareBackPress",
+                () => {
+                    dismiss();
+                    return true;
+                },
+            );
+        }, 0);
+        return () => {
+            clearTimeout(timer);
+            subscription?.remove();
+        };
+    }, [dismiss]);
+
+    // The web focus boundary blocks Escape at document capture; window capture runs first.
+    React.useEffect(() => {
+        if (Platform.OS !== "web") return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") dismiss();
+        };
+        globalThis.addEventListener?.("keydown", onKeyDown, true);
+        return () =>
+            globalThis.removeEventListener?.("keydown", onKeyDown, true);
+    }, [dismiss]);
+
+    const morph =
+        !reducedMotion && source && panelRect
+            ? {
+                  translateX:
+                      source.x +
+                      source.width / 2 -
+                      (panelRect.x + panelRect.width / 2),
+                  translateY:
+                      source.y +
+                      source.height / 2 -
+                      (panelRect.y + panelRect.height / 2),
+                  scaleX: Math.max(0.05, source.width / panelRect.width),
+                  scaleY: Math.max(0.05, source.height / panelRect.height),
+              }
+            : null;
+    const maxWidth = Platform.OS === "web" ? 400 : 360;
+
+    return (
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            <Animated.View
+                style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: skin.home.scrim, opacity: progress },
+                ]}
+            >
+                <Pressable
+                    testID={testID ? `${testID}-scrim` : undefined}
+                    accessible={false}
+                    focusable={false}
+                    tabIndex={-1}
+                    aria-hidden
+                    style={StyleSheet.absoluteFill}
+                    onPress={dismiss}
+                />
+            </Animated.View>
+            <View
+                style={{
+                    flex: 1,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    padding: 16,
+                }}
+                pointerEvents="box-none"
+            >
+                <Animated.View
+                    ref={panelRef}
+                    testID={testID}
+                    accessibilityViewIsModal
+                    accessibilityLabel={accessibilityLabel}
+                    aria-label={accessibilityLabel}
+                    onLayout={() => {
+                        panelRef.current?.measureInWindow(
+                            (x, y, width, height) => {
+                                if (width > 0 && height > 0)
+                                    setPanelRect({ x, y, width, height });
+                            },
+                        );
+                    }}
+                    style={{
+                        width: "100%",
+                        maxWidth,
+                        maxHeight: viewport.height * 0.8,
+                        borderRadius: 32,
+                        borderWidth: 0.5,
+                        borderColor: skin.home.cardBorder,
+                        backgroundColor: skin.home.modalSurface,
+                        overflow: "hidden",
+                        opacity: morph
+                            ? progress.interpolate({
+                                  inputRange: [0, 0.35, 1],
+                                  outputRange: [0, 1, 1],
+                              })
+                            : progress,
+                        transform: morph
+                            ? [
+                                  {
+                                      translateX: progress.interpolate({
+                                          inputRange: [0, 1],
+                                          outputRange: [morph.translateX, 0],
+                                      }),
+                                  },
+                                  {
+                                      translateY: progress.interpolate({
+                                          inputRange: [0, 1],
+                                          outputRange: [morph.translateY, 0],
+                                      }),
+                                  },
+                                  {
+                                      scaleX: progress.interpolate({
+                                          inputRange: [0, 1],
+                                          outputRange: [morph.scaleX, 1],
+                                      }),
+                                  },
+                                  {
+                                      scaleY: progress.interpolate({
+                                          inputRange: [0, 1],
+                                          outputRange: [morph.scaleY, 1],
+                                      }),
+                                  },
+                              ]
+                            : [],
+                    }}
+                >
+                    <ScrollView
+                        bounces={false}
+                        contentContainerStyle={{ padding: 24, gap: 20 }}
+                    >
+                        {children(close)}
+                    </ScrollView>
+                </Animated.View>
+            </View>
+        </View>
+    );
+}

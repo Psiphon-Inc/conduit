@@ -16,412 +16,327 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { Image as ExpoImage } from "expo-image";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
     ActivityIndicator,
+    type LayoutChangeEvent,
     Platform,
     Pressable,
     Text,
     View,
 } from "react-native";
-import { useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 
-import {
-    useAppAppearance,
-    useAppearanceStyles,
-} from "@/src/appearance/AppAppearance";
-import { Icon } from "@/src/components/Icon";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { useReducedMotionPreference } from "@/src/hooks";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
-import { useInproxyStatus } from "@/src/inproxy/hooks";
 
-/** Places home hosted actions above the bottom offset, with provisioning and renewal taking priority. */
+export type HomeHostedCallToActionMode =
+    | "loading"
+    | "setup"
+    | "restore"
+    | "preparing"
+    | "share";
+
+/**
+ * Home cards that sit 12 above the nav (Figma `1458:6589`). Provisioning and
+ * renewal take precedence over the hosted call to action. Without a Cloud
+ * station: dismissable “Set up Conduit Cloud” promotion (60-day suppression;
+ * web keeps a plain hosting action). Signed out after a previous hosted sign-in:
+ * “Sign in to see your Cloud station” (Primary, not dismissible) — never a
+ * fabricated live Cloud card. Pairing (`share` mode) lives on the header PP
+ * button, so it adds no card here.
+ */
 export function ActionsArea({
-    width,
-    height,
     hostedCallToActionMode,
     hasRecentHostedSignIn,
     showProvisioning,
     showRenew,
     renewExpiresAt,
     onRenew,
-    onSharePersonalPairing,
     onHostedCallToActionPress,
-    bottomOffset = 0,
-    compact = false,
+    onLayout,
 }: {
-    width: number;
-    height: number;
-    hostedCallToActionMode:
-        | "loading"
-        | "setup"
-        | "restore"
-        | "preparing"
-        | "share";
+    hostedCallToActionMode: HomeHostedCallToActionMode;
     hasRecentHostedSignIn?: boolean;
     showProvisioning?: boolean;
     showRenew?: boolean;
     renewExpiresAt?: string;
     onRenew?: () => void;
-    onSharePersonalPairing: () => void | Promise<void>;
     onHostedCallToActionPress?: () => void;
-    bottomOffset?: number;
-    compact?: boolean;
+    onLayout?: (event: LayoutChangeEvent) => void;
 }): React.ReactNode {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
     const { t } = useTranslation();
-    const { data: inproxyStatus } = useInproxyStatus();
-
-    // Fade in gradient on app start
-    const fadeIn = useSharedValue(0);
-    const fader = useSharedValue(0);
-    const shouldAnimateIn = React.useRef(true);
-    const shouldAnimateOut = React.useRef(true);
-
-    React.useEffect(() => {
-        if (inproxyStatus !== "UNKNOWN") {
-            fadeIn.value = withDelay(0, withTiming(1, { duration: 2000 }));
-        }
-        if (inproxyStatus === "RUNNING") {
-            if (shouldAnimateIn.current) {
-                fader.value = withTiming(1, { duration: 1000 });
-                shouldAnimateIn.current = false;
-                shouldAnimateOut.current = true;
-            }
-        } else if (inproxyStatus === "STOPPED") {
-            if (shouldAnimateOut.current) {
-                fader.value = withTiming(0, { duration: 1000 });
-                shouldAnimateIn.current = true;
-                shouldAnimateOut.current = false;
-            }
-        }
-    }, [inproxyStatus]);
-
-    return (
-        <View
-            style={[
-                {
-                    position: "absolute",
-                    bottom: bottomOffset,
-                    width: width,
-                    height: height,
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                },
-            ]}
-        >
-            <View style={{ width: "100%", paddingHorizontal: 10, gap: 10 }}>
-                {showProvisioning ? (
-                    <ProvisioningStatusLine />
-                ) : showRenew ? null : (
-                    <HostedCallToAction
-                        onPress={() => {
-                            if (onHostedCallToActionPress) {
-                                onHostedCallToActionPress();
-                                return;
-                            }
-                            if (hostedCallToActionMode === "loading") {
-                                return;
-                            }
-                            if (hostedCallToActionMode === "preparing") {
-                                return;
-                            }
-                            if (hostedCallToActionMode === "share") {
-                                void onSharePersonalPairing();
-                                return;
-                            }
-                            return;
-                        }}
-                        mode={hostedCallToActionMode}
-                        hasRecentHostedSignIn={hasRecentHostedSignIn}
-                        compact={compact}
-                    />
-                )}
-                {!showProvisioning && showRenew && onRenew ? (
-                    <Pressable
-                        onPress={onRenew}
-                        style={{
-                            borderRadius: 30,
-                            borderWidth: 2,
-                            borderColor: skin.accent,
-                            backgroundColor: skin.controlSurface,
-                            paddingHorizontal: compact ? 16 : 20,
-                            paddingTop: compact ? 12 : 14,
-                            paddingBottom: compact ? 13 : 16,
-                        }}
-                    >
-                        <View style={{ gap: compact ? 8 : 10 }}>
-                            <View
-                                style={{
-                                    position: "relative",
-                                    justifyContent: "center",
-                                    alignItems: "center",
-                                    minHeight: compact ? 30 : 36,
-                                    paddingHorizontal: compact ? 24 : 28,
-                                }}
-                            >
-                                <Text
-                                    style={[
-                                        ss.purpleText,
-                                        ss.bodyFont,
-                                        ss.centeredText,
-                                        {
-                                            fontSize: compact ? 20 : 22,
-                                            lineHeight: compact ? 25 : 28,
-                                        },
-                                    ]}
-                                >
-                                    {t("RENEW_SUBSCRIPTION_I18N.string")}
-                                </Text>
-                                <View
-                                    style={{
-                                        position: "absolute",
-                                        right: 0,
-                                        top: 1,
-                                    }}
-                                >
-                                    <Icon
-                                        name="right-arrow"
-                                        color={skin.accent}
-                                        size={compact ? 18 : 20}
-                                    />
-                                </View>
-                            </View>
-                            <Text
-                                style={[
-                                    ss.purpleText,
-                                    {
-                                        fontSize: compact ? 15 : 17,
-                                        lineHeight: compact ? 19 : 21,
-                                        fontFamily: "JuraRegular",
-                                    },
-                                ]}
-                            >
-                                {t(
-                                    "RENEW_SUBSCRIPTION_DESCRIPTION_I18N.string",
-                                    {
-                                        expiresAt: renewExpiresAt ?? "",
-                                    },
-                                )}
-                            </Text>
-                        </View>
-                    </Pressable>
-                ) : null}
-            </View>
-        </View>
-    );
-}
-
-function ProvisioningStatusLine() {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-
-    return (
-        <View
-            style={{
-                flexDirection: "row",
-                width: "100%",
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: 20,
-                borderWidth: 2,
-                borderColor: skin.accent,
-                backgroundColor: skin.controlSurface,
-                paddingVertical: 10,
-                paddingHorizontal: 20,
-                gap: 10,
-                opacity: 0.75,
-            }}
-        >
-            <ActivityIndicator size="small" color={skin.accent} />
-            <Text style={[ss.purpleText, ss.bodyFont, { fontSize: 17 }]}>
-                {t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
-            </Text>
-        </View>
-    );
-}
-
-/** Keeps the web hosting entry point visible when its promotion is hidden; native can omit it. */
-function HostedCallToAction({
-    onPress,
-    mode,
-    hasRecentHostedSignIn,
-    compact,
-}: {
-    onPress: () => void;
-    mode: "loading" | "setup" | "restore" | "preparing" | "share";
-    hasRecentHostedSignIn?: boolean;
-    compact: boolean;
-}) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-    const isDisabled = mode === "loading" || mode === "preparing";
     const promotion = useHostedPromotion();
-    const isPromotionEligible = mode === "setup" && !hasRecentHostedSignIn;
-    const showPromotion = isPromotionEligible && promotion.visible;
-    const showPlainHostingAction = isPromotionEligible && !promotion.visible;
-    // Native has other primary actions; web must never lose its hosting entry point.
-    if (showPlainHostingAction && Platform.OS !== "web") return null;
-    const useCompactButton =
-        mode === "loading" ||
-        mode === "preparing" ||
-        mode === "share" ||
-        showPlainHostingAction;
+    const mode = hostedCallToActionMode;
+    const press = () => onHostedCallToActionPress?.();
 
-    if (useCompactButton) {
-        return (
-            <Pressable
-                testID="hosted-cta"
-                accessibilityRole="button"
-                onPress={onPress}
-                disabled={isDisabled}
-                style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderRadius: compact ? 18 : 20,
-                    borderWidth: 2,
-                    borderColor: skin.accent,
-                    backgroundColor: skin.controlSurface,
-                    paddingHorizontal: compact
-                        ? 14
-                        : mode === "share"
-                          ? 16
-                          : 20,
-                    paddingVertical: compact ? 10 : 12,
-                    gap: compact ? 8 : 10,
-                    opacity: isDisabled ? 0.65 : 1,
-                }}
+    let content: React.ReactNode = null;
+    if (showProvisioning) {
+        content = <ProvisioningStatusCard />;
+    } else if (showRenew && onRenew) {
+        content = (
+            <HomeCard
+                title={t("RENEW_SUBSCRIPTION_I18N.string")}
+                body={t("RENEW_SUBSCRIPTION_DESCRIPTION_I18N.string", {
+                    expiresAt: renewExpiresAt ?? "",
+                })}
             >
-                {mode === "share" ? (
-                    <ExpoImage
-                        source={require("@/assets/images/icons/p2p_24px.svg")}
-                        tintColor={skin.accent}
-                        style={{
-                            width: compact ? 18 : 20,
-                            height: compact ? 18 : 20,
-                        }}
-                        contentFit="contain"
-                    />
-                ) : mode === "loading" || mode === "preparing" ? (
-                    <ActivityIndicator size="small" color={skin.accent} />
-                ) : null}
-                <Text
-                    style={[
-                        ss.purpleText,
-                        ss.bodyFont,
-                        { fontSize: compact ? 16 : 18 },
-                    ]}
-                >
-                    {mode === "loading"
+                <HomeCardButton
+                    testID="home-renew"
+                    label={t("RENEW_SUBSCRIPTION_I18N.string")}
+                    onPress={onRenew}
+                />
+            </HomeCard>
+        );
+    } else if (showRenew) {
+        content = null;
+    } else if (mode === "loading" || mode === "preparing") {
+        content = (
+            <HomeCardButton
+                testID="hosted-cta"
+                variant="outline"
+                loading
+                label={
+                    mode === "loading"
                         ? t("LOADING_HOSTED_STATUS_I18N.string")
-                        : mode === "preparing"
-                          ? t("PREPARING_PERSONAL_PAIRING_I18N.string")
-                          : mode === "share"
-                            ? t("SHARE_PERSONAL_PAIRING_LINK_I18N.string")
-                            : t("HOST_A_STATION_I18N.string")}
-                </Text>
-            </Pressable>
+                        : t("PREPARING_PERSONAL_PAIRING_I18N.string")
+                }
+                onPress={press}
+            />
+        );
+    } else if (mode === "restore") {
+        content = (
+            <HomeCard
+                title={t("RESTORE_YOUR_CONDUIT_I18N.string")}
+                body={t("RESTORE_CONDUIT_DESCRIPTION_I18N.string")}
+            >
+                <HomeCardButton
+                    testID="hosted-cta"
+                    label={t("RESTORE_YOUR_CONDUIT_I18N.string")}
+                    onPress={press}
+                />
+            </HomeCard>
+        );
+    } else if (mode === "setup" && hasRecentHostedSignIn) {
+        content = (
+            <HomeCard
+                testID="home-cloud-sign-in"
+                title={t("HOME_SIGN_IN_CLOUD_TITLE_I18N.string")}
+                body={t("HOME_SIGN_IN_CLOUD_BODY_I18N.string")}
+            >
+                <HomeCardButton
+                    testID="hosted-cta"
+                    label={t("SIGN_IN_I18N.string")}
+                    onPress={press}
+                />
+            </HomeCard>
+        );
+    } else if (mode === "setup" && promotion.visible) {
+        content = (
+            <HomeCard
+                testID="home-hosted-promotion"
+                title={t("HOME_SET_UP_CLOUD_TITLE_I18N.string")}
+                body={t("HOME_SET_UP_CLOUD_BODY_I18N.string")}
+                dismissible
+            >
+                <HomeCardButton
+                    testID="hosted-cta"
+                    variant="outline"
+                    label={t("HOME_SET_UP_CLOUD_ACTION_I18N.string")}
+                    onPress={press}
+                />
+            </HomeCard>
+        );
+    } else if (mode === "setup" && Platform.OS === "web") {
+        // Web must never lose its hosting entry point; native may omit it.
+        content = (
+            <HomeCardButton
+                testID="hosted-cta"
+                variant="outline"
+                label={t("HOST_A_STATION_I18N.string")}
+                onPress={press}
+            />
         );
     }
 
-    const cardTitle =
-        mode === "restore"
-            ? t("RESTORE_YOUR_CONDUIT_I18N.string")
-            : hasRecentHostedSignIn
-              ? t("VIEW_YOUR_CONDUIT_I18N.string")
-              : Platform.OS === "ios"
-                ? t("HOST_A_STATION_IOS_I18N.string")
-                : t("HOST_A_STATION_I18N.string");
-    const cardDescription =
-        mode === "restore"
-            ? t("RESTORE_CONDUIT_DESCRIPTION_I18N.string")
-            : hasRecentHostedSignIn
-              ? t("VIEW_YOUR_CONDUIT_DESCRIPTION_I18N.string")
-              : Platform.OS === "ios"
-                ? t(
-                      "CREATE_A_PSIPHON_HOSTED_STATION_DESCRIPTION_IOS_I18N.string",
-                  )
-                : t("CREATE_A_PSIPHON_HOSTED_STATION_DESCRIPTION_I18N.string");
-
+    if (!content) return null;
     return (
-        <View testID={showPromotion ? "home-hosted-promotion" : undefined}>
-            <Pressable
-                testID="hosted-cta"
-                accessibilityRole="button"
-                onPress={onPress}
-                disabled={isDisabled}
+        <View testID="home-cards" onLayout={onLayout} style={{ gap: 12 }}>
+            {content}
+        </View>
+    );
+}
+
+/** Glass Home card with title, body and full-width action; optional promotional X. */
+function HomeCard({
+    title,
+    body,
+    dismissible = false,
+    testID,
+    children,
+}: {
+    readonly title: string;
+    readonly body: string;
+    readonly dismissible?: boolean;
+    readonly testID?: string;
+    readonly children: React.ReactNode;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <View
+            testID={testID}
+            style={{
+                backgroundColor: skin.home.homeCardSurface,
+                borderColor: skin.home.cardBorder,
+                borderWidth: 0.5,
+                borderRadius: 24,
+                padding: 16,
+                gap: 8,
+            }}
+        >
+            <Text
+                accessibilityRole="header"
                 style={{
-                    borderRadius: compact ? 24 : 30,
-                    borderWidth: 2,
-                    borderColor: skin.accent,
-                    backgroundColor: skin.controlSurface,
-                    paddingHorizontal: compact ? 16 : 20,
-                    paddingTop: compact ? 12 : 14,
-                    paddingBottom: compact ? 13 : 16,
-                    opacity: isDisabled ? 0.65 : 1,
+                    fontFamily: "JuraBold",
+                    fontSize: 18,
+                    lineHeight: 23,
+                    color: skin.home.text,
+                    // Reserve the 44px dismissal target beside the title.
+                    paddingRight: dismissible ? 40 : 0,
                 }}
             >
-                <View style={{ gap: compact ? 8 : 10 }}>
-                    <View
-                        style={{
-                            position: "relative",
-                            justifyContent: "center",
-                            alignItems: "center",
-                            minHeight: compact ? 30 : 36,
-                            paddingHorizontal: compact ? 24 : 28,
-                        }}
-                    >
-                        <Text
-                            style={[
-                                ss.purpleText,
-                                ss.bodyFont,
-                                ss.centeredText,
-                                {
-                                    fontSize: compact ? 20 : 22,
-                                    lineHeight: compact ? 25 : 28,
-                                },
-                            ]}
-                        >
-                            {cardTitle}
-                        </Text>
-                        {!isDisabled && !showPromotion ? (
-                            <View
-                                style={{
-                                    position: "absolute",
-                                    right: 0,
-                                    top: 1,
-                                }}
-                            >
-                                <Icon
-                                    name="right-arrow"
-                                    color={skin.accent}
-                                    size={compact ? 18 : 20}
-                                />
-                            </View>
-                        ) : null}
-                    </View>
+                {title}
+            </Text>
+            <Text
+                style={{
+                    fontFamily: "JuraMedium",
+                    fontSize: 14,
+                    lineHeight: 20,
+                    color: skin.home.text,
+                }}
+            >
+                {body}
+            </Text>
+            {children}
+            {dismissible ? <HostedPromotionCloseButton /> : null}
+        </View>
+    );
+}
 
-                    <Text
-                        style={[
-                            ss.purpleText,
-                            {
-                                fontSize: compact ? 15 : 17,
-                                lineHeight: compact ? 19 : 21,
-                                fontFamily: "JuraRegular",
-                            },
-                        ]}
-                    >
-                        {cardDescription}
-                    </Text>
-                </View>
-            </Pressable>
-            {showPromotion ? <HostedPromotionCloseButton /> : null}
+/** 48px full-width Primary/Outline action; disabled keeps readable full-opacity text. */
+function HomeCardButton({
+    label,
+    onPress,
+    testID,
+    variant = "primary",
+    loading = false,
+}: {
+    readonly label: string;
+    readonly onPress: () => void;
+    readonly testID: string;
+    readonly variant?: "primary" | "outline";
+    readonly loading?: boolean;
+}) {
+    const { skin } = useAppAppearance();
+    const reducedMotion = useReducedMotionPreference();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
+    const primary = variant === "primary" && !loading;
+    const foreground = primary ? skin.home.onActionPrimary : skin.home.text;
+    return (
+        <Pressable
+            {...interaction}
+            testID={testID}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled: loading, busy: loading }}
+            disabled={loading}
+            onPress={onPress}
+            style={[
+                {
+                    minHeight: 48,
+                    borderRadius: 12,
+                    paddingHorizontal: 16,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                    backgroundColor: primary
+                        ? skin.home.actionPrimary
+                        : hovered
+                          ? skin.home.homeCardSurface
+                          : skin.home.outlineSurface,
+                    borderWidth: primary ? (hovered ? 2 : 0) : 1.5,
+                    borderStyle: loading ? "dashed" : "solid",
+                    borderColor: skin.home.outlineBorder,
+                },
+                focusStyle,
+            ]}
+        >
+            {loading ? (
+                <ActivityIndicator
+                    accessible={false}
+                    animating={!reducedMotion}
+                    size="small"
+                    color={foreground}
+                />
+            ) : null}
+            <Text
+                style={{
+                    fontFamily: "JuraMedium",
+                    fontSize: 16,
+                    lineHeight: 22,
+                    letterSpacing: 0.32,
+                    color: foreground,
+                }}
+            >
+                {label}
+            </Text>
+        </Pressable>
+    );
+}
+
+function ProvisioningStatusCard() {
+    const { skin } = useAppAppearance();
+    const { t } = useTranslation();
+    const reducedMotion = useReducedMotionPreference();
+    return (
+        <View
+            testID="home-provisioning"
+            accessibilityRole="progressbar"
+            accessibilityLabel={t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
+            style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 10,
+                minHeight: 48,
+                paddingHorizontal: 16,
+                borderRadius: 24,
+                borderWidth: 0.5,
+                borderColor: skin.home.cardBorder,
+                backgroundColor: skin.home.homeCardSurface,
+            }}
+        >
+            <ActivityIndicator
+                accessible={false}
+                animating={!reducedMotion}
+                size="small"
+                color={skin.home.text}
+            />
+            <Text
+                style={{
+                    fontFamily: "JuraMedium",
+                    fontSize: 16,
+                    color: skin.home.text,
+                }}
+            >
+                {t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
+            </Text>
         </View>
     );
 }

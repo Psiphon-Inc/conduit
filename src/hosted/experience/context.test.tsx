@@ -34,6 +34,7 @@ import {
 } from "@/src/components/ConduitActionsContext";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
+import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
@@ -254,14 +255,16 @@ describe("hosted experience context", () => {
                         revenueCat: makeRevenueCatContext(),
                     },
                     <I18nextProvider i18n={i18n}>
-                        <ModalProvider>
-                            <InproxyProvider module={nativeModule}>
-                                <ConduitActionsProvider>
-                                    <Consumer />
-                                    <ModalHost />
-                                </ConduitActionsProvider>
-                            </InproxyProvider>
-                        </ModalProvider>
+                        <ToastProvider>
+                            <ModalProvider>
+                                <InproxyProvider module={nativeModule}>
+                                    <ConduitActionsProvider>
+                                        <Consumer />
+                                        <ModalHost />
+                                    </ConduitActionsProvider>
+                                </InproxyProvider>
+                            </ModalProvider>
+                        </ToastProvider>
                     </I18nextProvider>,
                 );
             });
@@ -310,6 +313,8 @@ describe("hosted experience context", () => {
             });
             const modal = () =>
                 renderer.root.findByType(PersonalPairingShareModal);
+            const shareButton = () =>
+                modal().findAllByProps({ testID: "pairing-modal-share" })[0];
             expect(modal().props.personalCompartmentId).toBe(localId);
             await waitFor(() =>
                 expect(desiredParams?.personalCompartmentId).toBe(localId),
@@ -322,9 +327,7 @@ describe("hosted experience context", () => {
                     .mockResolvedValue({ action: Share.sharedAction });
                 try {
                     await act(async () => {
-                        modal()
-                            .findByProps({ disabled: false })
-                            .props.onPress();
+                        shareButton().props.onPress();
                     });
                     const token = (
                         share.mock.calls[0]?.[0].message ?? ""
@@ -369,7 +372,7 @@ describe("hosted experience context", () => {
                 personalCompartmentId: null,
             });
             expect(modal().props.personalCompartmentId).toBeNull();
-            expect(modal().findByProps({ disabled: true })).toBeDefined();
+            expect(shareButton().props.disabled).toBe(true);
             await receiveNativePairing({
                 revision: 12,
                 status: "applied",

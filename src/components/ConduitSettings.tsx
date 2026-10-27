@@ -342,7 +342,14 @@ function LocalConduitSettingsCard({
 // ConduitSettings — main settings screen
 // ---------------------------------------------------------------------------
 
-export function ConduitSettings({ inline = false }: { inline?: boolean }) {
+export function ConduitSettings({
+    inline = false,
+    initialSection = null,
+}: {
+    inline?: boolean;
+    /** `quiet-hours` opens Local Station so its reduced-usage window is visible. */
+    initialSection?: "quiet-hours" | null;
+}) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
@@ -377,8 +384,9 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         Platform.OS === "ios" ? APPLE_STANDARD_EULA_URL : TERMS_OF_USE_URL;
 
     const hasStagedChanges = runtimeState.dirty || runtimeState.error !== null;
-    const [localSettingsExpanded, setLocalSettingsExpanded] =
-        React.useState(false);
+    const [localSettingsExpanded, setLocalSettingsExpanded] = React.useState(
+        initialSection === "quiet-hours",
+    );
     const [showReducedSelector, setShowReducedSelector] = React.useState(false);
     const [showDiagnosticThanks, setShowDiagnosticThanks] =
         React.useState(false);
@@ -404,6 +412,11 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         storedReducedStart.length > 0 && storedReducedEnd.length > 0;
 
     const [reducedExpanded, setReducedExpanded] = React.useState(false);
+    // Reveal the existing reduced-usage controls without staging a schedule;
+    // the user still chooses Edit there (replaces this interim path).
+    React.useEffect(() => {
+        if (initialSection === "quiet-hours") setLocalSettingsExpanded(true);
+    }, [initialSection]);
     const combinedPeersLimitExceeded =
         runtimeState.desired.maxClients +
             runtimeState.desired.maxPersonalClients >
@@ -852,9 +865,24 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                     {t(
                         runtimeState.error === "invalid"
                             ? "RUNTIME_SETTINGS_INVALID_I18N.string"
-                            : "RUNTIME_SETTINGS_FAILED_I18N.string",
+                            : runtimeState.error === "load-failed"
+                              ? "RUNTIME_SETTINGS_LOAD_FAILED_I18N.string"
+                              : "RUNTIME_SETTINGS_FAILED_I18N.string",
                     )}
                 </Text>
+            ) : null}
+            {showLocalConduitSettings &&
+            runtimeState.error === "load-failed" ? (
+                <Pressable
+                    testID="settings-runtime-reload"
+                    accessibilityRole="button"
+                    onPress={() => runtimeSettings.reload()}
+                    style={[ss.padded]}
+                >
+                    <Text style={[ss.bodyFont, ss.blackText]}>
+                        {t("TRY_AGAIN_I18N.string")}
+                    </Text>
+                </Pressable>
             ) : null}
             <GestureHandlerRootView>
                 <ScrollView

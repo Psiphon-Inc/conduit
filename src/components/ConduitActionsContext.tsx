@@ -23,6 +23,7 @@ import { Platform } from "react-native";
 import { useModal } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
 import { RyveClaimModalContent } from "@/src/components/RyveCallToAction";
+import type { ModalSourceRect } from "@/src/components/home/MorphModalPanel";
 import {
     RyveClaimMaterial,
     resolvePreferredRyveName,
@@ -39,8 +40,8 @@ export interface ConduitActionsContextValue {
         claim: RyveClaimMaterial,
         preferredName?: string,
     ) => void;
-    /** Open the personal pairing share modal */
-    openPersonalPairingModal: () => void;
+    /** Open the centred personal pairing modal, morphing from `source` when measured. */
+    openPersonalPairingModal: (source?: ModalSourceRect | null) => void;
     /** The personal compartment ID (null if not yet available) */
     personalCompartmentId: string | null;
     /** True when hosted personal pairing is still being provisioned */
@@ -125,10 +126,15 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         [conduitName, openModal],
     );
 
-    const openPersonalPairingModal = React.useCallback(() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        openModal(<LivePersonalPairingShareModal />);
-    }, [openModal]);
+    const openPersonalPairingModal = React.useCallback(
+        (source?: ModalSourceRect | null) => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            openModal(
+                <LivePersonalPairingShareModal source={source ?? null} />,
+            );
+        },
+        [openModal],
+    );
 
     const value = React.useMemo<ConduitActionsContextValue>(
         () => ({
@@ -157,11 +163,16 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
 }
 
 // ModalStore retains this element; subscribing here keeps its contents current.
-function LivePersonalPairingShareModal() {
+function LivePersonalPairingShareModal({
+    source,
+}: {
+    source: ModalSourceRect | null;
+}) {
     const { personalCompartmentId } = useConduitActions();
     const state = useHostedExperienceState();
     return (
         <PersonalPairingShareModal
+            source={source}
             personalCompartmentId={personalCompartmentId}
             wrapperBaseUrl={
                 state.session?.personalPairingWrapperBaseUrl ?? null

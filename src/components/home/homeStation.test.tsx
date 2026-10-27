@@ -1,0 +1,389 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRef } from "react";
+import { AppState, Platform, Text } from "react-native";
+import { type ReactTestRenderer, act, create } from "react-test-renderer";
+
+import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
+import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
+import { StationSwitch } from "@/src/components/home/StationSwitch";
+import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
+import {
+    ThisDeviceSection,
+    resolveThisDeviceNotice,
+} from "@/src/components/home/ThisDeviceSection";
+import { resolveThisDeviceCapacity } from "@/src/components/home/homeStationModel";
+import { useOptimisticStationSwitch } from "@/src/components/home/useOptimisticStationSwitch";
+import { ToastProvider } from "@/src/components/ui/Toast";
+import {
+    QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+    QUERYKEY_INPROXY_KEYPAIR,
+} from "@/src/constants";
+import i18nService from "@/src/i18n/i18n";
+import translation from "@/src/i18n/locales/en/translation.json";
+import { InproxyProvider, useInproxyContext } from "@/src/inproxy/context";
+import type { ConduitModuleAPI } from "@/src/inproxy/module";
+import type { RuntimeSettingsSnapshot } from "@/src/inproxy/runtimeSettings";
+import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
+import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
+import { getDefaultInproxyParameters } from "@/src/inproxy/utils";
+
+beforeAll(() => i18nService.initI18n());
+
+function texts(renderer: ReactTestRenderer): string[] {
+    return renderer.root
+        .findAllByType(Text)
+        .map((node) => [node.props.children].flat().join(""));
+}
+
+const pressable = (renderer: ReactTestRenderer, testID: string) =>
+    renderer.root.findAll(
+        (node) =>
+            node.props.testID === testID &&
+            typeof node.props.onPress === "function",
+    )[0];
+
+test("the LIVE/OFF switch exposes switch semantics and requests the opposite value", async () => {
+    const requests: boolean[] = [];
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(
+            <StationSwitch
+                value={false}
+                onValueChange={(next) => requests.push(next)}
+            />,
+        );
+    });
+    if (!renderer) throw new Error("switch did not mount");
+    const control = pressable(renderer, "home-station-switch");
+    expect(control?.props.accessibilityRole).toBe("switch");
+    expect(control?.props.accessibilityState).toMatchObject({ checked: false });
+    expect(texts(renderer)).toContain(translation.HOME_STATION_OFF_I18N.string);
+    await act(async () => control?.props.onPress());
+    expect(requests).toEqual([true]);
+    await act(async () => {
+        renderer?.update(
+            <StationSwitch value={true} onValueChange={() => {}} />,
+        );
+    });
+    expect(texts(renderer)).toContain(
+        translation.HOME_STATION_LIVE_I18N.string,
+    );
+    await act(async () => renderer?.unmount());
+});
+
+test("one station card is open at a time and the first starts expanded", async () => {
+    let hook: ReturnType<typeof useSingleOpenStationCard> | undefined;
+    function Probe({ ids }: { ids: string[] }) {
+        hook = useSingleOpenStationCard(ids);
+        return null;
+    }
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(<Probe ids={["this-device", "cloud"]} />);
+    });
+    expect(hook?.openId).toBe("this-device");
+    await act(async () => hook?.toggle("cloud"));
+    expect(hook?.openId).toBe("cloud");
+    await act(async () => hook?.toggle("cloud"));
+    expect(hook?.openId).toBeNull();
+    await act(async () => hook?.toggle("cloud"));
+    await act(async () => renderer?.update(<Probe ids={["this-device"]} />));
+    expect(hook?.openId).toBeNull();
+    await act(async () => renderer?.unmount());
+});
+
+const baseline = (() => {
+    const { privateKey: _key, ...values } = {
+        ...getDefaultInproxyParameters(),
+        maxClients: 2,
+        maxPersonalClients: 5,
+    };
+    return values;
+})();
+
+test("This Device shows configured totals collapsed, tiles expanded and releases sliders without Save", async () => {
+    const released: object[] = [];
+    const staged: object[] = [];
+    const opened: string[] = [];
+    const view = (expanded: boolean) => (
+        <ThisDeviceCard
+            expanded={expanded}
+            onToggle={() => {}}
+            capacity={resolveThisDeviceCapacity({
+                running: true,
+                publicConnected: 1,
+                personalConnected: 3,
+                configured: baseline,
+            })}
+            metricsPending={false}
+            controls={{
+                baseline,
+                desired: { ...baseline, maxPersonalClients: 20 },
+                personalMin: 1,
+                disabled: false,
+                onStage: (patch) => staged.push(patch),
+                onRelease: (patch) => released.push(patch),
+            }}
+            quietHours={null}
+            onOpenQuietHours={() => opened.push("quiet-hours")}
+            notice={null}
+            scrollRef={createRef()}
+            initialSettingsOpen
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(view(false));
+    });
+    if (!renderer) throw new Error("card did not mount");
+    // Default configuration is 2 public + 5 personal: show “4 / 7”, not “/ 30”.
+    expect(texts(renderer)).toEqual(expect.arrayContaining(["4", "/ 7"]));
+    expect(
+        renderer.root.findAllByProps({ testID: "home-this-device-public" }),
+    ).toHaveLength(0);
+    await act(async () => renderer?.update(view(true)));
+    expect(texts(renderer)).toEqual(
+        expect.arrayContaining(["1", "/ 2", "3", "/ 5"]),
+    );
+    expect(texts(renderer)).toContain(
+        translation.HOME_QUIET_HOURS_OFF_I18N.string,
+    );
+    expect(
+        renderer.root.findAll((node) => node.props.testID === "settings-save"),
+    ).toHaveLength(0);
+    const sliders = renderer.root.findAllByType(EditableNumberSlider);
+    const publicSlider = sliders.find(
+        (slider) => slider.props.testID === "home-public-peers",
+    );
+    // Personal is 20, so Public is clamped to the combined 30.
+    await act(async () => {
+        await publicSlider?.props.onChange(25);
+        publicSlider?.props.onCommit(25);
+    });
+    expect(staged).toEqual([{ maxClients: 10 }]);
+    expect(released).toEqual([{ maxClients: 10 }]);
+    await act(async () =>
+        pressable(renderer!, "home-quiet-hours")?.props.onPress(),
+    );
+    expect(opened).toEqual(["quiet-hours"]);
+    await act(async () => renderer?.unmount());
+});
+
+test("This Device notices: next-start hint, load failure and apply failure", () => {
+    const state = (patch: Partial<RuntimeSettingsSnapshot>) =>
+        ({
+            baseline,
+            desired: baseline,
+            persisted: baseline,
+            dispatched: null,
+            phase: "idle",
+            error: null,
+            station: "RUNNING",
+            observedPairing: null,
+            ready: true,
+            dirty: false,
+            restartConfirmed: false,
+            ...patch,
+        }) satisfies RuntimeSettingsSnapshot;
+    expect(resolveThisDeviceNotice(state({}))).toBeNull();
+    expect(
+        resolveThisDeviceNotice(
+            state({ persisted: { ...baseline, maxClients: 6 } }),
+        ),
+    ).toBe("next-start");
+    expect(
+        resolveThisDeviceNotice(
+            state({
+                station: "STOPPED",
+                persisted: { ...baseline, maxClients: 6 },
+            }),
+        ),
+    ).toBeNull();
+    expect(resolveThisDeviceNotice(state({ error: "load-failed" }))).toBe(
+        "load-failed",
+    );
+    expect(resolveThisDeviceNotice(state({ error: "restart-failed" }))).toBe(
+        "apply-failed",
+    );
+});
+
+function recordingNative() {
+    const listeners = new Set<(event: InproxyEvent) => void>();
+    const starts: InproxyParameters[] = [];
+    const dispatched: InproxyParameters[] = [];
+    const module: ConduitModuleAPI = {
+        paramsChanged: async (params) => {
+            dispatched.push(params);
+        },
+        toggleInProxy: async (params) => {
+            starts.push(params);
+        },
+        sendFeedback: async () => null,
+        emitCurrentInproxyState: () => {},
+        addInproxyEventListener: (listener) => {
+            listeners.add(listener);
+            return { remove: () => listeners.delete(listener) };
+        },
+        addIpcEventListener: () => ({ remove: () => {} }),
+        logInfo: () => {},
+        logWarn: () => {},
+        logError: () => {},
+    };
+    return {
+        module,
+        starts,
+        dispatched,
+        status: (status: "RUNNING" | "STOPPED") =>
+            listeners.forEach((listener) =>
+                listener({
+                    type: "proxyState",
+                    data: {
+                        status,
+                        networkState:
+                            status === "RUNNING" ? "HAS_INTERNET" : null,
+                    },
+                }),
+            ),
+    };
+}
+
+async function mountAndroidHome(children: React.ReactNode) {
+    const platform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: "android",
+    });
+    const appState = jest
+        .spyOn(AppState, "addEventListener")
+        .mockReturnValue({ remove: () => {} });
+    const queryClient = new QueryClient({
+        defaultOptions: {
+            queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
+        },
+    });
+    queryClient.setQueryData([QUERYKEY_INPROXY_KEYPAIR], {
+        privateKey: new Uint8Array(32),
+        publicKey: new Uint8Array(32),
+    });
+    queryClient.setQueryData(
+        [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+        "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
+    );
+    const native = recordingNative();
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(
+            <QueryClientProvider client={queryClient}>
+                <ToastProvider>
+                    <ModalProvider>
+                        <InproxyProvider module={native.module}>
+                            {children}
+                            <ModalHost />
+                        </InproxyProvider>
+                    </ModalProvider>
+                </ToastProvider>
+            </QueryClientProvider>,
+        );
+    });
+    if (!renderer) throw new Error("Home test did not mount");
+    return {
+        native,
+        renderer,
+        async dispose() {
+            await act(async () => renderer?.unmount());
+            queryClient.clear();
+            appState.mockRestore();
+            await AsyncStorage.clear();
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: platform,
+            });
+        },
+    };
+}
+
+test("the Home switch starts the station without discarding an unsaved stopped preview", async () => {
+    await AsyncStorage.clear();
+    let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
+    let station: ReturnType<typeof useOptimisticStationSwitch> | undefined;
+    const failures: string[] = [];
+    function HomeSwitchProbe() {
+        const { toggleInproxy } = useInproxyContext();
+        runtime = useInproxyRuntimeSettings();
+        station = useOptimisticStationSwitch({
+            status: runtime.state.station,
+            toggle: toggleInproxy,
+            onFailure: (failure) => failures.push(failure),
+        });
+        return (
+            <StationSwitch
+                value={station.displayedOn}
+                onValueChange={station.setOn}
+            />
+        );
+    }
+    const h = await mountAndroidHome(<HomeSwitchProbe />);
+    const hydrationDispatches = h.native.dispatched.length;
+    try {
+        await act(async () => {
+            h.native.status("STOPPED");
+            runtime?.owner.stage({ maxClients: 7 });
+        });
+        await act(async () =>
+            pressable(h.renderer, "home-station-switch")?.props.onPress(),
+        );
+        expect(station?.displayedOn).toBe(true);
+        expect(h.native.starts).toHaveLength(1);
+        await act(async () => h.native.status("RUNNING"));
+        expect(station).toMatchObject({ displayedOn: true, pending: false });
+        expect(runtime?.state).toMatchObject({
+            desired: { maxClients: 7 },
+            dirty: true,
+        });
+        expect(failures).toEqual([]);
+        expect(h.native.dispatched).toHaveLength(hydrationDispatches);
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("releasing a running This Device slider opens restart consent; cancel restores without dispatch", async () => {
+    await AsyncStorage.clear();
+    let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
+    function Probe() {
+        runtime = useInproxyRuntimeSettings();
+        return (
+            <ThisDeviceSection
+                expanded
+                onToggle={() => {}}
+                focused
+                onOpenQuietHours={() => {}}
+                scrollRef={createRef()}
+            />
+        );
+    }
+    const h = await mountAndroidHome(<Probe />);
+    const hydrationDispatches = h.native.dispatched.length;
+    try {
+        await act(async () => h.native.status("RUNNING"));
+        const before = runtime?.state.baseline.maxClients;
+        await act(async () => {
+            runtime?.owner.stage({ maxClients: 9 });
+            expect(runtime?.owner.release()).toBe("confirmation-required");
+        });
+        const cancel = pressable(h.renderer, "runtime-settings-cancel");
+        expect(cancel).toBeDefined();
+        expect(pressable(h.renderer, "runtime-settings-confirm")).toBeDefined();
+        await act(async () => cancel?.props.onPress());
+        expect(runtime?.state).toMatchObject({
+            phase: "idle",
+            desired: { maxClients: before },
+            dirty: false,
+        });
+        expect(h.native.dispatched).toHaveLength(hydrationDispatches);
+    } finally {
+        await h.dispose();
+    }
+});
