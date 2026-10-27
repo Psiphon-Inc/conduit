@@ -1,121 +1,44 @@
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
-import {
-    useAppAppearance,
-    useAppearanceStyles,
-} from "@/src/appearance/AppAppearance";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Button } from "@/src/components/ui/Button";
-import { palette } from "@/src/styles";
 
 /**
- * Reusable restart consent; pending work blocks duplicate confirmation and
- * cancellation. `dialog` renders only the title and explanation for the
- * shared centred modal panel (`HomeRestartConfirmation`, used by Home,
- * Settings and Quiet hours since ), whose buttons are
- * `RestartConfirmationDialogActions` in the panel's pinned `actions`.
- * `screen` is the former Settings full-screen form, no longer used by a
- * screen; kept with its buttons for compatibility.
+ * Restart consent title and explanation for the shared centred modal panel
+ * (`HomeRestartConfirmation`, used by Home, Settings and Quiet hours since
+ * ). Its buttons are `RestartConfirmationDialogActions` in the panel's
+ * pinned `actions`; pending work blocks duplicate confirmation/cancellation.
+ * (The former Settings full-screen `layout="screen"` form was removed in .)
  */
-export function RestartConfirmation(
-    props:
-        | {
-              readonly layout?: "screen";
-              readonly onConfirm: () => void;
-              readonly onCancel: () => void;
-              readonly pending?: boolean;
-          }
-        | { readonly layout: "dialog" },
-) {
-    const ss = useAppearanceStyles();
+export function RestartConfirmation(_props: { readonly layout: "dialog" }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
-    if (props.layout === "dialog") {
-        return (
-            <View style={{ gap: 16 }}>
-                <Text
-                    accessibilityRole="header"
-                    style={{
-                        fontFamily: "JuraBold",
-                        fontSize: 18,
-                        lineHeight: 23,
-                        color: skin.home.text,
-                    }}
-                >
-                    {t("CONFIRM_CHANGES_I18N.string")}
-                </Text>
-                <Text
-                    style={{
-                        fontFamily: "JuraMedium",
-                        fontSize: 14,
-                        lineHeight: 20,
-                        color: skin.home.text,
-                    }}
-                >
-                    {t(
-                        "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N.string",
-                    )}
-                </Text>
-            </View>
-        );
-    }
-    const { onConfirm, onCancel, pending = false } = props;
     return (
-        <View style={[ss.flex]}>
-            <View
-                style={[
-                    ss.flex,
-                    ss.column,
-                    ss.alignCenter,
-                    ss.justifyCenter,
-                    ss.doubleGap,
-                    ss.doublePadded,
-                ]}
+        <View style={{ gap: 16 }}>
+            <Text
+                accessibilityRole="header"
+                style={{
+                    fontFamily: "JuraBold",
+                    fontSize: 18,
+                    lineHeight: 23,
+                    color: skin.home.text,
+                }}
             >
-                <Text style={[ss.blackText, ss.bodyFont]}>
-                    {t(
-                        "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N.string",
-                    )}
-                </Text>
-                <Text style={[ss.blackText, ss.bodyFont]}>
-                    {t("CONFIRM_CHANGES_I18N.string")}
-                </Text>
-                <View style={[ss.row]}>
-                    <Pressable
-                        testID="runtime-settings-confirm"
-                        disabled={pending}
-                        accessibilityState={{
-                            disabled: pending,
-                            busy: pending,
-                        }}
-                        style={[
-                            ss.padded,
-                            ss.rounded10,
-                            { backgroundColor: skin.background },
-                        ]}
-                        onPress={onConfirm}
-                    >
-                        <Text style={[ss.blackText, ss.bodyFont]}>
-                            {t("CONFIRM_I18N.string")}
-                        </Text>
-                    </Pressable>
-                    <Pressable
-                        testID="runtime-settings-cancel"
-                        disabled={pending}
-                        accessibilityState={{ disabled: pending }}
-                        style={[
-                            ss.padded,
-                            ss.rounded10,
-                            { backgroundColor: palette.grey },
-                        ]}
-                        onPress={onCancel}
-                    >
-                        <Text style={[ss.bodyFont, { color: palette.white }]}>
-                            {t("CANCEL_I18N.string")}
-                        </Text>
-                    </Pressable>
-                </View>
-            </View>
+                {t("CONFIRM_CHANGES_I18N.string")}
+            </Text>
+            <Text
+                style={{
+                    fontFamily: "JuraMedium",
+                    fontSize: 14,
+                    lineHeight: 20,
+                    color: skin.home.text,
+                }}
+            >
+                {t(
+                    "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N.string",
+                )}
+            </Text>
         </View>
     );
 }

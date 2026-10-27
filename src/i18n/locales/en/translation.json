@@ -250,7 +250,8 @@
         "string": "Not configured"
     },
     "REDUCED_WINDOW_SUMMARY_PREFIX_I18N": {
-        "string": "Reduced usage active"
+        "string": "Quiet hours active",
+        "developer_comment": "Prefix before the daily Quiet hours window on the Quiet hours page, e.g. 'Quiet hours active 22:00 -> 07:00'."
     },
     "REDUCED_START_TIME_I18N": {
         "string": "Start time"

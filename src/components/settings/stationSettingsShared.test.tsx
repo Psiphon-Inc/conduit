@@ -426,6 +426,22 @@ test("the Quiet hours page applies through the owner: Edit turns it on, Clear tu
             reducedEndTime: expect.stringMatching(/^\d{2}:\d{2}$/),
         });
         expect(runtime?.state.baseline.reducedStartTime).toBeDefined();
+        // One description on this page: the legacy editor paragraph is hidden.
+        expect(texts(h.renderer)).not.toContain(
+            translation.REDUCED_WINDOW_DESCRIPTION_I18N.string,
+        );
+
+        // Edit on an existing schedule only reveals the editor; never a release.
+        const afterTurnOn = h.native.dispatched.length;
+        await act(async () =>
+            byTestID(h.renderer.root, "quiet-hours-hide")[0].props.onPress(),
+        );
+        await act(async () =>
+            byTestID(h.renderer.root, "quiet-hours-edit")[0].props.onPress(),
+        );
+        await h.settle();
+        expect(h.native.dispatched).toHaveLength(afterTurnOn);
+        expect(runtime?.state.phase).not.toBe("confirming");
 
         await act(async () =>
             byTestID(h.renderer.root, "quiet-hours-clear")[0].props.onPress(),

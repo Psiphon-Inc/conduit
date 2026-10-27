@@ -184,6 +184,11 @@ export function QuietHoursEditor({
     }
 
     function turnOnWithDefaults() {
+        // Edit on an existing schedule only reveals the editor: never release
+        // from here, even if stored data lacks a reduced field (e.g. legacy
+        // `reducedMaxClients`), so opening the editor cannot change settings.
+        const current = owner.getSnapshot().desired;
+        if (current.reducedStartTime || current.reducedEndTime) return;
         let start = startTime.value.trim();
         let end = endTime.value.trim();
         if (start.length === 0) start = formatTimeIndex(startIndex.value);
@@ -193,8 +198,7 @@ export function QuietHoursEditor({
         startIndex.value = parseTimeIndex(start) ?? DEFAULT_REDUCED_START_INDEX;
         endIndex.value = parseTimeIndex(end) ?? DEFAULT_REDUCED_END_INDEX;
         enabled.value = true;
-        // Edit on an Off schedule turns Quiet hours on (applies at once);
-        // on an existing schedule this is a no-op release.
+        // Edit on an Off schedule turns Quiet hours on (applies at once).
         owner.release(scheduleFromSharedValues());
     }
 
@@ -286,6 +290,7 @@ export function QuietHoursEditor({
                     showSelector={showSelector}
                     disabled={disabled}
                     showLabel={false}
+                    showDescription={false}
                 />
             </SettingsGroup>
         </View>

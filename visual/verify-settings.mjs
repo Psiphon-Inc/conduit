@@ -667,6 +667,17 @@ try {
         await page.page.getByTestId("quiet-hours-edit").click();
         await page.page.getByTestId("quiet-hours-clear").waitFor();
         await page.page.waitForTimeout(700);
+        // One description (the page caption); no “Reduced usage” wording.
+        assert.equal(
+            await page.page.getByText(/Configure lower usage limits/i).count(),
+            0,
+            "legacy editor description hidden",
+        );
+        assert.equal(
+            await page.page.getByText(/Reduced usage/i).count(),
+            0,
+            "no Reduced usage wording",
+        );
         assert.equal(
             await page.page.getByTestId("runtime-settings-confirm").count(),
             0,

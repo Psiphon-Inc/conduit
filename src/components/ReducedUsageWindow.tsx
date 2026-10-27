@@ -73,6 +73,8 @@ interface ReducedUsageWindowProps {
     disabled?: boolean;
     /** The page already titles itself “Quiet hours”; hide the inline label. */
     showLabel?: boolean;
+    /** The page already describes Quiet hours; hide the legacy paragraph. */
+    showDescription?: boolean;
 }
 
 function ReducedUsageWindowSelector({
@@ -373,6 +375,7 @@ export function ReducedUsageWindow({
     showSelector,
     disabled = false,
     showLabel = true,
+    showDescription = true,
 }: ReducedUsageWindowProps) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
@@ -496,9 +499,11 @@ export function ReducedUsageWindow({
                     </Pressable>
                 </View>
             </View>
-            <Text style={[ss.greyText, ss.bodyFont, { fontSize: 14 }]}>
-                {t("REDUCED_WINDOW_DESCRIPTION_I18N.string")}
-            </Text>
+            {showDescription ? (
+                <Text style={[ss.greyText, ss.bodyFont, { fontSize: 14 }]}>
+                    {t("REDUCED_WINDOW_DESCRIPTION_I18N.string")}
+                </Text>
+            ) : null}
             {showSelector ? (
                 <ReducedUsageWindowSelector
                     startIndex={reducedStartIndex}
