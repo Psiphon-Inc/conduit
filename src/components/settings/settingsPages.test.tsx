@@ -7,8 +7,10 @@ import {
     AppAppearanceProvider,
     type SystemAppearance,
 } from "@/src/appearance/AppAppearance";
+import { APP_SKINS } from "@/src/appearance/appSkins";
 import type { SkinPreferenceStorage } from "@/src/appearance/skinPreference";
 import { AppearancePage } from "@/src/components/settings/AppearancePage";
+import { RuntimeSettingsNotice } from "@/src/components/settings/RuntimeSettingsNotice";
 import {
     AccountRow,
     AppearanceRow,
@@ -387,5 +389,44 @@ describe("Appearance page", () => {
         expect(texts(renderer)).not.toContain(
             "Skin applied, but could not be saved. Select it again to retry.",
         );
+    });
+});
+
+describe("This Device runtime-settings notice", () => {
+    it("uses the opaque danger token and offers Try again only for a failed load", async () => {
+        const reloads: string[] = [];
+        const { renderer } = await mount(
+            <RuntimeSettingsNotice
+                error="load-failed"
+                onReload={() => reloads.push("reload")}
+            />,
+        );
+        const [message] = renderer.root.findAll(
+            (node) =>
+                node.type === Text &&
+                node.props.testID === "settings-runtime-error",
+        );
+        expect(message.props.style.color).toBe(
+            APP_SKINS.current.home.errorText,
+        );
+        await act(async () =>
+            pressable(renderer, "settings-runtime-reload").props.onPress(),
+        );
+        expect(reloads).toEqual(["reload"]);
+        await act(async () =>
+            renderer.update(
+                <QueryClientProvider client={new QueryClient()}>
+                    <RuntimeSettingsNotice
+                        error="selection-failed"
+                        onReload={() => {}}
+                    />
+                </QueryClientProvider>,
+            ),
+        );
+        expect(
+            renderer.root.findAll(
+                (node) => node.props.testID === "settings-runtime-reload",
+            ),
+        ).toHaveLength(0);
     });
 });

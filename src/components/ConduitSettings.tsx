@@ -43,9 +43,9 @@ import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { Icon } from "@/src/components/Icon";
 import { ReducedUsageWindow } from "@/src/components/ReducedUsageWindow";
 import { RestartConfirmation } from "@/src/components/RestartConfirmation";
-import { RuntimeSettingsErrorBanner } from "@/src/components/RuntimeSettingsErrorBanner";
 import { resolveThisDeviceNotice } from "@/src/components/home/ThisDeviceSection";
 import { useDiagnosticsAction } from "@/src/components/settings/DiagnosticsConfirmModal";
+import { RuntimeSettingsNotice } from "@/src/components/settings/RuntimeSettingsNotice";
 import {
     SettingsCaption,
     SettingsGroup,
@@ -118,6 +118,7 @@ function LocalStationSection({
     disableReducedWindow,
     showReducedSelector,
     onReducedTimesChange,
+    notice,
     footer,
 }: {
     expanded: boolean;
@@ -144,7 +145,9 @@ function LocalStationSection({
     disableReducedWindow: () => void;
     showReducedSelector: boolean;
     onReducedTimesChange: () => void;
-    /** Notices and the Save action for staged changes. */
+    /** Runtime-settings failure, visible even while collapsed. */
+    notice: React.ReactNode;
+    /** The next-start hint and the Save action for staged changes. */
     footer: React.ReactNode;
 }) {
     const ss = useAppearanceStyles();
@@ -219,6 +222,7 @@ function LocalStationSection({
                         />
                     </View>
                 </Pressable>
+                {notice}
 
                 {expanded ? (
                     <DropdownSection>
@@ -694,28 +698,25 @@ export function ConduitSettings({
 
     const nextStartPending =
         resolveThisDeviceNotice(runtimeState) === "next-start";
-    const localFooter = (
-        <View style={{ gap: 8, padding: 12 }}>
-            <RuntimeSettingsErrorBanner
-                error={runtimeState.error}
-                onReload={() => runtimeSettings.reload()}
-            />
-            {nextStartPending ? (
-                <SettingsCaption
-                    testID="settings-next-start"
-                    text={t("HOME_NEXT_START_SETTINGS_I18N.string")}
-                />
-            ) : null}
-            {hasStagedChanges ? (
-                <Button
-                    testID="settings-save"
-                    label={t("SAVE_I18N.string")}
-                    disabled={!canSaveChanges}
-                    onPress={() => void onSavePress()}
-                />
-            ) : null}
-        </View>
-    );
+    const localFooter =
+        nextStartPending || hasStagedChanges ? (
+            <View style={{ gap: 8, padding: 12 }}>
+                {nextStartPending ? (
+                    <SettingsCaption
+                        testID="settings-next-start"
+                        text={t("HOME_NEXT_START_SETTINGS_I18N.string")}
+                    />
+                ) : null}
+                {hasStagedChanges ? (
+                    <Button
+                        testID="settings-save"
+                        label={t("SAVE_I18N.string")}
+                        disabled={!canSaveChanges}
+                        onPress={() => void onSavePress()}
+                    />
+                ) : null}
+            </View>
+        ) : null;
 
     return (
         <View style={[ss.flex]}>
@@ -805,6 +806,14 @@ export function ConduitSettings({
                                 }
                                 disableReducedWindow={disableReducedWindow}
                                 showReducedSelector={showReducedSelector}
+                                notice={
+                                    <RuntimeSettingsNotice
+                                        error={runtimeState.error}
+                                        onReload={() =>
+                                            runtimeSettings.reload()
+                                        }
+                                    />
+                                }
                                 footer={localFooter}
                             />
                         </View>
