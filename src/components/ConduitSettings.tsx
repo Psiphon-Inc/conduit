@@ -75,6 +75,8 @@ import {
 import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
 import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import { InproxyParameters } from "@/src/inproxy/types";
+import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
+import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
 import { palette } from "@/src/styles";
 
@@ -735,7 +737,9 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
         );
     }
 
-    const scrollRef = React.useRef<any>(null);
+    const scrollRef = React.useRef<ScrollView>(null);
+    const navigationScroll = useNavigationScroll(scrollRef, inline);
+    const navigationPadding = useNavigationScrollPadding();
     const canSaveChanges =
         (hasStagedChanges || runtimeState.error !== null) &&
         !combinedPeersLimitExceeded &&
@@ -854,7 +858,12 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
             ) : null}
             <GestureHandlerRootView>
                 <ScrollView
-                    contentContainerStyle={{ width: "100%", flexGrow: 1 }}
+                    {...navigationScroll}
+                    contentContainerStyle={{
+                        width: "100%",
+                        flexGrow: 1,
+                        ...(inline ? navigationPadding : {}),
+                    }}
                     ref={scrollRef}
                 >
                     {/* Editable name */}

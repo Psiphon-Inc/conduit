@@ -1,4 +1,12 @@
 {
+    "RYVE_LINK_FAILURE_I18N": {
+        "string": "Ryve could not be opened. Try again, or close and return to Conduit.",
+        "developer_comment": "Inline failure when the OAT button cannot open the Ryve download page."
+    },
+    "OPEN_RYVE_I18N": {
+        "string": "Open Ryve",
+        "developer_comment": "Accessible label and delayed hover tooltip for the OAT navigation button."
+    },
     "DISMISS_HOSTED_PROMOTION_I18N": {
         "string": "Dismiss hosting promotion for 60 days",
         "developer_comment": "Accessible close button for optional hosted promotions, shared across app placements."

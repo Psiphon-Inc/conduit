@@ -35,8 +35,10 @@ import { reportAppearanceFailure } from "@/src/appearance/appearanceErrors";
 import { AuthProvider } from "@/src/auth/context";
 import { isE2E } from "@/src/common/e2e";
 import { PERF_ENABLED, PerfRecorderHost } from "@/src/common/perfProbe";
+import { ToastProvider } from "@/src/components/ui/Toast";
 import { HostedAuthProvider } from "@/src/hosted/auth/provider";
 import i18nService from "@/src/i18n/i18n";
+import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
 import { hydrateSoundPreference } from "@/src/sound";
 import { fonts } from "@/src/styles";
 import { createAppQueryClient } from "@/src/telemetry/queryClient";
@@ -56,7 +58,11 @@ export default function RootLayout() {
     return (
         <QueryClientProvider client={queryClient}>
             <AppAppearanceProvider>
-                <NativeRootContent />
+                <NavigationClearanceProvider>
+                    <ToastProvider>
+                        <NativeRootContent />
+                    </ToastProvider>
+                </NavigationClearanceProvider>
             </AppAppearanceProvider>
         </QueryClientProvider>
     );

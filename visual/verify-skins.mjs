@@ -13,7 +13,7 @@ import {
 // Run against an exported web build with EXPO_PUBLIC_VISUAL_LAB=1, or Metro.
 // No hosted account, backend, native tunnel, or saved browser profile is needed.
 const output = ensureDir(
-    join(PROJECT_ROOT, "artifacts/conduit-2.6/p1/web/skins"),
+    join(PROJECT_ROOT, "artifacts/conduit-2.6/p3a/web/skins"),
 );
 const browser = await chromium.launch();
 try {

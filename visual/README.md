@@ -140,6 +140,17 @@ auto-opens your default browser.
 
 ## Caveats
 
+### Conduit 2.6 shell evidence
+
+Run the server on port 8093, then set `CONDUIT_WEB_URL=http://localhost:8093`
+for `verify-navigation.mjs`, `verify-ux-foundations.mjs`, `verify-skins.mjs`
+and `verify-hosted-promotion.mjs`. writes only to ignored
+`artifacts/conduit-2.6/p3a/web/`, never accepted evidence. Navigation covers
+320/390/1280/1440 in both skins, 600px cap, measured target geometry, backdrop
+blur, keyboard/focus, delayed OAT tooltip, toast clearance, real Settings scroll
+retention/active-tab scroll-to-top and flow hiding. `navigation/geometry.json`
+records browser measurements. Pixel native blur/performance acceptance is separate.
+
 - Goldens are captured on macOS Chromium at `deviceScaleFactor: 1`. Other
   OS/GPU stacks may rasterize differently; recapture baselines rather than
   comparing across machines.

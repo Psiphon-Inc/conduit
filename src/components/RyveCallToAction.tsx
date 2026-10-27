@@ -381,6 +381,15 @@ function RyveModalContent({ openToQr }: { openToQr?: boolean }) {
     );
 }
 
+/** Shared local launch action; retains the existing loading, identity and claim handoff. */
+export function useOpenLocalRyve(openToQr?: boolean): () => void {
+    const { openModal } = useModal();
+    return React.useCallback(() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        openModal(<RyveModalContent openToQr={openToQr} />);
+    }, [openModal, openToQr]);
+}
+
 export function RyveCallToAction({
     triggerLabel,
     compact,
@@ -395,12 +404,7 @@ export function RyveCallToAction({
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
-    const { openModal } = useModal();
-
-    const handleOpen = React.useCallback(() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        openModal(<RyveModalContent openToQr={openToQr} />);
-    }, [openModal, openToQr]);
+    const handleOpen = useOpenLocalRyve(openToQr);
 
     if (renderTrigger) {
         return <>{renderTrigger(handleOpen)}</>;

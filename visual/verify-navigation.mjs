@@ -1,0 +1,253 @@
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright";
+
+import {
+    BASE_URL,
+    PROJECT_ROOT,
+    READY_SELECTOR,
+    ensureDir,
+    labUrl,
+} from "./lib.mjs";
+
+const output = ensureDir(
+    join(PROJECT_ROOT, "artifacts/conduit-2.6/p3a/web/navigation"),
+);
+const measurements = [];
+const browser = await chromium.launch();
+try {
+    for (const width of [320, 390, 1280, 1440]) {
+        for (const skin of ["current", "classic-dark"]) {
+            const context = await browser.newContext({
+                viewport: { width, height: 844 },
+                reducedMotion: "reduce",
+                serviceWorkers: "block",
+            });
+            const page = await context.newPage();
+            const errors = [];
+            page.on("pageerror", (error) => errors.push(error.message));
+            await page.goto(
+                labUrl({
+                    scenario: "ux-foundations",
+                    viewport: "fit",
+                    chrome: "0",
+                    skin,
+                }),
+            );
+            await page.waitForSelector(READY_SELECTOR);
+            const nav = page.getByTestId("floating-bottom-nav");
+            await nav.waitFor();
+            const box = await nav.boundingBox();
+            const pill = await page.getByTestId("nav-pill").boundingBox();
+            const oat = await page.getByTestId("nav-ryve").boundingBox();
+            assert(box.x >= 0 && box.x + box.width <= width);
+            assert.equal(box.height, 56);
+            assert.equal(oat.width, 56);
+            assert.equal(oat.height, 56);
+            assert.equal(Math.round(oat.x - pill.x - pill.width), 8);
+            const stage = await page
+                .getByTestId("ux-foundations")
+                .boundingBox();
+            assert.equal(
+                Math.round(stage.y + stage.height - box.y - box.height),
+                8,
+            );
+            const content = await page
+                .getByTestId("layout-readout")
+                .boundingBox();
+            assert(
+                content.width <= 568,
+                "600px content cap includes 16px margins",
+            );
+            const targets = [];
+            for (const id of ["nav-home", "nav-dashboard", "nav-settings"]) {
+                const button = page.getByTestId(id);
+                const rect = await button.boundingBox();
+                assert(rect.width >= 48 && rect.height >= 48);
+                const label = await button
+                    .locator("[dir=auto]")
+                    .last()
+                    .evaluate((el) => ({
+                        size: getComputedStyle(el).fontSize,
+                        font: getComputedStyle(el).fontFamily,
+                        width: el.scrollWidth,
+                        available: el.clientWidth,
+                    }));
+                assert.equal(label.size, "12px");
+                assert.equal(label.font, "JuraBold");
+                assert(label.width <= label.available + 1);
+                targets.push({ id, width: rect.width });
+            }
+            const blur = await page
+                .getByTestId("nav-pill")
+                .evaluate((el) =>
+                    [...el.querySelectorAll("div")]
+                        .map((node) => getComputedStyle(node).backdropFilter)
+                        .find((value) => value === "blur(20px)"),
+                );
+            assert.equal(blur, "blur(20px)");
+            await page.getByTestId("nav-dashboard").focus();
+            assert.equal(
+                await page
+                    .getByTestId("nav-dashboard")
+                    .evaluate((el) => getComputedStyle(el).outlineWidth),
+                "2px",
+            );
+            await page.keyboard.press("Enter");
+            assert.equal(
+                await page
+                    .getByTestId("nav-dashboard")
+                    .getAttribute("aria-selected"),
+                "true",
+            );
+            await page.keyboard.press("Tab");
+            assert.equal(
+                await page.evaluate(() =>
+                    document.activeElement?.getAttribute("data-testid"),
+                ),
+                "nav-settings",
+            );
+            await page.keyboard.press("Tab");
+            assert.equal(
+                await page.evaluate(() =>
+                    document.activeElement?.getAttribute("data-testid"),
+                ),
+                "nav-ryve",
+            );
+            await page.getByTestId("nav-ryve").hover();
+            await page.getByText("Open Ryve", { exact: true }).waitFor();
+            await page.keyboard.press("Enter");
+            await page
+                .getByText("Open Ryve action invoked", { exact: true })
+                .waitFor();
+            await page.waitForFunction(
+                () =>
+                    getComputedStyle(
+                        document.querySelector('[data-testid="toast-message"]'),
+                    ).opacity === "1",
+            );
+            const toast = await page.getByTestId("toast-message").boundingBox();
+            assert(toast.y + toast.height <= box.y - 15);
+            await page.screenshot({
+                path: join(output, `${width}-${skin}.png`),
+            });
+            measurements.push({
+                width,
+                skin,
+                nav: box,
+                pill,
+                oat,
+                targets,
+                clearance: 80,
+            });
+            await page.evaluate(
+                (value) => localStorage.setItem("appSkin", value),
+                skin,
+            );
+            await page.goto(`${BASE_URL}/settings`);
+            await page.getByTestId("nav-settings").waitFor();
+            const actualClamp = await page
+                .getByTestId("skin-picker")
+                .evaluate((el) => {
+                    for (
+                        let parent = el.parentElement;
+                        parent;
+                        parent = parent.parentElement
+                    ) {
+                        if (getComputedStyle(parent).maxWidth === "600px")
+                            return parent.getBoundingClientRect().width;
+                    }
+                    throw new Error("App content clamp missing");
+                });
+            assert.equal(actualClamp, Math.min(width, 600));
+            const actualNav = await page
+                .getByTestId("floating-bottom-nav")
+                .boundingBox();
+            assert.equal(Math.round(844 - actualNav.y - actualNav.height), 8);
+            await page.screenshot({
+                path: join(output, `${width}-${skin}-settings.png`),
+            });
+            await page.goto(`${BASE_URL}/account`);
+            await page.getByTestId("nav-settings").waitFor();
+            assert.equal(
+                await page
+                    .getByTestId("nav-settings")
+                    .getAttribute("aria-selected"),
+                "true",
+            );
+            await page.getByTestId("nav-home").click();
+            await page.waitForURL(`${BASE_URL}/`);
+            await page.getByTestId("nav-settings").click();
+            await page.waitForURL("**/account");
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+    }
+    const page = await browser.newPage({
+        viewport: { width: 390, height: 480 },
+        reducedMotion: "reduce",
+    });
+    await page.goto(`${BASE_URL}/settings`);
+    await page.getByTestId("nav-settings").waitFor();
+    // Exercise the real root ScrollView through the DOM, not the lab's simulated tabs.
+    const handle = await page
+        .getByTestId("skin-picker")
+        .evaluateHandle((el) => {
+            for (
+                let parent = el.parentElement;
+                parent;
+                parent = parent.parentElement
+            ) {
+                if (
+                    ["auto", "scroll"].includes(
+                        getComputedStyle(parent).overflowY,
+                    )
+                )
+                    return parent;
+            }
+            throw new Error("Settings scroll owner missing");
+        });
+    await handle.evaluate((el) => {
+        el.scrollTop = 180;
+    });
+    await page.waitForTimeout(100);
+    const offset = await handle.evaluate((el) => el.scrollTop);
+    assert(offset > 0);
+    await page.getByTestId("nav-home").click();
+    await page.getByTestId("nav-settings").click();
+    await page.locator('[data-testid="skin-picker"]:visible').waitFor();
+    await page.waitForFunction((expected) => {
+        let el = [
+            ...document.querySelectorAll('[data-testid="skin-picker"]'),
+        ].find((node) => node.checkVisibility());
+        for (; el; el = el.parentElement)
+            if (["auto", "scroll"].includes(getComputedStyle(el).overflowY))
+                return Math.abs(el.scrollTop - expected) <= 1;
+        return false;
+    }, offset);
+    await page.getByTestId("nav-settings").click();
+    await page.waitForFunction(() => {
+        let el = [
+            ...document.querySelectorAll('[data-testid="skin-picker"]'),
+        ].find((node) => node.checkVisibility());
+        for (; el; el = el.parentElement)
+            if (["auto", "scroll"].includes(getComputedStyle(el).overflowY))
+                return el.scrollTop === 0;
+        return false;
+    });
+    for (const route of ["/hosted-setup", "/onboarding"]) {
+        await page.goto(`${BASE_URL}${route}`);
+        await page.waitForTimeout(600);
+        assert.equal(await page.getByTestId("nav-home").count(), 0);
+    }
+    writeFileSync(
+        join(output, "geometry.json"),
+        JSON.stringify(measurements, null, 2),
+    );
+    console.log(
+        `Navigation verified: 320/390/1280/1440, both skins, 600 cap, targets, blur, keyboard, tooltip, toast, retention and scroll-to-top. ${output}`,
+    );
+} finally {
+    await browser.close();
+}

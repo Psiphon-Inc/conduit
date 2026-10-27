@@ -17,7 +17,7 @@
  *
  */
 import { LinearGradient } from "expo-linear-gradient";
-import { Platform, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { ConduitSettings } from "@/src/components/ConduitSettings";
@@ -41,9 +41,7 @@ export default function SettingsScreen() {
                 colors={skin.screenGradient}
                 locations={[0.08, 0.19, 0.33, 0.78]}
             />
-            {/* Web keeps the bottom inset (matching the former
-                settings.web.tsx); native excludes it. */}
-            <SafeAreaView includeBottomInset={Platform.OS === "web"}>
+            <SafeAreaView includeBottomInset={false}>
                 <View
                     style={{
                         flex: 1,

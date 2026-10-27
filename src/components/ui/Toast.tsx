@@ -1,41 +1,72 @@
 import React from "react";
-import { AccessibilityInfo, Platform, Text, View } from "react-native";
+import {
+    AccessibilityInfo,
+    Animated,
+    Platform,
+    Text,
+    View,
+} from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { Button } from "@/src/components/ui/Button";
+import { useReducedMotionPreference } from "@/src/hooks";
 import { useNavigationClearance } from "@/src/layout/NavigationClearance";
+import { useLayoutMode } from "@/src/layout/appLayout";
 import { sharedStyles } from "@/src/styles";
 
+interface ToastAction {
+    readonly label: string;
+    readonly onPress: () => void;
+}
 interface ToastActions {
     readonly showToast: (
         message: string,
-        options?: { readonly durationMs?: number },
+        options?: {
+            readonly durationMs?: number;
+            readonly action?: ToastAction;
+        },
     ) => void;
     readonly dismissToast: () => void;
 }
 const ToastContext = React.createContext<ToastActions | null>(null);
 
-/** One nonmodal message at a time; replacement resets a bounded 2–10 second timer. */
+/** One completed-action message: 4s standard / 6s actionable, 200ms in / 150ms out. */
 export function ToastProvider({
     children,
+    hostEnabled = true,
 }: {
     readonly children: React.ReactNode;
+    /** Only the development lab suppresses the app host in favor of isolated preview paint. */
+    readonly hostEnabled?: boolean;
 }) {
     const { skin } = useAppAppearance();
     const bottom = useNavigationClearance();
+    const { contentMaxWidth } = useLayoutMode();
+    const reduced = useReducedMotionPreference();
+    const progress = React.useRef(new Animated.Value(0)).current;
     const [toast, setToast] = React.useState<{
         message: string;
         duration: number;
         sequence: number;
+        action?: ToastAction;
     } | null>(null);
+    const [exiting, setExiting] = React.useState(false);
     const sequence = React.useRef(0);
-    const dismissToast = React.useCallback(() => setToast(null), []);
+    const dismissToast = React.useCallback(() => setExiting(true), []);
     const showToast = React.useCallback<ToastActions["showToast"]>(
         (message, options) => {
-            const requested = options?.durationMs ?? 5000;
+            const fallback = options?.action ? 6000 : 4000;
+            const requested = options?.durationMs ?? fallback;
             const duration = Number.isFinite(requested)
                 ? Math.max(2000, Math.min(10000, requested))
-                : 5000;
-            setToast({ message, duration, sequence: ++sequence.current });
+                : fallback;
+            setExiting(false);
+            setToast({
+                message,
+                duration,
+                sequence: ++sequence.current,
+                action: options?.action,
+            });
         },
         [],
     );
@@ -43,9 +74,33 @@ export function ToastProvider({
         if (!toast) return;
         if (Platform.OS !== "web")
             AccessibilityInfo.announceForAccessibility(toast.message);
+        progress.setValue(0);
+        const animation = Animated.timing(progress, {
+            toValue: 1,
+            duration: 200,
+            useNativeDriver: true,
+        });
+        animation.start();
         const timer = setTimeout(dismissToast, toast.duration);
-        return () => clearTimeout(timer);
-    }, [toast, dismissToast]);
+        return () => {
+            clearTimeout(timer);
+            animation.stop();
+        };
+    }, [toast, dismissToast, progress]);
+    React.useEffect(() => {
+        if (!exiting || !toast) return;
+        const animation = Animated.timing(progress, {
+            toValue: 0,
+            duration: 150,
+            useNativeDriver: true,
+        });
+        animation.start();
+        const timer = setTimeout(() => setToast(null), 150);
+        return () => {
+            animation.stop();
+            clearTimeout(timer);
+        };
+    }, [exiting, toast, progress]);
     const value = React.useMemo(
         () => ({ showToast, dismissToast }),
         [showToast, dismissToast],
@@ -53,48 +108,81 @@ export function ToastProvider({
     return (
         <ToastContext.Provider value={value}>
             {children}
-            {/* Intentionally instant for every motion preference; never steals focus. */}
-            <View
-                pointerEvents="none"
-                accessibilityLiveRegion="polite"
-                role="status"
-                testID="toast-region"
-                style={{
-                    position: "absolute",
-                    bottom,
-                    left: 16,
-                    right: 16,
-                    alignItems: "center",
-                }}
-            >
-                {toast ? (
-                    <View
-                        key={toast.sequence}
-                        style={{
-                            backgroundColor: skin.sharedSurface,
-                            borderColor: skin.accent,
-                            borderWidth: 1,
-                            borderRadius: 12,
-                            padding: 16,
-                            maxWidth: 672,
-                        }}
-                    >
-                        <Text
-                            style={[
-                                sharedStyles.mediumBodyFont,
-                                { color: skin.text },
-                            ]}
+            {hostEnabled && (
+                <View
+                    pointerEvents="box-none"
+                    accessibilityLiveRegion="polite"
+                    role="status"
+                    testID="toast-region"
+                    style={{
+                        position: "absolute",
+                        bottom,
+                        left: 16,
+                        right: 16,
+                        alignItems: "center",
+                    }}
+                >
+                    {toast && (
+                        <Animated.View
+                            key={toast.sequence}
+                            testID="toast-message"
+                            style={{
+                                opacity: progress,
+                                transform: reduced
+                                    ? []
+                                    : [
+                                          {
+                                              translateY: progress.interpolate({
+                                                  inputRange: [0, 1],
+                                                  outputRange: [8, 0],
+                                              }),
+                                          },
+                                      ],
+                                backgroundColor: skin.sharedSurface,
+                                borderColor: skin.subtleBorder,
+                                borderWidth: 0.5,
+                                borderRadius: 24,
+                                paddingVertical: 12,
+                                paddingHorizontal: 16,
+                                maxWidth: contentMaxWidth - 32,
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 10,
+                            }}
                         >
-                            {toast.message}
-                        </Text>
-                    </View>
-                ) : null}
-            </View>
+                            <Text
+                                accessible={false}
+                                style={{ color: skin.text, fontSize: 20 }}
+                            >
+                                ✓
+                            </Text>
+                            <Text
+                                style={[
+                                    sharedStyles.mediumBodyFont,
+                                    { color: skin.text, flexShrink: 1 },
+                                ]}
+                            >
+                                {toast.message}
+                            </Text>
+                            {toast.action && (
+                                <Button
+                                    variant="ghost"
+                                    label={toast.action.label}
+                                    onPress={() => {
+                                        toast.action?.onPress();
+                                        dismissToast();
+                                    }}
+                                />
+                            )}
+                        </Animated.View>
+                    )}
+                </View>
+            )}
         </ToastContext.Provider>
     );
 }
 
-/** Toasts require a feature-mounted provider inside appearance and navigation clearance. */
+/** Root-mounted nonmodal toast; never substitutes for an inline destructive failure. */
 export function useToast(): ToastActions {
     const value = React.useContext(ToastContext);
     if (!value) throw new Error("Toast provider is required for useToast");

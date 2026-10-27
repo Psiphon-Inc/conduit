@@ -21,6 +21,8 @@ import {
     ModalProvider,
     useModal,
 } from "@/src/components/ModalStore";
+import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
+import { type NavigationTab } from "@/src/components/nav/navigationPolicy";
 import { Button } from "@/src/components/ui/Button";
 import { GlassSurface } from "@/src/components/ui/GlassSurface";
 import { ListRow } from "@/src/components/ui/ListRow";
@@ -82,7 +84,9 @@ function FoundationsContent() {
     const scrollPadding = useNavigationScrollPadding();
     const reducedMotion = useReducedMotionPreference();
     const { showToast } = useToast();
-    const { openModal } = useModal();
+    const { openModal, isOpen } = useModal();
+    const [activeTab, setActiveTab] = React.useState<NavigationTab>("home");
+    const scrollRef = React.useRef<ScrollView>(null);
     const [segment, setSegment] = React.useState("first");
     const [enabled, setEnabled] = React.useState(true);
     const [presses, setPresses] = React.useState(0);
@@ -93,6 +97,7 @@ function FoundationsContent() {
                 style={StyleSheet.absoluteFill}
             />
             <ScrollView
+                ref={scrollRef}
                 contentContainerStyle={[
                     {
                         padding: 16,
@@ -262,6 +267,29 @@ function FoundationsContent() {
                     }
                 />
             </ScrollView>
+            <View
+                pointerEvents={isOpen ? "none" : "box-none"}
+                style={{
+                    position: "absolute",
+                    bottom: 8,
+                    left: 0,
+                    right: 0,
+                    opacity: isOpen ? 0 : 1,
+                }}
+            >
+                <FloatingBottomNav
+                    activeTab={activeTab}
+                    onSelectTab={(tab) => {
+                        if (tab === activeTab)
+                            scrollRef.current?.scrollTo({
+                                y: 0,
+                                animated: !reducedMotion,
+                            });
+                        setActiveTab(tab);
+                    }}
+                    onOpenRyve={() => showToast("Open Ryve action invoked")}
+                />
+            </View>
         </View>
     );
 }
@@ -291,7 +319,7 @@ export function UxFoundationsPreview({
     return (
         <QueryClientProvider client={client}>
             <AppAppearanceProvider storage={storage}>
-                <NavigationClearanceProvider bottom={88}>
+                <NavigationClearanceProvider bottom={80}>
                     <ModalProvider>
                         <ToastProvider>
                             <FoundationsContent />

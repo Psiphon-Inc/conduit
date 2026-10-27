@@ -90,10 +90,10 @@ import {
     useInproxyTotalBytesTransferred,
 } from "@/src/inproxy/hooks";
 import { getProxyId } from "@/src/inproxy/utils";
+import { useNavigationClearance } from "@/src/layout/NavigationClearance";
 
 const COMPACT_WEB_WIDTH = 430;
 const COMPACT_WEB_TOP_PADDING = 14;
-const COMPACT_WEB_BOTTOM_NAV_RESERVE = 84;
 const COMPACT_WEB_ACTIONS_BOTTOM_OFFSET = 8;
 
 export default function HomeScreen() {
@@ -101,6 +101,7 @@ export default function HomeScreen() {
     const isFocused = useIsFocused();
     const win = useWindowDimensions();
     const insets = useSafeAreaInsets();
+    const navigationClearance = useNavigationClearance();
     const runtimeConfig = React.useMemo(readHostedRuntimeConfig, []);
     const conduitKeyPair = useConduitKeyPair();
     const state = useHostedExperienceState();
@@ -135,12 +136,13 @@ export default function HomeScreen() {
     > | null>(null);
 
     const compactWeb = Platform.OS === "web" && win.width <= COMPACT_WEB_WIDTH;
-    const compactWebReservedHeight = compactWeb
-        ? COMPACT_WEB_TOP_PADDING + COMPACT_WEB_BOTTOM_NAV_RESERVE
-        : 0;
+    const compactWebReservedHeight = compactWeb ? COMPACT_WEB_TOP_PADDING : 0;
     const totalUsableHeight = Math.max(
         0,
-        win.height - (insets.top + insets.bottom) - compactWebReservedHeight,
+        win.height -
+            insets.top -
+            navigationClearance -
+            compactWebReservedHeight,
     );
     const totalUsableWidth = Math.min(
         win.width - (insets.left + insets.right),
@@ -856,6 +858,7 @@ export default function HomeScreen() {
                         maxWidth: APP_MAX_CONTENT_WIDTH,
                         alignSelf: "center",
                         paddingTop: compactWeb ? COMPACT_WEB_TOP_PADDING : 0,
+                        marginBottom: navigationClearance,
                     }}
                 >
                     <LogoWordmark

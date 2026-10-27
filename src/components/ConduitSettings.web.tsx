@@ -29,6 +29,8 @@ import {
 import { useConduitName } from "@/src/hooks";
 import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
+import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
+import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
 
 export function ConduitSettings({ inline = false }: { inline?: boolean }) {
@@ -52,6 +54,9 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     );
     const showAddToHomeScreenAction = isIOSWebDevice && !isStandalone;
     const soundEnabled = useSoundEnabled();
+    const scrollRef = React.useRef<ScrollView>(null);
+    const navigationScroll = useNavigationScroll(scrollRef, inline);
+    const navigationPadding = useNavigationScrollPadding();
 
     function onSoundEnabledToggle(enabled: boolean) {
         void setSoundEnabled(enabled);
@@ -117,11 +122,13 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
 
     return (
         <ScrollView
+            ref={scrollRef}
+            {...navigationScroll}
             contentContainerStyle={{
                 flexGrow: 1,
                 paddingHorizontal: 20,
                 paddingTop: 12,
-                paddingBottom: inline ? 24 : 12,
+                paddingBottom: inline ? navigationPadding.paddingBottom : 12,
                 gap: 18,
             }}
         >

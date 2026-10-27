@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import React from "react";
 import { BackHandler, Modal, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
@@ -18,6 +19,10 @@ import { ToastProvider, useToast } from "@/src/components/ui/Toast";
 import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
 
 const mounted: ReactTestRenderer[] = [];
+// Public router boundary: native-navigation's ESM UI is not needed by these component tests.
+jest.mock("expo-router", () => ({
+    router: { canGoBack: jest.fn(), back: jest.fn(), replace: jest.fn() },
+}));
 function controls(renderer: ReactTestRenderer) {
     return renderer.root.findAll(
         (node) =>
@@ -149,6 +154,48 @@ function ToastControls() {
     );
 }
 
+test("toast defaults to 4 seconds or 6 seconds with an action, then exits over 150ms", async () => {
+    jest.useFakeTimers();
+    const action = jest.fn();
+    function FeatureActions() {
+        const { showToast } = useToast();
+        return (
+            <>
+                <Button label="Standard" onPress={() => showToast("Saved")} />
+                <Button
+                    label="Action"
+                    onPress={() =>
+                        showToast("Updated", {
+                            action: { label: "Undo", onPress: action },
+                        })
+                    }
+                />
+            </>
+        );
+    }
+    const renderer = await render(
+        <ToastProvider>
+            <FeatureActions />
+        </ToastProvider>,
+    );
+    const messages = () =>
+        renderer.root.findAllByType(Text).map((node) => node.props.children);
+    await act(async () => controls(renderer)[0].props.onPress());
+    await act(async () => jest.advanceTimersByTime(3999));
+    expect(messages()).toContain("Saved");
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(messages()).toContain("Saved");
+    await act(async () => jest.advanceTimersByTime(150));
+    expect(messages()).not.toContain("Saved");
+    await act(async () => controls(renderer)[1].props.onPress());
+    await act(async () => jest.advanceTimersByTime(5999));
+    expect(messages()).toContain("Updated");
+    await act(async () => controls(renderer)[2].props.onPress());
+    expect(action).toHaveBeenCalledTimes(1);
+    await act(async () => jest.advanceTimersByTime(150));
+    expect(messages()).not.toContain("Updated");
+});
+
 test("toast bounds timers, replaces messages, respects clearance and cleans up", async () => {
     jest.useFakeTimers();
     const renderer = await render(
@@ -173,9 +220,11 @@ test("toast bounds timers, replaces messages, respects clearance and cleans up",
     expect(messages()).toContain("Long message");
     expect(messages()).not.toContain("Short message");
     await act(async () => jest.advanceTimersByTime(1));
+    await act(async () => jest.advanceTimersByTime(150));
     expect(messages()).not.toContain("Long message");
     await act(async () => buttons[0].props.onPress());
     await act(async () => buttons[2].props.onPress());
+    await act(async () => jest.advanceTimersByTime(150));
     expect(messages()).not.toContain("Short message");
     // Observe resource release, not unrelated React Native preset microtasks.
     const scheduled = jest.spyOn(global, "setTimeout");
@@ -191,6 +240,51 @@ test("toast bounds timers, replaces messages, respects clearance and cleans up",
     scheduled.mockRestore();
     cleared.mockRestore();
 });
+
+test.each([true, false])(
+    "ScreenHeader uses public router history or fallback (%s)",
+    async (canGoBack) => {
+        jest.mocked(router.canGoBack).mockReturnValue(canGoBack);
+        jest.mocked(router.back).mockClear();
+        jest.mocked(router.replace).mockClear();
+        const renderer = await render(
+            <ScreenHeader
+                title="Account"
+                back={{ label: "Settings", fallbackHref: "/settings" }}
+            />,
+        );
+        await act(async () => controls(renderer)[0].props.onPress());
+        expect(router.back).toHaveBeenCalledTimes(canGoBack ? 1 : 0);
+        if (!canGoBack)
+            expect(router.replace).toHaveBeenCalledWith("/settings");
+    },
+);
+
+test.each(["current", "classic-dark"] as const)(
+    "disabled primary is distinct from secondary in %s",
+    async (skinId) => {
+        const renderer = await render(
+            <AppSkinPreview skinId={skinId}>
+                <Button label="Disabled" disabled onPress={() => {}} />
+                <Button
+                    label="Secondary"
+                    variant="secondary"
+                    onPress={() => {}}
+                />
+            </AppSkinPreview>,
+        );
+        const [disabled, secondary] = controls(renderer);
+        const disabledStyle = disabled.props.style({ pressed: false })[0];
+        const secondaryStyle = secondary.props.style({ pressed: false })[0];
+        expect(disabledStyle.backgroundColor).not.toBe(
+            secondaryStyle.backgroundColor,
+        );
+        expect(disabledStyle.borderStyle).toBe("dashed");
+        expect(renderer.root.findAllByType(Text)[0].props.style[1].color).toBe(
+            APP_SKINS[skinId].text,
+        );
+    },
+);
 
 function ModalControls() {
     const modal = useModal();

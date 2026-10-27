@@ -6,7 +6,9 @@ import { ARTIFACT_ROOT, BASE_URL, ensureDir } from "./lib.mjs";
 
 // Real app placements, local preference storage and lifecycle events; no backend
 // credentials or account mutations. Keep this separate from skin visual state.
-const output = ensureDir(join(ARTIFACT_ROOT, "hosted-promotion"));
+const output = ensureDir(
+    join(ARTIFACT_ROOT, "../conduit-2.6/p3a/web/hosted-promotion"),
+);
 const key = "hostedPromotionDismissedAt";
 const start = Date.UTC(2026, 8, 14);
 const cooldown = 60 * 24 * 60 * 60 * 1000;

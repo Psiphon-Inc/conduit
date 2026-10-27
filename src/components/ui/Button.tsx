@@ -28,9 +28,11 @@ export function Button({
     const reducedMotion = useReducedMotionPreference();
     const blocked = disabled || loading;
     const filled = variant === "primary" || variant === "destructive";
-    const text = blocked ? skin.text : filled ? "#FFFFFF" : skin.text;
+    const text = blocked ? skin.text : filled ? palette.white : skin.text;
     const background = blocked
-        ? skin.controlSurface
+        ? variant === "primary"
+            ? skin.disabledPrimarySurface
+            : skin.controlSurface
         : variant === "primary"
           ? skin.action
           : variant === "destructive"
@@ -63,6 +65,8 @@ export function Button({
                     gap: 8,
                     backgroundColor: background,
                     borderWidth: hovered || pressed ? 2 : 1,
+                    borderStyle:
+                        disabled && variant === "primary" ? "dashed" : "solid",
                     borderColor:
                         variant === "destructive" && !blocked
                             ? palette.redShade2

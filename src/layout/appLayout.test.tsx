@@ -13,6 +13,7 @@ import {
 } from "@/src/layout/appLayout";
 
 test.each([
+    320,
     390,
     720,
     LAYOUT_WIDE_MIN_WIDTH - 1,
@@ -25,9 +26,8 @@ test.each([
         const wide = width >= LAYOUT_WIDE_MIN_WIDTH;
         expect(resolveLayoutMode(width, platform)).toEqual({
             mode: wide ? "wide" : "compact",
-            navigationPlacement:
-                wide && platform === "web" ? "sidebar" : "bottom",
-            contentMaxWidth: wide ? 1096 : 672,
+            navigationPlacement: "bottom",
+            contentMaxWidth: 600,
         });
     }
 });
@@ -52,7 +52,7 @@ test("clearance defaults to safe area, and accepts the shell's measured total in
         );
     });
     if (!renderer) throw new Error("Clearance test did not mount");
-    expect(renderer.root.findByType(Text).props.children).toBe(112);
+    expect(renderer.root.findByType(Text).props.children).toBe(104);
     for (const bottom of [120, 0]) {
         const mounted = renderer;
         await act(async () =>

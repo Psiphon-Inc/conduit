@@ -42,6 +42,19 @@ export interface AppSkinTokens {
         readonly text: string;
     };
     readonly navigationDivider: string;
+    readonly disabledPrimarySurface: string;
+    readonly bottomNav: {
+        readonly surface: string;
+        readonly oatSurface: string;
+        readonly opaqueSurface: string;
+        readonly idle: string;
+        readonly active: string;
+        readonly selected: string;
+        readonly hover: string;
+        readonly pressed: string;
+        readonly focusGap: string;
+        readonly border: readonly [string, string, string];
+    };
     readonly switchActiveTrack: string;
     readonly selectedBackground: string;
     readonly action: string;
@@ -153,6 +166,23 @@ export const APP_SKINS: {
             text: palette.midGrey,
         },
         navigationDivider: palette.thinPurple,
+        disabledPrimarySurface: "#C8BAE1",
+        bottomNav: {
+            surface: "rgba(255,255,255,0.4)",
+            oatSurface: "rgba(255,255,255,0.3)",
+            opaqueSurface: "#F0E9F7",
+            idle: "#2F2047",
+            active: "#4E3677",
+            selected: "rgba(126,92,184,0.16)",
+            hover: "rgba(126,92,184,0.08)",
+            pressed: "rgba(126,92,184,0.12)",
+            focusGap: "#FFFFFF",
+            border: [
+                "#FFFFFF",
+                "rgba(255,255,255,0.15)",
+                "rgba(255,255,255,0.4)",
+            ],
+        },
         switchActiveTrack: palette.purple,
         selectedBackground: "rgba(126, 92, 184, 0.16)",
         action: palette.purple,
@@ -274,6 +304,23 @@ export const APP_SKINS: {
             text: classicOrbColors.rim,
         },
         navigationDivider: "rgba(196,215,223,0.24)",
+        disabledPrimarySurface: "#34434E",
+        bottomNav: {
+            surface: "rgba(16,22,28,0.8)",
+            oatSurface: "rgba(16,22,28,0.7)",
+            opaqueSurface: "#182630",
+            idle: "#C4D7DF",
+            active: "#F1F8FC",
+            selected: "rgba(157,188,202,0.16)",
+            hover: "rgba(157,188,202,0.08)",
+            pressed: "rgba(157,188,202,0.12)",
+            focusGap: "#FFFFFF",
+            border: [
+                "#C4D7DF",
+                "rgba(196,215,223,0.15)",
+                "rgba(196,215,223,0.4)",
+            ],
+        },
         switchActiveTrack: "#9dbcca",
         selectedBackground: "#23495a",
         action: "#23495a",

@@ -1,0 +1,304 @@
+import { Image } from "expo-image";
+import React from "react";
+import { useTranslation } from "react-i18next";
+import {
+    Animated,
+    type LayoutChangeEvent,
+    type LayoutRectangle,
+    Platform,
+    Pressable,
+    Text,
+    View,
+} from "react-native";
+
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { Icon } from "@/src/components/Icon";
+import { type NavigationTab } from "@/src/components/nav/navigationPolicy";
+import { BlurGlass } from "@/src/components/ui/BlurGlass";
+import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { useReducedMotionPreference } from "@/src/hooks";
+import { palette } from "@/src/styles";
+
+function NavPressable({
+    label,
+    selected,
+    testID,
+    onPress,
+    onLayout,
+    children,
+    oat = false,
+}: {
+    readonly label: string;
+    readonly selected?: boolean;
+    readonly testID: string;
+    readonly onPress: () => void;
+    readonly onLayout?: (event: LayoutChangeEvent) => void;
+    readonly children: React.ReactNode;
+    readonly oat?: boolean;
+}) {
+    const { skin } = useAppAppearance();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
+    const reduced = useReducedMotionPreference();
+    const scale = React.useRef(new Animated.Value(1)).current;
+    React.useEffect(() => () => scale.stopAnimation(), [scale]);
+    const [tooltip, setTooltip] = React.useState(false);
+    React.useEffect(() => {
+        if (!oat || !hovered) {
+            setTooltip(false);
+            return;
+        }
+        const timer = setTimeout(() => setTooltip(true), 500);
+        return () => clearTimeout(timer);
+    }, [oat, hovered]);
+    const animatePress = (pressed: boolean) => {
+        // Pointer/mouse presses on web never scale (keyboard retains the same target).
+        if (Platform.OS === "web") return;
+        Animated.timing(scale, {
+            toValue: pressed ? (oat ? 0.94 : 0.98) : 1,
+            duration: reduced ? 0 : 150,
+            useNativeDriver: true,
+        }).start();
+    };
+    return (
+        <Animated.View style={{ transform: [{ scale }] }} onLayout={onLayout}>
+            <Pressable
+                {...interaction}
+                testID={testID}
+                accessibilityRole={oat ? "button" : "tab"}
+                accessibilityLabel={label}
+                aria-selected={selected}
+                accessibilityState={
+                    selected === undefined ? undefined : { selected }
+                }
+                onPress={onPress}
+                onPressIn={() => animatePress(true)}
+                onPressOut={() => animatePress(false)}
+                style={({ pressed }) => [
+                    {
+                        minWidth: oat ? 56 : 48,
+                        height: oat ? 56 : 48,
+                        borderRadius: 28,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 4,
+                        backgroundColor: pressed
+                            ? skin.bottomNav.pressed
+                            : hovered
+                              ? skin.bottomNav.hover
+                              : palette.transparent,
+                    },
+                    focusStyle,
+                    Platform.OS === "web" && focusStyle.outlineWidth
+                        ? { boxShadow: `0 0 0 2px ${skin.bottomNav.focusGap}` }
+                        : {},
+                ]}
+            >
+                {children}
+            </Pressable>
+            {tooltip && (
+                <View
+                    pointerEvents="none"
+                    style={{
+                        position: "absolute",
+                        bottom: 64,
+                        right: 0,
+                        backgroundColor: skin.sharedSurface,
+                        borderRadius: 8,
+                        padding: 8,
+                        minWidth: 94,
+                    }}
+                >
+                    <Text
+                        style={{
+                            color: skin.text,
+                            fontFamily: "JuraMedium",
+                            fontSize: 12,
+                        }}
+                    >
+                        {label}
+                    </Text>
+                </View>
+            )}
+        </Animated.View>
+    );
+}
+
+/** Floating nav presentation; action props keep routing and the Ryve handoff outside the shell paint. */
+export function FloatingBottomNav({
+    activeTab,
+    onSelectTab,
+    onOpenRyve,
+    onLayout,
+}: {
+    readonly activeTab: NavigationTab;
+    readonly onSelectTab: (tab: NavigationTab) => void;
+    readonly onOpenRyve: () => void;
+    readonly onLayout?: (event: LayoutChangeEvent) => void;
+}) {
+    const { skin } = useAppAppearance();
+    const { t } = useTranslation();
+    const reduced = useReducedMotionPreference();
+    const [layouts, setLayouts] = React.useState<
+        Partial<Record<NavigationTab, LayoutRectangle>>
+    >({});
+    const x = React.useRef(new Animated.Value(0)).current;
+    const width = React.useRef(new Animated.Value(0)).current;
+    const measured = React.useRef(false);
+    const selected = layouts[activeTab];
+    React.useEffect(() => {
+        if (!selected) return;
+        const duration = reduced || !measured.current ? 0 : 200;
+        measured.current = true;
+        const animation = Animated.parallel([
+            Animated.timing(x, {
+                toValue: selected.x - 8,
+                duration,
+                useNativeDriver: false,
+            }),
+            Animated.timing(width, {
+                toValue: selected.width + 16,
+                duration,
+                useNativeDriver: false,
+            }),
+        ]);
+        animation.start();
+        return () => animation.stop();
+    }, [selected, reduced, x, width]);
+    const items = [
+        {
+            tab: "home",
+            icon: "home",
+            label: t("HOME_I18N.string"),
+            testID: "nav-home",
+        },
+        {
+            tab: "dashboard",
+            icon: "analytics",
+            label: t("DASHBOARD_I18N.string"),
+            testID: "nav-dashboard",
+        },
+        {
+            tab: "settings",
+            icon: "settings",
+            label: t("SETTINGS_I18N.string"),
+            testID: "nav-settings",
+        },
+    ] as const;
+    return (
+        <View
+            testID="floating-bottom-nav"
+            onLayout={onLayout}
+            style={{
+                flexDirection: "row",
+                gap: 8,
+                alignItems: "center",
+                alignSelf: "center",
+            }}
+        >
+            <BlurGlass
+                testID="nav-pill"
+                blur={20}
+                fill={skin.bottomNav.surface}
+                opaqueFill={skin.bottomNav.opaqueSurface}
+                border={skin.bottomNav.border}
+                style={{
+                    height: 56,
+                    paddingHorizontal: 17,
+                    justifyContent: "center",
+                }}
+            >
+                <View
+                    accessibilityRole="tablist"
+                    style={{
+                        flexDirection: "row",
+                        gap: 15,
+                        alignItems: "center",
+                    }}
+                >
+                    {selected && (
+                        <Animated.View
+                            testID="nav-selection"
+                            pointerEvents="none"
+                            style={{
+                                position: "absolute",
+                                left: x,
+                                width,
+                                height: 48,
+                                borderRadius: 24,
+                                backgroundColor: skin.bottomNav.selected,
+                            }}
+                        />
+                    )}
+                    {items.map((item) => {
+                        const color =
+                            item.tab === activeTab
+                                ? skin.bottomNav.active
+                                : skin.bottomNav.idle;
+                        return (
+                            <NavPressable
+                                key={item.tab}
+                                testID={item.testID}
+                                label={item.label}
+                                selected={item.tab === activeTab}
+                                onPress={() => onSelectTab(item.tab)}
+                                onLayout={(event) => {
+                                    const layout = event.nativeEvent.layout;
+                                    setLayouts((previous) =>
+                                        previous[item.tab]?.width ===
+                                            layout.width &&
+                                        previous[item.tab]?.x === layout.x
+                                            ? previous
+                                            : {
+                                                  ...previous,
+                                                  [item.tab]: layout,
+                                              },
+                                    );
+                                }}
+                            >
+                                <Icon
+                                    name={item.icon}
+                                    size={24}
+                                    color={color}
+                                />
+                                <Text
+                                    style={{
+                                        fontFamily: "JuraBold",
+                                        fontSize: 12,
+                                        lineHeight: 14,
+                                        color,
+                                    }}
+                                >
+                                    {item.label}
+                                </Text>
+                            </NavPressable>
+                        );
+                    })}
+                </View>
+            </BlurGlass>
+            <BlurGlass
+                blur={8}
+                fill={skin.bottomNav.oatSurface}
+                opaqueFill={skin.bottomNav.opaqueSurface}
+                border={[skin.bottomNav.border[0], skin.bottomNav.border[2]]}
+                style={{ width: 56, height: 56 }}
+            >
+                <NavPressable
+                    oat
+                    testID="nav-ryve"
+                    label={t("OPEN_RYVE_I18N.string")}
+                    onPress={onOpenRyve}
+                >
+                    <Image
+                        source={require("@/assets/images/oat-seed.svg")}
+                        tintColor={skin.bottomNav.idle}
+                        contentFit="contain"
+                        style={{ width: 15, height: 28 }}
+                        accessible={false}
+                    />
+                </NavPressable>
+            </BlurGlass>
+        </View>
+    );
+}

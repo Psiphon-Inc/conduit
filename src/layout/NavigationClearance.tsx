@@ -1,30 +1,35 @@
 import React from "react";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
-import { useLayoutMode } from "@/src/layout/appLayout";
-
 const NavigationClearanceContext = React.createContext<number | null>(null);
+const NavigationMeasurementContext = React.createContext<
+    (bottom: number) => void
+>(() => {});
 
 /** Fallback bottom navigation footprint in px, including a 16px content gap. */
-export const DEFAULT_NAVIGATION_CLEARANCE = 72 + 16;
+export const DEFAULT_NAVIGATION_CLEARANCE = 56 + 8 + 16;
 
 /** Shell publishes total bottom clearance in px, including safe area and content gap. */
 export function NavigationClearanceProvider({
     bottom,
     children,
 }: {
-    readonly bottom: number;
+    readonly bottom?: number;
     readonly children: React.ReactNode;
 }) {
-    if (!Number.isFinite(bottom) || bottom < 0) {
+    const [measured, setMeasured] = React.useState(0);
+    const clearance = bottom ?? measured;
+    if (!Number.isFinite(clearance) || clearance < 0) {
         throw new Error(
             "Navigation clearance must be finite nonnegative pixels",
         );
     }
     return (
-        <NavigationClearanceContext.Provider value={bottom}>
-            {children}
-        </NavigationClearanceContext.Provider>
+        <NavigationMeasurementContext.Provider value={setMeasured}>
+            <NavigationClearanceContext.Provider value={clearance}>
+                {children}
+            </NavigationClearanceContext.Provider>
+        </NavigationMeasurementContext.Provider>
     );
 }
 
@@ -32,14 +37,12 @@ export function NavigationClearanceProvider({
 export function useNavigationClearance(): number {
     const published = React.useContext(NavigationClearanceContext);
     const insets = React.useContext(SafeAreaInsetsContext);
-    const { navigationPlacement } = useLayoutMode();
-    return (
-        published ??
-        (insets?.bottom ?? 0) +
-            (navigationPlacement === "bottom"
-                ? DEFAULT_NAVIGATION_CLEARANCE
-                : 16)
-    );
+    return published ?? (insets?.bottom ?? 0) + DEFAULT_NAVIGATION_CLEARANCE;
+}
+
+/** Only the shell publishes its measured footprint plus the 16px content gap. */
+export function usePublishNavigationClearance(): (bottom: number) => void {
+    return React.useContext(NavigationMeasurementContext);
 }
 
 /** Apply as ScrollView contentContainerStyle; avoids double-counting contentInset. */

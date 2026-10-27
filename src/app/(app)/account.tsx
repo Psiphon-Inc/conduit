@@ -17,16 +17,22 @@
  *
  */
 import { LinearGradient } from "expo-linear-gradient";
+import React from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { HostedConduitAccountPage } from "@/src/components/HostedConduitAccountPage";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
+import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
+import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 
 export default function AccountScreen() {
     const { skin } = useAppAppearance();
     const win = useWindowDimensions();
+    const scrollRef = React.useRef<ScrollView>(null);
+    const scroll = useNavigationScroll(scrollRef);
+    const padding = useNavigationScrollPadding();
 
     return (
         <View style={{ flex: 1 }}>
@@ -43,7 +49,10 @@ export default function AccountScreen() {
             />
             <SafeAreaView includeBottomInset={false}>
                 <ScrollView
+                    ref={scrollRef}
+                    {...scroll}
                     contentContainerStyle={{
+                        ...padding,
                         flexGrow: 1,
                         width: "100%",
                         maxWidth: APP_MAX_CONTENT_WIDTH,

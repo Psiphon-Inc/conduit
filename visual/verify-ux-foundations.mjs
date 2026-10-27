@@ -4,13 +4,17 @@ import { chromium } from "playwright";
 
 import { PROJECT_ROOT, READY_SELECTOR, ensureDir, labUrl } from "./lib.mjs";
 
-const output = ensureDir(join(PROJECT_ROOT, "artifacts/conduit-2.6/p1/web"));
+const output = ensureDir(
+    join(PROJECT_ROOT, "artifacts/conduit-2.6/p3a/web/foundations"),
+);
 const browser = await chromium.launch();
 try {
     for (const viewport of [
         { width: 1440, height: 900 },
+        { width: 1280, height: 800 },
         { width: 720, height: 760 },
         { width: 390, height: 844 },
+        { width: 320, height: 740 },
     ]) {
         for (const skin of ["current", "classic-dark"]) {
             const context = await browser.newContext({
@@ -36,7 +40,7 @@ try {
                 (
                     await page.getByTestId("layout-readout").textContent()
                 ).startsWith(
-                    wide ? "wide / sidebar / 1096" : "compact / bottom / 672",
+                    wide ? "wide / bottom / 600" : "compact / bottom / 600",
                 ),
             );
             assert.equal(
@@ -132,10 +136,18 @@ try {
             await page
                 .getByRole("button", { name: "Show toast", exact: true })
                 .click();
-            const toast = page.getByTestId("toast-region");
+            const toast = page
+                .getByTestId("toast-region")
+                .filter({ hasText: "Changes saved" });
             await toast.getByText("Changes saved").waitFor();
+            await page.waitForFunction(
+                () =>
+                    getComputedStyle(
+                        document.querySelector('[data-testid="toast-message"]'),
+                    ).opacity === "1",
+            );
             const bounds = await toast.boundingBox();
-            assert(bounds.y + bounds.height <= viewport.height - 88 + 1);
+            assert(bounds.y + bounds.height <= viewport.height - 80 + 1);
             await page.screenshot({
                 path: join(output, `${viewport.width}-${skin}-toast.png`),
             });
@@ -158,6 +170,14 @@ try {
             await page
                 .getByRole("heading", { name: "Pending action" })
                 .waitFor();
+            assert.equal(
+                await page
+                    .getByTestId("floating-bottom-nav")
+                    .evaluate(
+                        (el) => getComputedStyle(el.parentElement).opacity,
+                    ),
+                "0",
+            );
             const complete = page.getByRole("button", {
                 name: "Complete action",
                 exact: true,
@@ -190,6 +210,14 @@ try {
                 () =>
                     document.activeElement?.getAttribute("data-testid") ===
                     "open-pending-modal",
+            );
+            assert.equal(
+                await page
+                    .getByTestId("floating-bottom-nav")
+                    .evaluate(
+                        (el) => getComputedStyle(el.parentElement).opacity,
+                    ),
+                "1",
             );
             await page.getByTestId("skin-picker").click();
             await page
@@ -232,7 +260,7 @@ try {
         }
     }
     console.log(
-        `UX foundations verified at 1440/720/390 in both skins, keyboard, modal, toast, live system and reduced motion: ${output}`,
+        `UX foundations verified at 1440/1280/720/390/320 in both skins, keyboard, modal, toast, live system and reduced motion: ${output}`,
     );
 } finally {
     await browser.close();

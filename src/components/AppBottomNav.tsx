@@ -9,169 +9,101 @@
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 import * as Haptics from "expo-haptics";
-import { Href, usePathname, useRouter } from "expo-router";
+import { type Href, usePathname, useRouter } from "expo-router";
 import React from "react";
-import { useTranslation } from "react-i18next";
-import { InteractionManager, Pressable, Text, View } from "react-native";
+import { InteractionManager, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { isE2E } from "@/src/common/e2e";
-import { Icon } from "@/src/components/Icon";
-import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
-import { palette, sharedStyles as ss } from "@/src/styles";
+import { useModal } from "@/src/components/ModalStore";
+import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
+import {
+    type NavigationTab,
+    isNavigationVisible,
+    navigationTabForPath,
+} from "@/src/components/nav/navigationPolicy";
+import { useRyveAction } from "@/src/components/nav/useRyveAction";
+import { usePublishNavigationClearance } from "@/src/layout/NavigationClearance";
+import { useNavigationMemory } from "@/src/layout/NavigationScroll";
 
-type BottomNavItem = {
-    key: "home" | "analytics" | "settings";
-    icon: React.ComponentProps<typeof Icon>["name"];
-    label: string;
-    href: Href;
-    isActive: boolean;
-    testID: string;
+const tabRoutes: Record<NavigationTab, Href> = {
+    home: "/(app)",
+    dashboard: "/(app)/hosted-dashboard",
+    settings: "/(app)/settings",
 };
 
+/** Single floating shell on all platforms; modal hiding preserves the source for focus restoration. */
 export function AppBottomNav() {
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
+    const path = usePathname();
     const router = useRouter();
-    const pathname = usePathname();
+    const { isOpen } = useModal();
     const insets = useSafeAreaInsets();
-
-    const isHomeActive = pathname === "/" || pathname === "/(app)";
-    const isAnalyticsActive =
-        pathname.startsWith("/hosted-dashboard") ||
-        pathname.startsWith("/(app)/hosted-dashboard");
-    const isSettingsActive =
-        pathname === "/settings" ||
-        pathname === "/(app)/settings" ||
-        pathname === "/account" ||
-        pathname === "/(app)/account";
-
-    const items: BottomNavItem[] = [
-        {
-            key: "home",
-            icon: "home",
-            label: t("HOME_I18N.string"),
-            href: "/(app)",
-            isActive: isHomeActive,
-            testID: "nav-home",
-        },
-        {
-            key: "analytics",
-            icon: "analytics",
-            label: t("DASHBOARD_I18N.string"),
-            href: "/(app)/hosted-dashboard",
-            isActive: isAnalyticsActive,
-            testID: "nav-dashboard",
-        },
-        {
-            key: "settings",
-            icon: "settings",
-            label: t("SETTINGS_I18N.string"),
-            href: "/(app)/settings",
-            isActive: isSettingsActive,
-            testID: "nav-settings",
-        },
-    ];
-
+    const publish = usePublishNavigationClearance();
+    const memory = useNavigationMemory();
+    const { onOpenRyve } = useRyveAction();
+    const visible = isNavigationVisible(path);
+    const [height, setHeight] = React.useState(56);
     React.useEffect(() => {
         let cancelled = false;
         let warmed = false;
         const warm = () => {
-            if (cancelled || warmed) {
-                return;
-            }
+            if (cancelled || warmed) return;
             warmed = true;
             void Promise.allSettled([
                 import("@/src/app/(app)/hosted-dashboard"),
                 import("@/src/app/(app)/settings"),
             ]);
         };
-
-        const task = InteractionManager.runAfterInteractions(() => {
-            if (cancelled) {
-                return;
-            }
-            warm();
-        });
-        const fallbackTimer = setTimeout(warm, 1200);
+        const task = InteractionManager.runAfterInteractions(warm);
+        const timer = setTimeout(warm, 1200);
         return () => {
             cancelled = true;
             task.cancel();
-            clearTimeout(fallbackTimer);
+            clearTimeout(timer);
         };
     }, []);
-
+    React.useEffect(() => {
+        publish(insets.bottom + 16 + (visible ? height + 8 : 0));
+        return () => publish(0);
+    }, [height, insets.bottom, publish, visible]);
+    if (!visible) return null;
+    const activeTab = navigationTabForPath(path);
     return (
         <View
+            pointerEvents={isOpen ? "none" : "box-none"}
+            accessibilityElementsHidden={isOpen}
+            importantForAccessibility={isOpen ? "no-hide-descendants" : "auto"}
             style={{
-                borderTopWidth: 1,
-                borderTopColor: skin.navigationDivider,
-                backgroundColor: skin.background,
-                paddingTop: 8,
-                paddingBottom: Math.max(8, insets.bottom),
-                paddingHorizontal: 8,
+                position: "absolute",
+                left: 0,
+                right: 0,
+                bottom: insets.bottom + 8,
+                opacity: isOpen ? 0 : 1,
             }}
         >
-            <View
-                style={{
-                    width: "100%",
-                    maxWidth: APP_MAX_CONTENT_WIDTH,
-                    alignSelf: "center",
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
+            <FloatingBottomNav
+                activeTab={activeTab}
+                onOpenRyve={onOpenRyve}
+                onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+                onSelectTab={(tab) => {
+                    if (tab === activeTab) {
+                        memory?.scrollToTop.get(path)?.();
+                        return;
+                    }
+                    if (!isE2E())
+                        void Haptics.impactAsync(
+                            Haptics.ImpactFeedbackStyle.Light,
+                        );
+                    router.navigate(memory?.routes.get(tab) ?? tabRoutes[tab]);
                 }}
-            >
-                {items.map((item) => {
-                    const color = item.isActive ? skin.accent : skin.text;
-                    const activeBackgroundColor = item.isActive
-                        ? skin.selectedBackground
-                        : palette.transparent;
-
-                    return (
-                        <Pressable
-                            key={item.key}
-                            testID={item.testID}
-                            accessibilityRole="button"
-                            accessibilityLabel={item.label}
-                            onPress={() => {
-                                if (!item.isActive) {
-                                    if (!isE2E()) {
-                                        void Haptics.impactAsync(
-                                            Haptics.ImpactFeedbackStyle.Light,
-                                        );
-                                    }
-                                    router.replace(item.href);
-                                }
-                            }}
-                            style={{
-                                flex: 1,
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 4,
-                                marginHorizontal: 4,
-                                paddingVertical: 6,
-                                borderRadius: 18,
-                                backgroundColor: activeBackgroundColor,
-                            }}
-                        >
-                            <Icon name={item.icon} size={24} color={color} />
-                            <Text style={[ss.tinyFont, { color }]}>
-                                {item.label}
-                            </Text>
-                        </Pressable>
-                    );
-                })}
-            </View>
+            />
         </View>
     );
 }

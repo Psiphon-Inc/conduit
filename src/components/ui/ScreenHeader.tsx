@@ -1,6 +1,4 @@
-import { type Href } from "expo-router";
-// Use the imperative entrypoint, not the barrel that also loads standard-navigation.
-import { router } from "expo-router/build/imperative-api";
+import { type Href, router } from "expo-router";
 import { type ReactNode } from "react";
 import { Text, View } from "react-native";
 

@@ -128,6 +128,8 @@ import {
     useInproxyRegionalBreakdownByWindow,
     useInproxyStatus,
 } from "@/src/inproxy/hooks";
+import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
+import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 import { palette } from "@/src/styles";
 
 type DashboardStationMode = "hosted" | "local";
@@ -166,6 +168,8 @@ export default function HostedDashboardScreen() {
     }, []);
     const [heavyContentReady, setHeavyContentReady] = React.useState(false);
     const scrollViewRef = React.useRef<ScrollView>(null);
+    const navigationScroll = useNavigationScroll(scrollViewRef);
+    const navigationPadding = useNavigationScrollPadding();
     const [conduitsExpanded, setConduitsExpanded] = React.useState(false);
     const chevronRotation = useSharedValue(0);
     const chevronStyle = useAnimatedStyle(() => ({
@@ -606,10 +610,11 @@ export default function HostedDashboardScreen() {
             <SafeAreaView includeBottomInset={false}>
                 <ScrollView
                     ref={scrollViewRef}
+                    {...navigationScroll}
                     contentContainerStyle={{
                         flexGrow: 1,
                         paddingTop: 16,
-                        paddingBottom: 24,
+                        ...navigationPadding,
                         width: "100%",
                         maxWidth: APP_MAX_CONTENT_WIDTH,
                         alignSelf: "center",
