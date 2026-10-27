@@ -17,7 +17,7 @@
  *
  */
 import type {
-    DashboardBucket,
+    DashboardBucketGrid,
     DashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
 import { hostedStationSeries } from "@/src/hosted/dashboard/dashboardSources";
@@ -52,11 +52,38 @@ export interface DashboardCloudFacts {
         readonly isError: boolean;
         readonly isFetching: boolean;
         readonly error: unknown;
-        /** Receipt time of `data` on this device (TanStack `dataUpdatedAt`). */
+        /**
+         * Receipt time of `data` on this device (TanStack `dataUpdatedAt`).
+         * It is 0 before the first successful fetch, but it is only read
+         * together with `data` for the selected window, which exists only
+         * after a fetch resolved (placeholders from another window are
+         * excluded), so the 0 case is unreachable here.
+         */
         readonly dataUpdatedAt: number;
     };
     readonly window: DashboardWindow;
-    readonly buckets: readonly DashboardBucket[];
+    readonly buckets: DashboardBucketGrid;
+}
+
+let lastSeries: {
+    readonly recent: DashboardRecentData;
+    readonly buckets: DashboardBucketGrid;
+    readonly series: ReturnType<typeof hostedStationSeries>;
+} | null = null;
+
+/** Same recent response and grid → the same series object (stable identity). */
+function seriesFor(
+    recent: DashboardRecentData,
+    buckets: DashboardBucketGrid,
+): ReturnType<typeof hostedStationSeries> {
+    if (lastSeries?.recent !== recent || lastSeries.buckets !== buckets) {
+        lastSeries = {
+            recent,
+            buckets,
+            series: hostedStationSeries(recent, buckets),
+        };
+    }
+    return lastSeries.series;
 }
 
 /**
@@ -80,7 +107,7 @@ export function resolveCloudStats(facts: DashboardCloudFacts): CloudStatsInput {
             ? facts.recent.data
             : null;
     if (recent) {
-        const series = hostedStationSeries(recent, facts.buckets);
+        const series = seriesFor(recent, facts.buckets);
         const generatedAtMs = Date.parse(recent.generatedAt);
         return facts.recent.isError
             ? { kind: "error", series, generatedAtMs }

@@ -238,19 +238,65 @@ export default function HostedDashboardScreen() {
         statsEnabled,
     ]);
 
-    const cloud = resolveCloudInput({
-        initialSessionResolved,
-        cloudOwned,
-        hasHostedSession,
-        provisioning: cloudProvisioning,
-        rememberedSignIn: lastAuthProvider != null,
-        running: cloudRunning,
-        statsEnabled,
-        session: statsSessionQuery,
-        recent: recentQuery,
-        window,
-        buckets,
-    });
+    // Memoised on the facts it reads so `view.body.series` keeps its identity
+    // between unrelated renders (and the chart does not re-plan).
+    const rememberedSignIn = lastAuthProvider != null;
+    const sessionSuccess = statsSessionQuery.isSuccess;
+    const sessionData = statsSessionQuery.data;
+    const sessionError = statsSessionQuery.error;
+    const recentData = recentQuery.data;
+    const recentPlaceholder = recentQuery.isPlaceholderData;
+    const recentIsError = recentQuery.isError;
+    const recentFetching = recentQuery.isFetching;
+    const recentError = recentQuery.error;
+    const recentUpdatedAt = recentQuery.dataUpdatedAt;
+    const cloud = React.useMemo(
+        () =>
+            resolveCloudInput({
+                initialSessionResolved,
+                cloudOwned,
+                hasHostedSession,
+                provisioning: cloudProvisioning,
+                rememberedSignIn,
+                running: cloudRunning,
+                statsEnabled,
+                session: {
+                    isSuccess: sessionSuccess,
+                    data: sessionData,
+                    error: sessionError,
+                },
+                recent: {
+                    data: recentData,
+                    isPlaceholderData: recentPlaceholder,
+                    isError: recentIsError,
+                    isFetching: recentFetching,
+                    error: recentError,
+                    dataUpdatedAt: recentUpdatedAt,
+                },
+                window,
+                buckets,
+            }),
+        [
+            buckets,
+            cloudOwned,
+            cloudProvisioning,
+            cloudRunning,
+            hasHostedSession,
+            initialSessionResolved,
+            recentData,
+            recentError,
+            recentFetching,
+            recentIsError,
+            recentPlaceholder,
+            recentUpdatedAt,
+            rememberedSignIn,
+            sessionData,
+            sessionError,
+            sessionSuccess,
+            statsEnabled,
+            window,
+        ],
+    );
 
     const view =
         station === "this-device"

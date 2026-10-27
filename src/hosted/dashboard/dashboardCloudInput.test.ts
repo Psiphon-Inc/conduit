@@ -173,3 +173,20 @@ test("ready data carries server and receipt times; a failed refresh keeps it as 
     }
     expect(failedRefresh.stats.series?.totalBytes).toBe(300);
 });
+
+test("the same response and grid keep the same series object", () => {
+    const first = resolveCloudInput(OWNED);
+    const again = resolveCloudInput({
+        ...OWNED,
+        recent: { ...OWNED.recent, isFetching: true },
+    });
+    if (
+        first.kind !== "owned" ||
+        again.kind !== "owned" ||
+        first.stats.kind !== "ready" ||
+        again.stats.kind !== "ready"
+    ) {
+        throw new Error("unexpected state");
+    }
+    expect(again.stats.series).toBe(first.stats.series);
+});
