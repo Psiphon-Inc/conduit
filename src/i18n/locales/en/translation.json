@@ -1393,6 +1393,14 @@
         "string": "Your current pairing link will stop working immediately. Anyone who has connected previously will need a new link to connect.",
         "developer_comment": "Body of the confirmation before resetting the pairing link."
     },
+    "PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N": {
+        "string": "Your current pairing link will stop working once your Cloud station restarts with the new one. Anyone who has connected previously will need a new link to connect.",
+        "developer_comment": "Body of the reset confirmation on web, where the link belongs to the Conduit Cloud station: the old link stops only after that station has been updated."
+    },
+    "PAIRING_RESET_CLOUD_NOTE_I18N": {
+        "string": "If you have a Conduit Cloud station, it restarts with the new link too. The old link stops working there once it’s updated.",
+        "developer_comment": "Added to the reset confirmation on a signed-in device: the account's pairing link is shared with its Cloud station, which is updated by the server."
+    },
     "PAIRING_RESET_RESTART_NOTE_I18N": {
         "string": "Your station is on, so it will restart with the new link. Anyone connected right now will be disconnected.",
         "developer_comment": "Added to the reset confirmation when the local station is running: applying a new pairing identity restarts it."

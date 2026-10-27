@@ -1097,6 +1097,12 @@
     "PAIRING_RESET_CONFIRM_BODY_I18N": {
         "string": "‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ʍıʅʅ‬ ‮sʇod‬ ‮ʍoɹʞıuƃ‬ ‮ıɯɯǝpıɐʇǝʅʎ‬. ‮∀uʎouǝ‬ ‮ʍɥo‬ ‮ɥɐs‬ ‮ɔouuǝɔʇǝp‬ ‮dɹǝʌıonsʅʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ɐ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʇo‬ ‮ɔouuǝɔʇ‬."
     },
+    "PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ʍıʅʅ‬ ‮sʇod‬ ‮ʍoɹʞıuƃ‬ ‮ouɔǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ɹǝsʇɐɹʇs‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ouǝ‬. ‮∀uʎouǝ‬ ‮ʍɥo‬ ‮ɥɐs‬ ‮ɔouuǝɔʇǝp‬ ‮dɹǝʌıonsʅʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ɐ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʇo‬ ‮ɔouuǝɔʇ‬."
+    },
+    "PAIRING_RESET_CLOUD_NOTE_I18N": {
+        "string": "‮Iɟ‬ ‮ʎon‬ ‮ɥɐʌǝ‬ ‮ɐ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬, ‮ıʇ‬ ‮ɹǝsʇɐɹʇs‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʇoo‬. ‮⊥ɥǝ‬ ‮oʅp‬ ‮ʅıuʞ‬ ‮sʇods‬ ‮ʍoɹʞıuƃ‬ ‮ʇɥǝɹǝ‬ ‮ouɔǝ‬ ‮ıʇ‬’‮s‬ ‮ndpɐʇǝp‬."
+    },
     "PAIRING_RESET_RESTART_NOTE_I18N": {
         "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬, ‮so‬ ‮ıʇ‬ ‮ʍıʅʅ‬ ‮ɹǝsʇɐɹʇ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ʅıuʞ‬. ‮∀uʎouǝ‬ ‮ɔouuǝɔʇǝp‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮pısɔouuǝɔʇǝp‬."
     },

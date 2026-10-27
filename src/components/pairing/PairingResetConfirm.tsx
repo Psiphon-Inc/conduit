@@ -31,6 +31,7 @@ import { useInproxyStatus } from "@/src/inproxy/hooks";
 import {
     type PersonalPairingResetAttempt,
     PersonalPairingResetError,
+    type PersonalPairingResetScope,
     createPersonalPairingResetAttempt,
 } from "@/src/pairing/reset";
 
@@ -55,6 +56,31 @@ export function pairingResetFailureKey(error: unknown): string {
 }
 
 /**
+ * Confirm body for what the reset actually changes. A device-only reset stops
+ * the old link at once (Figma copy); the hosted account's Cloud station only
+ * stops serving it once the server has restarted it with the new ID, and a
+ * running local station restarts (the consent for that restart).
+ */
+export function pairingResetConfirmBody(
+    t: (key: string) => string,
+    scope: PersonalPairingResetScope,
+    stationRunning: boolean,
+): string {
+    const parts = [
+        t(
+            scope === "account"
+                ? "PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N.string"
+                : "PAIRING_RESET_CONFIRM_BODY_I18N.string",
+        ),
+    ];
+    if (scope === "device-and-account")
+        parts.push(t("PAIRING_RESET_CLOUD_NOTE_I18N.string"));
+    if (scope !== "account" && stationRunning)
+        parts.push(t("PAIRING_RESET_RESTART_NOTE_I18N.string"));
+    return parts.join("\n\n");
+}
+
+/**
  * Reset confirm (Figma `1440:8737`, set `1427:9582`): the destructive
  * confirm — nondismissible, scrim/Escape/Back ignored, Cancel focused first,
  * 400 ms minimum loading, Cancel hidden and duplicates blocked while pending,
@@ -65,29 +91,26 @@ export function pairingResetFailureKey(error: unknown): string {
  */
 function PairingResetConfirmModal({
     source,
+    scope,
     attempt,
     reset,
     onSucceeded,
 }: {
     readonly source: ModalSourceRect | null;
+    readonly scope: PersonalPairingResetScope;
     readonly attempt: PersonalPairingResetAttempt;
     readonly reset: (attempt: PersonalPairingResetAttempt) => Promise<void>;
     readonly onSucceeded: () => void;
 }) {
     const { t } = useTranslation();
     const { data: status } = useInproxyStatus();
-    const body = t("PAIRING_RESET_CONFIRM_BODY_I18N.string");
     return (
         <AccountConfirmModal
             testID="pairing-reset-dialog"
             confirmTestID="pairing-reset-confirm"
             cancelTestID={PAIRING_RESET_CANCEL_TEST_ID}
             title={t("PAIRING_RESET_CONFIRM_TITLE_I18N.string")}
-            body={
-                status === "RUNNING"
-                    ? `${body}\n\n${t("PAIRING_RESET_RESTART_NOTE_I18N.string")}`
-                    : body
-            }
+            body={pairingResetConfirmBody(t, scope, status === "RUNNING")}
             confirmLabel={t("PAIRING_RESET_LINK_I18N.string")}
             confirmVariant="danger"
             source={source}
@@ -102,14 +125,18 @@ function PairingResetConfirmModal({
 export function usePairingResetConfirmation({
     reset,
     onSucceeded,
+    scope,
 }: {
     readonly reset: (attempt: PersonalPairingResetAttempt) => Promise<void>;
     readonly onSucceeded: () => void;
+    readonly scope: PersonalPairingResetScope;
 }): { readonly confirmReset: (sourceNode: View | null) => void } {
     const { openModal, isOpen } = useModal();
     const opening = React.useRef(false);
     const latest = React.useRef({ reset, onSucceeded });
-    latest.current = { reset, onSucceeded };
+    React.useLayoutEffect(() => {
+        latest.current = { reset, onSucceeded };
+    });
 
     const confirmReset = React.useCallback(
         (sourceNode: View | null) => {
@@ -120,6 +147,7 @@ export function usePairingResetConfirmation({
                     openModal(
                         <PairingResetConfirmModal
                             source={source}
+                            scope={scope}
                             // One attempt per dialog: retries replay, not re-roll.
                             attempt={createPersonalPairingResetAttempt(
                                 randomBytes,
@@ -137,7 +165,7 @@ export function usePairingResetConfirmation({
                     opening.current = false;
                 });
         },
-        [isOpen, openModal],
+        [isOpen, openModal, scope],
     );
     return { confirmReset };
 }

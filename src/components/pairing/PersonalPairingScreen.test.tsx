@@ -33,6 +33,7 @@ import en from "@/src/i18n/locales/en/translation.json";
 import {
     type PersonalPairingResetAttempt,
     PersonalPairingResetError,
+    type PersonalPairingResetScope,
 } from "@/src/pairing/reset";
 
 jest.mock("expo-clipboard", () => ({
@@ -92,6 +93,7 @@ async function advance(ms: number) {
 interface Props {
     readonly personalCompartmentId: string | null;
     readonly canReset: boolean;
+    readonly resetScope?: PersonalPairingResetScope;
     readonly reset: (attempt: PersonalPairingResetAttempt) => Promise<void>;
 }
 
@@ -105,7 +107,11 @@ async function mount(props: Props, status: string = "STOPPED") {
         <QueryClientProvider client={client}>
             <ToastProvider>
                 <ModalProvider>
-                    <PersonalPairingScreen wrapperBaseUrl={null} {...next} />
+                    <PersonalPairingScreen
+                        wrapperBaseUrl={null}
+                        resetScope="device"
+                        {...next}
+                    />
                     <ModalHost />
                 </ModalProvider>
             </ToastProvider>
@@ -347,3 +353,47 @@ test("Cancel closes without resetting; a stopped station has no restart note", a
         await h.dispose();
     }
 });
+
+test.each([
+    [
+        "device-and-account",
+        "RUNNING",
+        [
+            en.PAIRING_RESET_CONFIRM_BODY_I18N.string,
+            en.PAIRING_RESET_CLOUD_NOTE_I18N.string,
+            en.PAIRING_RESET_RESTART_NOTE_I18N.string,
+        ],
+    ],
+    [
+        "device-and-account",
+        "STOPPED",
+        [
+            en.PAIRING_RESET_CONFIRM_BODY_I18N.string,
+            en.PAIRING_RESET_CLOUD_NOTE_I18N.string,
+        ],
+    ],
+    // Hosted only: the old link stops once the Cloud station is updated, not immediately.
+    ["account", "UNKNOWN", [en.PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N.string]],
+] as const)(
+    "the %s confirm body says what the reset changes (%s)",
+    async (resetScope, status, parts) => {
+        const h = await mount(
+            {
+                personalCompartmentId: OLD,
+                canReset: true,
+                resetScope,
+                reset: async () => {},
+            },
+            status,
+        );
+        try {
+            await act(async () =>
+                pressable(h.renderer, "pairing-page-reset").props.onPress(),
+            );
+            await advance(650);
+            expect(texts(h.renderer)).toContain(parts.join("\n\n"));
+        } finally {
+            await h.dispose();
+        }
+    },
+);

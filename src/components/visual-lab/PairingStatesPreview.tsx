@@ -57,6 +57,7 @@ interface PairingLabParams {
     readonly reset: ResetOutcome;
     readonly running: boolean;
     readonly wrapper: boolean;
+    readonly scope: "device" | "device-and-account" | "account";
 }
 
 function readParams(): PairingLabParams {
@@ -77,6 +78,11 @@ function readParams(): PairingLabParams {
             "succeed",
         ),
         running: search.get("pairingRunning") === "1",
+        scope: pick(
+            "pairingScope",
+            ["device", "device-and-account", "account"] as const,
+            "device",
+        ),
         wrapper: search.get("pairingWrapper") === "1",
     };
 }
@@ -156,6 +162,7 @@ function PairingLabContent({ params }: { readonly params: PairingLabParams }) {
                         params.wrapper ? LAB_WRAPPER_BASE_URL : null
                     }
                     canReset={id != null}
+                    resetScope={params.scope}
                     reset={reset}
                 />
             </ScrollView>

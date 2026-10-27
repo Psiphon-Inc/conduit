@@ -47,7 +47,7 @@ export function PairingHeader({ title }: { readonly title: string }) {
                 {...interaction}
                 testID="pairing-back"
                 accessibilityRole="button"
-                accessibilityLabel={t("ACCOUNT_BACK_ACCESSIBILITY_I18N.string")}
+                accessibilityLabel={t("PAIRING_BACK_ACCESSIBILITY_I18N.string")}
                 onPress={() => {
                     if (router.canGoBack()) router.back();
                     else router.replace(SETTINGS_HREF);

@@ -25,6 +25,7 @@ export function PersonalPairingPage() {
         personalCompartmentId,
         personalPairingWrapperBaseUrl,
         canResetPersonalPairingLink,
+        personalPairingResetScope,
         resetPersonalPairingLink,
     } = useConduitActions();
     return (
@@ -32,6 +33,7 @@ export function PersonalPairingPage() {
             personalCompartmentId={personalCompartmentId}
             wrapperBaseUrl={personalPairingWrapperBaseUrl}
             canReset={canResetPersonalPairingLink}
+            resetScope={personalPairingResetScope}
             reset={resetPersonalPairingLink}
         />
     );

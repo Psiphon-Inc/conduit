@@ -40,6 +40,10 @@ const TEXT = {
         "Your current pairing link will stop working immediately. Anyone who has connected previously will need a new link to connect.",
     restartNote:
         "Your station is on, so it will restart with the new link. Anyone connected right now will be disconnected.",
+    cloudNote:
+        "If you have a Conduit Cloud station, it restarts with the new link too. The old link stops working there once it’s updated.",
+    accountBody:
+        "Your current pairing link will stop working once your Cloud station restarts with the new one. Anyone who has connected previously will need a new link to connect.",
     failed: "Your link wasn’t reset. Check your connection and try again.",
     unconfirmed:
         "Your new link isn’t confirmed yet, so the old one may still work. Try again in a moment.",
@@ -515,6 +519,36 @@ try {
         });
         await lab.context.close();
     }
+    // --- Confirm copy per reset scope (signed-in device, hosted only) ------
+    for (const [scope, running, expected] of [
+        [
+            "device-and-account",
+            "1",
+            `${TEXT.confirmTitle} ${TEXT.confirmBody} ${TEXT.cloudNote} ${TEXT.restartNote}`,
+        ],
+        ["account", "0", `${TEXT.confirmTitle} ${TEXT.accountBody}`],
+    ]) {
+        for (const skin of SKINS) {
+            const lab = await labPage(browser, {
+                width: 390,
+                skin,
+                params: { pairingScope: scope, pairingRunning: running },
+            });
+            await openConfirm(lab.page);
+            assert.equal(await dialogBody(lab.page), expected, `${scope} body`);
+            await apca(
+                lab.page,
+                '[data-testid="pairing-reset-dialog"]',
+                `confirm-${scope}-390-${skin}`,
+            );
+            await lab.page.screenshot({
+                path: join(output, `confirm-${scope}-390-${skin}.png`),
+            });
+            await lab.context.close();
+        }
+    }
+    console.log("PASS: confirm copy per reset scope");
+
     const wrapper = await labPage(browser, {
         width: 390,
         skin: "current",

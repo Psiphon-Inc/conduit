@@ -35,7 +35,10 @@ import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { Button } from "@/src/components/ui/Button";
 import { useToast } from "@/src/components/ui/Toast";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
-import type { PersonalPairingResetAttempt } from "@/src/pairing/reset";
+import type {
+    PersonalPairingResetAttempt,
+    PersonalPairingResetScope,
+} from "@/src/pairing/reset";
 import { previewPairingLink } from "@/src/pairing/token";
 
 /**
@@ -50,11 +53,13 @@ export function PersonalPairingScreen({
     personalCompartmentId,
     wrapperBaseUrl,
     canReset,
+    resetScope,
     reset,
 }: {
     readonly personalCompartmentId: string | null;
     readonly wrapperBaseUrl: string | null;
     readonly canReset: boolean;
+    readonly resetScope: PersonalPairingResetScope;
     readonly reset: (attempt: PersonalPairingResetAttempt) => Promise<void>;
 }) {
     const { t } = useTranslation();
@@ -66,6 +71,7 @@ export function PersonalPairingScreen({
     const resetButton = React.useRef<View>(null);
     const { confirmReset } = usePairingResetConfirmation({
         reset,
+        scope: resetScope,
         onSucceeded: () => {
             setResetDone(true);
             showToast(t("PAIRING_RESET_DONE_TOAST_I18N.string"));
