@@ -20,12 +20,19 @@ interface ToastAction {
     readonly label: string;
     readonly onPress: () => void;
 }
+/**
+ * `success` (default) confirms a completed action with ✓; `error` reports a
+ * failure the spec routes to a toast (e.g. diagnostics), with an alert glyph
+ * in the opaque danger token and an assertive announcement.
+ */
+export type ToastTone = "success" | "error";
 interface ToastActions {
     readonly showToast: (
         message: string,
         options?: {
             readonly durationMs?: number;
             readonly action?: ToastAction;
+            readonly tone?: ToastTone;
         },
     ) => void;
     readonly dismissToast: () => void;
@@ -61,6 +68,7 @@ export function ToastProvider({
         duration: number;
         sequence: number;
         action?: ToastAction;
+        tone: ToastTone;
     } | null>(null);
     const [exiting, setExiting] = React.useState(false);
     const sequence = React.useRef(0);
@@ -78,6 +86,7 @@ export function ToastProvider({
                 duration,
                 sequence: ++sequence.current,
                 action: options?.action,
+                tone: options?.tone ?? "success",
             });
         },
         [],
@@ -99,6 +108,22 @@ export function ToastProvider({
             animation.stop();
         };
     }, [toast, dismissToast, progress]);
+    // Moving between the root host and a modal's layer (web) remounts the
+    // toast view; Animated stops a value once its last view detaches, which
+    // could freeze a toast shown just as a modal closes at opacity 0. Resume
+    // the entrance whenever the host changes under a visible toast.
+    const latestToast = React.useRef({ toast, exiting });
+    latestToast.current = { toast, exiting };
+    React.useEffect(() => {
+        if (!latestToast.current.toast || latestToast.current.exiting) return;
+        const animation = Animated.timing(progress, {
+            toValue: 1,
+            duration: 200,
+            useNativeDriver: Platform.OS !== "web",
+        });
+        animation.start();
+        return () => animation.stop();
+    }, [target, progress]);
     React.useEffect(() => {
         if (!exiting || !toast) return;
         const animation = Animated.timing(progress, {
@@ -142,6 +167,17 @@ export function ToastProvider({
                                 <Animated.View
                                     key={toast.sequence}
                                     testID="toast-message"
+                                    // Errors interrupt; confirmations wait politely.
+                                    role={
+                                        toast.tone === "error"
+                                            ? "alert"
+                                            : undefined
+                                    }
+                                    accessibilityLiveRegion={
+                                        toast.tone === "error"
+                                            ? "assertive"
+                                            : undefined
+                                    }
                                     style={{
                                         opacity: progress,
                                         transform: reduced
@@ -171,15 +207,46 @@ export function ToastProvider({
                                         gap: 10,
                                     }}
                                 >
-                                    <Text
-                                        accessible={false}
-                                        style={{
-                                            color: skin.text,
-                                            fontSize: 20,
-                                        }}
-                                    >
-                                        ✓
-                                    </Text>
+                                    {toast.tone === "error" ? (
+                                        <View
+                                            testID="toast-error-glyph"
+                                            accessible={false}
+                                            importantForAccessibility="no-hide-descendants"
+                                            style={{
+                                                width: 22,
+                                                height: 22,
+                                                borderRadius: 11,
+                                                borderWidth: 2,
+                                                borderColor:
+                                                    skin.home.errorText,
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                            }}
+                                        >
+                                            <Text
+                                                accessible={false}
+                                                style={{
+                                                    color: skin.home.errorText,
+                                                    fontFamily: "JuraBold",
+                                                    fontSize: 14,
+                                                    lineHeight: 16,
+                                                }}
+                                            >
+                                                !
+                                            </Text>
+                                        </View>
+                                    ) : (
+                                        <Text
+                                            testID="toast-success-glyph"
+                                            accessible={false}
+                                            style={{
+                                                color: skin.text,
+                                                fontSize: 20,
+                                            }}
+                                        >
+                                            ✓
+                                        </Text>
+                                    )}
                                     <Text
                                         style={[
                                             sharedStyles.mediumBodyFont,

@@ -496,3 +496,62 @@ test.each([true, false])(
             expect(router.replace).toHaveBeenCalledWith("/settings");
     },
 );
+
+test.each(["current", "classic-dark"] as const)(
+    "error toasts show an alert glyph in the danger token and announce assertively in %s; success stays the default",
+    async (skinId) => {
+        jest.useFakeTimers();
+        function Actions() {
+            const { showToast } = useToast();
+            return (
+                <>
+                    <Button label="Ok" onPress={() => showToast("Saved")} />
+                    <Button
+                        label="Fail"
+                        onPress={() =>
+                            showToast("Couldn’t send", {
+                                tone: "error",
+                                action: {
+                                    label: "Try again",
+                                    onPress: () => {},
+                                },
+                            })
+                        }
+                    />
+                </>
+            );
+        }
+        const renderer = await render(
+            <AppSkinPreview skinId={skinId}>
+                <ToastProvider>
+                    <Actions />
+                </ToastProvider>
+            </AppSkinPreview>,
+        );
+        const message = () =>
+            renderer.root.findAll(
+                (node) =>
+                    node.props.testID === "toast-message" &&
+                    typeof node.type === "string",
+            )[0] ??
+            renderer.root.findAll(
+                (node) => node.props.testID === "toast-message",
+            )[0];
+        const has = (testID: string) =>
+            renderer.root.findAll((node) => node.props.testID === testID)
+                .length > 0;
+        await act(async () => controls(renderer)[0].props.onPress());
+        expect(has("toast-success-glyph")).toBe(true);
+        expect(has("toast-error-glyph")).toBe(false);
+        expect(message().props.role).toBeUndefined();
+        await act(async () => controls(renderer)[1].props.onPress());
+        expect(has("toast-error-glyph")).toBe(true);
+        expect(has("toast-success-glyph")).toBe(false);
+        expect(message().props.role).toBe("alert");
+        expect(message().props.accessibilityLiveRegion).toBe("assertive");
+        const glyph = renderer.root
+            .findAllByType(Text)
+            .find((node) => node.props.children === "!");
+        expect(glyph?.props.style.color).toBe(APP_SKINS[skinId].home.errorText);
+    },
+);
