@@ -21,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { formatBytes } from "@/src/common/formatters";
 import { DashboardChart } from "@/src/components/dashboard/DashboardChart";
 import { DashboardCrossfade } from "@/src/components/dashboard/DashboardCrossfade";
 import {
@@ -38,6 +37,7 @@ import {
     type DashboardMetric,
     type DashboardWindow,
     type LocalCalendar,
+    formatDashboardBytes,
     seriesStats,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
@@ -160,10 +160,20 @@ function DataSharedSection(props: DashboardContentProps) {
     const { t } = useTranslation();
     const { view, window, metric } = props;
     const period = t(PERIOD_KEYS[window]);
-    const [totalValue, totalUnit] =
+    const total =
         view.totalBytes === null
-            ? [PLACEHOLDER, ""]
-            : splitBytes(view.totalBytes);
+            ? null
+            : formatDashboardBytes(view.totalBytes, props.locale);
+    const totalValue = total?.value ?? PLACEHOLDER;
+    const totalUnit = total?.unit ?? "";
+    const totalLabel = total
+        ? `${total.value} ${total.unit} · ${period}`
+        : t(
+              view.body.kind === "error"
+                  ? "DASHBOARD_TOTAL_UNAVAILABLE_ACCESSIBILITY_I18N.string"
+                  : "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N.string",
+              { period },
+          );
     return (
         <View style={{ gap: 8 }}>
             <DashboardSectionHeading>
@@ -173,7 +183,7 @@ function DataSharedSection(props: DashboardContentProps) {
                 <View
                     testID="dash-total"
                     accessible
-                    accessibilityLabel={`${totalValue} ${totalUnit} · ${period}`}
+                    accessibilityLabel={totalLabel}
                     style={{
                         flexDirection: "row",
                         alignItems: "baseline",
@@ -603,13 +613,6 @@ function YourConduitsSection({
     );
 }
 
-/** Splits "1.24 GB" into the large number and its unit. */
-function splitBytes(bytes: number): [string, string] {
-    const formatted = formatBytes(bytes, { precision: "fixed", maxUnit: "GB" });
-    const space = formatted.lastIndexOf(" ");
-    return [formatted.slice(0, space), formatted.slice(space + 1)];
-}
-
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 function statusText(
@@ -657,10 +660,13 @@ function chartSummary(
 ): string {
     const personal = seriesStats(series.personal);
     const publicStats = seriesStats(series.public);
-    const format = (value: number) =>
-        metric === "data"
-            ? formatBytes(value, { precision: "fixed", maxUnit: "GB" })
-            : new Intl.NumberFormat(locale).format(Math.round(value));
+    const format = (value: number) => {
+        if (metric === "connected") {
+            return new Intl.NumberFormat(locale).format(Math.round(value));
+        }
+        const bytes = formatDashboardBytes(value, locale);
+        return `${bytes.value} ${bytes.unit}`;
+    };
     const pick = (stats: ReturnType<typeof seriesStats>) =>
         metric === "data" ? stats.total : stats.peak;
     const summary = t(

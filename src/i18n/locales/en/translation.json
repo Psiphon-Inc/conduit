@@ -347,6 +347,14 @@
         "string": "{{unit}} · {{period}}",
         "developer_comment": "Unit and period shown after the large Dashboard total number, e.g. 'GB · last 30 days'."
     },
+    "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N": {
+        "string": "Data shared, {{period}}: loading",
+        "developer_comment": "Screen reader label for the Dashboard total while it loads."
+    },
+    "DASHBOARD_TOTAL_UNAVAILABLE_ACCESSIBILITY_I18N": {
+        "string": "Data shared, {{period}}: not available",
+        "developer_comment": "Screen reader label for the Dashboard total when its data could not be loaded."
+    },
     "DASHBOARD_WINDOW_SELECTOR_I18N": {
         "string": "Period",
         "developer_comment": "Accessible name of the Dashboard selector for 48 hours, 7 days or 30 days."
@@ -464,12 +472,12 @@
         "developer_comment": "Dashboard explanation in a web browser, which cannot run a Conduit station."
     },
     "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
-        "string": "Sign in to see your Cloud station",
-        "developer_comment": "Dashboard title when the user is signed out but previously used Conduit Cloud."
+        "string": "Sign in to Conduit Cloud",
+        "developer_comment": "Dashboard title when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
     },
     "DASHBOARD_SIGNED_OUT_BODY_I18N": {
-        "string": "You’re signed out. Sign in to see your Cloud station’s activity.",
-        "developer_comment": "Dashboard explanation when the user is signed out but previously used Conduit Cloud."
+        "string": "You’re signed out. Sign in again to see your account and any Cloud station.",
+        "developer_comment": "Dashboard explanation when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
     },
     "DASHBOARD_SIGN_IN_I18N": {
         "string": "Sign in",

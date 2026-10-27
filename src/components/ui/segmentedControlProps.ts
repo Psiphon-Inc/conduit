@@ -41,12 +41,5 @@ export const SEGMENTED_CONTROL_GEOMETRY: Readonly<
 export const SEGMENTED_CONTROL_PADDING = 3;
 export const SEGMENTED_CONTROL_BORDER = 1;
 export const SEGMENTED_CONTROL_SLIDE_MS = 200;
+/** Minimum option width/height; a control is at least `44 × options + 8` wide. */
 export const SEGMENTED_CONTROL_MIN_HIT = 44;
-
-/** Vertical hit-slop that grows the visual track to the minimum target. */
-export function segmentedControlHitSlop(size: SegmentedControlSize): number {
-    const { height } = SEGMENTED_CONTROL_GEOMETRY[size];
-    const inner =
-        height - 2 * (SEGMENTED_CONTROL_PADDING + SEGMENTED_CONTROL_BORDER);
-    return Math.max(0, Math.ceil((SEGMENTED_CONTROL_MIN_HIT - inner) / 2));
-}

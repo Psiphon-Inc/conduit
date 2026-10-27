@@ -308,6 +308,12 @@
     "DASHBOARD_TOTAL_SUFFIX_I18N": {
         "string": "{{unit}} · {{period}}"
     },
+    "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N": {
+        "string": "‮pɐʇɐ‬ ‮sɥɐɹǝp‬, {{period}}: ‮ʅoɐpıuƃ‬"
+    },
+    "DASHBOARD_TOTAL_UNAVAILABLE_ACCESSIBILITY_I18N": {
+        "string": "‮pɐʇɐ‬ ‮sɥɐɹǝp‬, {{period}}: ‮uoʇ‬ ‮ɐʌɐıʅɐqʅǝ‬"
+    },
     "DASHBOARD_WINDOW_SELECTOR_I18N": {
         "string": "‮Ԁǝɹıop‬"
     },
@@ -396,10 +402,10 @@
         "string": "‮∀‬ ‮qɹoʍsǝɹ‬ ‮ɔɐu‬’‮ʇ‬ ‮ɹnu‬ ‮ɐ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬, ‮so‬ ‮ʇɥǝɹǝ‬’‮s‬ ‮uo‬ ‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮ɐɔʇıʌıʇʎ‬ ‮ɥǝɹǝ‬. ‮Ↄʅonp‬ ‮ɐɔʇıʌıʇʎ‬ ‮sɥoʍs‬ ‮nupǝɹ‬ ‮Ↄʅonp‬."
     },
     "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
-        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬"
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
     },
     "DASHBOARD_SIGNED_OUT_BODY_I18N": {
-        "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬. ‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬’‮s‬ ‮ɐɔʇıʌıʇʎ‬."
+        "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬. ‮Sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ɐuʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬."
     },
     "DASHBOARD_SIGN_IN_I18N": {
         "string": "‮Sıƃu‬ ‮ıu‬"

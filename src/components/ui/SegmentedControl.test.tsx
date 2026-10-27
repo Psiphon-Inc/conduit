@@ -8,7 +8,6 @@ import { SegmentedControl } from "@/src/components/ui/SegmentedControl";
 import {
     SEGMENTED_CONTROL_GEOMETRY,
     SEGMENTED_CONTROL_SLIDE_MS,
-    segmentedControlHitSlop,
 } from "@/src/components/ui/segmentedControlProps";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -162,7 +161,6 @@ test("radios expose state, test IDs and 44pt targets at both sizes", async () =>
         });
         const visualHeight = SEGMENTED_CONTROL_GEOMETRY[size].height;
         expect(visualHeight).toBe(size === "small" ? 32 : 40);
-        expect(segmentedControlHitSlop(size)).toBe(size === "small" ? 10 : 6);
     }
     expect(changes).toEqual(["7d", "7d"]);
 });
