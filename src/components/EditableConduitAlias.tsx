@@ -33,19 +33,15 @@ import {
     useAppAppearance,
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
+import { persistConduitAlias } from "@/src/common/conduitAlias";
 import {
     MAX_NICKNAME_LENGTH,
     countRunes,
     isValidNickname,
     normalizeNickname,
 } from "@/src/common/precis";
-import * as secureStorage from "@/src/common/secureStorage";
 import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
-import {
-    QUERYKEY_CONDUIT_NAME,
-    SECURESTORE_CONDUIT_NAME_KEY,
-} from "@/src/constants";
 import { useConduitName } from "@/src/hooks";
 import {
     useHostedExperienceActions,
@@ -58,7 +54,9 @@ import { palette } from "@/src/styles";
  * A shared editable conduit alias field backed by SecureStore.
  * Tapping opens a modal (pushed onto the modal stack) with a text input.
  * Normalizes input per PRECIS RFC 8266 and validates before persisting.
- * Used in HostedConduitModal, PersonalPairingShareModal, and ConduitSettings.
+ * Used by the Home pairing modal when the name is missing or invalid; the
+ * Settings › Station name page is the regular rename path. Both persist
+ * through `persistConduitAlias`.
  */
 export function EditableConduitAlias({
     fallbackName,
@@ -171,20 +169,14 @@ function ConduitNameEditorModal({
     const runeCount = countRunes(normalizeNickname(draft, true));
 
     const persistMutation = useMutation({
-        mutationFn: async (name: string) => {
-            if (authPhase === "authenticated") {
-                return updateAccountAlias(name);
-            }
-
-            await secureStorage.setItemAsync(
-                SECURESTORE_CONDUIT_NAME_KEY,
-                name,
-            );
-            return name;
-        },
-        onSuccess: (result) => {
-            const alias = typeof result === "string" ? result : result.alias;
-            queryClient.setQueryData([QUERYKEY_CONDUIT_NAME], alias);
+        // Shared single alias writer (also used by the Station name page).
+        mutationFn: async (name: string) =>
+            persistConduitAlias(name, {
+                queryClient,
+                updateAccountAlias:
+                    authPhase === "authenticated" ? updateAccountAlias : null,
+            }),
+        onSuccess: () => {
             playSound("successConfirm", { haptic: false });
         },
         onError: (error) => {

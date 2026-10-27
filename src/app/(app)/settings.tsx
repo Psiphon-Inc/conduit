@@ -16,34 +16,21 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams } from "expo-router";
-import { View, useWindowDimensions } from "react-native";
+import { View } from "react-native";
 
-import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { ConduitSettings } from "@/src/components/ConduitSettings";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
+import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 
 export default function SettingsScreen() {
-    const { skin } = useAppAppearance();
-    const win = useWindowDimensions();
     // Home's Quiet hours row opens the existing working schedule controls.
     const { section } = useLocalSearchParams<{ section?: string }>();
 
     return (
         <View style={{ flex: 1 }}>
-            <LinearGradient
-                style={{
-                    position: "absolute",
-                    width: win.width,
-                    height: win.height,
-                }}
-                start={{ x: 0, y: 1 }}
-                end={{ x: 0, y: 0 }}
-                colors={skin.screenGradient}
-                locations={[0.08, 0.19, 0.33, 0.78]}
-            />
+            <SettingsBackdrop />
             <SafeAreaView includeBottomInset={false}>
                 <View
                     style={{

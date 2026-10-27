@@ -1428,5 +1428,89 @@
     "HOSTED_CLOUD_ON_TOAST_I18N": {
         "string": "Conduit Cloud is on",
         "developer_comment": "Toast after a Conduit Cloud purchase completed successfully."
+    },
+    "SETTINGS_GENERAL_I18N": {
+        "string": "General",
+        "developer_comment": "Settings group heading for station name, account, appearance and sound."
+    },
+    "SETTINGS_NETWORK_I18N": {
+        "string": "Network",
+        "developer_comment": "Settings group heading for Personal Pairing and Rewards."
+    },
+    "SETTINGS_SUPPORT_I18N": {
+        "string": "Support",
+        "developer_comment": "Settings group heading for More Info and Send Diagnostic."
+    },
+    "SETTINGS_LEGAL_I18N": {
+        "string": "Legal",
+        "developer_comment": "Settings group heading for the privacy policy and terms of use."
+    },
+    "SETTINGS_BACK_ACCESSIBILITY_I18N": {
+        "string": "Back to Settings",
+        "developer_comment": "Accessible label for the back row at the top of a Settings sub-page."
+    },
+    "SETTINGS_STATION_NAME_I18N": {
+        "string": "Station name",
+        "developer_comment": "Settings row and page title for the name of the user's Conduit station."
+    },
+    "STATION_NAME_FIELD_LABEL_I18N": {
+        "string": "Name",
+        "developer_comment": "Label above the text field on the Station name page."
+    },
+    "STATION_NAME_HELPER_I18N": {
+        "string": "Saved when you leave this page.",
+        "developer_comment": "Helper under the Station name field: there is no Save button; the name is saved when the user goes back."
+    },
+    "STATION_NAME_CLEAR_I18N": {
+        "string": "Clear name",
+        "developer_comment": "Accessible label for the button that clears the Station name field."
+    },
+    "STATION_NAME_EMPTY_HINT_I18N": {
+        "string": "Leave empty to use “{{fallback}}”.",
+        "developer_comment": "Hint while the Station name field is empty; fallback is the default name."
+    },
+    "STATION_NAME_KEPT_I18N": {
+        "string": "This name can’t be used, so your current name will be kept.",
+        "developer_comment": "Shown on the Station name page when the typed name is invalid; leaving the page keeps the previous name."
+    },
+    "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
+        "string": "Your Conduit Cloud account needs a station name, so your current name will be kept.",
+        "developer_comment": "Shown on the Station name page when a signed-in user empties the field."
+    },
+    "SETTINGS_LOCAL_STATION_DESCRIPTION_I18N": {
+        "string": "Quiet hours and the limits this device uses",
+        "developer_comment": "Secondary text of the Station settings disclosure in Settings (Android)."
+    },
+    "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
+        "string": "Send diagnostic info?",
+        "developer_comment": "Title of the confirmation before sending diagnostic logs to Psiphon."
+    },
+    "DIAGNOSTICS_CONFIRM_BODY_I18N": {
+        "string": "This sends technical logs from this device to Psiphon to help fix problems. It doesn’t include what people do online.",
+        "developer_comment": "Body of the diagnostic info confirmation."
+    },
+    "DIAGNOSTICS_SEND_I18N": {
+        "string": "Send",
+        "developer_comment": "Confirm button that sends diagnostic info."
+    },
+    "DIAGNOSTICS_SENT_I18N": {
+        "string": "Diagnostic info sent",
+        "developer_comment": "Toast after the diagnostic upload actually completed."
+    },
+    "DIAGNOSTICS_QUEUED_I18N": {
+        "string": "Diagnostic info will be sent automatically",
+        "developer_comment": "Toast when the diagnostic upload is scheduled but has not completed yet (for example while offline)."
+    },
+    "DIAGNOSTICS_FAILED_I18N": {
+        "string": "Couldn’t send diagnostic info",
+        "developer_comment": "Toast when sending diagnostic info failed; it offers Try again."
+    },
+    "DIAGNOSTICS_UNAVAILABLE_I18N": {
+        "string": "Diagnostic info can’t be sent from this device",
+        "developer_comment": "Toast when this platform cannot send diagnostic info."
+    },
+    "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
+        "string": "Available in the Conduit Android app",
+        "developer_comment": "Secondary text of the Send Diagnostic row on the web, where diagnostics cannot be sent."
     }
 }

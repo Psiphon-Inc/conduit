@@ -1123,5 +1123,68 @@
     },
     "HOSTED_CLOUD_ON_TOAST_I18N": {
         "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ıs‬ ‮ou‬"
+    },
+    "SETTINGS_GENERAL_I18N": {
+        "string": "‮פǝuǝɹɐʅ‬"
+    },
+    "SETTINGS_NETWORK_I18N": {
+        "string": "‮Nǝʇʍoɹʞ‬"
+    },
+    "SETTINGS_SUPPORT_I18N": {
+        "string": "‮Snddoɹʇ‬"
+    },
+    "SETTINGS_LEGAL_I18N": {
+        "string": "‮˥ǝƃɐʅ‬"
+    },
+    "SETTINGS_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "SETTINGS_STATION_NAME_I18N": {
+        "string": "‮Sʇɐʇıou‬ ‮uɐɯǝ‬"
+    },
+    "STATION_NAME_FIELD_LABEL_I18N": {
+        "string": "‮Nɐɯǝ‬"
+    },
+    "STATION_NAME_HELPER_I18N": {
+        "string": "‮Sɐʌǝp‬ ‮ʍɥǝu‬ ‮ʎon‬ ‮ʅǝɐʌǝ‬ ‮ʇɥıs‬ ‮dɐƃǝ‬."
+    },
+    "STATION_NAME_CLEAR_I18N": {
+        "string": "‮Ↄʅǝɐɹ‬ ‮uɐɯǝ‬"
+    },
+    "STATION_NAME_EMPTY_HINT_I18N": {
+        "string": "‮˥ǝɐʌǝ‬ ‮ǝɯdʇʎ‬ ‮ʇo‬ ‮nsǝ‬ “{{fallback}}”."
+    },
+    "STATION_NAME_KEPT_I18N": {
+        "string": "‮⊥ɥıs‬ ‮uɐɯǝ‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮nsǝp‬, ‮so‬ ‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮uɐɯǝ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮ʞǝdʇ‬."
+    },
+    "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
+        "string": "‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɐɔɔonuʇ‬ ‮uǝǝps‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮uɐɯǝ‬, ‮so‬ ‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮uɐɯǝ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮ʞǝdʇ‬."
+    },
+    "SETTINGS_LOCAL_STATION_DESCRIPTION_I18N": {
+        "string": "‮Ònıǝʇ‬ ‮ɥonɹs‬ ‮ɐup‬ ‮ʇɥǝ‬ ‮ʅıɯıʇs‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬ ‮nsǝs‬"
+    },
+    "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
+        "string": "‮Sǝup‬ ‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬?"
+    },
+    "DIAGNOSTICS_CONFIRM_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮sǝups‬ ‮ʇǝɔɥuıɔɐʅ‬ ‮ʅoƃs‬ ‮ɟɹoɯ‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬ ‮ʇo‬ ‮Ԁsıdɥou‬ ‮ʇo‬ ‮ɥǝʅd‬ ‮ɟıx‬ ‮dɹoqʅǝɯs‬. ‮Iʇ‬ ‮poǝsu‬’‮ʇ‬ ‮ıuɔʅnpǝ‬ ‮ʍɥɐʇ‬ ‮dǝodʅǝ‬ ‮po‬ ‮ouʅıuǝ‬."
+    },
+    "DIAGNOSTICS_SEND_I18N": {
+        "string": "‮Sǝup‬"
+    },
+    "DIAGNOSTICS_SENT_I18N": {
+        "string": "‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬ ‮sǝuʇ‬"
+    },
+    "DIAGNOSTICS_QUEUED_I18N": {
+        "string": "‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮sǝuʇ‬ ‮ɐnʇoɯɐʇıɔɐʅʅʎ‬"
+    },
+    "DIAGNOSTICS_FAILED_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮sǝup‬ ‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬"
+    },
+    "DIAGNOSTICS_UNAVAILABLE_I18N": {
+        "string": "‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮sǝuʇ‬ ‮ɟɹoɯ‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬"
+    },
+    "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
+        "string": "‮∀ʌɐıʅɐqʅǝ‬ ‮ıu‬ ‮ʇɥǝ‬ ‮Ↄoupnıʇ‬ ‮∀upɹoıp‬ ‮ɐdd‬"
     }
 }

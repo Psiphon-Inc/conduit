@@ -17,54 +17,62 @@
  *
  */
 import * as Haptics from "expo-haptics";
-import { Image as ExpoImage } from "expo-image";
-import * as Linking from "expo-linking";
-import type { Href } from "expo-router";
 import { useRouter } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, Switch, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import {
     GestureHandlerRootView,
     ScrollView,
 } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import {
     SharedValue,
     useDerivedValue,
     useSharedValue,
-    withTiming,
 } from "react-native-reanimated";
 
 import {
     useAppAppearance,
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
-import { SkinPicker } from "@/src/appearance/SkinPicker";
 import { MBToBytes, bytesToMB } from "@/src/common/utils";
 import { AnimatedText } from "@/src/components/AnimatedText";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { DropdownSection } from "@/src/components/DropdownSection";
-import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
-import { GitHash } from "@/src/components/GitHash";
 import { Icon } from "@/src/components/Icon";
 import { ReducedUsageWindow } from "@/src/components/ReducedUsageWindow";
 import { RestartConfirmation } from "@/src/components/RestartConfirmation";
 import { RuntimeSettingsErrorBanner } from "@/src/components/RuntimeSettingsErrorBanner";
-import { RyveCallToAction } from "@/src/components/RyveCallToAction";
+import { resolveThisDeviceNotice } from "@/src/components/home/ThisDeviceSection";
+import { useDiagnosticsAction } from "@/src/components/settings/DiagnosticsConfirmModal";
+import {
+    SettingsCaption,
+    SettingsGroup,
+    SettingsRow,
+    SettingsTitle,
+} from "@/src/components/settings/SettingsRows";
+import {
+    AccountRow,
+    AppearanceRow,
+    LegalRows,
+    PersonalPairingRow,
+    RewardsRow,
+    SettingsVersion,
+    SoundEffectsRow,
+    StationNameRow,
+} from "@/src/components/settings/SettingsSections";
+import { MORE_INFO_HREF } from "@/src/components/settings/settingsRoutes";
+import { Button } from "@/src/components/ui/Button";
 import {
     APPLE_STANDARD_EULA_URL,
     INPROXY_MAX_CLIENTS_MAX,
     INPROXY_MAX_CLIENTS_TOTAL_MAX,
     INPROXY_MAX_MBPS_PER_PEER_MAX,
     INPROXY_MIN_PERSONAL_CLIENTS,
-    PRIVACY_POLICY_URL,
     TERMS_OF_USE_URL,
 } from "@/src/constants";
-import { useConduitName } from "@/src/hooks";
 import { useInproxyContext } from "@/src/inproxy/context";
-import { useInproxyStatus } from "@/src/inproxy/hooks";
 import {
     DEFAULT_REDUCED_END_INDEX,
     DEFAULT_REDUCED_START_INDEX,
@@ -78,19 +86,16 @@ import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import { InproxyParameters } from "@/src/inproxy/types";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
-import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
-import { palette } from "@/src/styles";
 
 // ---------------------------------------------------------------------------
-// LocalConduitSettingsCard — expandable card for phone-hosted conduit (Android)
+// LocalStationSection — This Device › Station settings (Android). Home's This
+// Device card owns the everyday limits; this keeps the working Quiet hours
+// path (Home's Quiet hours row opens `?section=quiet-hours`) until .
 // ---------------------------------------------------------------------------
 
-const SETTINGS_HORIZONTAL_PADDING = 16;
-
-function LocalConduitSettingsCard({
+function LocalStationSection({
     expanded,
     setExpanded,
-    isRunning,
     inproxyParameters,
     stagedParameters,
     displayTotalMBps,
@@ -113,10 +118,10 @@ function LocalConduitSettingsCard({
     disableReducedWindow,
     showReducedSelector,
     onReducedTimesChange,
+    footer,
 }: {
     expanded: boolean;
     setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
-    isRunning: boolean;
     inproxyParameters: InproxyParameters;
     stagedParameters: RuntimeSettingsValues;
     displayTotalMBps: SharedValue<string>;
@@ -139,13 +144,13 @@ function LocalConduitSettingsCard({
     disableReducedWindow: () => void;
     showReducedSelector: boolean;
     onReducedTimesChange: () => void;
+    /** Notices and the Save action for staged changes. */
+    footer: React.ReactNode;
 }) {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
 
-    const statusLabel = isRunning ? "ON" : "OFF";
-    const statusColor = isRunning ? palette.peach : skin.text;
     const expandedLineItemStyle = [
         ss.paddedHorizontal,
         ss.row,
@@ -154,65 +159,64 @@ function LocalConduitSettingsCard({
     ];
 
     return (
-        <View
-            style={[
-                ss.greyBorderBottom,
-                ss.padded,
-                {
-                    minHeight: 60,
-                    paddingHorizontal: SETTINGS_HORIZONTAL_PADDING,
-                },
-            ]}
+        <SettingsGroup
+            heading={t("HOME_THIS_DEVICE_I18N.string")}
+            testID="settings-local-station"
         >
-            <View style={[ss.column, { gap: 2 }]}>
+            <View>
                 <Pressable
                     testID="settings-local-expand"
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded }}
+                    aria-expanded={expanded}
+                    accessibilityLabel={`${t("HOME_STATION_SETTINGS_I18N.string")}, ${t("SETTINGS_LOCAL_STATION_DESCRIPTION_I18N.string")}`}
                     onPress={() => setExpanded((v) => !v)}
                     style={{
+                        minHeight: 72,
+                        paddingVertical: 8,
+                        paddingLeft: 4,
+                        paddingRight: 8,
                         flexDirection: "row",
-                        justifyContent: "space-between",
                         alignItems: "center",
-                        minHeight: 40,
+                        gap: 11,
                     }}
                 >
-                    <Text style={[ss.bodyFont, ss.blackText]}>
-                        Local Station
-                    </Text>
-                    <View
-                        style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 6,
-                        }}
-                    >
+                    <View style={{ flex: 1, gap: 1 }}>
                         <Text
-                            style={[
-                                ss.bodyFont,
-                                {
-                                    color: statusColor,
-                                    textShadowColor: isRunning
-                                        ? palette.peach
-                                        : "transparent",
-                                    textShadowOffset: { width: 0, height: 0 },
-                                    textShadowRadius: isRunning ? 8 : 0,
-                                },
-                            ]}
-                        >
-                            {statusLabel}
-                        </Text>
-                        <View
                             style={{
-                                transform: [
-                                    { rotate: expanded ? "180deg" : "0deg" },
-                                ],
+                                fontFamily: "JuraMedium",
+                                fontSize: 16,
+                                lineHeight: 24,
+                                color: skin.home.text,
                             }}
                         >
-                            <Icon
-                                name="chevron-down"
-                                color={skin.text}
-                                size={16}
-                            />
-                        </View>
+                            {t("HOME_STATION_SETTINGS_I18N.string")}
+                        </Text>
+                        <Text
+                            style={{
+                                fontFamily: "JuraMedium",
+                                fontSize: 14,
+                                lineHeight: 20,
+                                color: skin.home.secondaryText,
+                            }}
+                        >
+                            {t(
+                                "SETTINGS_LOCAL_STATION_DESCRIPTION_I18N.string",
+                            )}
+                        </Text>
+                    </View>
+                    <View
+                        style={{
+                            transform: [
+                                { rotate: expanded ? "180deg" : "0deg" },
+                            ],
+                        }}
+                    >
+                        <Icon
+                            name="chevron-down"
+                            color={skin.home.secondaryText}
+                            size={16}
+                        />
                     </View>
                 </Pressable>
 
@@ -245,9 +249,8 @@ function LocalConduitSettingsCard({
                         <Text
                             style={[
                                 ss.bodyFont,
-                                ss.blackText,
                                 {
-                                    opacity: 0.7,
+                                    color: skin.home.secondaryText,
                                     marginTop: 4,
                                     marginBottom: 2,
                                     paddingHorizontal: 10,
@@ -264,7 +267,7 @@ function LocalConduitSettingsCard({
                                 style={[
                                     ss.bodyFont,
                                     {
-                                        color: palette.red,
+                                        color: skin.home.errorText,
                                         marginTop: 4,
                                         marginBottom: 6,
                                         paddingHorizontal: 10,
@@ -332,27 +335,34 @@ function LocalConduitSettingsCard({
                             disableReducedWindow={disableReducedWindow}
                             showSelector={showReducedSelector}
                         />
+                        {footer}
                     </DropdownSection>
                 ) : null}
             </View>
-        </View>
+        </SettingsGroup>
     );
 }
 
 // ---------------------------------------------------------------------------
-// ConduitSettings — main settings screen
+// ConduitSettings — Settings tab (, S12; Figma `1406:20860`)
 // ---------------------------------------------------------------------------
 
+/**
+ * Settings tab root (native): General (Station name, Account, Appearance,
+ * Sound effects), Network (Personal Pairing → page, Rewards → shared
+ * Ryve action), This Device › Station settings (Android; Quiet hours until
+ * ), Support (More Info, Send Diagnostic action), Legal, version. Rows are
+ * 56/72 glass-card rows in opaque Home tokens. See `.opencode/api/settings.md`.
+ */
 export function ConduitSettings({
     inline = false,
     initialSection = null,
 }: {
     inline?: boolean;
-    /** `quiet-hours` opens Local Station so its reduced-usage window is visible. */
+    /** `quiet-hours` opens and scrolls to This Device › Station settings. */
     initialSection?: "quiet-hours" | null;
 }) {
     const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
     const { t } = useTranslation();
     const router = useRouter();
 
@@ -363,45 +373,24 @@ export function ConduitSettings({
     } = useInproxyContext();
     const { owner: runtimeSettings, state: runtimeState } =
         useInproxyRuntimeSettings();
-    const { data: inproxyStatus } = useInproxyStatus();
-    const { data: conduitName } = useConduitName();
-    const soundEnabled = useSoundEnabled();
     const showLocalConduitSettings = Platform.OS !== "ios";
-    const {
-        openPersonalPairingModal,
-        openRyveClaimModal,
-        isPersonalPairingPreparing,
-        isPersonalPairingShareReady,
-        hostedRyveClaim,
-    } = useConduitActions();
+    const showDiagnostics = Platform.OS !== "ios";
+    const { isPersonalPairingPreparing, isPersonalPairingShareReady } =
+        useConduitActions();
     const showPersonalPairingSettingsAction =
         Platform.OS !== "ios" || isPersonalPairingShareReady;
-    const hostedRewardsLabel =
-        Platform.OS === "android"
-            ? t("HOSTED_REWARDS_I18N.string")
-            : t("REWARDS_I18N.string");
-    const localRewardsLabel = t("LOCAL_REWARDS_I18N.string");
     const termsOfUseUrl =
         Platform.OS === "ios" ? APPLE_STANDARD_EULA_URL : TERMS_OF_USE_URL;
+    const openDiagnostics = useDiagnosticsAction(sendFeedback);
+    const diagnosticsRow = React.useRef<View>(null);
 
     const hasStagedChanges = runtimeState.dirty || runtimeState.error !== null;
     const [localSettingsExpanded, setLocalSettingsExpanded] = React.useState(
         initialSection === "quiet-hours",
     );
     const [showReducedSelector, setShowReducedSelector] = React.useState(false);
-    const [showDiagnosticThanks, setShowDiagnosticThanks] =
-        React.useState(false);
-    const localStationIsRunning = inproxyStatus === "RUNNING";
-    const settingsPaddedStyle = [
-        ss.padded,
-        { paddingHorizontal: SETTINGS_HORIZONTAL_PADDING },
-    ];
-    const settingsLineItemStyle = [
-        ss.padded,
-        ss.row,
-        ss.height60,
-        { paddingHorizontal: SETTINGS_HORIZONTAL_PADDING },
-    ];
+    const localSectionY = React.useRef<number | null>(null);
+    const pendingSectionScroll = React.useRef(initialSection === "quiet-hours");
 
     const storedReducedStart = inproxyParameters.reducedStartTime
         ? convertUtcTimeToLocal(inproxyParameters.reducedStartTime)
@@ -431,20 +420,6 @@ export function ConduitSettings({
     const [reducedTimeError, setReducedTimeError] = React.useState<
         null | "format" | "range"
     >(null);
-
-    React.useEffect(() => {
-        if (!showDiagnosticThanks) {
-            return;
-        }
-
-        const timeoutId = setTimeout(() => {
-            setShowDiagnosticThanks(false);
-        }, 5000);
-
-        return () => {
-            clearTimeout(timeoutId);
-        };
-    }, [showDiagnosticThanks]);
 
     const reducedTimePattern = React.useMemo(
         () => /^([01]\d|2[0-3]):([0-5]\d)$/,
@@ -498,19 +473,6 @@ export function ConduitSettings({
     const displayTotalMBps = useDerivedValue(() => {
         return `${(modifiedMaxPeers.value + modifiedMaxPersonalPeers.value) * modifiedMaxMBps.value} MB/s`;
     });
-    const applyChangesNoteOpacity = useSharedValue(0);
-    React.useEffect(() => {
-        applyChangesNoteOpacity.value = hasStagedChanges
-            ? withTiming(1, { duration: 500 })
-            : 0;
-    }, [hasStagedChanges, applyChangesNoteOpacity]);
-
-    const applyChangesNoteStyle = useAnimatedStyle(() => {
-        return {
-            opacity: applyChangesNoteOpacity.value,
-        };
-    });
-
     function syncRuntimePreview() {
         // Shared values are rendering mirrors only; the provider-scoped owner owns the edit.
         const desired = runtimeSettings.getSnapshot().desired;
@@ -682,75 +644,6 @@ export function ConduitSettings({
         runtimeSettings.release();
     }
 
-    function onSendDiagnosticPress() {
-        void sendFeedback();
-        setShowDiagnosticThanks(true);
-    }
-
-    function onSoundEnabledToggle(enabled: boolean) {
-        void setSoundEnabled(enabled);
-        if (enabled) {
-            // Audible sample of the new setting.
-            playSound("successConfirm");
-        }
-    }
-
-    function renderSettingsAction({
-        icon,
-        label,
-        subtitle,
-        onPress,
-        disabled = false,
-        testID,
-    }: {
-        icon: React.ReactNode;
-        label: string;
-        subtitle?: string;
-        onPress: () => void;
-        disabled?: boolean;
-        testID?: string;
-    }) {
-        return (
-            <Pressable
-                testID={testID}
-                onPress={onPress}
-                disabled={disabled}
-                style={[
-                    ...settingsLineItemStyle,
-                    ss.justifySpaceBetween,
-                    {
-                        flexDirection: "row",
-                        alignItems: "center",
-                        opacity: disabled ? 0.65 : 1,
-                    },
-                ]}
-            >
-                <View style={[ss.row, ss.alignCenter, ss.flex, { gap: 10 }]}>
-                    {icon}
-                    <View style={[ss.column, ss.flex, { gap: 4 }]}>
-                        <Text style={[ss.bodyFont, ss.blackText]}>{label}</Text>
-                        {subtitle ? (
-                            <Text
-                                style={[
-                                    ss.tinyFont,
-                                    ss.blackText,
-                                    { opacity: 0.7 },
-                                ]}
-                            >
-                                {subtitle}
-                            </Text>
-                        ) : null}
-                    </View>
-                </View>
-                <Icon
-                    name="chevron-right"
-                    color={disabled ? palette.lightGrey : skin.text}
-                    size={16}
-                />
-            </Pressable>
-        );
-    }
-
     const scrollRef = React.useRef<ScrollView>(null);
     const navigationScroll = useNavigationScroll(scrollRef, inline);
     const navigationPadding = useNavigationScrollPadding();
@@ -760,6 +653,22 @@ export function ConduitSettings({
         runtimeState.ready &&
         runtimeState.phase !== "applying" &&
         isLocalPersonalPairingReady;
+
+    React.useEffect(() => {
+        if (initialSection !== "quiet-hours") return;
+        pendingSectionScroll.current = true;
+        if (localSectionY.current !== null) scrollToLocalSection();
+    }, [initialSection]);
+
+    function scrollToLocalSection() {
+        if (!pendingSectionScroll.current || localSectionY.current === null)
+            return;
+        pendingSectionScroll.current = false;
+        scrollRef.current?.scrollTo({
+            y: Math.max(0, localSectionY.current - 8),
+            animated: false,
+        });
+    }
 
     if (
         runtimeState.phase === "confirming" ||
@@ -780,353 +689,157 @@ export function ConduitSettings({
         );
     }
 
-    return (
-        <View style={[ss.flex]}>
-            {/* Header */}
-            <View
-                style={[
-                    ...settingsPaddedStyle,
-                    ss.greyBorderBottom,
-                    ss.row,
-                    ss.alignCenter,
-                    ss.justifySpaceBetween,
-                ]}
-            >
-                <Text
-                    style={[
-                        ss.blackText,
-                        ss.extraLargeFont,
-                        { fontFamily: "JuraBold" },
-                    ]}
-                >
-                    {t("SETTINGS_I18N.string")}
-                </Text>
-
-                <View style={[ss.row, ss.alignCenter, { gap: 12 }]}>
-                    {showLocalConduitSettings ? (
-                        <Animated.View
-                            style={[
-                                ss.row,
-                                ss.alignCenter,
-                                applyChangesNoteStyle,
-                            ]}
-                        >
-                            <Pressable
-                                testID="settings-save"
-                                onPress={() => void onSavePress()}
-                                disabled={!canSaveChanges}
-                                style={({ pressed }) => [
-                                    ss.rounded10,
-                                    {
-                                        backgroundColor: hasStagedChanges
-                                            ? skin.strongSurface
-                                            : "transparent",
-                                        opacity:
-                                            canSaveChanges && pressed
-                                                ? 0.85
-                                                : hasStagedChanges &&
-                                                    combinedPeersLimitExceeded
-                                                  ? 0.4
-                                                  : 1,
-                                        paddingHorizontal: hasStagedChanges
-                                            ? 12
-                                            : 0,
-                                        paddingVertical: hasStagedChanges
-                                            ? 7
-                                            : 0,
-                                    },
-                                ]}
-                            >
-                                {hasStagedChanges ? (
-                                    <Text
-                                        style={[
-                                            ss.bodyFont,
-                                            {
-                                                color: palette.white,
-                                            },
-                                        ]}
-                                    >
-                                        {t("SAVE_I18N.string")}
-                                    </Text>
-                                ) : null}
-                            </Pressable>
-                        </Animated.View>
-                    ) : null}
-
-                    {/* Close button removed — use bottom navigation */}
-                </View>
-            </View>
-
-            {/* Scrollable body */}
-            {showLocalConduitSettings ? (
-                <RuntimeSettingsErrorBanner
-                    error={runtimeState.error}
-                    onReload={() => runtimeSettings.reload()}
+    const nextStartPending =
+        resolveThisDeviceNotice(runtimeState) === "next-start";
+    const localFooter = (
+        <View style={{ gap: 8, padding: 12 }}>
+            <RuntimeSettingsErrorBanner
+                error={runtimeState.error}
+                onReload={() => runtimeSettings.reload()}
+            />
+            {nextStartPending ? (
+                <SettingsCaption
+                    testID="settings-next-start"
+                    text={t("HOME_NEXT_START_SETTINGS_I18N.string")}
                 />
             ) : null}
+            {hasStagedChanges ? (
+                <Button
+                    testID="settings-save"
+                    label={t("SAVE_I18N.string")}
+                    disabled={!canSaveChanges}
+                    onPress={() => void onSavePress()}
+                />
+            ) : null}
+        </View>
+    );
+
+    return (
+        <View style={[ss.flex]}>
             <GestureHandlerRootView>
                 <ScrollView
                     {...navigationScroll}
                     contentContainerStyle={{
                         width: "100%",
                         flexGrow: 1,
+                        paddingHorizontal: 16,
+                        paddingTop: 8,
+                        gap: 20,
                         ...(inline ? navigationPadding : {}),
                     }}
                     ref={scrollRef}
                 >
-                    {/* Editable name */}
-                    <View
-                        style={[
-                            ...settingsPaddedStyle,
-                            { minHeight: 60, justifyContent: "center" },
-                        ]}
+                    <SettingsTitle title={t("SETTINGS_I18N.string")} />
+
+                    <SettingsGroup
+                        heading={t("SETTINGS_GENERAL_I18N.string")}
+                        testID="settings-general"
                     >
-                        <EditableConduitAlias
-                            fallbackName={t("CONDUIT_STATION_I18N.string")}
-                            fontSize={18}
-                            labelBackground={skin.surface}
-                        />
-                    </View>
+                        <StationNameRow />
+                        <AccountRow />
+                        <AppearanceRow />
+                        <SoundEffectsRow />
+                    </SettingsGroup>
 
-                    {/* Local conduit settings (Android only) */}
-                    {showLocalConduitSettings ? (
-                        <LocalConduitSettingsCard
-                            expanded={localSettingsExpanded}
-                            setExpanded={setLocalSettingsExpanded}
-                            isRunning={localStationIsRunning}
-                            inproxyParameters={inproxyParameters}
-                            stagedParameters={runtimeState.desired}
-                            onReducedTimesChange={stageReducedTimes}
-                            displayTotalMBps={displayTotalMBps}
-                            reducedExpanded={reducedExpanded}
-                            setReducedExpanded={setReducedExpanded}
-                            reducedTimeError={reducedTimeError}
-                            reducedStartIndex={reducedStartIndex}
-                            reducedEndIndex={reducedEndIndex}
-                            reducedEnabled={reducedEnabled}
-                            modifiedReducedStartTime={modifiedReducedStartTime}
-                            modifiedReducedEndTime={modifiedReducedEndTime}
-                            combinedPeersLimitExceeded={
-                                combinedPeersLimitExceeded
-                            }
-                            updateMaxClients={updateInproxyMaxClients}
-                            updateMaxPersonalClients={
-                                updateInproxyMaxPersonalClients
-                            }
-                            updateLimitBytesPerSecond={
-                                updateInproxyLimitBytesPerSecond
-                            }
-                            updateReducedMaxClients={updateReducedMaxClients}
-                            updateReducedLimitBytesPerSecond={
-                                updateReducedLimitBytesPerSecond
-                            }
-                            scrollRef={scrollRef}
-                            ensureReducedWindowDefaults={
-                                ensureReducedWindowDefaults
-                            }
-                            disableReducedWindow={disableReducedWindow}
-                            showReducedSelector={showReducedSelector}
-                        />
-                    ) : null}
-
-                    {/* Personal Pairing */}
-                    {showPersonalPairingSettingsAction
-                        ? renderSettingsAction({
-                              icon: (
-                                  <ExpoImage
-                                      source={require("@/assets/images/icons/p2p_24px.svg")}
-                                      tintColor={skin.text}
-                                      style={{ width: 20, height: 20 }}
-                                      contentFit="contain"
-                                  />
-                              ),
-                              label: t("SETTINGS_PERSONAL_PAIRING_I18N.string"),
-                              subtitle: isPersonalPairingPreparing
-                                  ? t("PREPARING_PERSONAL_PAIRING_I18N.string")
-                                  : t(
-                                        "SETTINGS_PERSONAL_PAIRING_DESCRIPTION_I18N.string",
-                                    ),
-                              onPress: () => openPersonalPairingModal(),
-                          })
-                        : null}
-
-                    {/* Claim hosted rewards */}
-                    {hostedRyveClaim
-                        ? renderSettingsAction({
-                              icon: (
-                                  <ExpoImage
-                                      source={require("@/assets/images/icons/ryve.svg")}
-                                      tintColor={skin.text}
-                                      style={{ width: 20, height: 20 }}
-                                      contentFit="contain"
-                                  />
-                              ),
-                              label: hostedRewardsLabel,
-                              subtitle: t("CLAIM_REWARDS_IN_RYVE_I18N.string"),
-                              onPress: () =>
-                                  openRyveClaimModal(
-                                      hostedRyveClaim,
-                                      conduitName,
-                                  ),
-                          })
-                        : null}
-
-                    {/* Claim local rewards (Android only) */}
-                    {Platform.OS === "android" ? (
-                        <RyveCallToAction
-                            triggerLabel={localRewardsLabel}
-                            renderTrigger={(onPress) =>
-                                renderSettingsAction({
-                                    icon: (
-                                        <ExpoImage
-                                            source={require("@/assets/images/icons/ryve.svg")}
-                                            tintColor={skin.text}
-                                            style={{ width: 20, height: 20 }}
-                                            contentFit="contain"
-                                        />
-                                    ),
-                                    label: localRewardsLabel,
-                                    subtitle: t(
-                                        "CLAIM_REWARDS_IN_RYVE_I18N.string",
-                                    ),
-                                    onPress,
-                                })
-                            }
-                        />
-                    ) : null}
-
-                    {renderSettingsAction({
-                        icon: (
-                            <ExpoImage
-                                source={require("@/assets/images/icons/account.svg")}
-                                tintColor={skin.text}
-                                style={{ width: 20, height: 20 }}
-                                contentFit="contain"
+                    <SettingsGroup
+                        heading={t("SETTINGS_NETWORK_I18N.string")}
+                        testID="settings-network"
+                    >
+                        {showPersonalPairingSettingsAction ? (
+                            <PersonalPairingRow
+                                preparing={isPersonalPairingPreparing}
                             />
-                        ),
-                        label: t("ACCOUNT_I18N.string"),
-                        subtitle: t("ACCOUNT_SETTINGS_DESCRIPTION_I18N.string"),
-                        onPress: () => router.push("/(app)/account" as Href),
-                        testID: "settings-account",
-                    })}
+                        ) : null}
+                        <RewardsRow
+                            divider={showPersonalPairingSettingsAction}
+                        />
+                    </SettingsGroup>
 
-                    <SkinPicker />
-                    {/* Sound effects toggle */}
-                    <View
-                        style={[
-                            ...settingsLineItemStyle,
-                            ss.justifySpaceBetween,
-                            {
-                                flexDirection: "row",
-                                alignItems: "center",
-                            },
-                        ]}
-                    >
-                        <View style={[ss.row, ss.alignCenter, { gap: 10 }]}>
-                            <Icon name="speaker" color={skin.text} size={20} />
-                            <Text style={[ss.bodyFont, ss.blackText]}>
-                                {t("SETTINGS_SOUND_EFFECTS_I18N.string")}
-                            </Text>
+                    {showLocalConduitSettings ? (
+                        <View
+                            onLayout={(event) => {
+                                localSectionY.current =
+                                    event.nativeEvent.layout.y;
+                                scrollToLocalSection();
+                            }}
+                        >
+                            <LocalStationSection
+                                expanded={localSettingsExpanded}
+                                setExpanded={setLocalSettingsExpanded}
+                                inproxyParameters={inproxyParameters}
+                                stagedParameters={runtimeState.desired}
+                                onReducedTimesChange={stageReducedTimes}
+                                displayTotalMBps={displayTotalMBps}
+                                reducedExpanded={reducedExpanded}
+                                setReducedExpanded={setReducedExpanded}
+                                reducedTimeError={reducedTimeError}
+                                reducedStartIndex={reducedStartIndex}
+                                reducedEndIndex={reducedEndIndex}
+                                reducedEnabled={reducedEnabled}
+                                modifiedReducedStartTime={
+                                    modifiedReducedStartTime
+                                }
+                                modifiedReducedEndTime={modifiedReducedEndTime}
+                                combinedPeersLimitExceeded={
+                                    combinedPeersLimitExceeded
+                                }
+                                updateMaxClients={updateInproxyMaxClients}
+                                updateMaxPersonalClients={
+                                    updateInproxyMaxPersonalClients
+                                }
+                                updateLimitBytesPerSecond={
+                                    updateInproxyLimitBytesPerSecond
+                                }
+                                updateReducedMaxClients={
+                                    updateReducedMaxClients
+                                }
+                                updateReducedLimitBytesPerSecond={
+                                    updateReducedLimitBytesPerSecond
+                                }
+                                scrollRef={scrollRef}
+                                ensureReducedWindowDefaults={
+                                    ensureReducedWindowDefaults
+                                }
+                                disableReducedWindow={disableReducedWindow}
+                                showReducedSelector={showReducedSelector}
+                                footer={localFooter}
+                            />
                         </View>
-                        <Switch
-                            testID="settings-sound-toggle"
-                            value={soundEnabled}
-                            onValueChange={onSoundEnabledToggle}
-                            trackColor={{ true: skin.switchActiveTrack }}
-                            thumbColor={palette.white}
-                        />
-                    </View>
+                    ) : null}
 
-                    {renderSettingsAction({
-                        icon: (
-                            <Icon name="question" color={skin.text} size={20} />
-                        ),
-                        label: t("MORE_INFO_I18N.string"),
-                        onPress: () => router.push("/(app)/onboarding"),
-                        testID: "settings-more-info",
-                    })}
-
-                    {Platform.OS !== "ios"
-                        ? renderSettingsAction({
-                              icon: (
-                                  <Icon
-                                      name="send"
-                                      color={skin.text}
-                                      size={20}
-                                  />
-                              ),
-                              label: showDiagnosticThanks
-                                  ? t("SENT_THANK_YOU_I18N.string")
-                                  : t("SEND_DIAGNOSTIC_I18N.string"),
-                              onPress: onSendDiagnosticPress,
-                              disabled: showDiagnosticThanks,
-                              testID: "settings-diagnostic",
-                          })
-                        : null}
-
-                    {/* Legal */}
-                    <View
-                        style={[
-                            ...settingsPaddedStyle,
-                            ss.row,
-                            ss.alignCenter,
-                            {
-                                gap: 6,
-                                marginTop: 20,
-                                paddingVertical: 0,
-                            },
-                        ]}
+                    <SettingsGroup
+                        heading={t("SETTINGS_SUPPORT_I18N.string")}
+                        testID="settings-support"
                     >
-                        <View
-                            style={{
-                                width: 12,
-                                height: 1,
-                                backgroundColor: "rgba(0, 0, 0, 0.32)",
-                            }}
+                        <SettingsRow
+                            testID="settings-more-info"
+                            icon="more-info"
+                            label={t("MORE_INFO_I18N.string")}
+                            chevron
+                            onPress={() => router.push(MORE_INFO_HREF)}
                         />
-                        <Text style={[ss.tinyFont, ss.lightGreyText]}>
-                            {t("LEGAL_I18N.string")}
-                        </Text>
-                        <View
-                            style={{
-                                flex: 1,
-                                height: 1,
-                                backgroundColor: "rgba(0, 0, 0, 0.32)",
-                            }}
-                        />
-                    </View>
+                        {showDiagnostics ? (
+                            <SettingsRow
+                                ref={diagnosticsRow}
+                                testID="settings-diagnostic"
+                                icon="send"
+                                label={t("SEND_DIAGNOSTIC_I18N.string")}
+                                divider
+                                onPress={() =>
+                                    openDiagnostics(diagnosticsRow.current)
+                                }
+                            />
+                        ) : null}
+                    </SettingsGroup>
 
-                    {renderSettingsAction({
-                        icon: (
-                            <Icon name="shield" color={skin.text} size={20} />
-                        ),
-                        label: t("PRIVACY_POLICY_I18N.string"),
-                        onPress: () => void Linking.openURL(PRIVACY_POLICY_URL),
-                    })}
-
-                    {renderSettingsAction({
-                        icon: (
-                            <Icon name="notepad" color={skin.text} size={20} />
-                        ),
-                        label: t("TERMS_OF_USE_I18N.string"),
-                        onPress: () => void Linking.openURL(termsOfUseUrl),
-                    })}
-
-                    <View style={{ flexGrow: 1, minHeight: 30 }} />
-
-                    {/* App version */}
-                    <View
-                        style={[
-                            ...settingsPaddedStyle,
-                            {
-                                alignItems: "flex-end",
-                                paddingTop: 20,
-                                paddingBottom: 16,
-                            },
-                        ]}
+                    <SettingsGroup
+                        heading={t("SETTINGS_LEGAL_I18N.string")}
+                        testID="settings-legal"
                     >
-                        <GitHash />
-                    </View>
+                        <LegalRows termsOfUseUrl={termsOfUseUrl} />
+                    </SettingsGroup>
+
+                    <SettingsVersion />
                 </ScrollView>
             </GestureHandlerRootView>
         </View>

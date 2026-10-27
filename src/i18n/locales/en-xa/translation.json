@@ -1123,5 +1123,68 @@
     },
     "HOSTED_CLOUD_ON_TOAST_I18N": {
         "string": "Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ īīş ǿǿƞ"
+    },
+    "SETTINGS_GENERAL_I18N": {
+        "string": "Ɠḗḗƞḗḗřȧȧŀ"
+    },
+    "SETTINGS_NETWORK_I18N": {
+        "string": "Ƞḗḗŧẇǿǿřķ"
+    },
+    "SETTINGS_SUPPORT_I18N": {
+        "string": "Şŭŭƥƥǿǿřŧ"
+    },
+    "SETTINGS_LEGAL_I18N": {
+        "string": "Ŀḗḗɠȧȧŀ"
+    },
+    "SETTINGS_BACK_ACCESSIBILITY_I18N": {
+        "string": "Ɓȧȧƈķ ŧǿǿ Şḗḗŧŧīīƞɠş"
+    },
+    "SETTINGS_STATION_NAME_I18N": {
+        "string": "Şŧȧȧŧīīǿǿƞ ƞȧȧḿḗḗ"
+    },
+    "STATION_NAME_FIELD_LABEL_I18N": {
+        "string": "Ƞȧȧḿḗḗ"
+    },
+    "STATION_NAME_HELPER_I18N": {
+        "string": "Şȧȧṽḗḗḓ ẇħḗḗƞ ẏǿǿŭŭ ŀḗḗȧȧṽḗḗ ŧħīīş ƥȧȧɠḗḗ."
+    },
+    "STATION_NAME_CLEAR_I18N": {
+        "string": "Ƈŀḗḗȧȧř ƞȧȧḿḗḗ"
+    },
+    "STATION_NAME_EMPTY_HINT_I18N": {
+        "string": "Ŀḗḗȧȧṽḗḗ ḗḗḿƥŧẏ ŧǿǿ ŭŭşḗḗ “{{fallback}}”."
+    },
+    "STATION_NAME_KEPT_I18N": {
+        "string": "Ŧħīīş ƞȧȧḿḗḗ ƈȧȧƞ’ŧ ƀḗḗ ŭŭşḗḗḓ, şǿǿ ẏǿǿŭŭř ƈŭŭřřḗḗƞŧ ƞȧȧḿḗḗ ẇīīŀŀ ƀḗḗ ķḗḗƥŧ."
+    },
+    "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
+        "string": "Ẏǿǿŭŭř Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ ȧȧƈƈǿǿŭŭƞŧ ƞḗḗḗḗḓş ȧȧ şŧȧȧŧīīǿǿƞ ƞȧȧḿḗḗ, şǿǿ ẏǿǿŭŭř ƈŭŭřřḗḗƞŧ ƞȧȧḿḗḗ ẇīīŀŀ ƀḗḗ ķḗḗƥŧ."
+    },
+    "SETTINGS_LOCAL_STATION_DESCRIPTION_I18N": {
+        "string": "Ɋŭŭīīḗḗŧ ħǿǿŭŭřş ȧȧƞḓ ŧħḗḗ ŀīīḿīīŧş ŧħīīş ḓḗḗṽīīƈḗḗ ŭŭşḗḗş"
+    },
+    "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
+        "string": "Şḗḗƞḓ ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ?"
+    },
+    "DIAGNOSTICS_CONFIRM_BODY_I18N": {
+        "string": "Ŧħīīş şḗḗƞḓş ŧḗḗƈħƞīīƈȧȧŀ ŀǿǿɠş ƒřǿǿḿ ŧħīīş ḓḗḗṽīīƈḗḗ ŧǿǿ Ƥşīīƥħǿǿƞ ŧǿǿ ħḗḗŀƥ ƒīīẋ ƥřǿǿƀŀḗḗḿş. Īīŧ ḓǿǿḗḗşƞ’ŧ īīƞƈŀŭŭḓḗḗ ẇħȧȧŧ ƥḗḗǿǿƥŀḗḗ ḓǿǿ ǿǿƞŀīīƞḗḗ."
+    },
+    "DIAGNOSTICS_SEND_I18N": {
+        "string": "Şḗḗƞḓ"
+    },
+    "DIAGNOSTICS_SENT_I18N": {
+        "string": "Ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ şḗḗƞŧ"
+    },
+    "DIAGNOSTICS_QUEUED_I18N": {
+        "string": "Ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ ẇīīŀŀ ƀḗḗ şḗḗƞŧ ȧȧŭŭŧǿǿḿȧȧŧīīƈȧȧŀŀẏ"
+    },
+    "DIAGNOSTICS_FAILED_I18N": {
+        "string": "Ƈǿǿŭŭŀḓƞ’ŧ şḗḗƞḓ ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ"
+    },
+    "DIAGNOSTICS_UNAVAILABLE_I18N": {
+        "string": "Ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ ƈȧȧƞ’ŧ ƀḗḗ şḗḗƞŧ ƒřǿǿḿ ŧħīīş ḓḗḗṽīīƈḗḗ"
+    },
+    "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
+        "string": "Ȧȧṽȧȧīīŀȧȧƀŀḗḗ īīƞ ŧħḗḗ Ƈǿǿƞḓŭŭīīŧ Ȧȧƞḓřǿǿīīḓ ȧȧƥƥ"
     }
 }

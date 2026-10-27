@@ -12,6 +12,7 @@ import {
     type AppAppearancePreference,
     resolveAppAppearanceSkin,
 } from "@/src/appearance/appearancePreference";
+import { notifyAppearanceCommitted } from "@/src/appearance/appearanceTransition";
 import {
     type SkinPreferenceStorage,
     loadAppSkinPreference,
@@ -120,6 +121,10 @@ export function AppAppearanceProvider({
             colorScheme,
         ],
     );
+    // Lets a snapshot crossfade (web View Transitions) wait for the new paint.
+    React.useLayoutEffect(() => {
+        notifyAppearanceCommitted();
+    }, [value.preference, value.skin]);
     return (
         <AppAppearanceContext.Provider value={value}>
             {children}
