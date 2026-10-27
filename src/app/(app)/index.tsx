@@ -985,7 +985,7 @@ export default function HomeScreen() {
                                     onLongPress={orbLongPressAction}
                                     statusOpacity={statusOpacity}
                                     orbRadiusScale={1}
-                                    statusTopRatio={0.86}
+                                    statusTopRatio={0.72}
                                     pressDisabled={
                                         !showLocalExperience &&
                                         isHostedEntitlementResolving
