@@ -68,9 +68,11 @@ const output = ensureDir(
     ),
 );
 const SKINS = ["current", "classic-dark"];
-const WINDOWS = ["48h", "7d", "30d"];
+// Selector order; `5m` is Live.
+const WINDOWS = ["5m", "48h", "7d", "30d"];
 const METRICS = ["connected", "data"];
 const PERIODS = {
+    "5m": "last 5 minutes",
     "48h": "last 48 hours",
     "7d": "last 7 days",
     "30d": "last 30 days",
@@ -231,7 +233,10 @@ async function assertGatedSectionsHidden(page, label) {
     }
 }
 
-/** Day labels: ≤4 (2 for 48h), 12px, unrotated, inside the plot, ≥8 apart. */
+/**
+ * X labels: ≤4 (2 for 48h), 12px, unrotated, inside the plot, ≥8 apart;
+ * day windows show days only, Live shows clock times.
+ */
 async function assertChartLabels(
     page,
     { window, metric, label, englishNumbers = true },
@@ -294,6 +299,7 @@ async function assertChartLabels(
             geometry.x.length <= (window === "48h" ? 2 : 4),
         `${label}: label count ${geometry.x.length}`,
     );
+    const live = window === "5m";
     for (const y of englishNumbers ? geometry.y : []) {
         if (metric === "connected")
             assert.match(
@@ -304,17 +310,28 @@ async function assertChartLabels(
         else
             assert.match(
                 y.text,
-                /^(0|\d+(\.\d)? (MB|GB))$/,
-                `${label}: MB/GB ≤1 decimal ${y.text}`,
+                live
+                    ? /^(0|\d+(\.\d)? (KB|MB|GB))$/
+                    : /^(0|\d+(\.\d)? (MB|GB))$/,
+                `${label}: ${live ? "KB/" : ""}MB/GB ≤1 decimal ${y.text}`,
             );
     }
     geometry.x.forEach((x, index) => {
         assert.equal(x.fontSize, "12px", `${label}: 12pt day labels`);
         assert.equal(x.transform, "none", `${label}: never rotated`);
-        assert(
-            !/\d{1,2}:\d{2}/.test(x.text),
-            `${label}: days only, never times (${x.text})`,
-        );
+        if (live) {
+            if (englishNumbers)
+                assert.match(
+                    x.text,
+                    /^\d{1,2}:\d{2}(\s?[AP]M)?$/,
+                    `${label}: Live labels are clock times (${x.text})`,
+                );
+        } else {
+            assert(
+                !/\d{1,2}:\d{2}/.test(x.text),
+                `${label}: days only, never times (${x.text})`,
+            );
+        }
         assert(
             x.scrollWidth <= x.clientWidth && x.textWidth <= x.boxWidth + 0.01,
             `${label}: not cut off (${x.text})`,
@@ -340,6 +357,49 @@ async function assertChartLabels(
         dots: geometry.dots,
     });
     return geometry;
+}
+
+/**
+ * YOUR CONDUITS rows show the generated Identicon badge (40pt, round) in
+ * the orb slot; the row's accessible name is unchanged.
+ */
+async function assertConduitIdenticons(page, label) {
+    for (const scope of ["personal", "public"]) {
+        const badge = page.getByTestId(`dash-conduit-${scope}-identicon`);
+        await badge.waitFor();
+        const info = await badge.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return {
+                width: rect.width,
+                height: rect.height,
+                radius: getComputedStyle(element).borderTopLeftRadius,
+                svgs: element.querySelectorAll("svg").length,
+                shapes: element.querySelectorAll("path, circle, polygon")
+                    .length,
+            };
+        });
+        assert.equal(Math.round(info.width), 40, `${label}: badge 40 wide`);
+        assert.equal(Math.round(info.height), 40, `${label}: badge 40 tall`);
+        assert.equal(info.radius, "20px", `${label}: round badge`);
+        assert(info.svgs >= 1, `${label}: ${scope} identicon is drawn`);
+        assert(
+            info.shapes >= 2,
+            `${label}: ${scope} identicon has generated shapes (${info.shapes})`,
+        );
+        assert.equal(
+            await page.getByTestId(`dash-conduit-${scope}-orb`).count(),
+            0,
+            `${label}: identicon replaces the plain orb`,
+        );
+        const name = await page
+            .getByTestId(`dash-conduit-${scope}`)
+            .getAttribute("aria-label");
+        assert.match(
+            name ?? "",
+            /^(Personal|Public), ID \w{4}, \d+ connected$/,
+            `${label}: row label unchanged (${name})`,
+        );
+    }
 }
 
 const browser = await chromium.launch();
@@ -391,6 +451,24 @@ try {
                 );
             }
         }
+        assert.deepEqual(
+            await page
+                .getByTestId("dash-window")
+                .locator('input[type="radio"]')
+                .evaluateAll((inputs) =>
+                    inputs.map((input) => [
+                        input.dataset.testid,
+                        input.getAttribute("aria-label"),
+                    ]),
+                ),
+            [
+                ["dash-window-5m", "Live"],
+                ["dash-window-48h", "48h"],
+                ["dash-window-7d", "7d"],
+                ["dash-window-30d", "30d"],
+            ],
+            "Windows in order Live, 48h, 7d, 30d",
+        );
         const header = await page.getByTestId("dash-header").boundingBox();
         assert.equal(Math.round(header.height), 56, "Header 56 tall");
         const title = await page
@@ -479,6 +557,7 @@ try {
                         `${tag}: newest bucket (today) measured (${newestX.toFixed(3)})`,
                     );
                     await page.getByTestId("dash-your-conduits").waitFor();
+                    await assertConduitIdenticons(page, tag);
                     report.matrix.push({ tag, total, status });
                     await page.screenshot({
                         path: join(output, `matrix-${tag}.png`),
@@ -562,6 +641,75 @@ try {
                     0,
                     "Cards below hidden",
                 );
+            },
+        },
+        {
+            id: "device-live",
+            params: { dashStation: "this-device", dashWindow: "5m" },
+            check: async (page) => {
+                assert.match(
+                    await text(page, "dash-total"),
+                    /^\d+(\.\d)? (B|KB|MB|GB) · last 5 minutes$/,
+                );
+                assert.match(
+                    await text(page, "dash-status"),
+                    /^Running · updated \d{1,2}:\d{2}/,
+                );
+                const liveOption = page.getByTestId("dash-window-5m");
+                assert.equal(
+                    await liveOption.isChecked(),
+                    true,
+                    "Live selected",
+                );
+                assert.equal(
+                    await liveOption.getAttribute("aria-label"),
+                    "Live",
+                    "Live label",
+                );
+                assert.match(
+                    (await page
+                        .getByTestId("dash-chart")
+                        .getAttribute("aria-label")) ?? "",
+                    /^Data shared, last 5 minutes: Personal .+, Public .+\.( No data for part of this period\.)?$/,
+                    "Live screen-reader summary",
+                );
+                await page.getByTestId("dash-your-conduits").waitFor();
+            },
+        },
+        {
+            id: "device-off-live",
+            params: {
+                dashStation: "this-device",
+                dashDevice: "off",
+                dashWindow: "5m",
+            },
+            check: async (page) => {
+                assert.equal(
+                    await text(page, "dash-total"),
+                    "0 B · last 5 minutes",
+                );
+                assert.equal(await text(page, "dash-status"), "Off");
+                await page.getByTestId("dash-empty-device-off").waitFor();
+                assert.equal(await page.getByTestId("dash-chart").count(), 0);
+            },
+        },
+        {
+            id: "cloud-no-data-live",
+            params: {
+                dashStation: "cloud",
+                dashCloud: "no-data",
+                dashWindow: "5m",
+            },
+            check: async (page) => {
+                assert.equal(
+                    await text(page, "dash-total"),
+                    "0 B · last 5 minutes",
+                );
+                assert.match(
+                    await text(page, "dash-status"),
+                    /^Running · updated /,
+                );
+                await page.getByTestId("dash-empty-cloud-no-data").waitFor();
             },
         },
         {
@@ -821,7 +969,11 @@ try {
                     label: tag,
                     englishNumbers: locale === "en-US",
                 });
-                if (now.startsWith("2027") && window !== "48h") {
+                if (
+                    now.startsWith("2027") &&
+                    window !== "48h" &&
+                    window !== "5m"
+                ) {
                     const withYear = g.x.filter((x) => /2027/.test(x.text));
                     assert.equal(
                         withYear.length,

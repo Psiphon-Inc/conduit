@@ -34,15 +34,19 @@ import {
     type DashboardWindow,
     buildDashboardBuckets,
     createLocalCalendar,
+    isDashboardLiveWindow,
     parseDashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
     type DashboardStationSeries,
     hostedStationSeries,
+    localLiveBuckets,
+    localLiveStationSeries,
     localStationSeries,
 } from "@/src/hosted/dashboard/dashboardSources";
 import {
     type CloudInput,
+    DASHBOARD_LIVE_STALE_AFTER_MS,
     type DashboardConduitRow,
     type DashboardStation,
     parseStoredDashboardStation,
@@ -60,7 +64,8 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * pure data pipeline against deterministic fixture reports (web has no local
  * station and the lab has no Cloud credentials). Fixture numbers are lab-only.
  *
- * Query parameters: `dashStation=this-device|cloud`, `dashWindow=48h|7d|30d`,
+ * Query parameters: `dashStation=this-device|cloud`,
+ * `dashWindow=5m|48h|7d|30d` (`5m` is Live),
  * `dashMetric=connected|data`,
  * `dashDevice=live|partial|gaps|off|off-history|no-data|unsupported|loading`,
  * `dashCloud=live|partial|gaps|no-data|none|signed-out|loading|error|stale`,
@@ -126,6 +131,20 @@ const LAB_PROXY_IDS = {
     public: "TTAZfixture00000000000000000000000000000000",
 };
 
+const LAB_CLOUD_BUCKET_SECONDS: Record<DashboardWindow, number> = {
+    "5m": 60,
+    "48h": 3600,
+    "7d": 6 * 3600,
+    "30d": 86_400,
+};
+
+const LAB_WINDOW_SECONDS: Record<DashboardWindow, number> = {
+    "5m": 300,
+    "48h": 48 * 3600,
+    "7d": 7 * 86_400,
+    "30d": 30 * 86_400,
+};
+
 /** Smooth, deterministic fixture wave (no randomness between captures). */
 function wave(index: number, base: number, amplitude: number): number {
     return Math.max(
@@ -138,11 +157,54 @@ function wave(index: number, base: number, amplitude: number): number {
     );
 }
 
-function labLocalSeries(
+/**
+ * Live fixture: the native one-second series (288 s). `gaps`: measured
+ * 0–99 s and 201+ s ago plus one lone 10 s bucket (141–150 s ago); the
+ * oldest Live bucket is always a gap (only partly covered by 288 s).
+ */
+function labLocalLiveSeries(
     mode: string,
     nowMs: number,
     buckets: ReturnType<typeof buildDashboardBuckets>,
 ): DashboardStationSeries {
+    const segments = getZeroedInproxyActivityStats().segments;
+    const total = segments.total.dataByPeriod["1000ms"];
+    const personal = segments.personal.dataByPeriod["1000ms"];
+    const common = segments.common.dataByPeriod["1000ms"];
+    const n = total.numBuckets;
+    for (let index = 0; index < n; index++) {
+        const secondsAgo = n - 1 - index;
+        const live =
+            mode === "live" || mode === "off-history"
+                ? true
+                : mode === "partial"
+                  ? secondsAgo < 100
+                  : mode === "gaps"
+                    ? secondsAgo < 100 ||
+                      secondsAgo > 200 ||
+                      (secondsAgo > 140 && secondsAgo <= 150)
+                    : false;
+        if (!live) continue;
+        total.announcingWorkers[index] = 1;
+        personal.connectedClients[index] = wave(index / 6, 3, 2);
+        common.connectedClients[index] = wave(index / 6 + 7, 14, 8);
+        personal.bytesUp[index] = wave(index / 4, 9_000, 6_000);
+        personal.bytesDown[index] = wave(index / 4, 30_000, 15_000);
+        common.bytesUp[index] = wave(index / 4 + 4, 14_000, 8_000);
+        common.bytesDown[index] = wave(index / 4 + 4, 45_000, 20_000);
+    }
+    return localLiveStationSeries(segments, nowMs, buckets);
+}
+
+function labLocalSeries(
+    mode: string,
+    window: DashboardWindow,
+    nowMs: number,
+    buckets: ReturnType<typeof buildDashboardBuckets>,
+): DashboardStationSeries {
+    if (isDashboardLiveWindow(window)) {
+        return labLocalLiveSeries(mode, nowMs, buckets);
+    }
     const segments = getZeroedInproxyActivityStats().segments;
     const total = segments.total.dataByPeriod["3600000ms"]!;
     const personal = segments.personal.dataByPeriod["3600000ms"]!;
@@ -178,9 +240,12 @@ function labCloudSeries(
     nowMs: number,
     buckets: ReturnType<typeof buildDashboardBuckets>,
 ): DashboardStationSeries {
-    const bucketSeconds =
-        window === "48h" ? 3600 : window === "7d" ? 6 * 3600 : 86_400;
-    const count = window === "48h" ? 48 : window === "7d" ? 28 : 30;
+    // Live: the hosted 5m window with 60 s buckets (5 points).
+    const bucketSeconds = LAB_CLOUD_BUCKET_SECONDS[window];
+    const count = Math.round(
+        (isDashboardLiveWindow(window) ? 300 : LAB_WINDOW_SECONDS[window]) /
+            bucketSeconds,
+    );
     const bucketMs = bucketSeconds * 1000;
     const newest = nowMs - (nowMs % bucketMs);
     const series = [];
@@ -198,7 +263,9 @@ function labCloudSeries(
                       fromNewest !== 8
                     : true;
         if (!measured) continue;
-        const scale = bucketSeconds / 3600;
+        const scale = isDashboardLiveWindow(window)
+            ? 1 / 120
+            : bucketSeconds / 3600;
         series.push({
             ts: new Date(newest - fromNewest * bucketMs).toISOString(),
             personal_active_users: wave(i, 30, 9),
@@ -247,13 +314,32 @@ export function DashboardStatesPreview() {
         [calendar, nowMs, window],
     );
 
+    // Live Cloud uses the server's bucket size, as the route does.
+    const cloudBuckets = React.useMemo(
+        () =>
+            isDashboardLiveWindow(window)
+                ? buildDashboardBuckets(window, nowMs, calendar, {
+                      liveBucketMs: LAB_CLOUD_BUCKET_SECONDS[window] * 1000,
+                  })
+                : buckets,
+        [buckets, calendar, nowMs, window],
+    );
+
+    // Live This Device uses the route's complete-bucket grid.
+    const deviceBuckets = React.useMemo(
+        () =>
+            isDashboardLiveWindow(window)
+                ? localLiveBuckets(nowMs, calendar)
+                : buckets,
+        [buckets, calendar, nowMs, window],
+    );
     const deviceSeries = React.useMemo(
-        () => labLocalSeries(params.device, nowMs, buckets),
-        [buckets, nowMs, params.device],
+        () => labLocalSeries(params.device, window, nowMs, deviceBuckets),
+        [deviceBuckets, nowMs, params.device, window],
     );
     const cloudSeries = React.useMemo(
-        () => labCloudSeries(params.cloud, window, nowMs, buckets),
-        [buckets, nowMs, params.cloud, window],
+        () => labCloudSeries(params.cloud, window, nowMs, cloudBuckets),
+        [cloudBuckets, nowMs, params.cloud, window],
     );
 
     const deviceRunning = ["live", "partial", "gaps", "no-data"].includes(
@@ -307,7 +393,13 @@ export function DashboardStatesPreview() {
                             updatedAtMs: deviceRunning ? nowMs : null,
                         },
               )
-            : resolveCloudView(cloud, nowMs);
+            : resolveCloudView(
+                  cloud,
+                  nowMs,
+                  isDashboardLiveWindow(window)
+                      ? DASHBOARD_LIVE_STALE_AFTER_MS
+                      : undefined,
+              );
     const conduits: DashboardConduitRow[] =
         station === "this-device"
             ? [
