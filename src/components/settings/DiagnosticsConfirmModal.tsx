@@ -31,7 +31,9 @@ async function atLeast<T>(work: Promise<T>, minimumMs: number): Promise<T> {
  * nothing; Back/Escape cancel only while idle; initial focus Cancel. Send
  * shows Loading (Cancel hidden, ≥400ms, no duplicate send) until the real
  * result arrives from `send` (FeedbackWorker observation), then closes and
- * hands the result to `onResult`. `autoStart` (toast Try again) begins
+ * hands the result to `onResult` once the close morph has finished and the
+ * ModalStore entry is released (so a toast action can open a new modal at
+ * once). `autoStart` (toast Try again) begins
  * sending at once.
  */
 export function DiagnosticsConfirmModal({
@@ -50,6 +52,9 @@ export function DiagnosticsConfirmModal({
     const { completeModal } = useModal();
     const [pending, setPending] = React.useState(false);
     const started = React.useRef(false);
+    const settled = React.useRef<DiagnosticsSendResult | null>(null);
+    const onResultRef = React.useRef(onResult);
+    onResultRef.current = onResult;
     const closed = React.useRef(false);
 
     const start = React.useCallback(
@@ -63,11 +68,12 @@ export function DiagnosticsConfirmModal({
             } catch {
                 result = "failed";
             }
-            // Stay pending (Cancel hidden, Send busy) through the close morph.
+            // Stay pending (Cancel hidden, Send busy) through the close morph;
+            // the result is reported after dismissal.
+            settled.current = result;
             close();
-            onResult(result);
         },
-        [onResult, send],
+        [send],
     );
 
     const autoStartClose = React.useRef<(() => void) | null>(null);
@@ -80,7 +86,11 @@ export function DiagnosticsConfirmModal({
         <MorphModalPanel
             source={source}
             dismissible={false}
-            onDismissed={completeModal}
+            onDismissed={() => {
+                completeModal();
+                const result = settled.current;
+                if (result) onResultRef.current(result);
+            }}
             onCloseStart={() => {
                 closed.current = true;
             }}
@@ -138,28 +148,39 @@ export function DiagnosticsConfirmModal({
     );
 }
 
-/** Result → toast copy; only a failure offers Try again. */
+/**
+ * Result → toast copy and tone. Only a failure offers Try again; failures
+ * (and an unsupported platform) use the error tone, never the ✓.
+ */
 export function diagnosticsToast(result: DiagnosticsSendResult): {
     readonly messageKey: string;
     readonly retry: boolean;
+    readonly tone: "success" | "error";
 } {
     switch (result) {
         case "sent":
-            return { messageKey: "DIAGNOSTICS_SENT_I18N.string", retry: false };
+            return {
+                messageKey: "DIAGNOSTICS_SENT_I18N.string",
+                retry: false,
+                tone: "success",
+            };
         case "queued":
             return {
                 messageKey: "DIAGNOSTICS_QUEUED_I18N.string",
                 retry: false,
+                tone: "success",
             };
         case "failed":
             return {
                 messageKey: "DIAGNOSTICS_FAILED_I18N.string",
                 retry: true,
+                tone: "error",
             };
         case "unavailable":
             return {
                 messageKey: "DIAGNOSTICS_UNAVAILABLE_I18N.string",
                 retry: false,
+                tone: "error",
             };
     }
 }
@@ -180,10 +201,20 @@ export function useDiagnosticsAction(
     const sendRef = React.useRef(send);
     sendRef.current = send;
     const sourceRef = React.useRef<View | null>(null);
+    const queued = React.useRef<{
+        sourceNode: View | null;
+        options?: { autoStart?: boolean };
+    } | null>(null);
 
     const open = React.useCallback(
         async (sourceNode: View | null, options?: { autoStart?: boolean }) => {
-            if (opening.current || isOpen) return;
+            if (opening.current) return;
+            if (isOpen) {
+                // A Try again that races a closing modal runs once it is gone.
+                if (options?.autoStart)
+                    queued.current = { sourceNode, options };
+                return;
+            }
             opening.current = true;
             sourceRef.current = sourceNode;
             try {
@@ -195,21 +226,19 @@ export function useDiagnosticsAction(
                         send={() => sendRef.current()}
                         onResult={(result) => {
                             const toast = diagnosticsToast(result);
-                            showToast(
-                                t(toast.messageKey),
-                                toast.retry
+                            showToast(t(toast.messageKey), {
+                                tone: toast.tone,
+                                action: toast.retry
                                     ? {
-                                          action: {
-                                              label: t("TRY_AGAIN_I18N.string"),
-                                              onPress: () =>
-                                                  void openRef.current(
-                                                      sourceRef.current,
-                                                      { autoStart: true },
-                                                  ),
-                                          },
+                                          label: t("TRY_AGAIN_I18N.string"),
+                                          onPress: () =>
+                                              void openRef.current(
+                                                  sourceRef.current,
+                                                  { autoStart: true },
+                                              ),
                                       }
                                     : undefined,
-                            );
+                            });
                         }}
                     />,
                     {
@@ -225,6 +254,12 @@ export function useDiagnosticsAction(
     );
     const openRef = React.useRef(open);
     openRef.current = open;
+    React.useEffect(() => {
+        if (isOpen || !queued.current) return;
+        const { sourceNode, options } = queued.current;
+        queued.current = null;
+        void open(sourceNode, options);
+    }, [isOpen, open]);
     return React.useCallback(
         (sourceNode, options) => void open(sourceNode, options),
         [open],

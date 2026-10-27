@@ -459,6 +459,26 @@ try {
                 failed: "Couldn’t send diagnostic info",
             }[outcome];
             await message.getByText(expected, { exact: true }).waitFor();
+            // Failures use the error tone (alert glyph, role=alert), never ✓.
+            const failure = outcome === "failed";
+            assert.equal(
+                await message.getByTestId("toast-error-glyph").count(),
+                failure ? 1 : 0,
+            );
+            assert.equal(
+                await message.getByTestId("toast-success-glyph").count(),
+                failure ? 0 : 1,
+            );
+            assert.equal(
+                await message.getAttribute("role"),
+                failure ? "alert" : null,
+            );
+            await page.waitForTimeout(250);
+            await apca(
+                page,
+                '[data-testid="toast-message"]',
+                `toast-${outcome}-${skin}`,
+            );
             await page.screenshot({
                 path: join(output, `diagnostics-${outcome}-${skin}.png`),
             });

@@ -54,6 +54,11 @@ function Harness({
                 accessibilityRole="button"
                 onPress={() => open(null)}
             />
+            <Pressable
+                testID="retry-now"
+                accessibilityRole="button"
+                onPress={() => open(null, { autoStart: true })}
+            />
         </View>
     );
 }
@@ -89,13 +94,16 @@ function deferred<T>() {
 }
 
 test.each([
-    ["sent", "DIAGNOSTICS_SENT_I18N.string", false],
-    ["queued", "DIAGNOSTICS_QUEUED_I18N.string", false],
-    ["failed", "DIAGNOSTICS_FAILED_I18N.string", true],
-    ["unavailable", "DIAGNOSTICS_UNAVAILABLE_I18N.string", false],
-] as const)("%s result toasts %s (retry %s)", (result, messageKey, retry) => {
-    expect(diagnosticsToast(result)).toEqual({ messageKey, retry });
-});
+    ["sent", "DIAGNOSTICS_SENT_I18N.string", false, "success"],
+    ["queued", "DIAGNOSTICS_QUEUED_I18N.string", false, "success"],
+    ["failed", "DIAGNOSTICS_FAILED_I18N.string", true, "error"],
+    ["unavailable", "DIAGNOSTICS_UNAVAILABLE_I18N.string", false, "error"],
+] as const)(
+    "%s result toasts %s (retry %s, %s tone)",
+    (result, messageKey, retry, tone) => {
+        expect(diagnosticsToast(result)).toEqual({ messageKey, retry, tone });
+    },
+);
 
 test("Cancel closes the confirm without sending", async () => {
     const send = jest.fn(async (): Promise<DiagnosticsSendResult> => "sent");
@@ -174,4 +182,50 @@ test("failure toasts with Try again, which reopens the confirm already sending",
     await advance(DIAGNOSTICS_MINIMUM_PENDING_MS);
     await advance(400);
     expect(texts(renderer)).toContain("Diagnostic info sent");
+});
+
+test("the result toast waits for the close morph, so an immediate Try again opens", async () => {
+    const results: DiagnosticsSendResult[] = ["failed", "sent"];
+    const send = jest.fn(async () => results.shift() ?? "failed");
+    const renderer = await mount(send);
+    await openConfirm(renderer);
+    await act(async () => button(renderer, "diagnostics-send").props.onPress());
+    await advance(DIAGNOSTICS_MINIMUM_PENDING_MS);
+    // Closing: the modal is still registered, so no toast (and no action) yet.
+    expect(exists(renderer, "diagnostics-dialog")).toBe(true);
+    expect(exists(renderer, "toast-message")).toBe(false);
+    await advance(300);
+    expect(exists(renderer, "diagnostics-dialog")).toBe(false);
+    expect(exists(renderer, "toast-error-glyph")).toBe(true);
+    expect(exists(renderer, "toast-success-glyph")).toBe(false);
+    const retry = renderer.root.findAll(
+        (node) =>
+            node.props.accessibilityLabel === "Try again" &&
+            typeof node.props.onPress === "function",
+        { deep: false },
+    )[0];
+    // Pressed in the same frame the toast appeared.
+    await act(async () => retry.props.onPress());
+    await advance(150);
+    expect(exists(renderer, "diagnostics-dialog")).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+});
+
+test("a retry requested while a confirm is still open runs once it is dismissed", async () => {
+    const send = jest.fn(async (): Promise<DiagnosticsSendResult> => "sent");
+    const renderer = await mount(send);
+    await openConfirm(renderer);
+    await act(async () => button(renderer, "retry-now").props.onPress());
+    expect(send).not.toHaveBeenCalled();
+    await act(async () =>
+        button(renderer, "diagnostics-cancel").props.onPress(),
+    );
+    await advance(300);
+    await advance(500);
+    expect(exists(renderer, "diagnostics-dialog")).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    await advance(DIAGNOSTICS_MINIMUM_PENDING_MS);
+    await advance(400);
+    expect(texts(renderer)).toContain("Diagnostic info sent");
+    expect(exists(renderer, "toast-success-glyph")).toBe(true);
 });
