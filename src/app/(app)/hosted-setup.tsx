@@ -54,6 +54,7 @@ import {
 import { HostedSetupSignInHero } from "@/src/components/HostedSetupSignInHero";
 import { ProxyID } from "@/src/components/ProxyID";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
+import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
@@ -96,6 +97,7 @@ export default function HostedSetupScreen() {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t, i18n } = useTranslation();
+    const { showToast } = useToast();
     const router = useRouter();
     const rootNavigationState = useRootNavigationState();
     const { intent } = useLocalSearchParams<{ intent?: string }>();
@@ -357,6 +359,10 @@ export default function HostedSetupScreen() {
         onMutate: () => {
             setActionError(null);
             setActionNotice(null);
+        },
+        onSuccess: () => {
+            // Completed purchase only; the root toast survives the redirect Home.
+            showToast(t("HOSTED_CLOUD_ON_TOAST_I18N.string"));
         },
         onError: (error) => {
             const message = toErrorString(error);
