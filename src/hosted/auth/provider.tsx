@@ -16,11 +16,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { ClerkProvider } from "@clerk/clerk-expo";
+import { ClerkProvider, useUser } from "@clerk/clerk-expo";
 import React from "react";
 import { Platform, View } from "react-native";
 
 import * as secureStorage from "@/src/common/secureStorage";
+import {
+    HostedAccountIdentityProvider,
+    readHostedAccountIdentity,
+} from "@/src/hosted/auth/accountIdentity";
 import {
     readHostedClerkPublishableKey,
     useHostedClerkAuthService,
@@ -60,9 +64,16 @@ export function useOptionalHostedAuthService(): HostedAuthService | null {
 
 function HostedAuthServiceProviderWithClerk(props: React.PropsWithChildren) {
     const authService = useHostedClerkAuthService();
+    const { user } = useUser();
+    const identity = React.useMemo(
+        () => readHostedAccountIdentity(user),
+        [user],
+    );
     return (
         <HostedAuthServiceContext.Provider value={authService}>
-            {props.children}
+            <HostedAccountIdentityProvider value={identity}>
+                {props.children}
+            </HostedAccountIdentityProvider>
         </HostedAuthServiceContext.Provider>
     );
 }
