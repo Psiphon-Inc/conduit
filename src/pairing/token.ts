@@ -63,6 +63,30 @@ export function buildPairingShareOutput(
     };
 }
 
+// The v1 payload serializes as `{"v":"1","data":{"id":"<id>",...`; base64
+// characters from this offset on encode only compartment-ID bytes.
+const V1_ID_PREFIX = '{"v":"1","data":{"id":"';
+const V1_FIRST_ID_ONLY_TOKEN_CHAR = Math.ceil(V1_ID_PREFIX.length / 3) * 4;
+const PREVIEW_ID_CHARS = 8;
+
+/**
+ * A short, recognisable form of a share link for display only, e.g.
+ * `psiphon://pair/…QUFBQUFB…`: the scheme-less base plus token characters
+ * that encode the compartment ID, so a reset visibly changes it (every v1
+ * token starts with the same encoded prefix). Copy/Share use the full link.
+ */
+export function previewPairingLink(link: string): string {
+    const marker = link.indexOf("/pair/");
+    if (marker < 0) return link;
+    const base = link.slice(0, marker + "/pair/".length);
+    const token = link.slice(base.length);
+    const excerpt = token.slice(
+        V1_FIRST_ID_ONLY_TOKEN_CHAR,
+        V1_FIRST_ID_ONLY_TOKEN_CHAR + PREVIEW_ID_CHARS,
+    );
+    return `${base.replace(/^https?:\/\//, "")}…${excerpt}…`;
+}
+
 function normalizeBaseUrl(baseUrl: string): string {
     return baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
 }

@@ -16,7 +16,10 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { buildPairingShareOutput } from "@/src/pairing/token";
+import {
+    buildPairingShareOutput,
+    previewPairingLink,
+} from "@/src/pairing/token";
 
 describe("pairing token", () => {
     it("keeps pairing share output aligned with fixtures", () => {
@@ -62,5 +65,27 @@ describe("pairing token", () => {
                 "Example Test Conduit",
             ),
         ).toThrow();
+    });
+
+    it("previews links by their ID-derived characters, without the scheme", () => {
+        const name = "Example Test Conduit";
+        const a = buildPairingShareOutput("A".repeat(43), name);
+        const b = buildPairingShareOutput(`${"B".repeat(42)}A`, name);
+        // Every v1 token shares its encoded prefix; only later characters differ.
+        expect(a.rawToken.slice(0, 28)).toBe(b.rawToken.slice(0, 28));
+        expect(previewPairingLink(a.deepLink)).toBe(
+            `psiphon://pair/…${a.rawToken.slice(32, 40)}…`,
+        );
+        expect(previewPairingLink(a.deepLink)).not.toBe(
+            previewPairingLink(b.deepLink),
+        );
+        const wrapped = buildPairingShareOutput(
+            "A".repeat(43),
+            name,
+            "https://pairing.example.test",
+        ).wrapperUrl;
+        expect(previewPairingLink(wrapped ?? "")).toBe(
+            `pairing.example.test/pair/…${a.rawToken.slice(32, 40)}…`,
+        );
     });
 });

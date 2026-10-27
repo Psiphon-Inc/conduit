@@ -36,6 +36,7 @@ import { Button } from "@/src/components/ui/Button";
 import { useToast } from "@/src/components/ui/Toast";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import type { PersonalPairingResetAttempt } from "@/src/pairing/reset";
+import { previewPairingLink } from "@/src/pairing/token";
 
 /**
  * Personal Pairing sub-page (Figma `1440:8584`; flow `1406:21585` lane 2):
@@ -138,11 +139,11 @@ export function PersonalPairingScreen({
                         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
                             <Text
                                 testID="pairing-page-link"
-                                numberOfLines={1}
+                                numberOfLines={pairing.link ? 1 : undefined}
                                 style={{ ...rowLabel, fontSize: 15 }}
                             >
                                 {pairing.link
-                                    ? displayLink(pairing.link)
+                                    ? previewPairingLink(pairing.link)
                                     : t(
                                           "PAIRING_LINK_NOT_READY_TITLE_I18N.string",
                                       )}
@@ -264,11 +265,6 @@ export function PersonalPairingScreen({
             </View>
         </View>
     );
-}
-
-/** Scheme-less link text; the full link is what Copy/Share use. */
-function displayLink(link: string): string {
-    return link.replace(/^https?:\/\//, "");
 }
 
 function CopyTextButton({
