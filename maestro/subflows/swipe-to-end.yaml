@@ -1,0 +1,28 @@
+# Reusable subflow: scroll the current screen's vertical ScrollView to its end
+# (Android Home / Settings) with a bounded number of slow swipes.
+#
+# Why not `scrollUntilVisible`: it swipes from the screen centre, and the Home
+# and Settings station sliders are gesture-handler Pans with minDistance(0)
+# that block the ScrollView (`src/components/EditableNumberSlider.tsx`). A
+# swipe that starts on a slider track drags the slider instead of scrolling,
+# so the screen never moves. These swipes run along the left content margin
+# (x = 7%, between the screen edge and the station card / settings card
+# content, which starts at 33dp; no slider track reaches it) and between 55%
+# and 30% of the height (inside the ScrollView, above Home's bottom cards and
+# the navigation bar). They are slow (800ms) so they barely fling.
+#
+# Why "to the end": Home's ScrollView pads its content by the height of the
+# bottom Home cards (e.g. "Set up Conduit Cloud") plus a gap
+# (`src/app/(app)/index.tsx`), so the last content row ends just above those
+# cards once fully scrolled. Swiping to the end before tapping the last row
+# guarantees the tap does not land on the overlapping Home card. Extra swipes
+# at the end are no-ops; four cover the expanded This Device card on phones.
+appId: ca.psiphon.conduit
+---
+- repeat:
+      times: 4
+      commands:
+          - swipe:
+                start: 7%, 55%
+                end: 7%, 30%
+                duration: 800

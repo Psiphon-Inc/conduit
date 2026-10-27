@@ -21,7 +21,8 @@ maestro/
     hosted/            # setup, sign-in, purchase, dashboard, account
   subflows/            # reusable building blocks invoked via runFlow
     reset-app, launch, wait-for-ready, onboarding-complete, go-to,
-    sign-in-e2e, purchase-plan, delete-account, select-text
+    sign-in-e2e, purchase-plan, delete-account, select-text,
+    wait-for-local-pairing-ready, swipe-to-end
 ```
 
 Subflows are composed with `runFlow` and never run on their own.
@@ -207,13 +208,33 @@ Branch with `when: { platform: Android|iOS }`.
   Cloud baseline stops at safe app/onboarding/hosted setup coverage. Real
   `conduit-running` coverage needs a signed-in hosted state, active
   subscription/pairing, and proxy startup path established by the flow.
+- **Do not scroll Home/Settings with `scrollUntilVisible`.** It swipes from
+  the screen centre, and the station sliders (`EditableNumberSlider`) are
+  gesture-handler Pans with `minDistance(0)` that block the ScrollView: a swipe
+  that starts on a track drags the slider and the screen never moves. Use
+  `swipe-to-end.yaml` or `swipe` along the left content margin (`7%`), with
+  `repeat: { while, times }` for a bounded search.
+- **Tap Home rows only clear of the bottom Home card.** Maestro ignores
+  occlusion, so a row "visible" behind the bottom Home card ("Set up Conduit
+  Cloud") or the nav bar takes the tap on the card. Home pads its scroll
+  content by that card's height, so `swipe-to-end.yaml` leaves the last row
+  just above it; tap the last row after it.
+- **Home station cards start expanded.** The first station card (This Device
+  on Android) opens by default; tapping its header collapses it. Guard the tap
+  with `when: notVisible: home-card-this-device-body`.
+- **Sharing needs a station name.** After `reset-app` the station has no
+  name, so personal pairing Copy/Share stay disabled ("Enter a station
+  name."). `wait-for-local-pairing-ready.yaml` names it "E2E Station" through
+  the pairing modal's inline field (`alias-trigger` › `alias-input` ›
+  `alias-commit`) before waiting for Copy.
 - **Reset isolation:** destructive/account flows start from `reset-app`
   (`clearState` + iOS `clearKeychain`).
 
 ## Adding a new flow
 
 1. Reuse subflows: `reset-app`, `launch`, `wait-for-ready`, `onboarding-complete`,
-   `sign-in-e2e`, `go-to` (DEST), `purchase-plan`, `delete-account`, `select-text`.
+   `sign-in-e2e`, `go-to` (DEST), `purchase-plan`, `delete-account`, `select-text`,
+   `wait-for-local-pairing-ready`, `swipe-to-end`.
 2. Add a `testID` to any new control you tap (`area-action`, e.g. `settings-save`);
    keep changes to shared primitives as optional `testID` passthrough props.
 3. Platform-gate keyboard/text-selection steps; match rows with wildcard regex.

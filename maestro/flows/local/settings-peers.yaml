@@ -5,6 +5,13 @@
 # hours row into Settings › This Device › Station settings (the interim
 # Quiet hours path until ) and assert it arrives expanded with the same
 # peer controls. No slider is released, so nothing is staged or restarted.
+#
+# The This Device card is the first Home station card, so it starts expanded
+# (`useSingleOpenStationCard`); tapping its header would collapse it. The flow
+# only taps the header when the card body is absent. All scrolling uses
+# left-margin swipes (`swipe-to-end.yaml`) so a swipe never starts on a
+# slider, and rows are tapped only after scrolling to the end, where Home's
+# content clears the bottom Home card ("Set up Conduit Cloud").
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -15,56 +22,129 @@ tags:
 - runFlow: ../../subflows/wait-for-ready.yaml
 - extendedWaitUntil:
       visible:
-          id: "home-card-this-device-toggle"
+          id: "home-card-this-device"
       timeout: 60000
-- tapOn:
-      id: "home-card-this-device-toggle"
-- scrollUntilVisible:
-      element:
-          id: "home-station-settings-toggle"
-      direction: DOWN
-- tapOn:
-      id: "home-station-settings-toggle"
-- scrollUntilVisible:
-      element:
-          id: "home-public-peers-value"
-      direction: DOWN
+# Expand the This Device card only if it is collapsed. At the end of the
+# scroll the card is the last content, so its body is on screen iff expanded.
+- runFlow: ../../subflows/swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-card-this-device-body"
+      commands:
+          - tapOn:
+                id: "home-card-this-device-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-card-this-device-body"
+                timeout: 10000
+          - runFlow: ../../subflows/swipe-to-end.yaml
+# Open Station settings unless it is already open (fresh state: closed, and
+# its toggle is the card's last row, just above the Home card).
+- runFlow:
+      when:
+          notVisible:
+              id: "home-station-settings"
+      commands:
+          - tapOn:
+                id: "home-station-settings-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-station-settings"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 2000
+# Quiet hours is now the last row; the sliders sit above it. On short screens
+# the upper sliders may be above the fold, so swipe back down for them.
+- runFlow: ../../subflows/swipe-to-end.yaml
 - assertVisible:
-      id: "home-public-peers-value"
-- scrollUntilVisible:
-      element:
-          id: "home-personal-peers-value"
-      direction: DOWN
-- assertVisible:
-      id: "home-personal-peers-value"
-- scrollUntilVisible:
-      element:
-          id: "home-speed-per-peer-value"
-      direction: DOWN
+      id: "home-quiet-hours"
 - assertVisible:
       id: "home-speed-per-peer-value"
-- scrollUntilVisible:
-      element:
-          id: "home-quiet-hours"
-      direction: DOWN
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "home-personal-peers-value"
+      commands:
+          - swipe:
+                start: 7%, 30%
+                end: 7%, 55%
+                duration: 800
+- assertVisible:
+      id: "home-personal-peers-value"
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "home-public-peers-value"
+      commands:
+          - swipe:
+                start: 7%, 30%
+                end: 7%, 55%
+                duration: 800
+- assertVisible:
+      id: "home-public-peers-value"
+- runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
       id: "home-quiet-hours"
+# Settings opens with This Device › Station settings expanded and scrolled to.
+# Settings' sliders use the row layout, whose only per-slider ids are the
+# `-track` views (no `-value` id).
 - extendedWaitUntil:
       visible:
           id: "settings-local-expand"
       timeout: 30000
-- scrollUntilVisible:
-      element:
-          id: "settings-public-peers-value"
-      direction: DOWN
+- repeat:
+      times: 4
+      while:
+          notVisible:
+              id: "settings-public-peers-track"
+      commands:
+          - swipe:
+                start: 7%, 55%
+                end: 7%, 30%
+                duration: 800
 - assertVisible:
-      id: "settings-public-peers-value"
-- scrollUntilVisible:
-      element:
-          id: "settings-personal-peers-value"
-      direction: DOWN
+      id: "settings-public-peers-track"
+- repeat:
+      times: 4
+      while:
+          notVisible:
+              id: "settings-personal-peers-track"
+      commands:
+          - swipe:
+                start: 7%, 55%
+                end: 7%, 30%
+                duration: 800
 - assertVisible:
-      id: "settings-personal-peers-value"
-# Unchanged limits: the Save action only appears for staged changes.
+      id: "settings-personal-peers-track"
+- repeat:
+      times: 4
+      while:
+          notVisible:
+              id: "settings-speed-per-peer-track"
+      commands:
+          - swipe:
+                start: 7%, 55%
+                end: 7%, 30%
+                duration: 800
+- assertVisible:
+      id: "settings-speed-per-peer-track"
+# Unchanged limits: the Save action only appears for staged changes, at the
+# end of the section. Scroll until the next group (Support) shows, so the
+# place Save would occupy is on screen before asserting it is absent.
+- repeat:
+      times: 6
+      while:
+          notVisible:
+              id: "settings-support"
+      commands:
+          - swipe:
+                start: 7%, 55%
+                end: 7%, 30%
+                duration: 800
+- assertVisible:
+      id: "settings-support"
 - assertNotVisible:
       id: "settings-save"

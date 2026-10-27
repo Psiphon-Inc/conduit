@@ -3,12 +3,22 @@
 #
 # Readiness is the modal's Copy control turning enabled: it is enabled only for
 # the acknowledged identity (native pairing readback `persisted`/`applied`), the
-# same owner the Personal Pairing page uses. The E2E shell marker
+# same owner the Personal Pairing page uses, AND a valid station name
+# (`usePairingShare.canShare`). The E2E shell marker
 # `local-pairing-ready` (8×8dp at top 40dp in `src/app/(app)/_layout.tsx`) is
 # not used: on the Pixel 7 it lies inside the status-bar band, and Maestro
 # reported it not visible although the screenshot shows it drawn (device-lab
 # job (device-lab run), mock build, 18a03ad). It also only proves the
 # desired ID loaded, not native acknowledgement.
+#
+# After `reset-app` the station has no name, so the modal shows the inline
+# name field (`alias-trigger`, “Conduit name”) with “Enter a station name.”
+# and Copy/Share stay disabled. Name the station through that field's editor
+# (`alias-input`, committed by `alias-commit`, which persists through the
+# shared `persistConduitAlias` writer and returns to the pairing modal). The
+# field only renders while the name is missing or invalid, so an
+# already-named station skips this. The draft is erased first so a name that
+# was still loading cannot be appended to.
 appId: ca.psiphon.conduit
 ---
 - extendedWaitUntil:
@@ -17,6 +27,42 @@ appId: ca.psiphon.conduit
       timeout: 180000
 - tapOn:
       id: "home-pairing-button"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-modal-close"
+      timeout: 10000
+- runFlow:
+      when:
+          visible:
+              id: "alias-trigger"
+      commands:
+          - tapOn:
+                id: "alias-trigger"
+          - extendedWaitUntil:
+                visible:
+                    id: "alias-input"
+                timeout: 10000
+          - tapOn:
+                id: "alias-input"
+          - eraseText
+          - inputText: "E2E Station"
+          # Close the keyboard first (as sign-in-e2e does) so it cannot stay
+          # over the pairing modal's Copy/Share once the editor closes.
+          - runFlow:
+                when:
+                    platform: Android
+                commands:
+                    - hideKeyboard
+          - tapOn:
+                id: "alias-commit"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "alias-input"
+                timeout: 10000
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-modal-name"
+                timeout: 10000
 - extendedWaitUntil:
       visible:
           id: "pairing-modal-copy"
