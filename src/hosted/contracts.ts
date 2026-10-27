@@ -117,6 +117,32 @@ export const SetPersonalCompartmentIdConflictResponseSchema = z.object({
     current_personal_compartment_id: PersonalCompartmentIdSchema,
 });
 
+/**
+ * `POST /v1/account/personal-compartment-id/replace` (hosted-conduit
+ * `spec/protocol.md`): compare-and-swap of the account's ID to the device's.
+ */
+export const ReplacePersonalCompartmentIdRequestSchema = z.object({
+    personal_compartment_id: PersonalCompartmentIdSchema,
+    expected_personal_compartment_id: PersonalCompartmentIdSchema,
+});
+
+/**
+ * Roll and replace success body. Unknown fields (for example
+ * `previous_personal_compartment_id`) are tolerated and ignored.
+ */
+export const ChangePersonalCompartmentIdResponseSchema = z.object({
+    personal_compartment_id: PersonalCompartmentIdSchema,
+    // `not_applicable|queued|restarting|completed`; unknown values are tolerated.
+    hosted_personal_station_restart: z.string().optional(),
+    poll_after_seconds: z.number().int().nonnegative().optional(),
+});
+
+/** Roll and replace share one `429 personal_compartment_id_rate_limited`. */
+export const PersonalCompartmentIdRateLimitResponseSchema =
+    HostedApiErrorSchema.extend({
+        retry_after_seconds: z.number().int().nonnegative().optional(),
+    });
+
 const ConduitStatusSchema = z.enum([
     "none",
     "provisioning",

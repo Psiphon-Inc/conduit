@@ -24,6 +24,7 @@ import {
     AccountProfileSchema,
     BillingPortalResponse,
     BillingPortalResponseSchema,
+    ChangePersonalCompartmentIdResponseSchema,
     ConduitsSnapshot,
     ConduitsSnapshotSchema,
     HostedCatalogPlatform,
@@ -31,7 +32,9 @@ import {
     HostedPlanCatalogQuerySchema,
     HostedPlanCatalogResponse,
     HostedPlanCatalogResponseSchema,
+    PersonalCompartmentIdRateLimitResponseSchema,
     RecentWindow,
+    ReplacePersonalCompartmentIdRequestSchema,
     SetPersonalCompartmentIdConflictResponseSchema,
     SetPersonalCompartmentIdRequestSchema,
     SetPersonalCompartmentIdResponseSchema,
@@ -62,6 +65,10 @@ const ACCOUNT_PATH = "/v1/account";
 const BILLING_PORTAL_PATH = "/v1/account/billing-portal";
 const ACCOUNT_PROFILE_PATH = "/v1/account/profile";
 const PERSONAL_COMPARTMENT_ID_PATH = "/v1/account/personal-compartment-id";
+const PERSONAL_COMPARTMENT_ID_ROLL_PATH =
+    "/v1/account/personal-compartment-id/roll";
+const PERSONAL_COMPARTMENT_ID_REPLACE_PATH =
+    "/v1/account/personal-compartment-id/replace";
 const CONDUITS_PATH = "/v1/conduits";
 const PLAN_CATALOG_PATH = "/v1/hosted/plan-catalog";
 const STATS_SESSION_PATH = "/v1/stats/session";
@@ -107,6 +114,38 @@ export class HostedPersonalCompartmentIdConflictError extends HostedApiClientReq
         this.name = "HostedPersonalCompartmentIdConflictError";
         this.currentPersonalCompartmentId = currentPersonalCompartmentId;
     }
+}
+
+/** `429 personal_compartment_id_rate_limited`: roll and replace share one limit. */
+export class HostedPersonalCompartmentIdRateLimitedError extends HostedApiClientRequestError {
+    readonly retryAfterSeconds: number | null;
+
+    constructor(retryAfterSeconds: number | null) {
+        super(
+            "Hosted personal compartment ID was changed too recently",
+            429,
+            "personal_compartment_id_rate_limited",
+        );
+        this.name = "HostedPersonalCompartmentIdRateLimitedError";
+        this.retryAfterSeconds = retryAfterSeconds;
+    }
+}
+
+/** `404`/`405` from replace: an HCB that predates the endpoint. */
+export class HostedPersonalCompartmentIdReplaceUnsupportedError extends HostedApiClientRequestError {
+    constructor(status: number) {
+        super(
+            "Hosted personal compartment ID replace is not supported",
+            status,
+        );
+        this.name = "HostedPersonalCompartmentIdReplaceUnsupportedError";
+    }
+}
+
+/** Roll/replace success: the account's new current ID. */
+export interface HostedPersonalCompartmentIdChange {
+    readonly personalCompartmentId: PersonalCompartmentId;
+    readonly pollAfterSeconds: number | null;
 }
 
 interface HostedApiClientConfig {
@@ -338,6 +377,138 @@ export function createHostedApiClient(config: HostedApiClientConfig) {
         getLive,
     };
 }
+
+async function parsePersonalCompartmentIdChange(
+    response: Response,
+    operation: "roll" | "replace",
+): Promise<HostedPersonalCompartmentIdChange> {
+    const body = await parseHostedResponseBody(response);
+    if (response.status === 429) {
+        const limited =
+            PersonalCompartmentIdRateLimitResponseSchema.safeParse(body);
+        throw new HostedPersonalCompartmentIdRateLimitedError(
+            limited.success ? (limited.data.retry_after_seconds ?? null) : null,
+        );
+    }
+    if (response.status === 409) {
+        const conflict =
+            SetPersonalCompartmentIdConflictResponseSchema.safeParse(body);
+        if (conflict.success) {
+            throw new HostedPersonalCompartmentIdConflictError(
+                conflict.data.current_personal_compartment_id,
+            );
+        }
+    }
+    if (!response.ok) {
+        throw createHostedResponseError(
+            body,
+            response.status,
+            createApiClientRequestError,
+        );
+    }
+    const parsed = ChangePersonalCompartmentIdResponseSchema.safeParse(body);
+    if (!parsed.success) {
+        // Zod errors could echo the identity; report shape only.
+        throw new HostedApiClientRequestError(
+            `Hosted personal compartment ${operation} returned an invalid response`,
+            response.status,
+        );
+    }
+    return {
+        personalCompartmentId: parsed.data.personal_compartment_id,
+        pollAfterSeconds: parsed.data.poll_after_seconds ?? null,
+    };
+}
+
+/**
+ * Personal compartment ID change endpoints (roll, replace). Separate from
+ * `createHostedApiClient` so existing client fakes stay complete; both share
+ * the `429` limit and the change response shape.
+ */
+export function createHostedPersonalCompartmentIdClient(
+    config: HostedApiClientConfig,
+) {
+    const fetchImpl = config.fetchImpl ?? fetch;
+    const baseUrl = normalizeHostedBaseUrl(config.baseUrl);
+
+    /**
+     * Rolls the account's ID server-side (no expected ID: whatever the
+     * account held stops working). The same `Idempotency-Key` replays the
+     * same result. Bodies are never logged (they carry private identity).
+     */
+    async function rollPersonalCompartmentId(
+        accessToken: string,
+        idempotencyKey: string,
+    ): Promise<HostedPersonalCompartmentIdChange> {
+        const response = await fetchHostedResponse(
+            fetchImpl,
+            baseUrl + PERSONAL_COMPARTMENT_ID_ROLL_PATH,
+            {
+                method: "POST",
+                cache: "no-store",
+                headers: {
+                    authorization: `Bearer ${accessToken}`,
+                    "content-type": "application/json",
+                    "Idempotency-Key": idempotencyKey,
+                },
+                body: "{}",
+            },
+            "hosted-api",
+        );
+        return parsePersonalCompartmentIdChange(response, "roll");
+    }
+
+    /**
+     * Makes `personalCompartmentId` the account's ID while the account still
+     * holds `expectedPersonalCompartmentId` (compare-and-swap). `409` with the
+     * current ID → `HostedPersonalCompartmentIdConflictError`; `409` without
+     * one (the account has none) → `HostedApiClientRequestError` with code
+     * `personal_compartment_id_conflict`; `404`/`405` →
+     * `HostedPersonalCompartmentIdReplaceUnsupportedError`; `429` →
+     * `HostedPersonalCompartmentIdRateLimitedError`.
+     */
+    async function replacePersonalCompartmentId(
+        accessToken: string,
+        input: {
+            personalCompartmentId: PersonalCompartmentId;
+            expectedPersonalCompartmentId: PersonalCompartmentId;
+            idempotencyKey: string;
+        },
+    ): Promise<HostedPersonalCompartmentIdChange> {
+        const parsedRequest = ReplacePersonalCompartmentIdRequestSchema.parse({
+            personal_compartment_id: input.personalCompartmentId,
+            expected_personal_compartment_id:
+                input.expectedPersonalCompartmentId,
+        });
+        const response = await fetchHostedResponse(
+            fetchImpl,
+            baseUrl + PERSONAL_COMPARTMENT_ID_REPLACE_PATH,
+            {
+                method: "POST",
+                cache: "no-store",
+                headers: {
+                    authorization: `Bearer ${accessToken}`,
+                    "content-type": "application/json",
+                    "Idempotency-Key": input.idempotencyKey,
+                },
+                body: JSON.stringify(parsedRequest),
+            },
+            "hosted-api",
+        );
+        if (response.status === 404 || response.status === 405) {
+            throw new HostedPersonalCompartmentIdReplaceUnsupportedError(
+                response.status,
+            );
+        }
+        return parsePersonalCompartmentIdChange(response, "replace");
+    }
+
+    return { rollPersonalCompartmentId, replacePersonalCompartmentId };
+}
+
+export type HostedPersonalCompartmentIdClient = ReturnType<
+    typeof createHostedPersonalCompartmentIdClient
+>;
 
 function parseConflictProfile(body: unknown): AccountProfile | null {
     const direct = AccountProfileSchema.safeParse(body);

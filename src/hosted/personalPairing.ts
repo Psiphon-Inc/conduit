@@ -16,26 +16,20 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import type { QueryClient } from "@tanstack/react-query";
-import { z } from "zod";
 
-import { HostedApiClientRequestError } from "@/src/hosted/apiClient";
 import {
-    ConduitView,
-    ConduitsSnapshot,
-    HostedApiErrorSchema,
-} from "@/src/hosted/contracts";
+    HostedApiClientRequestError,
+    HostedPersonalCompartmentIdRateLimitedError,
+    createHostedPersonalCompartmentIdClient,
+} from "@/src/hosted/apiClient";
+import { ConduitView, ConduitsSnapshot } from "@/src/hosted/contracts";
 import {
     deriveHostedStationPhaseFromConduits,
     isEntitlementAllowed,
     normalizeHostedEntitlementStatus,
 } from "@/src/hosted/experience/stateMachine";
 import { HostedStationPhase } from "@/src/hosted/experience/types";
-import {
-    createHostedResponseError,
-    fetchHostedResponse,
-    normalizeHostedBaseUrl,
-    parseHostedResponseBody,
-} from "@/src/hosted/http";
+import { normalizeHostedBaseUrl } from "@/src/hosted/http";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import type { HostedSession } from "@/src/hosted/sessionClient";
 import {
@@ -141,34 +135,12 @@ export function readHostedPairingSnapshot(
     };
 }
 
-const PERSONAL_COMPARTMENT_ID_ROLL_PATH =
-    "/v1/account/personal-compartment-id/roll";
-
-/** `POST /v1/account/personal-compartment-id/roll` success (hosted-conduit `spec/protocol.md`). */
-const RollPersonalCompartmentIdResponseSchema = z.object({
-    personal_compartment_id: PersonalCompartmentIdSchema,
-    // `not_applicable|queued|restarting|completed`; unknown values are tolerated.
-    hosted_personal_station_restart: z.string().optional(),
-    poll_after_seconds: z.number().int().nonnegative().optional(),
-});
-
-const RollPersonalCompartmentIdRateLimitSchema = HostedApiErrorSchema.extend({
-    retry_after_seconds: z.number().int().nonnegative().optional(),
-});
-
-export class HostedPersonalCompartmentRollRateLimitedError extends HostedApiClientRequestError {
-    readonly retryAfterSeconds: number | null;
-
-    constructor(retryAfterSeconds: number | null) {
-        super(
-            "Hosted personal compartment ID was rolled too recently",
-            429,
-            "personal_compartment_id_rate_limited",
-        );
-        this.name = "HostedPersonalCompartmentRollRateLimitedError";
-        this.retryAfterSeconds = retryAfterSeconds;
-    }
-}
+/**
+ * Roll and replace share one rate limit; kept under its name for the
+ * reset adapter and its tests.
+ */
+export const HostedPersonalCompartmentRollRateLimitedError =
+    HostedPersonalCompartmentIdRateLimitedError;
 
 /**
  * Rolls the account's personal compartment ID: the server generates the new
@@ -184,50 +156,10 @@ export async function rollHostedPersonalCompartmentId(input: {
     idempotencyKey: string;
     fetchImpl?: typeof fetch;
 }): Promise<HostedRollResult> {
-    const response = await fetchHostedResponse(
-        input.fetchImpl ?? fetch,
-        normalizeHostedBaseUrl(input.baseUrl) +
-            PERSONAL_COMPARTMENT_ID_ROLL_PATH,
-        {
-            method: "POST",
-            cache: "no-store",
-            headers: {
-                authorization: `Bearer ${input.accessToken}`,
-                "content-type": "application/json",
-                "Idempotency-Key": input.idempotencyKey,
-            },
-            body: "{}",
-        },
-        "hosted-api",
-    );
-    const body = await parseHostedResponseBody(response);
-    if (response.status === 429) {
-        const limited =
-            RollPersonalCompartmentIdRateLimitSchema.safeParse(body);
-        throw new HostedPersonalCompartmentRollRateLimitedError(
-            limited.success ? (limited.data.retry_after_seconds ?? null) : null,
-        );
-    }
-    if (!response.ok) {
-        throw createHostedResponseError(
-            body,
-            response.status,
-            (message, status, code) =>
-                new HostedApiClientRequestError(message, status, code),
-        );
-    }
-    const parsed = RollPersonalCompartmentIdResponseSchema.safeParse(body);
-    if (!parsed.success) {
-        // Zod errors could echo the identity; report shape only.
-        throw new HostedApiClientRequestError(
-            "Hosted personal compartment roll returned an invalid response",
-            response.status,
-        );
-    }
-    return {
-        personalCompartmentId: parsed.data.personal_compartment_id,
-        pollAfterSeconds: parsed.data.poll_after_seconds ?? null,
-    };
+    return createHostedPersonalCompartmentIdClient({
+        baseUrl: input.baseUrl,
+        fetchImpl: input.fetchImpl,
+    }).rollPersonalCompartmentId(input.accessToken, input.idempotencyKey);
 }
 
 /**
@@ -269,7 +201,7 @@ export async function rollHostedPersonalCompartmentIdForReset(input: {
         }
     } catch (error) {
         if (error instanceof PersonalPairingResetError) throw error;
-        if (error instanceof HostedPersonalCompartmentRollRateLimitedError)
+        if (error instanceof HostedPersonalCompartmentIdRateLimitedError)
             throw new PersonalPairingResetError(
                 "rate-limited",
                 error.retryAfterSeconds,
