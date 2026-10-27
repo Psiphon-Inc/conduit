@@ -23,20 +23,22 @@ import {
     useModal,
 } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
-import { SkyBox } from "@/src/components/SkyBox";
 import { CloudCard } from "@/src/components/home/CloudCard";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
+import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
 import { resolveCloudCapacity } from "@/src/components/home/homeStationModel";
+import { HomeOrbs } from "@/src/components/home/orb/HomeOrbs";
+import { resolveHomeOrbs } from "@/src/components/home/orb/homeOrbSemantics";
 import {
     type StationSwitchFailure,
     useOptimisticStationSwitch,
 } from "@/src/components/home/useOptimisticStationSwitch";
+import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
-import { OrbScene } from "@/src/components/orb-scene/OrbScene";
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { ToastProvider, useToast } from "@/src/components/ui/Toast";
 import {
@@ -78,13 +80,15 @@ import {
  * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`,
  * `homeLoadFailed=1`, `homePeers=<n>` (running fixture's connected peers,
  * default 22 = 18 Public + 4 Personal; `0` releases restart without a prompt).
+ * The orbs use the real `HomeOrbs`/`resolveHomeOrbs` with the fixture
+ * counts (Cloud owned: 52 Public + 35 Personal); orb taps focus the cards.
  */
 export function HomeStatesPreview({
     initialSkin,
     frozen = true,
 }: {
     readonly initialSkin: AppSkinId;
-    /** `play=1` animates the orb under the blurred nav (frame-pacing proxy). */
+    /** `play=1` runs the orbs' idle motion under the blurred nav (frame-pacing proxy). */
     readonly frozen?: boolean;
 }) {
     const params = React.useMemo(readParams, []);
@@ -339,6 +343,26 @@ function HomeStatesContent({
     }, [cards, params.expanded]);
     const powered = station.displayedOn;
     const cardsBottom = clearance - 16 + 12;
+    const scrollPaddingBottom =
+        cardsHeight > 0 ? cardsBottom + cardsHeight + 16 : clearance;
+    const cardFocus = useStationCardFocus({
+        open: cards.open,
+        scrollRef,
+        obscuredBottom: scrollPaddingBottom,
+    });
+    const running = status === "RUNNING";
+    const personalPeers = running ? Math.min(4, params.peers) : 0;
+    const orbs = resolveHomeOrbs({
+        thisDevice: {
+            live: powered,
+            publicConnected: running ? params.peers - personalPeers : 0,
+            personalConnected: personalPeers,
+        },
+        cloud:
+            params.cloud === "owned"
+                ? { live: true, publicConnected: 52, personalConnected: 35 }
+                : null,
+    });
     const navigation = (
         <View
             pointerEvents={isOpen ? "none" : "box-none"}
@@ -367,7 +391,7 @@ function HomeStatesContent({
             style={{ flex: 1, minHeight: win.height, overflow: "hidden" }}
         >
             <BlurGlassScope overlay={navigation}>
-                <SkyBox gradientState={powered ? 1 : 0} />
+                <HomeSky />
                 <View
                     style={{
                         flex: 1,
@@ -405,69 +429,60 @@ function HomeStatesContent({
                     />
                     <ScrollView
                         ref={scrollRef}
+                        onScroll={cardFocus.onScroll}
+                        scrollEventThrottle={16}
+                        onLayout={cardFocus.onScrollViewLayout}
                         contentContainerStyle={{
-                            paddingBottom:
-                                cardsHeight > 0
-                                    ? cardsBottom + cardsHeight + 16
-                                    : clearance,
+                            paddingBottom: scrollPaddingBottom,
                         }}
                     >
-                        <View style={{ height: 260 }}>
-                            <OrbScene
-                                width={Math.min(
-                                    win.width,
-                                    APP_MAX_CONTENT_WIDTH,
-                                )}
-                                height={260}
-                                evolutionLevel={
-                                    params.cloud === "owned" ? 2 : 1
-                                }
-                                themeLevel={powered ? 1 : 0}
-                                maxVisibleOrbs={3}
-                                orbModes={
-                                    params.cloud === "owned"
-                                        ? [
-                                              "in_use",
-                                              powered ? "announcing" : "off",
-                                              "off",
-                                          ]
-                                        : [powered ? "announcing" : "off"]
-                                }
-                                localOrbIndex={params.cloud === "owned" ? 1 : 0}
-                                pressDisabled
-                                visualTest={
-                                    frozen
-                                        ? {
-                                              frozen: true,
-                                              progress: 0.3,
-                                              reducedMotion: true,
-                                          }
-                                        : undefined
-                                }
-                                testID="orb-primary"
-                            />
-                        </View>
-                        <View style={{ paddingHorizontal: 16, gap: 12 }}>
-                            <ThisDeviceSection
-                                expanded={cards.openId === "this-device"}
-                                onToggle={() => cards.toggle("this-device")}
-                                focused
-                                onOpenQuietHours={() =>
-                                    showToast("Lab: opens the Quiet hours page")
-                                }
-                                scrollRef={scrollRef}
-                                initialSettingsOpen={params.settings}
-                            />
-                            {params.cloud === "owned" ? (
-                                <CloudCard
-                                    expanded={cards.openId === "cloud"}
-                                    onToggle={() => cards.toggle("cloud")}
-                                    capacity={resolveCloudCapacity({
-                                        publicConnected: 52,
-                                        personalConnected: 35,
-                                    })}
-                                    metricsPending={false}
+                        <HomeOrbs
+                            orbs={orbs}
+                            width={Math.min(win.width, APP_MAX_CONTENT_WIDTH)}
+                            frozen={frozen}
+                            onFocusStation={cardFocus.focus}
+                        />
+                        <View
+                            testID="home-station-cards"
+                            onLayout={cardFocus.onCardsLayout}
+                            style={{ paddingHorizontal: 16, gap: 12 }}
+                        >
+                            <View
+                                onLayout={cardFocus.onCardLayout("this-device")}
+                            >
+                                <ThisDeviceSection
+                                    expanded={cards.openId === "this-device"}
+                                    onToggle={() => cards.toggle("this-device")}
+                                    focused
+                                    onOpenQuietHours={() =>
+                                        showToast(
+                                            "Lab: opens the Quiet hours page",
+                                        )
+                                    }
+                                    scrollRef={scrollRef}
+                                    initialSettingsOpen={params.settings}
+                                    emphasis={cardFocus.emphasisFor(
+                                        "this-device",
+                                    )}
                                 />
+                            </View>
+                            {params.cloud === "owned" ? (
+                                <View
+                                    onLayout={cardFocus.onCardLayout("cloud")}
+                                >
+                                    <CloudCard
+                                        expanded={cards.openId === "cloud"}
+                                        onToggle={() => cards.toggle("cloud")}
+                                        capacity={resolveCloudCapacity({
+                                            publicConnected: 52,
+                                            personalConnected: 35,
+                                        })}
+                                        metricsPending={false}
+                                        emphasis={cardFocus.emphasisFor(
+                                            "cloud",
+                                        )}
+                                    />
+                                </View>
                             ) : null}
                         </View>
                     </ScrollView>
