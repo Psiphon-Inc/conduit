@@ -117,16 +117,31 @@ ANDROID_E2E_GRADLE_TARGETS=(
   assembleRelease
 )
 
+# Gradle's local build cache lives under ~/.gradle, outside the generated
+# android/ project, so it survives `prebuild --clean`, `gradlew clean` and the
+# .cxx wipe; a task's outputs are reused only when its inputs hash-match.
+# Pass --no-cache or set CONDUIT_GRADLE_BUILD_CACHE=0 to build without it.
+gradle_build_cache_flag() {
+  case "${CONDUIT_GRADLE_BUILD_CACHE:-1}" in
+    1) echo "--build-cache" ;;
+    0) echo "--no-build-cache" ;;
+    *) echo "CONDUIT_GRADLE_BUILD_CACHE must be 0 or 1, got: $CONDUIT_GRADLE_BUILD_CACHE" >&2; exit 2 ;;
+  esac
+}
+
 build_android_real() {
   log "Building Android real release APK"
   # npm ci replaces generated native code while Gradle's external-build cache
   # can still refer to the previous node_modules tree.
   rm -rf "$PROJECT_DIR/android/app/.cxx"
+  local cache_flag
+  cache_flag="$(gradle_build_cache_flag)"
+  log "Gradle build cache: $cache_flag"
   (
     cd "$PROJECT_DIR/android"
     ./gradlew clean --console=plain
     NODE_ENV=production EXPO_PUBLIC_E2E=true EXPO_PUBLIC_E2E_MOCK_PROXY= \
-      ./gradlew "${ANDROID_E2E_GRADLE_TARGETS[@]}" -PconduitE2eDebuggable=true --console=plain
+      ./gradlew "${ANDROID_E2E_GRADLE_TARGETS[@]}" -PconduitE2eDebuggable=true "$cache_flag" --console=plain
   )
   copy_android_release_apk "$APK_REAL_OUT"
   log "Android real APK ready: $APK_REAL_OUT"
@@ -136,11 +151,14 @@ build_android_mock() {
   log "Building Android mock release APK"
   # Keep Gradle clean reproducible after npm ci replaces generated codegen dirs.
   rm -rf "$PROJECT_DIR/android/app/.cxx"
+  local cache_flag
+  cache_flag="$(gradle_build_cache_flag)"
+  log "Gradle build cache: $cache_flag"
   (
     cd "$PROJECT_DIR/android"
     ./gradlew clean --console=plain
     NODE_ENV=production EXPO_PUBLIC_E2E=true EXPO_PUBLIC_E2E_MOCK_PROXY=1 \
-      ./gradlew "${ANDROID_E2E_GRADLE_TARGETS[@]}" -PconduitE2eDebuggable=true --console=plain
+      ./gradlew "${ANDROID_E2E_GRADLE_TARGETS[@]}" -PconduitE2eDebuggable=true "$cache_flag" --console=plain
   )
   copy_android_release_apk "$APK_MOCK_OUT"
   log "Android mock APK ready: $APK_MOCK_OUT"
@@ -175,21 +193,41 @@ Outputs:
   conduit-e2e-mock.apk
   conduit-sim.zip
 
-Usage: $0 android-real|android-mock|android|ios|all
+Usage: $0 [--no-cache] android-real|android-mock|android|ios|all
+
+  --no-cache  Build Android without Gradle's build cache
+              (same as CONDUIT_GRADLE_BUILD_CACHE=0).
 EOF
 }
 
-case "${1:-}" in
+target=""
+for arg in "$@"; do
+  case "$arg" in
+    --no-cache) export CONDUIT_GRADLE_BUILD_CACHE=0 ;;
+    -h|--help)  usage; exit 0 ;;
+    *)
+      if [ -n "$target" ]; then
+        echo "Unexpected argument: $arg" >&2; usage; exit 2
+      fi
+      target="$arg"
+      ;;
+  esac
+done
+
+case "$target" in
   android-real|android-mock|android|ios|all) ;;
-  -h|--help|"") usage; exit 0 ;;
-  *)            echo "Unknown build target: $1" >&2; usage; exit 2 ;;
+  "") usage; exit 0 ;;
+  *)  echo "Unknown build target: $target" >&2; usage; exit 2 ;;
 esac
+
+# Fail on a bad CONDUIT_GRADLE_BUILD_CACHE before prebuild, not after it.
+gradle_build_cache_flag >/dev/null
 
 load_e2e_env
 write_git_hash
-generate_native_projects "${1:-}"
+generate_native_projects "$target"
 
-case "${1:-}" in
+case "$target" in
   android-real) build_android_real ;;
   android-mock) build_android_mock ;;
   android)      build_android_real; build_android_mock ;;

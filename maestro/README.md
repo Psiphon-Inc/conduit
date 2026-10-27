@@ -43,6 +43,11 @@ exists, then force the build-only E2E flags inline. Use a device/emulator with
 
 `EXPO_PUBLIC_*` vars are inlined at build time, so a config change needs a rebuild.
 
+Android builds use Gradle's local build cache (`~/.gradle/caches`), which
+survives the script's clean steps and reuses task outputs only when their
+inputs match. Pass `--no-cache` (or set `CONDUIT_GRADLE_BUILD_CACHE=0`) for a
+build without it, e.g. `scripts/e2e-build.sh --no-cache android-mock`.
+
 - **Android (real proxy):**
     ```sh
     scripts/e2e-build.sh android-real
