@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { base64nopad } from "@scure/base";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -24,6 +25,7 @@ import { createOrLoadAccount } from "@/src/auth/account";
 import { base64nopadToKeyPair } from "@/src/common/cryptography";
 import { timedLog } from "@/src/common/utils";
 import {
+    ASYNCSTORAGE_HAS_ONBOARDED_KEY,
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
     SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
 } from "@/src/constants";
@@ -102,21 +104,26 @@ async function loadAndroidPersonalCompartmentIdUnserialized(): Promise<PersonalC
         return storedPersonalCompartmentId;
     }
 
-    // Create the identity record before a fresh ID exists, so the upgrade
-    // migration never mistakes a just-derived ID for an existing (used) one.
-    await readIdentityRecordBestEffort();
-
-    const derivedPersonalCompartmentId = await derivePersonalCompartmentId();
+    const derivedPersonalCompartmentId =
+        (await derivePersonalCompartmentId()) ??
+        (await derivePersonalCompartmentIdFromAccount());
     if (!derivedPersonalCompartmentId) {
-        const accountPersonalCompartmentId =
-            await derivePersonalCompartmentIdFromAccount();
-        if (!accountPersonalCompartmentId) {
-            return null;
-        }
-
-        await writeAndroidPersonalCompartmentId(accountPersonalCompartmentId);
-        return accountPersonalCompartmentId;
+        return null;
     }
+
+    // Create the identity record before the derived ID is stored, so the
+    // upgrade migration never mistakes it for an existing stored ID. A device
+    // upgrading from a release before the stored ID existed (035faf6) ran and
+    // shared exactly this keypair-derived ID: completed onboarding is the
+    // evidence of that earlier run (a fresh install derives during
+    // onboarding, before `hasOnboarded` is written; the key pair itself is
+    // created at app start either way), so it counts as used.
+    const ranBefore = await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)
+        .then((value) => value !== null)
+        .catch(() => false);
+    await readIdentityRecordBestEffort(
+        ranBefore ? derivedPersonalCompartmentId : null,
+    );
 
     await writeAndroidPersonalCompartmentId(derivedPersonalCompartmentId);
     return derivedPersonalCompartmentId;
@@ -305,9 +312,11 @@ async function writeIdentityRecord(
     );
 }
 
-async function readIdentityRecordBestEffort(): Promise<void> {
+async function readIdentityRecordBestEffort(
+    previousLocal?: string | null,
+): Promise<void> {
     try {
-        await readIdentityRecord();
+        await readIdentityRecord(previousLocal);
     } catch {
         timedLog("Personal pairing identity record unavailable");
     }

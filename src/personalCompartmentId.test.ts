@@ -16,10 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
 import {
+    ASYNCSTORAGE_HAS_ONBOARDED_KEY,
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
     SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
 } from "@/src/constants";
@@ -146,6 +148,30 @@ describe("personalCompartmentId", () => {
                     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
                 ),
             ).resolves.toBe(OLD);
+        });
+
+        beforeEach(() => AsyncStorage.clear());
+
+        it("an upgrade from before the stored ID (existing key pair, onboarded) counts the derived ID as used", async () => {
+            // A previous release ran with the key pair and never stored the ID.
+            const fresh = await loadAndroidPersonalCompartmentId();
+            const keyPair = await SecureStore.getItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            );
+            // @ts-expect-error - Mock method for testing, see jestSetup.js
+            SecureStore.__resetStore();
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                keyPair!,
+            );
+            await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
+            const derived = await loadAndroidPersonalCompartmentId();
+            expect(derived).toBe(fresh);
+            await expect(loadPersonalPairingIdentity()).resolves.toEqual({
+                link: null,
+                usedId: derived,
+                pendingResetId: null,
+            });
         });
 
         it("a fresh install's derived ID is not used", async () => {
