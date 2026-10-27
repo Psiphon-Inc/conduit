@@ -410,6 +410,69 @@
     "ACCOUNT_PLAN_MONTHLY_I18N": {
         "string": "‮Wouʇɥʅʎ‬"
     },
+    "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "ACCOUNT_SIGN_IN_DESCRIPTION_I18N": {
+        "string": "‮ɟoɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɐup‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬"
+    },
+    "ACCOUNT_SIGNED_OUT_HELPER_I18N": {
+        "string": "‮ʎon‬ ‮pou‬’‮ʇ‬ ‮uǝǝp‬ ‮ɐu‬ ‮ɐɔɔonuʇ‬ ‮ʇo‬ ‮ɹnu‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Sʇɐʇıou‬."
+    },
+    "ACCOUNT_SIGNED_IN_AS_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ɐs‬"
+    },
+    "ACCOUNT_SIGNED_IN_FALLBACK_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬"
+    },
+    "ACCOUNT_SIGNED_IN_WITH_GOOGLE_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮פooƃʅǝ‬"
+    },
+    "ACCOUNT_SIGNED_IN_WITH_APPLE_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮∀ddʅǝ‬"
+    },
+    "ACCOUNT_SIGNED_IN_WITH_EMAIL_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮ǝɯɐıʅ‬"
+    },
+    "ACCOUNT_CONDUIT_CLOUD_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+    },
+    "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
+        "string": "‮Noʇ‬ ‮ɹǝuǝʍıuƃ‬"
+    },
+    "ACCOUNT_NO_SUBSCRIPTION_I18N": {
+        "string": "‮No‬ ‮ɐɔʇıʌǝ‬ ‮snqsɔɹıdʇıou‬"
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_TITLE_I18N": {
+        "string": "‮Sıƃu‬ ‮onʇ‬?"
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_GOOGLE_I18N": {
+        "string": "‮ʎon‬ ‮ɔɐu‬ ‮sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ɐʇ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮פooƃʅǝ‬ ‮ɐɔɔonuʇ‬."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_APPLE_I18N": {
+        "string": "‮ʎon‬ ‮ɔɐu‬ ‮sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ɐʇ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮∀ddʅǝ‬ ‮ɐɔɔonuʇ‬."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_I18N": {
+        "string": "‮ʎon‬ ‮ɔɐu‬ ‮sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ɐʇ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮ɐɔɔonuʇ‬."
+    },
+    "ACCOUNT_SIGN_OUT_FAILED_I18N": {
+        "string": "‮ʎon‬’‮ɹǝ‬ ‮sʇıʅʅ‬ ‮sıƃuǝp‬ ‮ıu‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
+        "string": "‮pǝʅǝʇǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬?"
+    },
+    "ACCOUNT_DELETE_CONFIRM_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʅǝʇǝs‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮Sʇɐʇıou‬ ‮ɐup‬ ‮ɹǝɯoʌǝs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɟɹoɯ‬ ‮onɹ‬ ‮sǝɹʌǝɹs‬. ‮ʎon‬ ‮ɔɐu‬’‮ʇ‬ ‮nupo‬ ‮ʇɥıs‬.\n\n‮Iɟ‬ ‮ʎon‬ ‮dɐʎ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮snqsɔɹıdʇıou‬, ‮ɔɐuɔǝʅ‬ ‮ıʇ‬ ‮ıu‬ ‮ʇɥǝ‬ ‮∀dd‬ ‮Sʇoɹǝ‬ ‮oɹ‬ ‮פooƃʅǝ‬ ‮Ԁʅɐʎ‬ ‮ɐs‬ ‮ʍǝʅʅ‬. ‮pǝʅǝʇıuƃ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮poǝsu‬’‮ʇ‬ ‮sʇod‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬."
+    },
+    "ACCOUNT_DELETE_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʍɐsu‬’‮ʇ‬ ‮pǝʅǝʇǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʍɐsu‬’‮ʇ‬ ‮pǝʅǝʇǝp‬. ‮Ↄɐuɔǝʅ‬ ‮ʎonɹ‬ ‮ʍǝq‬ ‮snqsɔɹıdʇıou‬ ‮ɟıɹsʇ‬ ‮ıu‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬ ‮doɹʇɐʅ‬ ‮ʍǝ‬ ‮odǝuǝp‬, ‮ʇɥǝu‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬ ‮ouɔǝ‬ ‮ʇɥǝ‬ ‮ɔɐuɔǝʅʅɐʇıou‬ ‮sɥoʍs‬ ‮ɥǝɹǝ‬."
+    },
+    "ACCOUNT_SIGN_IN_FAILED_I18N": {
+        "string": "‮Sıƃu‬-‮ıu‬ ‮pıp‬ ‮uoʇ‬ ‮ɔoɯdʅǝʇǝ‬. ‮Ԁʅǝɐsǝ‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "‮ᴚǝuǝʍ‬ ‮Snqsɔɹıdʇıou‬"
     },
@@ -453,7 +516,7 @@
         "string": "‮pǝʅǝʇǝ‬ ‮ɐɔɔonuʇ‬"
     },
     "ACCOUNT_DELETED_I18N": {
-        "string": "‮∀ɔɔonuʇ‬ ‮pǝʅǝʇǝp‬."
+        "string": "‮∀ɔɔonuʇ‬ ‮pǝʅǝʇǝp‬"
     },
     "PURCHASES_RESTORED_I18N": {
         "string": "‮Ԁnɹɔɥɐsǝs‬ ‮ɹǝsʇoɹǝp‬."
@@ -828,10 +891,10 @@
         "string": "‮Ↄʅonp‬ ‮ɥɐs‬ ‮ɐ‬ ‮ɟıxǝp‬ ‮ʅıɯıʇ‬ ‮oɟ‬ {{publicCap}} ‮dnqʅıɔ‬ ‮ɐup‬ {{personalCap}} ‮dǝɹsouɐʅ‬ ‮dǝǝɹs‬. ‮ʎon‬ ‮pou‬’‮ʇ‬ ‮uǝǝp‬ ‮ʇo‬ ‮sǝʇ‬ ‮ɐuʎʇɥıuƃ‬."
     },
     "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
-        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬"
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
     },
     "HOME_SIGN_IN_CLOUD_BODY_I18N": {
-        "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬. ‮Sıƃu‬ ‮qɐɔʞ‬ ‮ıu‬ ‮ʇo‬ ‮ɔɥǝɔʞ‬ ‮ou‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɐup‬ ‮dıɔʞ‬ ‮nd‬ ‮ʍɥǝɹǝ‬ ‮ʎon‬ ‮ʅǝɟʇ‬ ‮oɟɟ‬."
+        "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬. ‮Sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ɐuʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬."
     },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {
         "string": "‮Ӽǝǝd‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ou‬ 24/7"

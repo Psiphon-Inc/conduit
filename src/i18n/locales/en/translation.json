@@ -477,6 +477,90 @@
         "string": "Monthly",
         "developer_comment": "Subscription billing interval label for monthly plans."
     },
+    "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
+        "string": "Back to Settings",
+        "developer_comment": "Accessibility label for the back row at the top of the Account page, which returns to Settings."
+    },
+    "ACCOUNT_SIGN_IN_DESCRIPTION_I18N": {
+        "string": "For Conduit Cloud and your subscription",
+        "developer_comment": "Secondary line under the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_OUT_HELPER_I18N": {
+        "string": "You don’t need an account to run your Conduit Station.",
+        "developer_comment": "Helper text below the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_IN_AS_I18N": {
+        "string": "Signed in as",
+        "developer_comment": "Group heading above the signed-in email on the Account page. Shown in capitals."
+    },
+    "ACCOUNT_SIGNED_IN_FALLBACK_I18N": {
+        "string": "Signed in",
+        "developer_comment": "Shown instead of the email on the Account page when the sign-in service did not report an email address."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_GOOGLE_I18N": {
+        "string": "Signed in with Google",
+        "developer_comment": "Account page line under the email when the person signed in with Google."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_APPLE_I18N": {
+        "string": "Signed in with Apple",
+        "developer_comment": "Account page line under the email when the person signed in with Apple."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_EMAIL_I18N": {
+        "string": "Signed in with email",
+        "developer_comment": "Account page line under the email when the person signed in with an emailed code."
+    },
+    "ACCOUNT_CONDUIT_CLOUD_I18N": {
+        "string": "Conduit Cloud",
+        "developer_comment": "Subscription row title on the Account page; Conduit Cloud is the product name."
+    },
+    "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
+        "string": "Not renewing",
+        "developer_comment": "Subscription status chip when the subscription was cancelled but has not ended and its end date is unknown."
+    },
+    "ACCOUNT_NO_SUBSCRIPTION_I18N": {
+        "string": "No active subscription",
+        "developer_comment": "Account page subscription line when the signed-in account has no Conduit Cloud subscription."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_TITLE_I18N": {
+        "string": "Sign out?",
+        "developer_comment": "Title of the confirmation dialog before signing out."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_GOOGLE_I18N": {
+        "string": "You can sign in again at any time with the same Google account.",
+        "developer_comment": "Sign out confirmation text for people who signed in with Google."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_APPLE_I18N": {
+        "string": "You can sign in again at any time with the same Apple account.",
+        "developer_comment": "Sign out confirmation text for people who signed in with Apple."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_I18N": {
+        "string": "You can sign in again at any time with the same account.",
+        "developer_comment": "Sign out confirmation text when the sign-in method is an emailed code or unknown."
+    },
+    "ACCOUNT_SIGN_OUT_FAILED_I18N": {
+        "string": "You’re still signed in. Try again.",
+        "developer_comment": "Inline error in the sign out dialog when signing out failed."
+    },
+    "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
+        "string": "Delete your account?",
+        "developer_comment": "Title of the confirmation dialog before deleting the account."
+    },
+    "ACCOUNT_DELETE_CONFIRM_BODY_I18N": {
+        "string": "This deletes your Conduit Cloud Station and removes your account from our servers. You can’t undo this.\n\nIf you pay for a subscription, cancel it in the App Store or Google Play as well. Deleting your account doesn’t stop the billing.",
+        "developer_comment": "Delete account confirmation text. Keep the blank line between the two paragraphs; the billing warning must stay."
+    },
+    "ACCOUNT_DELETE_FAILED_I18N": {
+        "string": "Your account wasn’t deleted. Check your connection and try again.",
+        "developer_comment": "Inline error in the delete account dialog when deletion failed."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N": {
+        "string": "Your account wasn’t deleted. Cancel your web subscription first in the billing portal we opened, then try again once the cancellation shows here.",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled before deletion."
+    },
+    "ACCOUNT_SIGN_IN_FAILED_I18N": {
+        "string": "Sign-in did not complete. Please try again.",
+        "developer_comment": "Inline error under the Sign in row on the Account page when sign-in failed."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "Renew Subscription",
         "developer_comment": "Button label to renew a subscription."
@@ -534,7 +618,7 @@
         "developer_comment": "Final confirmation button for account deletion."
     },
     "ACCOUNT_DELETED_I18N": {
-        "string": "Account deleted.",
+        "string": "Account deleted",
         "developer_comment": "Confirmation shown after account deletion succeeds."
     },
     "PURCHASES_RESTORED_I18N": {
@@ -1034,11 +1118,11 @@
         "developer_comment": "Explains on the Cloud card that Conduit Cloud's peer limits are fixed by the service."
     },
     "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
-        "string": "Sign in to see your Cloud station",
+        "string": "Sign in to Conduit Cloud",
         "developer_comment": "Home card title for people who are signed out but previously used Conduit Cloud."
     },
     "HOME_SIGN_IN_CLOUD_BODY_I18N": {
-        "string": "You’re signed out. Sign back in to check on your Conduit Cloud and pick up where you left off.",
+        "string": "You’re signed out. Sign in again to see your account and any Cloud station.",
         "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
     },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {

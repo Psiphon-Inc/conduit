@@ -26,7 +26,14 @@ export const MODAL_MORPH_OPEN_MS = 350;
 export const MODAL_MORPH_CLOSE_MS = 250;
 export const MODAL_REDUCED_MOTION_MS = 150;
 
-/** Measure a still-mounted source control for the morph; absent measurement falls back to a fade. */
+/** Bound on waiting for a source measurement before opening without a morph. */
+const MODAL_SOURCE_MEASURE_TIMEOUT_MS = 100;
+
+/**
+ * Measure a still-mounted source control for the morph; absent or late
+ * measurement (no callback within 100ms) falls back to a fade, so opening a
+ * modal never waits on a measurement that does not arrive.
+ */
 export function measureModalSource(
     node: View | null,
 ): Promise<ModalSourceRect | null> {
@@ -35,7 +42,12 @@ export function measureModalSource(
             resolve(null);
             return;
         }
+        const timer = setTimeout(
+            () => resolve(null),
+            MODAL_SOURCE_MEASURE_TIMEOUT_MS,
+        );
         node.measureInWindow((x, y, width, height) => {
+            clearTimeout(timer);
             resolve(width > 0 && height > 0 ? { x, y, width, height } : null);
         });
     });

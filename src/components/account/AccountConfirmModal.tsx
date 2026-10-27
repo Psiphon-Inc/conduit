@@ -1,0 +1,154 @@
+import React from "react";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { useModal } from "@/src/components/ModalStore";
+import {
+    ACCOUNT_MINIMUM_PENDING_MS,
+    settleAfterMinimum,
+} from "@/src/components/account/accountModel";
+import {
+    type ModalSourceRect,
+    MorphModalPanel,
+} from "@/src/components/home/MorphModalPanel";
+import { Button } from "@/src/components/ui/Button";
+
+/**
+ * Account confirm modal (Figma `1427:9582`): centred glass panel grown out of
+ * the tapped row, title, body and pinned actions (confirm, then Outline
+ * Cancel). Opened as a nondismissible ModalStore entry, so scrim, Escape and
+ * Android Back do nothing; initial focus is Cancel, so Enter never confirms
+ * implicitly. Confirming shows loading for at least 400ms, blocks duplicate
+ * submits and hides Cancel; success closes the panel (then `onSucceeded`),
+ * failure stays inline and the action can be retried.
+ */
+export function AccountConfirmModal({
+    testID,
+    confirmTestID,
+    cancelTestID,
+    title,
+    body,
+    confirmLabel,
+    confirmVariant,
+    source,
+    onConfirm,
+    failureMessage,
+    onSucceeded,
+}: {
+    readonly testID: string;
+    readonly confirmTestID: string;
+    /** Also the initial-focus target passed to ModalStore. */
+    readonly cancelTestID: string;
+    readonly title: string;
+    readonly body: string;
+    readonly confirmLabel: string;
+    readonly confirmVariant: "primary" | "destructive";
+    readonly source: ModalSourceRect | null;
+    readonly onConfirm: () => Promise<void>;
+    readonly failureMessage: (error: unknown) => string;
+    readonly onSucceeded?: () => void;
+}) {
+    const { t } = useTranslation();
+    const { skin } = useAppAppearance();
+    const { completeModal } = useModal();
+    const [pending, setPending] = React.useState(false);
+    const [error, setError] = React.useState<string | null>(null);
+    const submitting = React.useRef(false);
+    const mounted = React.useRef(true);
+    React.useEffect(
+        () => () => {
+            mounted.current = false;
+        },
+        [],
+    );
+
+    const confirm = async (close: () => void) => {
+        if (submitting.current) return;
+        submitting.current = true;
+        setPending(true);
+        setError(null);
+        try {
+            await settleAfterMinimum(onConfirm, ACCOUNT_MINIMUM_PENDING_MS);
+        } catch (failure) {
+            submitting.current = false;
+            if (!mounted.current) return;
+            setPending(false);
+            setError(failureMessage(failure));
+            return;
+        }
+        // Stay pending (Cancel hidden, confirm busy) through the close morph.
+        close();
+        onSucceeded?.();
+    };
+
+    return (
+        <MorphModalPanel
+            source={source}
+            dismissible={false}
+            onDismissed={completeModal}
+            accessibilityLabel={title}
+            testID={testID}
+            actions={(close) => (
+                <View style={{ gap: 10, paddingTop: 8 }}>
+                    <Button
+                        testID={confirmTestID}
+                        variant={confirmVariant}
+                        label={confirmLabel}
+                        loading={pending}
+                        onPress={() => void confirm(close)}
+                    />
+                    {pending ? null : (
+                        <Button
+                            testID={cancelTestID}
+                            variant="secondary"
+                            label={t("CANCEL_I18N.string")}
+                            onPress={close}
+                        />
+                    )}
+                </View>
+            )}
+        >
+            {() => (
+                <View style={{ gap: 12 }}>
+                    <Text
+                        accessibilityRole="header"
+                        style={{
+                            fontFamily: "JuraBold",
+                            fontSize: 22,
+                            lineHeight: 28,
+                            color: skin.home.text,
+                        }}
+                    >
+                        {title}
+                    </Text>
+                    <Text
+                        style={{
+                            fontFamily: "JuraMedium",
+                            fontSize: 15,
+                            lineHeight: 22,
+                            color: skin.home.text,
+                        }}
+                    >
+                        {body}
+                    </Text>
+                    {error ? (
+                        <Text
+                            testID={`${testID}-error`}
+                            accessibilityRole="alert"
+                            accessibilityLiveRegion="polite"
+                            style={{
+                                fontFamily: "JuraMedium",
+                                fontSize: 14,
+                                lineHeight: 20,
+                                color: skin.home.errorText,
+                            }}
+                        >
+                            {error}
+                        </Text>
+                    ) : null}
+                </View>
+            )}
+        </MorphModalPanel>
+    );
+}
