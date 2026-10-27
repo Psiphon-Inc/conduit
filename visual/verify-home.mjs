@@ -14,7 +14,8 @@ import {
 
 // Home state matrix. The real web Home is verified directly (header, logo,
 // Home cards, promotion, 600 clamp). Android-only local-station states (LIVE/
-// OFF, rollback, This Device settings/confirmation) render the same components
+// OFF, rollback, This Device settings/confirmation — asked only with connected
+// peers since ) render the same components
 // in `/orb-lab?scenario=home-states` against a fixture station. APCA measures
 // each Home text element's computed colour against its actual composited
 // background pixels (text hidden), not token presence.
@@ -471,6 +472,41 @@ try {
         await context.close();
     }
 
+    // --- : running with zero connected peers → release applies with no
+    // restart prompt (the owner only asks when peers are connected).
+    {
+        const { page, context } = await labPage(browser, {
+            width: 390,
+            height: 1100,
+            skin: "current",
+            params: { homeStation: "on", homeSettings: "1", homePeers: "0" },
+        });
+        const value = page.getByTestId("home-public-peers-value");
+        assert.equal(await value.innerText(), "Up to 25");
+        const track = await page
+            .getByTestId("home-public-peers-track")
+            .boundingBox();
+        const y = track.y + track.height / 2;
+        await page.mouse.move(track.x + track.width - 10, y);
+        await page.mouse.down();
+        for (let step = 1; step <= 8; step++)
+            await page.mouse.move(track.x + track.width - 10 - step * 15, y);
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        assert.equal(
+            await page.getByTestId("runtime-settings-confirm").count(),
+            0,
+            "Zero connected peers: no restart prompt",
+        );
+        const applied = await value.innerText();
+        assert.notEqual(applied, "Up to 25", "Zero peers: release applied");
+        await page.screenshot({
+            path: join(output, "lab-zero-peers-applied-390-current.png"),
+        });
+        report.states.push({ tag: "slider-zero-peers-no-prompt", applied });
+        await context.close();
+    }
+
     // --- Next-start hint and Quiet hours schedule summary.
     {
         const { page, context } = await labPage(browser, {
@@ -715,7 +751,7 @@ try {
         JSON.stringify(report, null, 2),
     );
     console.log(
-        `Home verified: lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
+        `Home verified: lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
     );
 } finally {
     await browser.close();

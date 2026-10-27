@@ -1,17 +1,23 @@
 # Flow: local/settings-peers
-# Android, read-only. Peer limits live on Home's This Device card since # (the old Settings header Save this flow waited for no longer exists): open
-# the card's Station settings and assert the Public peers, Personal peers and
-# Speed per peer sliders render with values. Then follow the card's Quiet
-# hours row into Settings › This Device › Station settings (the interim
-# Quiet hours path until ) and assert it arrives expanded with the same
-# peer controls. No slider is released, so nothing is staged or restarted.
+# Android, read-only. Since , Home's This Device card and Settings › This
+# Device render the same Station settings component (same test IDs, no Save
+# button), and both Quiet hours rows open the interim Quiet hours page
+# (`/(app)/quiet-hours`). This flow:
+#   1. opens Home's Station settings and asserts the Public peers, Personal
+#      peers and Speed per peer sliders render with values;
+#   2. follows Home's Quiet hours row to the Quiet hours page and back;
+#   3. opens Settings › This Device, asserts the same component (its toggle,
+#      sliders and Quiet hours row) and no Save button;
+#   4. follows Settings' Quiet hours row to the same page and back.
+# No slider is released and Quiet hours is not edited, so nothing is staged,
+# persisted or restarted.
 #
 # The This Device card is the first Home station card, so it starts expanded
 # (`useSingleOpenStationCard`); tapping its header would collapse it. The flow
 # only taps the header when the card body is absent. All scrolling uses
 # left-margin swipes (`swipe-to-end.yaml`) so a swipe never starts on a
-# slider, and rows are tapped only after scrolling to the end, where Home's
-# content clears the bottom Home card ("Set up Conduit Cloud").
+# slider, and Home rows are tapped only after scrolling to the end, where
+# Home's content clears the bottom Home card ("Set up Conduit Cloud").
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -24,6 +30,7 @@ tags:
       visible:
           id: "home-card-this-device"
       timeout: 60000
+# --- 1. Home › This Device › Station settings --------------------------------
 # Expand the This Device card only if it is collapsed. At the end of the
 # scroll the card is the last content, so its body is on screen iff expanded.
 - runFlow: ../../subflows/swipe-to-end.yaml
@@ -54,7 +61,7 @@ tags:
                 timeout: 10000
           - waitForAnimationToEnd:
                 timeout: 2000
-# Quiet hours is now the last row; the sliders sit above it. On short screens
+# Quiet hours is the last row; the sliders sit above it. On short screens
 # the upper sliders may be above the fold, so swipe back down for them.
 - runFlow: ../../subflows/swipe-to-end.yaml
 - assertVisible:
@@ -85,55 +92,95 @@ tags:
                 duration: 800
 - assertVisible:
       id: "home-public-peers-value"
+# --- 2. Home's Quiet hours row → Quiet hours page → back to Home -------------
 - runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
       id: "home-quiet-hours"
-# Settings opens with This Device › Station settings expanded and scrolled to.
-# Settings' sliders use the row layout, whose only per-slider ids are the
-# `-track` views (no `-value` id).
 - extendedWaitUntil:
       visible:
-          id: "settings-local-expand"
+          id: "quiet-hours-page"
+      timeout: 30000
+- assertVisible:
+      id: "quiet-hours-title"
+      text: "Quiet hours"
+# Fresh state: Quiet hours is off, so the editor offers Edit (not tapped).
+- assertVisible:
+      id: "quiet-hours-edit"
+- assertNotVisible:
+      text: "Reduced Usage Window"
+- tapOn:
+      id: "quiet-hours-back"
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 30000
+# --- 3. Settings › This Device: the same Station settings component ----------
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "settings-title"
       timeout: 30000
 - repeat:
-      times: 4
+      times: 6
       while:
           notVisible:
-              id: "settings-public-peers-track"
+              id: "home-station-settings-toggle"
       commands:
           - swipe:
                 start: 7%, 55%
                 end: 7%, 30%
                 duration: 800
 - assertVisible:
-      id: "settings-public-peers-track"
+      id: "settings-local-station"
+- tapOn:
+      id: "home-station-settings-toggle"
+- extendedWaitUntil:
+      visible:
+          id: "home-station-settings"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 2000
 - repeat:
       times: 4
       while:
           notVisible:
-              id: "settings-personal-peers-track"
+              id: "home-public-peers-value"
       commands:
           - swipe:
                 start: 7%, 55%
                 end: 7%, 30%
                 duration: 800
 - assertVisible:
-      id: "settings-personal-peers-track"
+      id: "home-public-peers-value"
 - repeat:
       times: 4
       while:
           notVisible:
-              id: "settings-speed-per-peer-track"
+              id: "home-personal-peers-value"
       commands:
           - swipe:
                 start: 7%, 55%
                 end: 7%, 30%
                 duration: 800
 - assertVisible:
-      id: "settings-speed-per-peer-track"
-# Unchanged limits: the Save action only appears for staged changes, at the
-# end of the section. Scroll until the next group (Support) shows, so the
-# place Save would occupy is on screen before asserting it is absent.
+      id: "home-personal-peers-value"
+- repeat:
+      times: 4
+      while:
+          notVisible:
+              id: "home-speed-per-peer-value"
+      commands:
+          - swipe:
+                start: 7%, 55%
+                end: 7%, 30%
+                duration: 800
+- assertVisible:
+      id: "home-speed-per-peer-value"
+# The Quiet hours row closes the component; scroll until the next group
+# (Support) shows, so the place a Save button would occupy is on screen.
 - repeat:
       times: 6
       while:
@@ -145,6 +192,26 @@ tags:
                 end: 7%, 30%
                 duration: 800
 - assertVisible:
+      id: "home-quiet-hours"
+- assertVisible:
       id: "settings-support"
 - assertNotVisible:
       id: "settings-save"
+- assertNotVisible:
+      text: "Reduced Usage Window"
+# --- 4. Settings' Quiet hours row → the same page → back to Settings ---------
+- tapOn:
+      id: "home-quiet-hours"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-page"
+      timeout: 30000
+- assertVisible:
+      id: "quiet-hours-title"
+      text: "Quiet hours"
+- tapOn:
+      id: "quiet-hours-back"
+- extendedWaitUntil:
+      visible:
+          id: "settings-local-station"
+      timeout: 30000

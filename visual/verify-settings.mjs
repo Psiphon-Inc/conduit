@@ -16,8 +16,9 @@ import {
 // /station-name and /appearance (no hosted account, backend or native
 // tunnel), plus `/orb-lab?scenario=settings-states` for the Android-only
 // Send Diagnostic confirm/Loading/toast against fixture results (nothing is
-// uploaded). Evidence: CONDUIT_EVIDENCE_ROOT (default
-// artifacts/conduit-2.6/p4c/web)/settings.
+// uploaded) and This Device rendering Home's shared Station settings
+// plus the interim Quiet hours page against a fixture station. Evidence:
+// CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p4c/web)/settings.
 const output = ensureDir(join(packageEvidenceRoot("p4c"), "settings"));
 const WIDTHS = [320, 390, 1280];
 const SKINS = ["current", "classic-dark"];
@@ -502,6 +503,209 @@ try {
     }
     console.log(
         "PASS: S12 confirm (Cancel focus, scrim/Escape safe), Loading until result, sent/queued/failed toasts, Try again",
+    );
+
+    // --- This Device = Home's Station settings; interim Quiet hours page ----
+    // : Settings › This Device renders the shared `StationSettings`
+    // component (same test IDs as Home), auto-applies on release with the
+    // restart prompt only when peers are connected, and its Quiet hours row
+    // opens the Quiet hours page (lab stands in for the native route push).
+    const stationLab = async (skin, params) => {
+        const page = await browser.newPage({
+            viewport: { width: 390, height: 1100 },
+        });
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.goto(
+            labUrl({
+                scenario: "settings-states",
+                skin,
+                chrome: "0",
+                ...params,
+            }),
+        );
+        await page.waitForSelector(READY_SELECTOR);
+        return { page, errors };
+    };
+    const dragPublic = async (page, steps = 8) => {
+        const track = await page
+            .getByTestId("home-public-peers-track")
+            .boundingBox();
+        const y = track.y + track.height / 2;
+        const startX = track.x + track.width * 0.4;
+        await page.mouse.move(startX, y);
+        await page.mouse.down();
+        for (let step = 1; step <= steps; step++)
+            await page.mouse.move(startX + step * 12, y);
+        await page.mouse.up();
+    };
+    const noReducedUsageLabel = async (page, label) =>
+        assert.equal(
+            await page.getByText(/Reduced Usage Window/i).count(),
+            0,
+            `${label}: no “Reduced Usage Window” label`,
+        );
+    for (const skin of SKINS) {
+        // Running, zero connected peers: release applies with no prompt.
+        const quiet = await stationLab(skin, {
+            settingsStation: "on",
+            settingsPeers: "0",
+        });
+        const section = quiet.page.getByTestId("settings-local-station");
+        await section.getByTestId("home-station-settings-toggle").click();
+        await section.getByTestId("home-station-settings").waitFor();
+        await quiet.page.waitForTimeout(400);
+        for (const testID of [
+            "home-public-peers-value",
+            "home-personal-peers-value",
+            "home-speed-per-peer-value",
+            "home-bandwidth-helper",
+            "home-quiet-hours",
+        ])
+            await section.getByTestId(testID).waitFor();
+        await section
+            .getByText("Together, they can’t go over 30 peers.", {
+                exact: true,
+            })
+            .waitFor();
+        assert.equal(
+            await quiet.page.getByTestId("settings-save").count(),
+            0,
+            "no Save button",
+        );
+        assert.equal(
+            await section.getByTestId("home-quiet-hours-value").innerText(),
+            "Off",
+        );
+        await noReducedUsageLabel(quiet.page, `this-device-${skin}`);
+        await apca(
+            quiet.page,
+            '[data-testid="settings-local-station"]',
+            `this-device-${skin}`,
+        );
+        await quiet.page.screenshot({
+            path: join(output, `this-device-station-settings-${skin}.png`),
+        });
+        const value = section.getByTestId("home-public-peers-value");
+        const before = await value.innerText();
+        await dragPublic(quiet.page);
+        await quiet.page.waitForTimeout(700);
+        assert.equal(
+            await quiet.page.getByTestId("runtime-settings-confirm").count(),
+            0,
+            "zero peers: no restart prompt",
+        );
+        const applied = await value.innerText();
+        assert.notEqual(applied, before, "zero peers: release applied");
+        report.states.push({ skin, thisDevice: "zero-peers", before, applied });
+        assert.deepEqual(quiet.errors, []);
+        await quiet.page.close();
+
+        // Running with connected peers: release asks; Cancel restores.
+        const busy = await stationLab(skin, {
+            settingsStation: "on",
+            settingsPeers: "3",
+        });
+        const busySection = busy.page.getByTestId("settings-local-station");
+        await busySection.getByTestId("home-station-settings-toggle").click();
+        await busySection.getByTestId("home-station-settings").waitFor();
+        await busy.page.waitForTimeout(400);
+        const busyValue = busySection.getByTestId("home-public-peers-value");
+        const busyBefore = await busyValue.innerText();
+        await dragPublic(busy.page);
+        const confirm = busy.page.getByTestId("runtime-settings-confirm");
+        await confirm.waitFor();
+        await busy.page.waitForTimeout(400);
+        await busy.page.screenshot({
+            path: join(output, `this-device-restart-prompt-${skin}.png`),
+        });
+        await busy.page.getByTestId("runtime-settings-cancel").click();
+        await confirm.waitFor({ state: "detached" });
+        assert.equal(
+            await busyValue.innerText(),
+            busyBefore,
+            "Cancel restores",
+        );
+        report.states.push({ skin, thisDevice: "peers-prompt-cancel" });
+
+        // The Quiet hours row opens the Quiet hours page.
+        await busySection.getByTestId("home-quiet-hours").click();
+        await busy.page.getByTestId("quiet-hours-page").waitFor();
+        assert.equal(
+            (
+                await busy.page.getByTestId("quiet-hours-title").innerText()
+            ).trim(),
+            "Quiet hours",
+        );
+        assert.equal(
+            await busy.page
+                .getByTestId("quiet-hours-back")
+                .getAttribute("aria-label"),
+            "Back to Settings",
+        );
+        await noReducedUsageLabel(busy.page, `quiet-hours-${skin}`);
+        // With peers connected, turning Quiet hours on asks first.
+        await busy.page.getByTestId("quiet-hours-edit").click();
+        await confirm.waitFor();
+        await busy.page.getByTestId("runtime-settings-cancel").click();
+        await confirm.waitFor({ state: "detached" });
+        await busy.page.getByTestId("quiet-hours-edit").waitFor();
+        await busy.page.screenshot({
+            path: join(output, `quiet-hours-page-${skin}.png`),
+        });
+        assert.deepEqual(busy.errors, []);
+        await busy.page.close();
+
+        // Zero peers on the Quiet hours page: Edit applies at once, Clear
+        // turns it off again; no prompt either way.
+        const page = await stationLab(skin, {
+            settingsStation: "on",
+            settingsPeers: "0",
+            settingsPage: "quiet-hours",
+        });
+        await page.page.getByTestId("quiet-hours-page").waitFor();
+        await page.page.getByTestId("quiet-hours-edit").click();
+        await page.page.getByTestId("quiet-hours-clear").waitFor();
+        await page.page.waitForTimeout(700);
+        assert.equal(
+            await page.page.getByTestId("runtime-settings-confirm").count(),
+            0,
+            "Quiet hours zero peers: no prompt",
+        );
+        await page.page.screenshot({
+            path: join(output, `quiet-hours-editor-${skin}.png`),
+        });
+        // The interim editor is the unchanged legacy component (rebuilds
+        // it, ); only the new page header is APCA-checked here.
+        await apca(
+            page.page,
+            '[data-testid="quiet-hours-page"] > div:first-child',
+            `quiet-hours-header-${skin}`,
+        );
+        await page.page.getByTestId("quiet-hours-clear").click();
+        await page.page.getByTestId("quiet-hours-edit").waitFor();
+        assert.deepEqual(page.errors, []);
+        await page.page.close();
+        report.states.push({ skin, quietHours: "page-edit-clear" });
+    }
+    // Web has no local station: a direct /quiet-hours visit lands on Settings.
+    {
+        const { context, page, errors } = await newPage(browser, {
+            width: 390,
+            skin: "current",
+        });
+        await page.goto(new URL("/quiet-hours", BASE_URL).toString());
+        await page.getByTestId("settings-title").waitFor({ timeout: 120000 });
+        await page.waitForURL("**/settings");
+        assert.equal(
+            await page.getByTestId("settings-local-station").count(),
+            0,
+        );
+        assert.deepEqual(errors, []);
+        await context.close();
+    }
+    console.log(
+        "PASS: Settings › This Device is Home's Station settings (auto-apply, prompt only with peers); Quiet hours row → Quiet hours page",
     );
 
     const small = report.apca
