@@ -17,6 +17,10 @@ async function assertHomeActionUsable(page, { plain = true } = {}) {
         await page
             .getByTestId("home-hosted-promotion")
             .waitFor({ state: "detached" });
+    } else {
+        // While the preference hydrates, web shows the plain fallback first;
+        // measure the promotion's action only once the card has replaced it.
+        await page.getByTestId("home-hosted-promotion").waitFor();
     }
     await action.waitFor();
     assert.equal(await action.getAttribute("role"), "button");
@@ -44,7 +48,9 @@ async function assertHomeActionUsable(page, { plain = true } = {}) {
             bounds.y >= 0 &&
             bounds.x + bounds.width <= viewport.width &&
             bounds.y + bounds.height <= viewport.height,
-        "Home action must fit within the viewport",
+        `Home action must fit within the viewport (bounds ${JSON.stringify(
+            bounds,
+        )}, viewport ${JSON.stringify(viewport)}, url ${page.url()})`,
     );
     // Exercise the actual home action, not a direct URL or dashboard recovery path.
     await action.click();
