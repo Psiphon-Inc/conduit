@@ -1,6 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as SecureStore from "expo-secure-store";
-import { AppState, type AppStateStatus, Text, TextInput } from "react-native";
+import {
+    AppState,
+    type AppStateStatus,
+    Platform,
+    Text,
+    TextInput,
+} from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
@@ -319,6 +325,121 @@ describe("Station name page", () => {
             ["Cloud two"],
         ]);
         expect(setItem).not.toHaveBeenCalled();
+    });
+});
+
+describe("Station name leave triggers on web", () => {
+    const listeners: Record<string, ((event: unknown) => void)[]> = {};
+    const platform = Platform.OS;
+    const target = globalThis as unknown as {
+        addEventListener?: unknown;
+        removeEventListener?: unknown;
+    };
+    const original = {
+        add: target.addEventListener,
+        remove: target.removeEventListener,
+    };
+    beforeEach(() => {
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "web",
+        });
+        for (const key of Object.keys(listeners)) delete listeners[key];
+        target.addEventListener = (
+            type: string,
+            listener: (event: unknown) => void,
+        ) => {
+            (listeners[type] ??= []).push(listener);
+        };
+        target.removeEventListener = (
+            type: string,
+            listener: (event: unknown) => void,
+        ) => {
+            listeners[type] = (listeners[type] ?? []).filter(
+                (entry) => entry !== listener,
+            );
+        };
+    });
+    afterEach(() => {
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: platform,
+        });
+        target.addEventListener = original.add;
+        target.removeEventListener = original.remove;
+    });
+    const emit = async (type: string, event: unknown = {}) =>
+        act(async () => {
+            for (const listener of listeners[type] ?? []) listener(event);
+        });
+    const settle = () =>
+        act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+    const input = (renderer: ReactTestRenderer) =>
+        renderer.root.findByType(TextInput);
+
+    it("Escape then unmount writes exactly once and goes back", async () => {
+        const { router } = jest.requireMock("expo-router") as {
+            router: { back: jest.Mock };
+        };
+        router.back.mockClear();
+        const setItem = jest.spyOn(SecureStore, "setItemAsync");
+        setItem.mockClear();
+        const { renderer } = await mount(<StationNamePage />);
+        await act(async () => input(renderer).props.onChangeText("Porch"));
+        await emit("keydown", { key: "Escape" });
+        await settle();
+        expect(router.back).toHaveBeenCalledTimes(1);
+        await act(async () => renderer.unmount());
+        await settle();
+        expect(setItem.mock.calls).toEqual([
+            [SECURESTORE_CONDUIT_NAME_KEY, "Porch"],
+        ]);
+    });
+
+    it("pagehide then unmount writes exactly once; other keys do nothing", async () => {
+        const setItem = jest.spyOn(SecureStore, "setItemAsync");
+        setItem.mockClear();
+        const { renderer } = await mount(<StationNamePage />);
+        await act(async () => input(renderer).props.onChangeText("Shed"));
+        await emit("keydown", { key: "Enter" });
+        expect(setItem).not.toHaveBeenCalled();
+        await emit("pagehide");
+        await settle();
+        await act(async () => renderer.unmount());
+        await settle();
+        expect(setItem.mock.calls).toEqual([
+            [SECURESTORE_CONDUIT_NAME_KEY, "Shed"],
+        ]);
+        expect(listeners.keydown ?? []).toHaveLength(0);
+        expect(listeners.pagehide ?? []).toHaveLength(0);
+    });
+
+    it("a failed write lets the next leave retry, then never writes twice", async () => {
+        jest.spyOn(console, "error").mockImplementation(() => {});
+        mockHosted.authPhase = "authenticated";
+        await SecureStore.setItemAsync(SECURESTORE_CONDUIT_NAME_KEY, "Cloud");
+        mockHosted.updateAccountAlias
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockImplementation(async (alias: string) => ({ alias }));
+        const { renderer, client } = await mount(<StationNamePage />);
+        await act(async () => input(renderer).props.onChangeText("Cloud two"));
+        await emit("keydown", { key: "Escape" });
+        await settle();
+        expect(mockHosted.updateAccountAlias).toHaveBeenCalledTimes(1);
+        // The failed write rolled the shown name back.
+        expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Cloud");
+        await emit("pagehide");
+        await settle();
+        expect(mockHosted.updateAccountAlias).toHaveBeenCalledTimes(2);
+        await act(async () => renderer.unmount());
+        await settle();
+        expect(mockHosted.updateAccountAlias.mock.calls).toEqual([
+            ["Cloud two"],
+            ["Cloud two"],
+        ]);
+        expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Cloud two");
     });
 });
 
