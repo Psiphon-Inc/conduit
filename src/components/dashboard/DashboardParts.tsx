@@ -28,6 +28,7 @@ import {
 import { Circle, Defs, RadialGradient, Stop, Svg } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { Identicon } from "@/src/components/Identicon";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -252,6 +253,45 @@ export function DashboardConduitOrb({
             </Defs>
             <Circle cx={20} cy={20} r={20} fill={`url(#${id})`} />
         </Svg>
+    );
+}
+
+/**
+ * YOUR CONDUITS badge (40pt, Figma `1485:11151` “orb” slot): the generated
+ * Identicon of the row's real Conduit ID, as the pre-2.6 Dashboard showed it.
+ * Until the ID is known the scope orb holds the slot (never a fixture ID).
+ * Decorative: it sits inside the row's single accessible element, whose
+ * label names the scope and short ID (the ID is never spelled out). It is
+ * not hidden from the view hierarchy so UI tests can find it by test ID.
+ */
+export function DashboardConduitBadge({
+    scope,
+    conduitId,
+}: {
+    readonly scope: "personal" | "public";
+    readonly conduitId: string | null;
+}) {
+    return (
+        <View
+            testID={
+                conduitId
+                    ? `dash-conduit-${scope}-identicon`
+                    : `dash-conduit-${scope}-orb`
+            }
+            accessible={false}
+            style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                overflow: "hidden",
+            }}
+        >
+            {conduitId ? (
+                <Identicon value={conduitId} size={40} />
+            ) : (
+                <DashboardConduitOrb scope={scope} />
+            )}
+        </View>
     );
 }
 

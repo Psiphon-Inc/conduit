@@ -25,7 +25,7 @@ import { DashboardChart } from "@/src/components/dashboard/DashboardChart";
 import { DashboardCrossfade } from "@/src/components/dashboard/DashboardCrossfade";
 import {
     DashboardActionButton,
-    DashboardConduitOrb,
+    DashboardConduitBadge,
     DashboardEmptyPanel,
     DashboardGlassCard,
     DashboardLegendItem,
@@ -546,7 +546,10 @@ function YourConduitsSection({
                                     paddingVertical: 10,
                                 }}
                             >
-                                <DashboardConduitOrb scope={row.scope} />
+                                <DashboardConduitBadge
+                                    scope={row.scope}
+                                    conduitId={row.id}
+                                />
                                 <View style={{ flex: 1, gap: 2 }}>
                                     <Text
                                         numberOfLines={1}
