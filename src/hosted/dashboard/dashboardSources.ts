@@ -24,6 +24,7 @@ import {
     type DashboardSourcePoint,
     aggregateIntoBuckets,
     aggregationForMetric,
+    bucketIndexByOverlap,
 } from "@/src/hosted/dashboard/dashboardChart";
 import type { DashboardRecentData } from "@/src/hosted/dashboard/transforms";
 import type {
@@ -76,23 +77,25 @@ function buildStationSeries(
 }
 
 /**
- * Cloud: the hosted recent series for the selected window. Zero-padded
- * buckets (`isPadded`) are gaps. Buckets that report only combined bytes
- * (no Personal/Public split) are gaps in the Data chart but still count
- * towards the total, which is never inflated or deflated by the split.
+ * Cloud: the hosted recent series for the selected window. Each server
+ * bucket is the interval `[ts, ts + bucket_seconds)` (UTC-aligned by the
+ * server) and lands on the local bucket it overlaps most, so the newest local
+ * bucket (today) is measured and every server bucket overlapping the window is
+ * plotted and totalled. Zero-padded buckets (`isPadded`) are gaps. Buckets
+ * that report only combined bytes (no Personal/Public split) are gaps in the
+ * Data chart but still count towards the total, which therefore equals the
+ * server's byte sum for the window.
  */
 export function hostedStationSeries(
     recent: DashboardRecentData,
     buckets: readonly DashboardBucket[],
 ): DashboardStationSeries {
-    const windowStart = buckets[0]?.startMs ?? Number.POSITIVE_INFINITY;
+    const durationMs = recent.bucketSeconds * 1000;
     let unsplitBytes = 0;
     for (const point of recent.series) {
-        const timeMs = Date.parse(point.ts);
+        if (point.isPadded || point.segmentBytesReported !== false) continue;
         if (
-            point.isPadded ||
-            point.segmentBytesReported !== false ||
-            !(timeMs >= windowStart)
+            bucketIndexByOverlap(buckets, Date.parse(point.ts), durationMs) < 0
         ) {
             continue;
         }
@@ -103,20 +106,22 @@ export function hostedStationSeries(
             recent.series.map((point) => {
                 const timeMs = Date.parse(point.ts);
                 if (point.isPadded) {
-                    return { timeMs, personal: null, public: null };
+                    return { timeMs, durationMs, personal: null, public: null };
                 }
                 if (metric === "connected") {
                     return {
                         timeMs,
+                        durationMs,
                         personal: point.personalActiveUsers,
                         public: point.publicActiveUsers,
                     };
                 }
                 if (point.segmentBytesReported === false) {
-                    return { timeMs, personal: null, public: null };
+                    return { timeMs, durationMs, personal: null, public: null };
                 }
                 return {
                     timeMs,
+                    durationMs,
                     personal: point.personalBytesTransferred,
                     public: point.publicBytesTransferred,
                 };

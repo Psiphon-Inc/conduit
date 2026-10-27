@@ -145,6 +145,23 @@ export function createLocalCalendar(timeZone?: string): LocalCalendar {
         return asUtc - Math.floor(ms / 60_000) * 60_000;
     };
 
+    const sameWallClock = (
+        ms: number,
+        year: number,
+        month: number,
+        day: number,
+        hour: number,
+    ) => {
+        const p = parts(ms);
+        return (
+            p.year === year &&
+            p.month === month &&
+            p.day === day &&
+            p.hour === hour &&
+            p.minute === 0
+        );
+    };
+
     const instant = (
         year: number,
         month: number,
@@ -155,8 +172,19 @@ export function createLocalCalendar(timeZone?: string): LocalCalendar {
             return new Date(year, month - 1, day, hour).getTime();
         }
         const guess = Date.UTC(year, month - 1, day, hour);
-        const first = guess - offsetAt(guess);
-        return guess - offsetAt(first);
+        // Offsets a day either side bracket any single transition.
+        const before = guess - offsetAt(guess - 24 * HOUR_MS);
+        const after = guess - offsetAt(guess + 24 * HOUR_MS);
+        const valid = [before, after].filter((candidate) =>
+            sameWallClock(candidate, year, month, day, hour),
+        );
+        if (valid.length > 0) {
+            // Repeated (fall-back) hours resolve to their first occurrence.
+            return Math.min(...valid);
+        }
+        // Skipped (spring-forward) wall-clock time: using the pre-transition
+        // offset lands on the transition, the next valid instant.
+        return before;
     };
 
     return {
@@ -193,8 +221,27 @@ function bucketStartOf(
 
 export interface DashboardBucket {
     readonly startMs: number;
-    /** Exclusive; the newest bucket is open-ended. */
+    /** Exclusive local end (the next bucket's start, also for the newest). */
     readonly endMs: number;
+}
+
+/** Start of the bucket after the one starting at `startMs` (DST-safe). */
+function nextBucketStart(
+    unit: DashboardBucketUnit,
+    startMs: number,
+    calendar: LocalCalendar,
+): number {
+    const nominal =
+        unit === "hour"
+            ? HOUR_MS
+            : unit === "six-hours"
+              ? 6 * HOUR_MS
+              : 24 * HOUR_MS;
+    let probe = startMs + nominal;
+    while (bucketStartOf(unit, probe, calendar) <= startMs) {
+        probe += HOUR_MS / 2;
+    }
+    return bucketStartOf(unit, probe, calendar);
 }
 
 /**
@@ -211,15 +258,26 @@ export function buildDashboardBuckets(
     while (starts.length < spec.bucketCount) {
         starts.unshift(bucketStartOf(spec.bucketUnit, starts[0] - 1, calendar));
     }
+    const last = starts[starts.length - 1];
     return starts.map((startMs, index) => ({
         startMs,
-        endMs: starts[index + 1] ?? Number.POSITIVE_INFINITY,
+        endMs:
+            starts[index + 1] ??
+            nextBucketStart(spec.bucketUnit, last, calendar),
     }));
 }
 
 /** One reported interval: `null` means not measured (a gap), never zero. */
 export interface DashboardSourcePoint {
     readonly timeMs: number;
+    /**
+     * Length of the reported interval `[timeMs, timeMs + durationMs)`. When
+     * set, the interval goes to the window bucket it overlaps most (ties to
+     * the newer bucket), so server buckets aligned to another clock (UTC)
+     * still land on the local day/6-hour/hour they mostly cover. Without it
+     * the point goes to the bucket containing `timeMs`.
+     */
+    readonly durationMs?: number;
     readonly personal: number | null;
     readonly public: number | null;
 }
@@ -236,9 +294,10 @@ export function aggregationForMetric(metric: DashboardMetric): "sum" | "max" {
 }
 
 /**
- * Assigns each measured source point to the bucket containing it. Buckets
- * without a measured point stay `null` (a gap); points before the window are
- * dropped so totals and plotted data always agree.
+ * Assigns each measured source point (or interval) to one window bucket.
+ * Buckets without a measured point stay `null` (a gap); points or intervals
+ * entirely outside the window are dropped, and every interval overlapping it
+ * is kept, so totals and plotted data always agree.
  */
 export function aggregateIntoBuckets(
     points: readonly DashboardSourcePoint[],
@@ -254,7 +313,10 @@ export function aggregateIntoBuckets(
               ? current + next
               : Math.max(current, next);
     for (const point of points) {
-        const index = bucketIndexOf(buckets, point.timeMs);
+        const index =
+            point.durationMs !== undefined && point.durationMs > 0
+                ? bucketIndexByOverlap(buckets, point.timeMs, point.durationMs)
+                : bucketIndexOf(buckets, point.timeMs);
         if (index < 0) continue;
         if (point.personal !== null && Number.isFinite(point.personal)) {
             personal[index] = combine(personal[index], point.personal);
@@ -270,13 +332,41 @@ function bucketIndexOf(
     buckets: readonly DashboardBucket[],
     timeMs: number,
 ): number {
-    if (!Number.isFinite(timeMs)) return -1;
-    for (let index = buckets.length - 1; index >= 0; index--) {
+    if (!Number.isFinite(timeMs) || buckets.length === 0) return -1;
+    const newest = buckets.length - 1;
+    // Clock skew can stamp the newest report slightly ahead of local now.
+    if (timeMs >= buckets[newest].startMs) return newest;
+    for (let index = newest - 1; index >= 0; index--) {
         const bucket = buckets[index];
         if (timeMs >= bucket.startMs && timeMs < bucket.endMs) return index;
-        if (timeMs >= bucket.startMs) return -1;
     }
     return -1;
+}
+
+/** Window bucket overlapping `[startMs, startMs + durationMs)` the most. */
+export function bucketIndexByOverlap(
+    buckets: readonly DashboardBucket[],
+    startMs: number,
+    durationMs: number,
+): number {
+    if (!Number.isFinite(startMs) || buckets.length === 0) return -1;
+    const endMs = startMs + durationMs;
+    let best = -1;
+    let bestOverlap = 0;
+    buckets.forEach((bucket, index) => {
+        const overlap =
+            Math.min(endMs, bucket.endMs) - Math.max(startMs, bucket.startMs);
+        // `>=` breaks ties towards the newer bucket (e.g. UTC+12 days).
+        if (overlap > 0 && overlap >= bestOverlap) {
+            best = index;
+            bestOverlap = overlap;
+        }
+    });
+    if (best >= 0) return best;
+    // Skewed reports wholly after the newest bucket's end still belong to it.
+    return startMs >= buckets[buckets.length - 1].startMs
+        ? buckets.length - 1
+        : -1;
 }
 
 export function seriesHasMeasuredData(series: DashboardSeries): boolean {
@@ -427,6 +517,29 @@ export function buildYAxis(
         top,
         ticks: [0, top / 2, top],
         labels: [label(0), label(top / 2), label(top)],
+    };
+}
+
+/**
+ * Byte total split into a locale-formatted number (≤1 decimal, decimal
+ * units like the gridlines) and its unit: B, KB, MB or GB.
+ */
+export function formatDashboardBytes(
+    bytes: number,
+    locale: string,
+): { readonly value: string; readonly unit: "B" | "KB" | "MB" | "GB" } {
+    const units = ["B", "KB", "MB", "GB"] as const;
+    let value = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+    let unit = 0;
+    // Move up while the rounded value would read 1,000 or more.
+    while (unit < units.length - 1 && Math.round(value * 10) / 10 >= 1000) {
+        value /= 1000;
+        unit += 1;
+    }
+    const rounded = unit === 0 ? Math.round(value) : value;
+    return {
+        value: formatAxisNumber(rounded, locale),
+        unit: units[unit],
     };
 }
 

@@ -27,6 +27,7 @@ import {
     createLocalCalendar,
     dayLabelTextCandidates,
     dayLabelYearFlags,
+    formatDashboardBytes,
     formatDayLabel,
     layoutDayLabels,
     parseDashboardWindow,
@@ -39,6 +40,7 @@ const TORONTO = createLocalCalendar("America/Toronto");
 const TOKYO = createLocalCalendar("Asia/Tokyo");
 const LA = createLocalCalendar("America/Los_Angeles");
 const KOLKATA = createLocalCalendar("Asia/Kolkata");
+const SANTIAGO = createLocalCalendar("America/Santiago");
 
 /** Wall-clock instant in a calendar's zone. */
 function at(
@@ -80,7 +82,10 @@ describe("windows and bucketing", () => {
             expect(DASHBOARD_WINDOW_SPECS[window].bucketCount).toBe(count);
             expect(iso(TORONTO, buckets[0].startMs)).toBe(first);
             expect(iso(TORONTO, buckets[count - 1].startMs)).toBe(last);
-            expect(buckets[count - 1].endMs).toBe(Number.POSITIVE_INFINITY);
+            const hours = { "48h": 1, "7d": 6, "30d": 24 }[window];
+            expect(buckets[count - 1].endMs).toBe(
+                buckets[count - 1].startMs + hours * 3_600_000,
+            );
             buckets.slice(0, -1).forEach((bucket, index) => {
                 expect(bucket.endMs).toBe(buckets[index + 1].startMs);
             });
@@ -98,6 +103,65 @@ describe("windows and bucketing", () => {
             .map((bucket) => (bucket.endMs - bucket.startMs) / 3_600_000);
         expect(lengths).toContain(25);
         expect(lengths.filter((hours) => hours !== 24)).toEqual([25]);
+    });
+
+    test("a skipped spring-forward hour resolves to the next valid instant", () => {
+        // Toronto skips 02:00–03:00 on 2027-03-14.
+        const skipped = TORONTO.instant(2027, 3, 14, 2);
+        expect(iso(TORONTO, skipped)).toBe("2027-03-14T03:00");
+        expect(TORONTO.instant(2027, 3, 14, 3)).toBe(skipped);
+        const now = at(TORONTO, "2027-03-14T05:10");
+        const hourly = buildDashboardBuckets("48h", now, TORONTO);
+        const starts = hourly.map((bucket) => iso(TORONTO, bucket.startMs));
+        expect(new Set(starts).size).toBe(48);
+        expect(starts).not.toContain("2027-03-14T02:00");
+        hourly.slice(0, -1).forEach((bucket, index) => {
+            expect(bucket.endMs).toBe(hourly[index + 1].startMs);
+            expect(bucket.endMs - bucket.startMs).toBe(3_600_000);
+        });
+    });
+
+    test("midnight transitions (America/Santiago) keep day and 6h boundaries valid", () => {
+        // Santiago skips 00:00–01:00 on 2026-09-06 and repeats 23:00 on
+        // 2026-04-04, so the day starting 2026-09-06 begins at 01:00.
+        expect(iso(SANTIAGO, SANTIAGO.instant(2026, 9, 6, 0))).toBe(
+            "2026-09-06T01:00",
+        );
+        const spring = at(SANTIAGO, "2026-09-07T03:00");
+        const days = buildDashboardBuckets("30d", spring, SANTIAGO);
+        const sixHours = buildDashboardBuckets("7d", spring, SANTIAGO);
+        expect(days.map((bucket) => iso(SANTIAGO, bucket.startMs))).toContain(
+            "2026-09-06T01:00",
+        );
+        expect(
+            sixHours.map((bucket) => iso(SANTIAGO, bucket.startMs)),
+        ).toContain("2026-09-06T01:00");
+        for (const buckets of [days, sixHours]) {
+            buckets.slice(0, -1).forEach((bucket, index) => {
+                expect(bucket.endMs).toBe(buckets[index + 1].startMs);
+                expect(bucket.endMs).toBeGreaterThan(bucket.startMs);
+            });
+        }
+        const lengths = days
+            .slice(0, -1)
+            .map((bucket) => (bucket.endMs - bucket.startMs) / 3_600_000);
+        expect(lengths.filter((hours) => hours !== 24)).toEqual([23]);
+
+        const fall = at(SANTIAGO, "2026-04-10T12:00");
+        const autumn = buildDashboardBuckets("30d", fall, SANTIAGO);
+        for (const bucket of autumn) {
+            expect(iso(SANTIAGO, bucket.startMs)).toMatch(/T00:00$/);
+        }
+        expect(
+            autumn
+                .slice(0, -1)
+                .map((bucket) => (bucket.endMs - bucket.startMs) / 3_600_000)
+                .filter((hours) => hours !== 24),
+        ).toEqual([25]);
+        const labels = buildDayLabelTimes("30d", days, spring, SANTIAGO);
+        expect(iso(SANTIAGO, labels[labels.length - 1])).toBe(
+            "2026-09-07T00:00",
+        );
     });
 
     test("half-hour time zones align buckets to local hours", () => {
@@ -394,5 +458,19 @@ describe("y gridlines", () => {
         expect(buildYAxis(2_200_000_000, "data", "de-DE").labels[1]).toBe(
             "2,5 GB",
         );
+    });
+});
+
+describe("byte totals", () => {
+    test.each([
+        [0, "en-US", "0", "B"],
+        [999, "en-US", "999", "B"],
+        [1_240_000_000, "en-US", "1.2", "GB"],
+        [436_149_000, "en-US", "436.1", "MB"],
+        [999_960, "en-US", "1", "MB"],
+        [12_345, "de-DE", "12,3", "KB"],
+        [1_250_000_000, "mr", "१.३", "GB"],
+    ])("%p bytes in %s → %s %s", (bytes, locale, value, unit) => {
+        expect(formatDashboardBytes(bytes, locale)).toEqual({ value, unit });
     });
 });
