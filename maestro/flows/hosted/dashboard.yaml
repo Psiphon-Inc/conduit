@@ -1,4 +1,7 @@
 # Flow: hosted/dashboard
+# Dashboard v1: connected station selector, 48h/7d/30d windows and the
+# Connected/Data chart selector. An owned Cloud station shows the Data card
+# (chart, or the Cloud no-data message) and, with real history, YOUR CONDUITS.
 appId: ca.psiphon.conduit
 tags:
     - hosted
@@ -13,17 +16,29 @@ tags:
       env:
           DEST: dashboard
 - tapOn:
-      id: "dash-window-5m"
+      id: "dash-station-hosted"
+- extendedWaitUntil:
+      visible:
+          id: "dash-data-card"
+      timeout: 60000
 - tapOn:
       id: "dash-window-48h"
 - tapOn:
       id: "dash-window-7d"
 - tapOn:
       id: "dash-window-30d"
+- tapOn:
+      id: "dash-metric-connected"
+- tapOn:
+      id: "dash-metric-data"
+- assertVisible:
+      id: "dash-total"
+- assertVisible:
+      id: "dash-status"
 - runFlow:
       when:
           visible:
-              id: "dash-conduits-expand"
+              id: "dash-chart"
       commands:
-          - tapOn:
-                id: "dash-conduits-expand"
+          - assertVisible:
+                id: "dash-your-conduits"

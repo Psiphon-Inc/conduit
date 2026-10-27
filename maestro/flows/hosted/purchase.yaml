@@ -26,19 +26,16 @@ tags:
       env:
           DEST: dashboard
 - tapOn:
-      id: "dash-window-5m"
+      id: "dash-station-hosted"
 - tapOn:
       id: "dash-window-48h"
 - tapOn:
       id: "dash-window-7d"
 - tapOn:
       id: "dash-window-30d"
-- runFlow:
-      when:
-          visible:
-              id: "dash-conduits-expand"
-      commands:
-          - tapOn:
-                id: "dash-conduits-expand"
+- tapOn:
+      id: "dash-metric-connected"
+- tapOn:
+      id: "dash-metric-data"
 # delete-account.yaml handles its own navigation (settings -> account).
 - runFlow: ../../subflows/delete-account.yaml

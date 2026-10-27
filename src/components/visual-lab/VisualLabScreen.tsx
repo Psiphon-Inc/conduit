@@ -43,6 +43,10 @@ import {
     AccountStatesLab,
 } from "@/src/components/visual-lab/AccountStatesPreview";
 import { AppearanceControlsPreview } from "@/src/components/visual-lab/AppearanceControlsPreview";
+import {
+    DASHBOARD_STATES_SCENARIO_ID,
+    DashboardStatesLab,
+} from "@/src/components/visual-lab/DashboardStatesPreview";
 import { HomeStatesPreview } from "@/src/components/visual-lab/HomeStatesPreview";
 import { UxFoundationsPreview } from "@/src/components/visual-lab/UxFoundationsPreview";
 import { palette } from "@/src/styles";
@@ -364,6 +368,9 @@ export function VisualLabScreen() {
     if (scenarioId === ACCOUNT_STATES_SCENARIO_ID)
         return <AccountStatesLab skinId={skinId} ready={ready} />;
 
+    if (scenarioId === DASHBOARD_STATES_SCENARIO_ID) {
+        return <DashboardStatesLab skinId={skinId} ready={ready} />;
+    }
     if (!scenario) {
         return (
             <div style={{ ...CONTROL_STYLE, padding: 24, color: "#fff" }}>

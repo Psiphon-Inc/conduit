@@ -1,0 +1,375 @@
+/*
+ * Copyright (c) 2026, Psiphon Inc.
+ * All rights reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+import { LinearGradient } from "expo-linear-gradient";
+import React from "react";
+import { useTranslation } from "react-i18next";
+import { ScrollView, View } from "react-native";
+
+import {
+    AppSkinPreview,
+    useAppAppearance,
+} from "@/src/appearance/AppAppearance";
+import { type AppSkinId } from "@/src/appearance/appSkins";
+import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
+import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
+import {
+    DASHBOARD_HOUR_MS,
+    type DashboardMetric,
+    type DashboardWindow,
+    buildDashboardBuckets,
+    createLocalCalendar,
+    parseDashboardWindow,
+} from "@/src/hosted/dashboard/dashboardChart";
+import {
+    type DashboardStationSeries,
+    hostedStationSeries,
+    localStationSeries,
+} from "@/src/hosted/dashboard/dashboardSources";
+import {
+    type CloudInput,
+    type DashboardConduitRow,
+    type DashboardStation,
+    parseStoredDashboardStation,
+    resolveCloudView,
+    resolveThisDeviceView,
+} from "@/src/hosted/dashboard/dashboardViewState";
+import { toDashboardRecentData } from "@/src/hosted/dashboard/transforms";
+import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
+
+/** Lab route id: `/orb-lab?scenario=dashboard-states`. */
+export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
+
+/**
+ * Visual-lab Dashboard state matrix. Renders the real Dashboard content and
+ * pure data pipeline against deterministic fixture reports (web has no local
+ * station and the lab has no Cloud credentials). Fixture numbers are lab-only.
+ *
+ * Query parameters: `dashStation=this-device|cloud`, `dashWindow=48h|7d|30d`,
+ * `dashMetric=connected|data`,
+ * `dashDevice=live|partial|gaps|off|off-history|no-data|unsupported|loading`,
+ * `dashCloud=live|partial|gaps|no-data|none|signed-out|loading|error|stale`,
+ * `dashNow=YYYY-MM-DDTHH` (local wall clock), `dashTz=<IANA zone>`,
+ * `dashLocale=<BCP 47>`.
+ */
+export function DashboardStatesLab({
+    skinId,
+    ready,
+}: {
+    readonly skinId: AppSkinId;
+    readonly ready: boolean;
+}) {
+    return (
+        <div
+            data-visualready={ready ? "true" : "false"}
+            style={{ minHeight: "100vh", display: "flex" }}
+        >
+            <AppSkinPreview skinId={skinId}>
+                <DashboardStatesPreview />
+            </AppSkinPreview>
+        </div>
+    );
+}
+
+interface LabParams {
+    readonly station: DashboardStation;
+    readonly window: DashboardWindow;
+    readonly metric: DashboardMetric;
+    readonly device: string;
+    readonly cloud: string;
+    readonly now: string;
+    readonly timeZone: string;
+    readonly locale: string | null;
+}
+
+function readParams(): LabParams {
+    const search =
+        typeof window === "undefined"
+            ? new URLSearchParams()
+            : new URLSearchParams(window.location.search);
+    return {
+        station:
+            parseStoredDashboardStation(search.get("dashStation")) ??
+            "this-device",
+        window: parseDashboardWindow(search.get("dashWindow")) ?? "30d",
+        metric: search.get("dashMetric") === "connected" ? "connected" : "data",
+        device: search.get("dashDevice") ?? "live",
+        cloud: search.get("dashCloud") ?? "live",
+        now: search.get("dashNow") ?? "2026-10-26T09",
+        timeZone: search.get("dashTz") ?? "America/Toronto",
+        locale: search.get("dashLocale"),
+    };
+}
+
+const LAB_PROXY_IDS = {
+    local: "LABD3V1CE0000000000000000000000000000000000",
+    personal: "OBGEfixture00000000000000000000000000000000",
+    public: "TTAZfixture00000000000000000000000000000000",
+};
+
+/** Smooth, deterministic fixture wave (no randomness between captures). */
+function wave(index: number, base: number, amplitude: number): number {
+    return Math.max(
+        0,
+        Math.round(
+            base +
+                amplitude * Math.sin(index / 9) +
+                (amplitude / 3) * Math.sin(index / 2.3),
+        ),
+    );
+}
+
+function labLocalSeries(
+    mode: string,
+    nowMs: number,
+    buckets: ReturnType<typeof buildDashboardBuckets>,
+): DashboardStationSeries {
+    const segments = getZeroedInproxyActivityStats().segments;
+    const total = segments.total.dataByPeriod["3600000ms"]!;
+    const personal = segments.personal.dataByPeriod["3600000ms"]!;
+    const common = segments.common.dataByPeriod["3600000ms"]!;
+    const n = total.numBuckets;
+    for (let index = 0; index < n; index++) {
+        const hoursAgo = n - 1 - index;
+        // `gaps`: measured now…29h ago and before 61h ago, plus one lone hour
+        // (45h ago) isolated by gaps on both sides.
+        const live =
+            mode === "live" || mode === "off-history"
+                ? true
+                : mode === "partial"
+                  ? hoursAgo < 40
+                  : mode === "gaps"
+                    ? hoursAgo < 30 || hoursAgo > 60 || hoursAgo === 45
+                    : false;
+        if (!live) continue;
+        total.announcingWorkers[index] = 1;
+        personal.connectedClients[index] = wave(index, 3, 2);
+        common.connectedClients[index] = wave(index + 7, 14, 8);
+        personal.bytesUp[index] = wave(index, 1_400_000, 900_000);
+        personal.bytesDown[index] = wave(index, 4_200_000, 2_000_000);
+        common.bytesUp[index] = wave(index + 4, 2_100_000, 1_200_000);
+        common.bytesDown[index] = wave(index + 4, 6_500_000, 3_000_000);
+    }
+    return localStationSeries(segments, nowMs, buckets);
+}
+
+function labCloudSeries(
+    mode: string,
+    window: DashboardWindow,
+    nowMs: number,
+    buckets: ReturnType<typeof buildDashboardBuckets>,
+): DashboardStationSeries {
+    const bucketSeconds =
+        window === "48h" ? 3600 : window === "7d" ? 6 * 3600 : 86_400;
+    const count = window === "48h" ? 48 : window === "7d" ? 28 : 30;
+    const bucketMs = bucketSeconds * 1000;
+    const newest = nowMs - (nowMs % bucketMs);
+    const series = [];
+    for (let i = 0; i < count; i++) {
+        const fromNewest = count - 1 - i;
+        const measured =
+            mode === "no-data"
+                ? false
+                : mode === "partial"
+                  ? fromNewest < Math.ceil(count / 3)
+                  : mode === "gaps"
+                    ? fromNewest !== 4 &&
+                      fromNewest !== 5 &&
+                      fromNewest !== 7 &&
+                      fromNewest !== 8
+                    : true;
+        if (!measured) continue;
+        const scale = bucketSeconds / 3600;
+        series.push({
+            ts: new Date(newest - fromNewest * bucketMs).toISOString(),
+            personal_active_users: wave(i, 30, 9),
+            public_active_users: wave(i + 5, 48, 14),
+            personal_connecting_users: 0,
+            public_connecting_users: 0,
+            personal_bytes_transferred: Math.round(
+                wave(i, 5_500_000, 2_500_000) * scale,
+            ),
+            public_bytes_transferred: Math.round(
+                wave(i + 3, 4_000_000, 2_000_000) * scale,
+            ),
+            bytes_up: 0,
+            bytes_down: 0,
+        });
+    }
+    const recent = toDashboardRecentData({
+        window,
+        bucket_seconds: bucketSeconds,
+        generated_at: new Date(nowMs).toISOString(),
+        proxy_id: LAB_PROXY_IDS.personal,
+        series,
+    });
+    return hostedStationSeries(recent, buckets);
+}
+
+export function DashboardStatesPreview() {
+    const { skin } = useAppAppearance();
+    const { i18n } = useTranslation();
+    const params = React.useMemo(readParams, []);
+    const [station, setStation] = React.useState(params.station);
+    const [window, setWindow] = React.useState(params.window);
+    const [metric, setMetric] = React.useState(params.metric);
+    const [lastAction, setLastAction] = React.useState("none");
+    const calendar = React.useMemo(
+        () => createLocalCalendar(params.timeZone),
+        [params.timeZone],
+    );
+    const nowMs = React.useMemo(() => {
+        const [date, hour = "9"] = params.now.split("T");
+        const [y, m, d] = date.split("-").map(Number);
+        return calendar.instant(y, m, d, Number(hour)) + 28 * 60_000;
+    }, [calendar, params.now]);
+    const buckets = React.useMemo(
+        () => buildDashboardBuckets(window, nowMs, calendar),
+        [calendar, nowMs, window],
+    );
+
+    const deviceSeries = React.useMemo(
+        () => labLocalSeries(params.device, nowMs, buckets),
+        [buckets, nowMs, params.device],
+    );
+    const cloudSeries = React.useMemo(
+        () => labCloudSeries(params.cloud, window, nowMs, buckets),
+        [buckets, nowMs, params.cloud, window],
+    );
+
+    const deviceRunning = ["live", "partial", "gaps", "no-data"].includes(
+        params.device,
+    );
+    const cloud: CloudInput =
+        params.cloud === "none"
+            ? { kind: "none" }
+            : params.cloud === "signed-out"
+              ? { kind: "signed-out" }
+              : {
+                    kind: "owned",
+                    running: true,
+                    stats:
+                        params.cloud === "loading"
+                            ? { kind: "loading" }
+                            : params.cloud === "error"
+                              ? {
+                                    kind: "error",
+                                    series: null,
+                                    generatedAtMs: null,
+                                }
+                              : {
+                                    kind: "ready",
+                                    series: cloudSeries,
+                                    generatedAtMs:
+                                        params.cloud === "stale"
+                                            ? nowMs - 2 * DASHBOARD_HOUR_MS
+                                            : nowMs,
+                                    fetching: false,
+                                },
+                };
+    const view =
+        station === "this-device"
+            ? resolveThisDeviceView(
+                  params.device === "unsupported"
+                      ? { kind: "unsupported" }
+                      : {
+                            kind: "supported",
+                            status:
+                                params.device === "loading"
+                                    ? "UNKNOWN"
+                                    : deviceRunning
+                                      ? "RUNNING"
+                                      : "STOPPED",
+                            series: deviceSeries,
+                            updatedAtMs: deviceRunning ? nowMs : null,
+                        },
+              )
+            : resolveCloudView(cloud, nowMs);
+    const conduits: DashboardConduitRow[] =
+        station === "this-device"
+            ? [
+                  {
+                      scope: "personal",
+                      id: LAB_PROXY_IDS.local,
+                      connected: deviceRunning ? 4 : 0,
+                  },
+                  {
+                      scope: "public",
+                      id: LAB_PROXY_IDS.local,
+                      connected: deviceRunning ? 18 : 0,
+                  },
+              ]
+            : [
+                  {
+                      scope: "personal",
+                      id: LAB_PROXY_IDS.personal,
+                      connected: 35,
+                  },
+                  { scope: "public", id: LAB_PROXY_IDS.public, connected: 52 },
+              ];
+
+    return (
+        <View testID="dashboard-lab" style={{ flex: 1, minHeight: "100%" }}>
+            <LinearGradient
+                style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                }}
+                start={{ x: 0, y: 1 }}
+                end={{ x: 0, y: 0 }}
+                colors={skin.screenGradient}
+                locations={[0.08, 0.19, 0.33, 0.78]}
+            />
+            <ScrollView
+                contentContainerStyle={{
+                    paddingTop: 8,
+                    paddingBottom: 96,
+                    width: "100%",
+                    maxWidth: APP_MAX_CONTENT_WIDTH,
+                    alignSelf: "center",
+                }}
+            >
+                <DashboardContent
+                    station={station}
+                    window={window}
+                    metric={metric}
+                    view={view}
+                    conduits={conduits}
+                    nowMs={nowMs}
+                    calendar={calendar}
+                    locale={params.locale ?? i18n.language}
+                    onStationChange={setStation}
+                    onWindowChange={setWindow}
+                    onMetricChange={setMetric}
+                    onGoHome={() => setLastAction("go-home")}
+                    onSetUpCloud={() => setLastAction("set-up-cloud")}
+                    onSignIn={() => setLastAction("sign-in")}
+                    onRetry={() => setLastAction("retry")}
+                />
+            </ScrollView>
+            <View
+                testID="dashboard-lab-action"
+                accessibilityLabel={lastAction}
+                style={{ position: "absolute", width: 1, height: 1 }}
+            />
+        </View>
+    );
+}

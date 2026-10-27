@@ -174,7 +174,11 @@ try {
 
     // Navigation stays available after both promotional placements disappear.
     await page.getByTestId("nav-dashboard").click();
-    await setupAction.waitFor(); // Web without a station routes its empty dashboard to setup.
+    // Web without a station shows the Dashboard's No Cloud card, whose
+    // Outline action opens the existing setup owner.
+    await page.getByTestId("dash-empty-no-cloud").waitFor();
+    await page.getByTestId("dash-set-up-cloud").click();
+    await setupAction.waitFor();
     assert.equal(await hero.count(), 0);
     await resumeAt(start + 2 * cooldown);
     await hero.waitFor();

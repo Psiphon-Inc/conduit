@@ -131,6 +131,9 @@ export function apcaLc(text, background) {
  * the text hidden. Returns entries `{text, fontSize, color, background, lc,
  * required, opacity, alpha}`; callers assert (Lc ≥ 75 below 24px, else 45).
  */
+/** Alias used by verify-dashboard; same implementation as `apcaLc`. */
+export const apcaContrast = apcaLc;
+
 export async function measureTextApca(page, rootSelector) {
     const { PNG } = await import("pngjs");
     const handles = await page.$$(`${rootSelector} [dir="auto"]`);
@@ -206,4 +209,12 @@ export async function measureTextApca(page, rootSelector) {
         });
     }
     return results;
+}
+
+/** Parses `rgb()`/`rgba()` computed colours into channels and alpha. */
+export function parseCssColor(value) {
+    const match = /rgba?\(([^)]+)\)/.exec(value);
+    if (!match) throw new Error(`Unparseable colour ${value}`);
+    const [r, g, b, a = "1"] = match[1].split(",").map((part) => part.trim());
+    return { rgb: [Number(r), Number(g), Number(b)], alpha: Number(a) };
 }
