@@ -1,7 +1,7 @@
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Switch, Text, View } from "react-native";
+import { Platform, Switch, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { APP_APPEARANCE_LABELS } from "@/src/appearance/appearancePreference";
@@ -98,6 +98,10 @@ export function SoundEffectsRow() {
                     }}
                     trackColor={{ true: skin.switchActiveTrack }}
                     thumbColor={skin.home.switchThumb}
+                    // RN Web paints the on-thumb from its own prop (default teal).
+                    {...(Platform.OS === "web"
+                        ? { activeThumbColor: skin.home.switchThumb }
+                        : null)}
                 />
             }
         />

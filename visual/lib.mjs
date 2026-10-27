@@ -207,3 +207,15 @@ export async function measureTextApca(page, rootSelector) {
     }
     return results;
 }
+
+/**
+ * Evidence folder for one package's verifiers: `CONDUIT_EVIDENCE_ROOT` when
+ * set, otherwise `artifacts/conduit-2.6/<packageId>/web`. Lets a verifier
+ * default to its own package without touching accepted packages' folders.
+ */
+export function packageEvidenceRoot(packageId) {
+    return (
+        process.env.CONDUIT_EVIDENCE_ROOT ??
+        join(PROJECT_ROOT, "artifacts", "conduit-2.6", packageId, "web")
+    );
+}

@@ -52,6 +52,10 @@ import {
     PAIRING_STATES_SCENARIO_ID,
     PairingStatesLab,
 } from "@/src/components/visual-lab/PairingStatesPreview";
+import {
+    SETTINGS_STATES_SCENARIO_ID,
+    SettingsStatesLab,
+} from "@/src/components/visual-lab/SettingsStatesPreview";
 import { UxFoundationsPreview } from "@/src/components/visual-lab/UxFoundationsPreview";
 import { palette } from "@/src/styles";
 
@@ -371,6 +375,9 @@ export function VisualLabScreen() {
 
     if (scenarioId === ACCOUNT_STATES_SCENARIO_ID)
         return <AccountStatesLab skinId={skinId} ready={ready} />;
+
+    if (scenarioId === SETTINGS_STATES_SCENARIO_ID)
+        return <SettingsStatesLab skinId={skinId} ready={ready} />;
 
     if (scenarioId === DASHBOARD_STATES_SCENARIO_ID) {
         return <DashboardStatesLab skinId={skinId} ready={ready} />;

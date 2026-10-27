@@ -2,7 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, Text, TextInput, View } from "react-native";
+import {
+    Platform,
+    Pressable,
+    Text,
+    TextInput,
+    type TextStyle,
+    View,
+} from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
@@ -12,10 +19,7 @@ import {
     resolveStationNameEdit,
 } from "@/src/common/conduitAlias";
 import { MAX_NICKNAME_LENGTH } from "@/src/common/precis";
-import {
-    SettingsCaption,
-    SettingsGroup,
-} from "@/src/components/settings/SettingsRows";
+import { SettingsCaption } from "@/src/components/settings/SettingsRows";
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
@@ -24,6 +28,12 @@ import {
     useHostedExperienceActions,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
+
+/** The field card draws the focus ring; RN types lack CSS `outline-style`. */
+const WEB_INPUT_WITHOUT_OUTLINE =
+    Platform.OS === "web"
+        ? ({ outlineStyle: "none" } as unknown as TextStyle)
+        : null;
 
 /**
  * Commits the Station name draft exactly when the page is left, never per
@@ -39,17 +49,18 @@ export function useStationNameLeaveCommit(commit: () => void): void {
     React.useEffect(() => () => commitRef.current(), []);
     React.useEffect(() => {
         if (Platform.OS !== "web" || typeof window === "undefined") return;
+        // Capture phase: the focused text field must not swallow Escape.
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (event.key !== "Escape") return;
             commitRef.current();
             if (router.canGoBack()) router.back();
             else router.replace(SETTINGS_HREF);
         };
         const onPageHide = () => commitRef.current();
-        window.addEventListener("keydown", onKeyDown);
+        window.addEventListener("keydown", onKeyDown, true);
         window.addEventListener("pagehide", onPageHide);
         return () => {
-            window.removeEventListener("keydown", onKeyDown);
+            window.removeEventListener("keydown", onKeyDown, true);
             window.removeEventListener("pagehide", onPageHide);
         };
     }, []);
@@ -78,6 +89,7 @@ export function StationNamePage() {
     const [draft, setDraft] = React.useState<string | null>(null);
     const value = draft ?? stored;
     const input = React.useRef<TextInput>(null);
+    const [focused, setFocused] = React.useState(false);
 
     const latest = React.useRef({
         draft,
@@ -147,7 +159,21 @@ export function StationNamePage() {
                 }}
             />
             <View style={{ gap: 12, paddingTop: 8 }}>
-                <SettingsGroup testID="station-name-field">
+                <View
+                    testID="station-name-field"
+                    style={{
+                        backgroundColor: skin.home.cardSurface,
+                        // The field's focus ring: 2px accent instead of the rim.
+                        borderColor: focused
+                            ? skin.accent
+                            : skin.home.cardBorder,
+                        borderWidth: focused ? 2 : 0.5,
+                        borderRadius: 24,
+                        paddingHorizontal: focused ? 10.5 : 12,
+                        paddingVertical: focused ? 2.5 : 4,
+                        overflow: "hidden",
+                    }}
+                >
                     <View
                         style={{
                             minHeight: 72,
@@ -183,21 +209,26 @@ export function StationNamePage() {
                                 onChangeText={(text) =>
                                     setDraft(limitStationNameDraft(text))
                                 }
+                                onFocus={() => setFocused(true)}
+                                onBlur={() => setFocused(false)}
                                 placeholder={fallback}
-                                placeholderTextColor={skin.home.secondaryText}
+                                placeholderTextColor={skin.mutedText}
                                 selectionColor={skin.home.outlineBorder}
                                 autoCorrect={false}
                                 autoCapitalize="words"
                                 autoComplete="off"
                                 returnKeyType="done"
-                                style={{
-                                    minHeight: 32,
-                                    padding: 0,
-                                    fontFamily: "JuraMedium",
-                                    fontSize: 16,
-                                    lineHeight: 24,
-                                    color: skin.home.text,
-                                }}
+                                style={[
+                                    {
+                                        minHeight: 32,
+                                        padding: 0,
+                                        fontFamily: "JuraMedium",
+                                        fontSize: 16,
+                                        lineHeight: 24,
+                                        color: skin.home.text,
+                                    },
+                                    WEB_INPUT_WITHOUT_OUTLINE,
+                                ]}
                             />
                         </View>
                         {value.length > 0 ? (
@@ -210,7 +241,7 @@ export function StationNamePage() {
                             />
                         ) : null}
                     </View>
-                </SettingsGroup>
+                </View>
                 <SettingsCaption
                     testID="station-name-helper"
                     text={t("STATION_NAME_HELPER_I18N.string")}

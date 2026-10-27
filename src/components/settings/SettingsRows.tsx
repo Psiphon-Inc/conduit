@@ -142,7 +142,14 @@ export const SettingsRow = React.forwardRef<View, SettingsRowProps>(
                             ) : null)}
                     </View>
                 ) : null}
-                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                <View
+                    style={
+                        value
+                            ? // The value ellipsizes before the label wraps.
+                              { flexShrink: 0, maxWidth: "62%", gap: 1 }
+                            : { flex: 1, minWidth: 0, gap: 1 }
+                    }
+                >
                     <Text
                         style={{
                             fontFamily: "JuraMedium",
@@ -170,8 +177,8 @@ export const SettingsRow = React.forwardRef<View, SettingsRowProps>(
                     <Text
                         numberOfLines={1}
                         style={{
-                            flexShrink: 1,
-                            maxWidth: "50%",
+                            flex: 1,
+                            minWidth: 0,
                             textAlign: "right",
                             fontFamily: "JuraMedium",
                             fontSize: 14,
@@ -204,55 +211,73 @@ export const SettingsRow = React.forwardRef<View, SettingsRowProps>(
             flexDirection: "row" as const,
             alignItems: "center" as const,
             gap: 11,
-            borderTopWidth: divider ? 0.5 : 0,
-            borderTopColor: skin.home.divider,
         };
         if (!onPress)
             return (
-                <View ref={ref} testID={testID} style={rowStyle}>
-                    {content}
-                </View>
+                <>
+                    {divider ? <SettingsDivider /> : null}
+                    <View ref={ref} testID={testID} style={rowStyle}>
+                        {content}
+                    </View>
+                </>
             );
         return (
-            <Pressable
-                {...interaction}
-                ref={ref}
-                testID={testID}
-                accessibilityRole={accessibilityRole}
-                accessibilityLabel={[label, value, secondary]
-                    .filter(Boolean)
-                    .join(", ")}
-                accessibilityHint={accessibilityHint}
-                accessibilityState={{ disabled: blocked, busy: loading }}
-                aria-busy={loading}
-                disabled={blocked}
-                onPress={() => {
-                    if (!blocked) onPress();
-                }}
-                style={({ pressed }) => [
-                    rowStyle,
-                    {
-                        backgroundColor:
-                            !blocked && pressed
-                                ? skin.bottomNav.pressed
-                                : !blocked && hovered
-                                  ? skin.bottomNav.hover
-                                  : "transparent",
-                    },
-                    focusStyle,
-                ]}
-            >
-                {content}
-            </Pressable>
+            <>
+                {divider ? <SettingsDivider /> : null}
+                <Pressable
+                    {...interaction}
+                    ref={ref}
+                    testID={testID}
+                    accessibilityRole={accessibilityRole}
+                    accessibilityLabel={[label, value, secondary]
+                        .filter(Boolean)
+                        .join(", ")}
+                    accessibilityHint={accessibilityHint}
+                    accessibilityState={{ disabled: blocked, busy: loading }}
+                    aria-busy={loading}
+                    disabled={blocked}
+                    onPress={() => {
+                        if (!blocked) onPress();
+                    }}
+                    style={({ pressed }) => [
+                        rowStyle,
+                        {
+                            backgroundColor:
+                                !blocked && pressed
+                                    ? skin.bottomNav.pressed
+                                    : !blocked && hovered
+                                      ? skin.bottomNav.hover
+                                      : "transparent",
+                        },
+                        focusStyle,
+                    ]}
+                >
+                    {content}
+                </Pressable>
+            </>
         );
     },
 );
+
+/** Full-width card separator (Figma `Separator`, divider token). */
+export function SettingsDivider() {
+    const { skin } = useAppAppearance();
+    return (
+        <View
+            accessible={false}
+            style={{ height: 0.5, backgroundColor: skin.home.divider }}
+        />
+    );
+}
 
 /** Tab-root title (Figma: Jura 28, 56 tall at inset + 8). */
 export function SettingsTitle({ title }: { readonly title: string }) {
     const { skin } = useAppAppearance();
     return (
-        <View style={{ height: 56, justifyContent: "center" }}>
+        <View
+            testID="settings-header"
+            style={{ height: 56, justifyContent: "center" }}
+        >
             <Text
                 accessibilityRole="header"
                 testID="settings-title"
