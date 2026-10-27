@@ -200,8 +200,14 @@ The existing `androidPersonalCompartmentId` key and its plain-string format are
 unchanged, so an older app version ignores the record and keeps working.
 **Migration:** the first identity operation of this version creates the record;
 an already stored local ID is marked used (no history: prompting beats
-silently dropping a shared link). A fresh install creates the record before it
-derives its ID, so a just-derived ID is not used. The migration source is the
+silently dropping a shared link). When no ID is stored yet, the record is
+created before the derived ID is stored: a fresh install's derived ID is not
+used, but a device upgrading from a release before the stored ID existed
+(`035faf6`, 2026-04-22) ran and shared exactly that keypair-derived ID, so it is
+marked used when onboarding was already completed (`hasOnboarded`). The key
+pair cannot tell the two apart (app start creates it before the first
+derivation either way); a fresh install derives during onboarding, before
+`hasOnboarded` is written. The migration source is the
 ID stored before any first write. An unreadable record is rebuilt the same way.
 All record reads/writes share the serialized SecureStore identity queue with
 local ID writes; record updates are best effort and never fail the identity
@@ -217,7 +223,12 @@ Every app foreground (`AppState` non-active → active) turns `complete` back
 into `idle` and runs a burst; `choice` (open or deferred) skips foregrounds
 and reconnects until the next session start, which asks again. Sign-out
 (`stop()`), account changes and teardown invalidate in-flight work and close
-an open Choice.
+an open Choice. A Choice is tied to the local ID it was evaluated for
+(`choiceLocalId`): any other local write (a reset while the Choice waited
+behind another modal, or after Decide later) closes it and returns the scope
+to `idle`, so the next foreground re-evaluates. Before publishing a Choice the
+sync re-reads the stored local ID (the query cache can lag a write) and asks
+only about that ID.
 
 Each attempt posts the local ID via reserve (`POST
 /v1/account/personal-compartment-id`); `account` is the success ID or the `409`
@@ -255,11 +266,17 @@ keepAvailable, accountLinkChanged }`, in memory only) and operations;
   (newer revision, `persisted`/`applied`, 45 s); only then `complete` and the
   toast. Timeout → inline `not-acknowledged`, retryable (a retry finds the
   commit done and waits again).
-- **Keep this phone's link** → `replace(local, expected=account)` with one
-  `Idempotency-Key` per prompt revision; success links local (station
-  unchanged), refreshes the Cloud snapshot, toast. `409` with a different
-  current → the prompt updates (`accountLinkChanged`, new expected ID, new
-  key) and asks again; `409` equal to local or without current (reserve then
+- **Keep this phone's link** → first re-reads the stored local ID; if it is no
+  longer the Choice's (a reset meanwhile) nothing is sent, the Choice closes
+  (`stale`) and the next sync re-evaluates, so a revoked link is never pushed.
+  Then `replace(local, expected=account)` with one `Idempotency-Key` per prompt
+  revision; success links local (station unchanged), refreshes the Cloud
+  snapshot, toast. `409` with a different current → the prompt updates
+  (`accountLinkChanged`, new expected ID, new key) and asks again. This is a
+  deliberate deviation from silently re-running the case table: the outcome
+  is the same (the local ID is still the used one, so the table would choose
+  again) but the user confirms Keep against the account's new link with one
+  more tap instead of the app overwriting a concurrent change on their behalf; `409` equal to local or without current (reserve then
   succeeds) → kept. `404/405` → `keepAvailable: false` for the session (offer
   account link or later). `429` → inline, Keep disabled for
   `retry_after_seconds`.
