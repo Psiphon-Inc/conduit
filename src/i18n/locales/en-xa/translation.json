@@ -1198,5 +1198,17 @@
     },
     "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
         "string": "Ȧȧṽȧȧīīŀȧȧƀŀḗḗ īīƞ ŧħḗḗ Ƈǿǿƞḓŭŭīīŧ Ȧȧƞḓřǿǿīīḓ ȧȧƥƥ"
+    },
+    "HOME_ORB_STATION_ACCESSIBILITY_I18N": {
+        "string": "{{station}} şŧȧȧŧīīǿǿƞ, {{state}}, {{connected}} ƈǿǿƞƞḗḗƈŧḗḗḓ. Şħǿǿẇş īīŧş ƈȧȧřḓ."
+    },
+    "HOME_ORB_POOL_ACCESSIBILITY_I18N": {
+        "string": "Ƥḗḗřşǿǿƞȧȧŀ şħȧȧřīīƞɠ, {{state}}, {{connected}} ƥḗḗřşǿǿƞȧȧŀ ƈǿǿƞƞḗḗƈŧḗḗḓ. Şħǿǿẇş ŧħḗḗ {{station}} ƈȧȧřḓ."
+    },
+    "HOME_ORB_LIVE_I18N": {
+        "string": "ŀīīṽḗḗ"
+    },
+    "HOME_ORB_OFF_I18N": {
+        "string": "ǿǿƒƒ"
     }
 }

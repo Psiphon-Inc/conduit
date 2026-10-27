@@ -1530,5 +1530,21 @@
     "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
         "string": "Available in the Conduit Android app",
         "developer_comment": "Secondary text of the Send Diagnostic row on the web, where diagnostics cannot be sent."
+    },
+    "HOME_ORB_STATION_ACCESSIBILITY_I18N": {
+        "string": "{{station}} station, {{state}}, {{connected}} connected. Shows its card.",
+        "developer_comment": "Screen reader label for a Home orb button. {{station}} is the station name (This Device or Cloud), {{state}} is “live” or “off”, {{connected}} is the number of people connected. Tapping the orb shows that station's card."
+    },
+    "HOME_ORB_POOL_ACCESSIBILITY_I18N": {
+        "string": "Personal sharing, {{state}}, {{connected}} personal connected. Shows the {{station}} card.",
+        "developer_comment": "Screen reader label for the small Home orb that shows personal sharing (people the user shared a link with). {{state}} is “live” or “off”, {{connected}} is the number of personal connections, {{station}} is the station card it shows (This Device or Cloud)."
+    },
+    "HOME_ORB_LIVE_I18N": {
+        "string": "live",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is on and sharing."
+    },
+    "HOME_ORB_OFF_I18N": {
+        "string": "off",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is off."
     }
 }

@@ -27,6 +27,7 @@ export function ThisDeviceSection({
     onOpenQuietHours,
     scrollRef,
     initialSettingsOpen = false,
+    emphasis = null,
 }: {
     readonly expanded: boolean;
     readonly onToggle: () => void;
@@ -34,6 +35,7 @@ export function ThisDeviceSection({
     readonly onOpenQuietHours: () => void;
     readonly scrollRef: React.RefObject<any>;
     readonly initialSettingsOpen?: boolean;
+    readonly emphasis?: "personal" | null;
 }) {
     const model = useStationSettingsModel();
     const { data: status } = useInproxyStatus();
@@ -62,6 +64,7 @@ export function ThisDeviceSection({
             onRetry={model.onRetry}
             scrollRef={scrollRef}
             initialSettingsOpen={initialSettingsOpen}
+            emphasis={emphasis}
         />
     );
 }

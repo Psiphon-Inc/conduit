@@ -16,6 +16,34 @@ export interface SkinHeroPulsePaint {
     readonly innerShadow: string;
 }
 
+/**
+ * Home orb layers (Figma `Orbs`): live = `body` base + `ring` radial from
+ * `liveRingStart`; off = `ring` radial from `offRingStart` at `offRingOpacity`
+ * with no base (dim outline). Rim `highlight` and outer `glow` in both states.
+ */
+export interface HomeOrbPaint {
+    readonly body: string;
+    readonly bodyOpacity: number;
+    readonly ring: string;
+    readonly liveRingStart: number;
+    readonly offRingStart: number;
+    readonly offRingOpacity: number;
+    readonly highlight: string;
+    readonly highlightOpacity: number;
+    readonly glow: string;
+    readonly glowLiveOpacity: number;
+    readonly glowOffOpacity: number;
+    /** Easter-egg tap shine. */
+    readonly shine: string;
+    /** Web hover wash (8%). */
+    readonly hover: string;
+    readonly focusRing: string;
+    readonly peerPublic: string;
+    readonly peerPublicStroke: string;
+    readonly peerPersonal: string;
+    readonly peerPersonalStroke: string;
+}
+
 /** Paint shared by app surfaces and the native/SVG renderer. */
 export interface AppSkinTokens {
     readonly id: AppSkinId;
@@ -112,6 +140,14 @@ export interface AppSkinTokens {
         readonly modalSurface: string;
         readonly scrim: string;
         readonly errorText: string;
+        /**
+         * Home sky (Figma `1406:20720`/`1406:20719`): bottom → top stops
+         * at `skyLocations` (0 = bottom). Same sky live and off.
+         */
+        readonly sky: readonly [string, string, string];
+        readonly skyLocations: readonly [number, number, number];
+        /** Home orb paint (Figma `Orbs` `1406:20497`/`1406:20449`). */
+        readonly orb: HomeOrbPaint;
     };
     readonly switchActiveTrack: string;
     readonly selectedBackground: string;
@@ -286,6 +322,28 @@ export const APP_SKINS: {
             modalSurface: "rgba(255,255,255,0.96)",
             scrim: "rgba(26,15,48,0.24)",
             errorText: "#6B0F0F",
+            sky: ["#F59F86", "#BB89AD", "#9C81C9"],
+            skyLocations: [0.08435, 0.47045, 0.78815],
+            orb: {
+                body: "#FFFFFF",
+                bodyOpacity: 0.6,
+                ring: "#F59F86",
+                liveRingStart: 0.3173,
+                offRingStart: 0.6194,
+                offRingOpacity: 0.4,
+                highlight: "#FFFFFF",
+                highlightOpacity: 0.4,
+                glow: "#FFFFFF",
+                glowLiveOpacity: 0.32,
+                glowOffOpacity: 0.15,
+                shine: "#FFFFFF",
+                hover: "rgba(255,255,255,0.08)",
+                focusRing: "#FFFFFF",
+                peerPublic: "#FFFFFF",
+                peerPublicStroke: "#F59F86",
+                peerPersonal: "#4E3677",
+                peerPersonalStroke: "#FFFFFF",
+            },
         },
         switchActiveTrack: palette.purple,
         selectedBackground: "rgba(126, 92, 184, 0.16)",
@@ -470,6 +528,29 @@ export const APP_SKINS: {
             modalSurface: "rgba(16,22,28,0.96)",
             scrim: "rgba(26,15,48,0.24)",
             errorText: "#FFC9C2",
+            // Dark equivalent of the purple → peach sky in the cold-rim palette.
+            sky: ["#2E2132", "#141826", "#0B0F14"],
+            skyLocations: [0.08435, 0.47045, 0.78815],
+            orb: {
+                body: "#C4D7DF",
+                bodyOpacity: 0.22,
+                ring: "#9DBCCA",
+                liveRingStart: 0.3173,
+                offRingStart: 0.6194,
+                offRingOpacity: 0.4,
+                highlight: "#F1F8FC",
+                highlightOpacity: 0.5,
+                glow: "#9DBCCA",
+                glowLiveOpacity: 0.3,
+                glowOffOpacity: 0.1,
+                shine: "#F1F8FC",
+                hover: "rgba(241,248,252,0.08)",
+                focusRing: "#F1F8FC",
+                peerPublic: "#F1F8FC",
+                peerPublicStroke: "#3B7A96",
+                peerPersonal: "#B9A3E3",
+                peerPersonalStroke: "#10161C",
+            },
         },
         switchActiveTrack: "#9dbcca",
         selectedBackground: "#23495a",

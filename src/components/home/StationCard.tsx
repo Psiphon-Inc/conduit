@@ -285,11 +285,14 @@ export function ConnectionStat({
     label,
     pool,
     pending = false,
+    emphasized = false,
     testID,
 }: {
     readonly label: string;
     readonly pool: PeerPool;
     readonly pending?: boolean;
+    /** Outlined while an orb tap points at this pool (personal pool orb). */
+    readonly emphasized?: boolean;
     readonly testID?: string;
 }) {
     const { skin } = useAppAppearance();
@@ -309,6 +312,22 @@ export function ConnectionStat({
                 gap: 2,
             }}
         >
+            {emphasized ? (
+                <View
+                    testID={testID ? `${testID}-emphasis` : undefined}
+                    pointerEvents="none"
+                    style={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
+                        borderRadius: 8,
+                        borderWidth: 2,
+                        borderColor: skin.home.capacityFill,
+                    }}
+                />
+            ) : null}
             <Text
                 style={{
                     fontFamily: "JuraMedium",
@@ -353,6 +372,8 @@ export function ConnectionStat({
 export function useSingleOpenStationCard(ids: readonly string[]): {
     readonly openId: string | null;
     readonly toggle: (id: string) => void;
+    /** Opens `id` and closes the others (orb focus); no-op if already open. */
+    readonly open: (id: string) => void;
 } {
     const [chosen, setChosen] = React.useState<string | null | undefined>(
         undefined,
@@ -367,5 +388,6 @@ export function useSingleOpenStationCard(ids: readonly string[]): {
         (id: string) => setChosen(openId === id ? null : id),
         [openId],
     );
-    return { openId, toggle };
+    const open = React.useCallback((id: string) => setChosen(id), []);
+    return { openId, toggle, open };
 }

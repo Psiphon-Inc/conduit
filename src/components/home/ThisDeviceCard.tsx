@@ -40,6 +40,7 @@ export function ThisDeviceCard({
     onRetry,
     scrollRef,
     initialSettingsOpen = false,
+    emphasis = null,
 }: {
     readonly expanded: boolean;
     readonly onToggle: () => void;
@@ -52,6 +53,8 @@ export function ThisDeviceCard({
     readonly onRetry?: () => void;
     readonly scrollRef: React.RefObject<any>;
     readonly initialSettingsOpen?: boolean;
+    /** Personal pool orb focus outlines the PERSONAL tile. */
+    readonly emphasis?: "personal" | null;
 }) {
     const { t } = useTranslation();
     const total = capacity.total;
@@ -99,6 +102,7 @@ export function ThisDeviceCard({
                         label={t("HOME_PERSONAL_I18N.string")}
                         pool={capacity.personal}
                         pending={metricsPending}
+                        emphasized={emphasis === "personal"}
                     />
                 </View>
             </View>

@@ -25,11 +25,14 @@ export function CloudCard({
     onToggle,
     capacity,
     metricsPending,
+    emphasis = null,
 }: {
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly capacity: StationCapacity;
     readonly metricsPending: boolean;
+    /** Personal pool orb focus outlines the PERSONAL tile. */
+    readonly emphasis?: "personal" | null;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -77,6 +80,7 @@ export function CloudCard({
                         label={t("HOME_PERSONAL_I18N.string")}
                         pool={capacity.personal}
                         pending={metricsPending}
+                        emphasized={emphasis === "personal"}
                     />
                 </View>
                 <Text
