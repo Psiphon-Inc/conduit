@@ -45,9 +45,10 @@ export type HomeHostedCallToActionMode =
  * renewal take precedence over the hosted call to action. Without a Cloud
  * station: dismissable “Set up Conduit Cloud” promotion (60-day suppression;
  * web keeps a plain hosting action). Signed out after a previous hosted sign-in:
- * “Sign in to see your Cloud station” (Primary, not dismissible) — never a
- * fabricated live Cloud card. Pairing (`share` mode) lives on the header PP
- * button, so it adds no card here.
+ * “Sign in to Conduit Cloud” (Primary, not dismissible) — never a fabricated
+ * live Cloud card. Signed out, Cloud ownership is unknown (only the remembered
+ * sign-in provider is), so the copy promises the account, not a station.
+ * Pairing (`share` mode) lives on the header PP button, so it adds no card here.
  */
 export function ActionsArea({
     hostedCallToActionMode,

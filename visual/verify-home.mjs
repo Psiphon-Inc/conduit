@@ -336,7 +336,7 @@ try {
             });
             await signedOut.page.getByTestId("home-cloud-sign-in").waitFor();
             await signedOut.page
-                .getByText("Sign in to see your Cloud station")
+                .getByText("Sign in to Conduit Cloud")
                 .waitFor();
             assert.equal(
                 await signedOut.page
