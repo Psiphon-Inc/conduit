@@ -237,18 +237,24 @@ try {
             await page.screenshot({ path: join(output, `lab-on-${tag}.png`) });
             await off.context.close();
 
-            // Failure rollback with explanatory toast.
+            // Native start failure report: immediate rollback + explanatory toast,
+            // well before the 1.5s lab deadline backstop.
             const failure = await labPage(browser, {
                 width,
                 skin,
-                params: { homeFailure: "1" },
+                params: { homeFailure: "native" },
             });
             await failure.page.getByTestId("home-station-switch").click();
+            const clickedAt = Date.now();
             assert.equal(await switchChecked(failure.page), "true");
             await failure.page
                 .getByText("Your station couldn’t turn on. Try again.")
                 .waitFor({ timeout: 4000 });
             assert.equal(await switchChecked(failure.page), "false");
+            assert(
+                Date.now() - clickedAt < 1400,
+                "Native failure rolls back before the deadline",
+            );
             await failure.page.screenshot({
                 path: join(output, `lab-failure-rollback-${tag}.png`),
             });
@@ -488,6 +494,44 @@ try {
         await context.close();
     }
 
+    // --- Deadline backstop, and a late success that reconciles to LIVE.
+    {
+        const late = await labPage(browser, {
+            width: 390,
+            skin: "current",
+            params: { homeFailure: "late" },
+        });
+        await late.page.getByTestId("home-station-switch").click();
+        await late.page
+            .getByText("Your station couldn’t turn on. Try again.")
+            .waitFor({ timeout: 4000 });
+        assert.equal(await switchChecked(late.page), "false");
+        await late.page.waitForFunction(
+            () =>
+                document
+                    .querySelector('[data-testid="home-station-switch"]')
+                    ?.getAttribute("aria-checked") === "true",
+            undefined,
+            { timeout: 4000 },
+        );
+        await late.page.screenshot({
+            path: join(output, "lab-late-success-reconciled-390.png"),
+        });
+        await late.context.close();
+        const stall = await labPage(browser, {
+            width: 390,
+            skin: "current",
+            params: { homeFailure: "stall" },
+        });
+        await stall.page.getByTestId("home-station-switch").click();
+        await stall.page
+            .getByText("Your station couldn’t turn on. Try again.")
+            .waitFor({ timeout: 4000 });
+        assert.equal(await switchChecked(stall.page), "false");
+        await stall.context.close();
+        report.states.push({ tag: "deadline-backstop-and-late-success" });
+    }
+
     // --- Running with newer saved values, and a storage read failure.
     for (const skin of SKINS) {
         const hint = await labPage(browser, {
@@ -527,6 +571,53 @@ try {
             path: join(output, `lab-load-failed-390-${skin}.png`),
         });
         await failed.context.close();
+    }
+
+    // --- Tall pairing modal: language list open at 320 wide; actions stay pinned.
+    for (const skin of SKINS) {
+        const { page, context } = await labPage(browser, {
+            width: 320,
+            height: 640,
+            skin,
+            params: {},
+        });
+        await page.getByTestId("home-pairing-button").click();
+        const modal = page.getByTestId("pairing-modal");
+        await modal.waitFor();
+        await page.getByTestId("pairing-modal-language").click();
+        await page.getByTestId("pairing-language-vi").waitFor();
+        await page.waitForTimeout(300);
+        const panel = await modal.boundingBox();
+        assert(panel.height <= 640 * 0.8 + 1, "Panel capped at 80% height");
+        const content = await page
+            .getByTestId("pairing-modal-content")
+            .evaluate((element) => {
+                const scroller =
+                    element.scrollHeight > element.clientHeight
+                        ? element
+                        : element.firstElementChild;
+                return {
+                    scrollHeight: scroller.scrollHeight,
+                    clientHeight: scroller.clientHeight,
+                };
+            });
+        assert(
+            content.scrollHeight > content.clientHeight,
+            "Content scrolls inside the panel",
+        );
+        for (const id of ["pairing-modal-copy", "pairing-modal-share"]) {
+            const box = await page.getByTestId(id).boundingBox();
+            assert(
+                box.y >= panel.y &&
+                    box.y + box.height <= panel.y + panel.height + 0.5 &&
+                    box.y + box.height <= 640,
+                `${id} stays pinned and visible`,
+            );
+        }
+        await page.screenshot({
+            path: join(output, `lab-pairing-modal-tall-320-${skin}.png`),
+        });
+        await context.close();
     }
 
     // --- Motion: the pairing modal morphs from the PP button (not reduced).

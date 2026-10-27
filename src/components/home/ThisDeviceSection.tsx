@@ -83,6 +83,7 @@ export function ThisDeviceSection({
         consentOpen.current = true;
         openModal(<HomeRestartConfirmation owner={owner} />, {
             dismissible: false,
+            initialFocusTestID: "runtime-settings-cancel",
         });
     }, [consent, focused, openModal, owner]);
 

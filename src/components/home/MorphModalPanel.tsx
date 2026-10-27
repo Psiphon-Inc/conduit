@@ -45,7 +45,8 @@ export function measureModalSource(
  * Opens by morphing out of the still-mounted source over 350ms and closes back
  * into it over 250ms; Reduce Motion uses a 150ms crossfade. Info panels close
  * on X, scrim, Escape (web) and Android back; `dismissible: false` panels ignore
- * scrim/Escape/back so pending work cannot be dismissed.
+ * scrim/Escape/back so pending work cannot be dismissed. Content scrolls inside
+ * the 80%-height panel while `actions` stay pinned below it.
  */
 export function MorphModalPanel({
     source,
@@ -54,6 +55,7 @@ export function MorphModalPanel({
     accessibilityLabel,
     testID,
     children,
+    actions,
 }: {
     readonly source?: ModalSourceRect | null;
     readonly dismissible?: boolean;
@@ -62,6 +64,8 @@ export function MorphModalPanel({
     readonly accessibilityLabel: string;
     readonly testID?: string;
     readonly children: (close: () => void) => React.ReactNode;
+    /** Rendered below the scrolling content so buttons stay pinned above 80% height. */
+    readonly actions?: (close: () => void) => React.ReactNode;
 }) {
     const { skin } = useAppAppearance();
     const reducedMotion = useReducedMotionPreference();
@@ -212,6 +216,10 @@ export function MorphModalPanel({
                         borderColor: skin.home.cardBorder,
                         backgroundColor: skin.home.modalSurface,
                         overflow: "hidden",
+                        // Figma glass blur 14 where the platform supports it.
+                        ...(Platform.OS === "web"
+                            ? { backdropFilter: "blur(14px)" }
+                            : null),
                         opacity: morph
                             ? progress.interpolate({
                                   inputRange: [0, 0.35, 1],
@@ -249,11 +257,30 @@ export function MorphModalPanel({
                     }}
                 >
                     <ScrollView
+                        testID={testID ? `${testID}-content` : undefined}
                         bounces={false}
-                        contentContainerStyle={{ padding: 24, gap: 20 }}
+                        style={{ flexGrow: 0, flexShrink: 1 }}
+                        contentContainerStyle={{
+                            padding: 24,
+                            paddingBottom: actions ? 12 : 24,
+                            gap: 20,
+                        }}
                     >
                         {children(close)}
                     </ScrollView>
+                    {actions ? (
+                        <View
+                            testID={testID ? `${testID}-actions` : undefined}
+                            style={{
+                                paddingHorizontal: 24,
+                                paddingTop: 8,
+                                paddingBottom: 24,
+                                gap: 12,
+                            }}
+                        >
+                            {actions(close)}
+                        </View>
+                    ) : null}
                 </Animated.View>
             </View>
         </View>

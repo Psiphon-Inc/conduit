@@ -171,6 +171,42 @@ export function PersonalPairingShareModal({
             onDismissed={closeModal}
             accessibilityLabel={t("PERSONAL_PAIRING_TITLE_I18N.string")}
             testID="pairing-modal"
+            actions={() => (
+                <>
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                        <OutlineControl
+                            testID="pairing-modal-copy"
+                            accessibilityLabel={t("PAIRING_COPY_I18N.string")}
+                            disabled={!canSharePairingLink}
+                            onPress={() => void copyPairingLink()}
+                        >
+                            <Icon
+                                name="copy"
+                                color={skin.home.text}
+                                size={16}
+                            />
+                            <Text
+                                style={[textStyle, { fontFamily: "JuraBold" }]}
+                            >
+                                {t("PAIRING_COPY_I18N.string")}
+                            </Text>
+                        </OutlineControl>
+                        <PrimaryShareButton
+                            disabled={!canSharePairingLink}
+                            label={t("SHARE_LINK_I18N.string")}
+                            onPress={() => void sharePairingLink()}
+                        />
+                    </View>
+                    {notice ? (
+                        <Text
+                            accessibilityRole="alert"
+                            style={[textStyle, { textAlign: "center" }]}
+                        >
+                            {notice}
+                        </Text>
+                    ) : null}
+                </>
+            )}
         >
             {(close) => (
                 <>
@@ -376,38 +412,6 @@ export function PersonalPairingShareModal({
                             style={textStyle}
                         >
                             {t("PERSONAL_PAIRING_NOT_READY_I18N.string")}
-                        </Text>
-                    ) : null}
-                    <View style={{ flexDirection: "row", gap: 10 }}>
-                        <OutlineControl
-                            testID="pairing-modal-copy"
-                            accessibilityLabel={t("PAIRING_COPY_I18N.string")}
-                            disabled={!canSharePairingLink}
-                            onPress={() => void copyPairingLink()}
-                        >
-                            <Icon
-                                name="copy"
-                                color={skin.home.text}
-                                size={16}
-                            />
-                            <Text
-                                style={[textStyle, { fontFamily: "JuraBold" }]}
-                            >
-                                {t("PAIRING_COPY_I18N.string")}
-                            </Text>
-                        </OutlineControl>
-                        <PrimaryShareButton
-                            disabled={!canSharePairingLink}
-                            label={t("SHARE_LINK_I18N.string")}
-                            onPress={() => void sharePairingLink()}
-                        />
-                    </View>
-                    {notice ? (
-                        <Text
-                            accessibilityRole="alert"
-                            style={[textStyle, { textAlign: "center" }]}
-                        >
-                            {notice}
                         </Text>
                     ) : null}
                 </>

@@ -51,6 +51,7 @@ import { GitHash } from "@/src/components/GitHash";
 import { Icon } from "@/src/components/Icon";
 import { ReducedUsageWindow } from "@/src/components/ReducedUsageWindow";
 import { RestartConfirmation } from "@/src/components/RestartConfirmation";
+import { RuntimeSettingsErrorBanner } from "@/src/components/RuntimeSettingsErrorBanner";
 import { RyveCallToAction } from "@/src/components/RyveCallToAction";
 import {
     APPLE_STANDARD_EULA_URL,
@@ -857,32 +858,11 @@ export function ConduitSettings({
             </View>
 
             {/* Scrollable body */}
-            {showLocalConduitSettings && runtimeState.error ? (
-                <Text
-                    accessibilityRole="alert"
-                    style={[ss.bodyFont, { color: palette.red }]}
-                >
-                    {t(
-                        runtimeState.error === "invalid"
-                            ? "RUNTIME_SETTINGS_INVALID_I18N.string"
-                            : runtimeState.error === "load-failed"
-                              ? "RUNTIME_SETTINGS_LOAD_FAILED_I18N.string"
-                              : "RUNTIME_SETTINGS_FAILED_I18N.string",
-                    )}
-                </Text>
-            ) : null}
-            {showLocalConduitSettings &&
-            runtimeState.error === "load-failed" ? (
-                <Pressable
-                    testID="settings-runtime-reload"
-                    accessibilityRole="button"
-                    onPress={() => runtimeSettings.reload()}
-                    style={[ss.padded]}
-                >
-                    <Text style={[ss.bodyFont, ss.blackText]}>
-                        {t("TRY_AGAIN_I18N.string")}
-                    </Text>
-                </Pressable>
+            {showLocalConduitSettings ? (
+                <RuntimeSettingsErrorBanner
+                    error={runtimeState.error}
+                    onReload={() => runtimeSettings.reload()}
+                />
             ) : null}
             <GestureHandlerRootView>
                 <ScrollView

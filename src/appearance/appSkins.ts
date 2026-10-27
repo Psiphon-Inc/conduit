@@ -238,7 +238,7 @@ export const APP_SKINS: {
             onActionPrimary: "#FFFFFF",
             outlineBorder: "#4E3677",
             outlineSurface: "rgba(255,255,255,0.35)",
-            modalSurface: "rgba(255,255,255,0.9)",
+            modalSurface: "rgba(255,255,255,0.96)",
             scrim: "rgba(26,15,48,0.24)",
             errorText: "#6B0F0F",
         },
