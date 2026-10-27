@@ -11,7 +11,7 @@ Expo module that hosts the Conduit Android station-mode runtime and exposes a sm
 - Emits live station-state, pending-error, and activity-stats events to JS.
 - Exposes the exported `ConduitStateService` IPC surface used by trusted companion apps.
 - Buffers IPC events natively until JS starts observing them.
-- Schedules feedback uploads with `WorkManager` when asked to send diagnostics.
+- Schedules feedback uploads with `WorkManager` when asked to send diagnostics, and reports the scheduled request's observed outcome (`awaitFeedbackResult`).
 - Restarts the foreground service after app package replacement when the persisted running flag is set.
 
 ### iOS
@@ -29,7 +29,8 @@ Expo module that hosts the Conduit Android station-mode runtime and exposes a sm
 - `emitCurrentInproxyState()`
 - `addInproxyEventListener(listener)`
 - `addIpcEventListener(listener)`
-- `sendFeedback(inproxyId)`
+- `sendFeedback(inproxyId)` — resolves the WorkManager request ID; scheduling only, not upload success
+- `awaitFeedbackResult(workId, timeoutMs)` — resolves `succeeded`, `failed`, `retrying`, `pending` (timeout) or `unknown`; Android only
 - `logInfo(tag, message)`
 - `logWarn(tag, message)`
 - `logError(tag, message)`

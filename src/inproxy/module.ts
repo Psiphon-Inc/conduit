@@ -32,7 +32,21 @@ export interface ConduitModuleAPI {
     addIpcEventListener: (
         listener: (event: IpcEvent) => void,
     ) => EventSubscription;
+    /**
+     * Schedules the native FeedbackWorker upload. Resolves the WorkManager
+     * request ID when the adapter can report one (null otherwise): scheduling
+     * only, never upload success.
+     */
     sendFeedback: (inproxyId: string) => Promise<null | string>;
+    /**
+     * Observes a request returned by `sendFeedback`; resolves a
+     * `FeedbackWorkResultSchema` value. Optional: adapters that cannot observe
+     * completion omit it and callers must report "queued", not "sent".
+     */
+    awaitFeedbackResult?: (
+        workId: string,
+        timeoutMs: number,
+    ) => Promise<string>;
     logInfo: (tag: string, msg: string) => void;
     logError: (tag: string, msg: string) => void;
     logWarn: (tag: string, msg: string) => void;
@@ -43,6 +57,10 @@ type TunnelCoreModule = {
     paramsChanged: (params: InproxyParameters) => Promise<void>;
     emitCurrentInproxyState: () => void;
     sendFeedback: (inproxyId: string) => Promise<null | string>;
+    awaitFeedbackResult?: (
+        workId: string,
+        timeoutMs: number,
+    ) => Promise<string>;
     logInfo: (tag: string, msg: string) => void;
     logError: (tag: string, msg: string) => void;
     logWarn: (tag: string, msg: string) => void;
@@ -68,6 +86,11 @@ function makeTunnelCoreAdapter(module: TunnelCoreModule): ConduitModuleAPI {
             module.addInproxyEventListener(listener),
         addIpcEventListener: (listener) => module.addIpcEventListener(listener),
         sendFeedback: (inproxyId) => module.sendFeedback(inproxyId),
+        awaitFeedbackResult:
+            typeof module.awaitFeedbackResult === "function"
+                ? (workId, timeoutMs) =>
+                      module.awaitFeedbackResult!(workId, timeoutMs)
+                : undefined,
         logInfo: (tag, msg) => module.logInfo(tag, msg),
         logError: (tag, msg) => module.logError(tag, msg),
         logWarn: (tag, msg) => module.logWarn(tag, msg),
@@ -166,6 +189,15 @@ export const ConduitModule: ConduitModuleAPI = {
     addIpcEventListener: (listener) =>
         getConduitModule().addIpcEventListener(listener),
     sendFeedback: (id) => getConduitModule().sendFeedback(id),
+    // A getter keeps the capability optional: absent means "cannot observe".
+    get awaitFeedbackResult() {
+        const module = getConduitModule();
+        const observe = module.awaitFeedbackResult;
+        return observe
+            ? (workId: string, timeoutMs: number) =>
+                  observe.call(module, workId, timeoutMs)
+            : undefined;
+    },
     logInfo: (tag, message) => getConduitModule().logInfo(tag, message),
     logError: (tag, message) => getConduitModule().logError(tag, message),
     logWarn: (tag, message) => getConduitModule().logWarn(tag, message),

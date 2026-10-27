@@ -29,6 +29,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.UUID
 
 class ExpoPsiphonTunnelCoreModule : Module() {
     private val context: Context
@@ -85,17 +86,26 @@ class ExpoPsiphonTunnelCoreModule : Module() {
             AppLogStore.warn(context.applicationContext, tag, message)
         }
 
+        // Schedules the diagnostics upload and resolves with the WorkManager
+        // request ID: scheduling only, never upload success. A request that is
+        // running or waiting for its first attempt is observed instead of
+        // duplicated; one waiting out retry backoff is replaced so a user retry
+        // starts a fresh attempt. See FeedbackWorkPolicy.
         AsyncFunction("sendFeedback") { inproxyId: String, promise: Promise ->
             try {
                 val appContext = context.applicationContext
                 val workManager = WorkManager.getInstance(appContext)
-                if (hasPendingFeedbackUpload(workManager)) {
+                val existing = workManager.getWorkInfosForUniqueWork(FeedbackWorker.UNIQUE_WORK_NAME)
+                    .get()
+                    .map { workInfo -> workInfo.toFeedbackWorkSnapshot() }
+                val decision = FeedbackWorkPolicy.scheduleDecision(existing)
+                if (decision is FeedbackScheduleDecision.Attach) {
                     AppLogStore.info(
                         appContext,
                         "ExpoPsiphonTunnelCoreModule",
                         "Feedback upload already pending",
                     )
-                    promise.resolve(null)
+                    promise.resolve(decision.workId)
                     return@AsyncFunction
                 }
 
@@ -126,10 +136,10 @@ class ExpoPsiphonTunnelCoreModule : Module() {
                 AppLogStore.info(
                     appContext,
                     "ExpoPsiphonTunnelCoreModule",
-                    "Feedback upload enqueued",
+                    if (existing.isEmpty()) "Feedback upload enqueued" else "Feedback upload enqueued, replacing earlier request",
                 )
 
-                promise.resolve(null)
+                promise.resolve(request.id.toString())
             } catch (error: Exception) {
                 if (error is InterruptedException) {
                     Thread.currentThread().interrupt()
@@ -140,6 +150,36 @@ class ExpoPsiphonTunnelCoreModule : Module() {
                     "Failed to schedule feedback upload: ${error.message}",
                 )
                 promise.reject("ERR_FEEDBACK_UPLOAD_FAILED", "Failed to schedule feedback upload", error)
+            }
+        }
+
+        // Observes a request returned by sendFeedback until it settles or the
+        // timeout elapses; resolves FeedbackWorkResult.wire. Never rejects.
+        AsyncFunction("awaitFeedbackResult") { workId: String, timeoutMs: Double, promise: Promise ->
+            val id = try {
+                UUID.fromString(workId)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            if (id == null) {
+                promise.resolve(FeedbackWorkResult.UNKNOWN.wire)
+                return@AsyncFunction
+            }
+            val appContext = context.applicationContext
+            val workManager = WorkManager.getInstance(appContext)
+            FeedbackWorkObserver.observe(
+                read = {
+                    val workInfo: WorkInfo? = workManager.getWorkInfoById(id).get()
+                    workInfo?.toFeedbackWorkSnapshot()
+                },
+                timeoutMs = FeedbackWorkPolicy.clampTimeout(timeoutMs),
+            ) { result ->
+                AppLogStore.info(
+                    appContext,
+                    "ExpoPsiphonTunnelCoreModule",
+                    "Feedback upload observation: ${result.wire}",
+                )
+                promise.resolve(result.wire)
             }
         }
 
@@ -203,14 +243,6 @@ class ExpoPsiphonTunnelCoreModule : Module() {
             hasIpcObservers = false
             unregisterIpcListenerIfNeeded()
         }
-    }
-
-    private fun hasPendingFeedbackUpload(workManager: WorkManager): Boolean {
-        return workManager.getWorkInfosForUniqueWork(FeedbackWorker.UNIQUE_WORK_NAME)
-            .get()
-            .any { workInfo ->
-                workInfo.state == WorkInfo.State.ENQUEUED || workInfo.state == WorkInfo.State.RUNNING
-            }
     }
 
     private fun startInteractorIfNeeded() {

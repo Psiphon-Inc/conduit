@@ -385,11 +385,36 @@ export type InproxyRegionalBreakdownByWindow = z.infer<
 export type InproxyEvent = z.infer<typeof InproxyEventSchema>;
 export type IpcEvent = z.infer<typeof IpcEventSchema>;
 
+/** Native `awaitFeedbackResult` wire values (FeedbackWorkResult in Kotlin). */
+export const FeedbackWorkResultSchema = z.enum([
+    "succeeded",
+    "failed",
+    "retrying",
+    "pending",
+    "unknown",
+]);
+export type FeedbackWorkResult = z.infer<typeof FeedbackWorkResultSchema>;
+
+/**
+ * What a diagnostics send actually achieved, never inferred from the tap:
+ * `sent` — FeedbackWorker reported the upload complete; `queued` — scheduled
+ * but not (yet) observed complete (timeout, offline, or an adapter that
+ * cannot observe); `failed` — scheduling failed, the work failed/was
+ * cancelled, or its first attempt failed and awaits retry; `unavailable` —
+ * this platform has no native diagnostics (web, iOS).
+ */
+export type DiagnosticsSendResult =
+    | "sent"
+    | "queued"
+    | "failed"
+    | "unavailable";
+
 export interface InproxyContextValue {
     inproxyParameters: InproxyParameters;
     isPersonalPairingReady: boolean;
     toggleInproxy: () => Promise<void>;
-    sendFeedback: () => Promise<void>;
+    /** Schedules diagnostics and resolves the observed result; never rejects. */
+    sendFeedback: () => Promise<DiagnosticsSendResult>;
     selectInproxyParameters: (params: InproxyParameters) => Promise<void>;
     logErrorToDiagnostic: (error: Error) => void;
 }

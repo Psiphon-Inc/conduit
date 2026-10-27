@@ -32,6 +32,8 @@ import {
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const MOCK_FEEDBACK_WORK_ID = "mock-feedback-work";
+const MOCK_FEEDBACK_RESULT_DELAY_MS = 1200;
 async function* generateMockData(
     maxClients: number,
     limitBandwidth: number,
@@ -264,7 +266,18 @@ class ConduitModuleMock {
 
     public async sendFeedback() {
         timedLog("MOCK: ConduitModuleMock.sendFeedback()");
-        return null;
+        // Simulator/E2E builds have no FeedbackWorker; this ID only drives
+        // the deterministic mock observation below. Nothing is uploaded.
+        return MOCK_FEEDBACK_WORK_ID;
+    }
+
+    public async awaitFeedbackResult(workId: string, timeoutMs: number) {
+        timedLog(`MOCK: ConduitModuleMock.awaitFeedbackResult(${workId})`);
+        if (workId !== MOCK_FEEDBACK_WORK_ID) return "unknown";
+        await sleep(Math.min(MOCK_FEEDBACK_RESULT_DELAY_MS, timeoutMs));
+        return timeoutMs < MOCK_FEEDBACK_RESULT_DELAY_MS
+            ? "pending"
+            : "succeeded";
     }
 
     public logInfo(tag: string, msg: string) {

@@ -70,6 +70,8 @@ import {
 import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
 import { parseStoredRuntimeParameters } from "@/src/inproxy/storedRuntimeParameters";
 import {
+    type DiagnosticsSendResult,
+    FeedbackWorkResultSchema,
     InproxyActivityStats,
     InproxyActivityStatsSchema,
     InproxyContextValue,
@@ -105,6 +107,45 @@ const RUNTIME_DISPATCH_TIMEOUT_MS = 15_000;
 const DOWNSTREAM_STORAGE_KEY = "InproxyLimitDownstreamBytesPerSecond";
 const REDUCED_DOWNSTREAM_STORAGE_KEY =
     "InproxyReducedLimitDownstreamBytesPerSecond";
+
+/** How long Settings waits for the scheduled upload before reporting "queued". */
+export const DIAGNOSTICS_RESULT_TIMEOUT_MS = 60_000;
+
+/**
+ * Schedules FeedbackWorker and maps its observed WorkManager outcome. Only a
+ * worker success is "sent"; an unobservable request (no ID, no observer,
+ * observation error or timeout) is "queued". Scheduling errors reject.
+ */
+export async function sendFeedbackThroughModule(
+    module: Pick<ConduitModuleAPI, "sendFeedback" | "awaitFeedbackResult">,
+    inproxyId: string,
+    timeoutMs: number = DIAGNOSTICS_RESULT_TIMEOUT_MS,
+): Promise<DiagnosticsSendResult> {
+    const workId = await module.sendFeedback(inproxyId);
+    const observe = module.awaitFeedbackResult;
+    if (typeof workId !== "string" || workId.length === 0 || !observe) {
+        return "queued";
+    }
+    let observed: unknown;
+    try {
+        observed = await observe(workId, timeoutMs);
+    } catch {
+        // Scheduled, but the result cannot be read: do not claim either way.
+        return "queued";
+    }
+    const parsed = FeedbackWorkResultSchema.safeParse(observed);
+    if (!parsed.success) return "queued";
+    switch (parsed.data) {
+        case "succeeded":
+            return "sent";
+        case "pending":
+            return "queued";
+        case "failed":
+        case "retrying":
+        case "unknown":
+            return "failed";
+    }
+}
 
 export function useInproxyContext(): InproxyContextValue {
     const value = useContext(InproxyContext);
@@ -836,8 +877,8 @@ export function InproxyProvider({
         }
     }
 
-    // ConduitModule.sendFeedback
-    async function sendFeedback(): Promise<void> {
+    // ConduitModule.sendFeedback → FeedbackWorker, then its observed result.
+    async function sendFeedback(): Promise<DiagnosticsSendResult> {
         // Log the public key before sending feedback to try to guarantee it'll
         // be in the feedback logs.
         let inproxyId: string;
@@ -849,25 +890,24 @@ export function InproxyProvider({
         }
 
         try {
-            const feedbackResult = await ConduitModule.sendFeedback(inproxyId);
-            timedLog("ConduitModule.sendFeedback() invoked");
-            if (!feedbackResult === null) {
-                timedLog(
-                    `ConduitModule.sendFeedback() returned non-null value: ${feedbackResult}`,
-                );
-            }
+            const result = await sendFeedbackThroughModule(
+                ConduitModule,
+                inproxyId,
+            );
+            timedLog(`ConduitModule.sendFeedback() result: ${result}`);
+            return result;
         } catch (error) {
             if (
-                Platform.OS === "ios" &&
                 error instanceof Error &&
                 error.name === "InproxyUnsupportedError"
             ) {
                 timedLog(
-                    `ConduitModule.sendFeedback(...) ignored on iOS: ${error.message}`,
+                    `ConduitModule.sendFeedback(...) unsupported: ${error.message}`,
                 );
-                return;
+                return "unavailable";
             }
             logErrorToDiagnostic(wrapError(error, "Failed to send feedback"));
+            return "failed";
         }
     }
 

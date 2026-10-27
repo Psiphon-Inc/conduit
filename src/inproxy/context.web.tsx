@@ -25,7 +25,8 @@ export function InproxyProvider({ children }: { children: React.ReactNode }) {
             inproxyParameters,
             isPersonalPairingReady: true,
             toggleInproxy: async () => {},
-            sendFeedback: async () => {},
+            // Browsers have no native FeedbackWorker: nothing is uploaded.
+            sendFeedback: async () => "unavailable",
             selectInproxyParameters: async (params) => {
                 setInproxyParameters(params);
             },
