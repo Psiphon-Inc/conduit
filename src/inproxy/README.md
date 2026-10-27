@@ -30,9 +30,10 @@ Web has no local runtime controls or native bridge; this hook is native-only.
 
 - `owner.stage(patch: Partial<RuntimeSettingsValues>): void`: live preview only.
 - `owner.release(patch?: Partial<RuntimeSettingsValues>): RuntimeEditResult`:
-  validates and commits the preview (also the existing Settings Save action).
-  Returns `confirmation-required`, `queued`, `invalid`, `duplicate`, `no-op`,
-  or `not-ready`. New controls call this on release, without a Save button.
+  validates and commits the preview. Returns `confirmation-required`,
+  `queued`, `invalid`, `duplicate`, `no-op`, or `not-ready`. Every control
+  (Home and Settings Station settings, Quiet hours page) calls this on
+  release; there is no Save button.
 - `owner.confirm(): RuntimeEditResult`: grants restart consent for that edit only.
 - `owner.reload(): void`: after `load-failed`, re-read storage (never writes).
 - `owner.cancel(): void`: discards the unsubmitted preview/confirmation and restores
@@ -57,8 +58,16 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   moves away from the echo present at release (no stale snap-back).
 
 The owner serializes selections and coalesces queued releases to the latest.
-Each new committed edit needs its own consent when running (also when status is
-unknown). Older asynchronous completions cannot replace a newer edit, and a live
+**Restart prompt only with connected peers:** a committed edit on a
+running station needs its own consent only when local connected peers
+(`state.connectedPeers`, Public + Personal gauges fed by the provider's
+`observeConnectedPeers`) are above zero or still unknown (`null` until the
+running station's first statistics), or when the station state is unknown.
+With zero connected peers the release is `queued` and restarts at once
+(statistics still reset) with no consent UI; that waiver sticks to the edit,
+so peers arriving mid-apply never prompt retroactively. The count is read at
+each decision (release, and a guard check when a stopped edit finds the
+station running). Stopped stations persist without consent, as before. Older asynchronous completions cannot replace a newer edit, and a live
 preview is not overwritten by an earlier dispatch. Identity hydration invalidates
 old work and blocks release until loaded. Identity/private key are deliberately
 excluded from the editable values and are preserved from the provider baseline.
@@ -101,7 +110,8 @@ Background suspension/scheduling can make the JS deadline fire late or early
 relative to native work/readback; it is not a native execution deadline.
 
 Consent is rechecked before storage and immediately before dispatch. If a stopped
-station becomes running during storage, dispatch waits for confirmation; JS
+station becomes running during storage with connected peers (or an unknown
+count), dispatch waits for confirmation (with zero peers it proceeds); JS
 storage may already contain the desired values, but no restart was dispatched.
 In this case only the `persisted` marker and the provider's separate next-app-start
 candidate advance. The running controls/provider `inproxyParameters` retain their
