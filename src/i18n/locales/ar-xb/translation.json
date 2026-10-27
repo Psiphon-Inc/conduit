@@ -1058,6 +1058,63 @@
     "PAIRING_COPY_I18N": {
         "string": "‮Ↄodʎ‬"
     },
+    "PAIRING_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "PAIRING_PAGE_INTRO_I18N": {
+        "string": "‮Sɥɐɹǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ʍıʇɥ‬ ‮ɟɹıǝups‬ ‮ɐup‬ ‮ɟɐɯıʅʎ‬ ‮ɐup‬ ‮ʇɥǝʎ‬ ‮ʍıʅʅ‬ ‮ɔouuǝɔʇ‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬. ‮⊥ɥǝʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ʇo‬ ‮dɐsʇǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ıuʇo‬ ‮ʇɥǝ‬ ‮Ԁsıdɥou‬ ‮ɐdd‬."
+    },
+    "PAIRING_PAGE_RESET_NOTICE_I18N": {
+        "string": "‮ʎonɹ‬ ‮oʅp‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮uo‬ ‮ʅouƃǝɹ‬ ‮ʍoɹʞs‬. ‮Sɥɐɹǝ‬ ‮ʎonɹ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʍıʇɥ‬ ‮dǝodʅǝ‬ ‮ʇo‬ ‮ƃǝʇ‬ ‮ʇɥǝɯ‬ ‮ɔouuǝɔʇǝp‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬."
+    },
+    "PAIRING_YOUR_LINK_I18N": {
+        "string": "‮ʎonɹ‬ ‮ʅıuʞ‬"
+    },
+    "PAIRING_LINK_DESCRIPTION_I18N": {
+        "string": "‮∀uʎouǝ‬ ‮ʍıʇɥ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ɔɐu‬ ‮ɔouuǝɔʇ‬"
+    },
+    "PAIRING_LINK_NOT_READY_TITLE_I18N": {
+        "string": "‮ʎonɹ‬ ‮ʅıuʞ‬ ‮ısu‬’‮ʇ‬ ‮ɹǝɐpʎ‬ ‮ʎǝʇ‬"
+    },
+    "PAIRING_LINK_NOT_READY_DESCRIPTION_I18N": {
+        "string": "‮Ↄodʎ‬ ‮ɐup‬ ‮Sɥɐɹǝ‬ ‮ʇnɹu‬ ‮ou‬ ‮ʍɥǝu‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɔouɟıɹɯs‬ ‮ʇɥǝ‬ ‮ʅıuʞ‬."
+    },
+    "PAIRING_COPY_LINK_ACCESSIBILITY_I18N": {
+        "string": "‮Ↄodʎ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬"
+    },
+    "PAIRING_DETAILS_I18N": {
+        "string": "‮pǝʇɐıʅs‬"
+    },
+    "PAIRING_SEND_LINK_IN_I18N": {
+        "string": "‮Sǝup‬ ‮ʅıuʞ‬ ‮ıu‬"
+    },
+    "PAIRING_RESET_LINK_I18N": {
+        "string": "‮ᴚǝsǝʇ‬ ‮ʅıuʞ‬"
+    },
+    "PAIRING_RESET_CONFIRM_TITLE_I18N": {
+        "string": "‮ᴚǝsǝʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬?"
+    },
+    "PAIRING_RESET_CONFIRM_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ʍıʅʅ‬ ‮sʇod‬ ‮ʍoɹʞıuƃ‬ ‮ıɯɯǝpıɐʇǝʅʎ‬. ‮∀uʎouǝ‬ ‮ʍɥo‬ ‮ɥɐs‬ ‮ɔouuǝɔʇǝp‬ ‮dɹǝʌıonsʅʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ɐ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʇo‬ ‮ɔouuǝɔʇ‬."
+    },
+    "PAIRING_RESET_RESTART_NOTE_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬, ‮so‬ ‮ıʇ‬ ‮ʍıʅʅ‬ ‮ɹǝsʇɐɹʇ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ʅıuʞ‬. ‮∀uʎouǝ‬ ‮ɔouuǝɔʇǝp‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮pısɔouuǝɔʇǝp‬."
+    },
+    "PAIRING_RESET_DONE_TOAST_I18N": {
+        "string": "‮Nǝʍ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ɹǝɐpʎ‬"
+    },
+    "PAIRING_RESET_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ʅıuʞ‬ ‮ʍɐsu‬’‮ʇ‬ ‮ɹǝsǝʇ‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "PAIRING_RESET_NOT_CONFIRMED_I18N": {
+        "string": "‮ʎonɹ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ısu‬’‮ʇ‬ ‮ɔouɟıɹɯǝp‬ ‮ʎǝʇ‬, ‮so‬ ‮ʇɥǝ‬ ‮oʅp‬ ‮ouǝ‬ ‮ɯɐʎ‬ ‮sʇıʅʅ‬ ‮ʍoɹʞ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬."
+    },
+    "PAIRING_RESET_RATE_LIMITED_I18N": {
+        "string": "‮ʎon‬ ‮ɹǝsǝʇ‬ ‮ʎonɹ‬ ‮ʅıuʞ‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬ ‮ɐƃo‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯıunʇǝ‬."
+    },
+    "PAIRING_RESET_ACCOUNT_CHANGED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɔɥɐuƃǝp‬ ‮pnɹıuƃ‬ ‮ʇɥǝ‬ ‮ɹǝsǝʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
     "HOSTED_CLOUD_ON_TOAST_I18N": {
         "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ıs‬ ‮ou‬"
     }

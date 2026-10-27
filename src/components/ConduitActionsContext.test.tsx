@@ -17,6 +17,7 @@
  *
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Platform } from "react-native";
 import { ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
@@ -24,11 +25,14 @@ import {
     ConduitActionsProvider,
     useConduitActions,
 } from "@/src/components/ConduitActionsContext";
+import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
 import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
 import {
     NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
     PairingConfigurationSchema,
 } from "@/src/inproxy/pairingConfiguration";
+import { createPersonalPairingResetAttempt } from "@/src/pairing/reset";
+import { reconcileAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
 
 jest.mock("expo-haptics", () => ({
     ImpactFeedbackStyle: { Medium: "medium" },
@@ -51,8 +55,18 @@ jest.mock("@/src/components/ryveClaim", () => ({
     resolvePreferredRyveName: () => "",
 }));
 
+const mockHostedActions = {
+    pollConduitsOnce: jest.fn(async () => {}),
+    refreshSessionIfNeeded: jest.fn(),
+    refreshSession: jest.fn(),
+};
 jest.mock("@/src/hosted/experience/hooks", () => ({
     useHostedExperienceState: jest.fn(),
+    useHostedExperienceActions: () => mockHostedActions,
+}));
+
+jest.mock("@/src/personalCompartmentId", () => ({
+    reconcileAndroidPersonalCompartmentId: jest.fn(async () => "committed"),
 }));
 
 const mockedUseHostedExperienceState =
@@ -170,13 +184,127 @@ describe("ConduitActionsProvider", () => {
 
         const contextValue = renderProvider(createTestQueryClient());
 
-        expect(contextValue.personalCompartmentId).toBe(
-            "N8nN1DTLcuNj3DG39uUyIqBP+xKujq6IAklKO1f1Ftk",
-        );
+        // A provisioning conduit's ID is desired, not acknowledged: not shareable.
+        expect(contextValue.personalCompartmentId).toBeNull();
+        expect(contextValue.canResetPersonalPairingLink).toBe(false);
         expect(contextValue.isPersonalPairingPreparing).toBe(true);
         expect(contextValue.isPersonalPairingShareReady).toBe(false);
     });
+
+    describe("on Android", () => {
+        // Redacted fixtures, not real identities.
+        const OLD = "A".repeat(43);
+        beforeEach(() => {
+            jest.replaceProperty(Platform, "OS", "android");
+            mockedUseHostedExperienceState.mockReturnValue({
+                authPhase: "signedOut",
+                session: null,
+                stationPhase: "none",
+                entitlementSnapshot: null,
+                conduitsSnapshot: null,
+            } as never);
+        });
+        afterEach(() => jest.restoreAllMocks());
+
+        it("shares and resets only acknowledged native readback", async () => {
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 4,
+                status: "applying",
+                personalCompartmentId: null,
+            });
+            let contextValue = renderProvider(queryClient);
+            expect(contextValue.personalCompartmentId).toBeNull();
+            expect(contextValue.canResetPersonalPairingLink).toBe(false);
+
+            await act(async () => {
+                queryClient.setQueryData(
+                    NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                    {
+                        revision: 5,
+                        status: "applied",
+                        personalCompartmentId: OLD,
+                    },
+                );
+                await flushNotifications();
+            });
+            contextValue = latestContext!;
+            expect(contextValue.personalCompartmentId).toBe(OLD);
+            expect(contextValue.canResetPersonalPairingLink).toBe(true);
+        });
+
+        it("signed-out reset publishes a new desired ID and waits for its readback", async () => {
+            const queryClient = createTestQueryClient();
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 5,
+                status: "persisted",
+                personalCompartmentId: OLD,
+            });
+            queryClient.setQueryData(
+                [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+                OLD,
+            );
+            // Fake native service: the desired ID change persists for next start.
+            const unsubscribe = queryClient
+                .getQueryCache()
+                .subscribe((event) => {
+                    if (
+                        event.type !== "updated" ||
+                        event.query.queryKey[0] !==
+                            QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID
+                    )
+                        return;
+                    const desired = event.query.state.data as string;
+                    if (desired === OLD) return;
+                    queueMicrotask(() =>
+                        queryClient.setQueryData(
+                            NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                            {
+                                revision: 6,
+                                status: "persisted",
+                                personalCompartmentId: desired,
+                            },
+                        ),
+                    );
+                });
+            const contextValue = renderProvider(queryClient);
+            let settled = false;
+            await act(async () => {
+                await contextValue
+                    .resetPersonalPairingLink(
+                        createPersonalPairingResetAttempt(
+                            (n) => new Uint8Array(n),
+                        ),
+                    )
+                    .then(() => {
+                        settled = true;
+                    });
+            });
+            await act(flushNotifications);
+            unsubscribe();
+            expect(settled).toBe(true);
+            const desired = queryClient.getQueryData<string>([
+                QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+            ]);
+            expect(desired).not.toBe(OLD);
+            expect(reconcileAndroidPersonalCompartmentId).toHaveBeenCalledWith(
+                desired,
+                expect.any(Function),
+            );
+            expect(latestContext!.personalCompartmentId).toBe(desired);
+            // No hosted session: nothing is rolled server-side.
+            expect(
+                mockHostedActions.refreshSessionIfNeeded,
+            ).not.toHaveBeenCalled();
+        });
+    });
 });
+
+let latestContext: ConduitActionsContextValue | null = null;
+
+/** TanStack Query notifies observers on a zero-delay timer. */
+const flushNotifications = () =>
+    new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function renderProvider(queryClient: QueryClient): ConduitActionsContextValue {
     let contextValue: ConduitActionsContextValue | null = null;
@@ -184,6 +312,7 @@ function renderProvider(queryClient: QueryClient): ConduitActionsContextValue {
 
     function Consumer() {
         contextValue = useConduitActions();
+        latestContext = contextValue;
         return null;
     }
 

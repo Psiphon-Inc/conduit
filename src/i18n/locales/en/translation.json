@@ -1341,6 +1341,82 @@
         "string": "Copy",
         "developer_comment": "Personal Pairing modal button that copies the pairing link."
     },
+    "PAIRING_BACK_ACCESSIBILITY_I18N": {
+        "string": "Back to Settings",
+        "developer_comment": "Accessibility label for the back row at the top of the Personal Pairing page, which returns to Settings."
+    },
+    "PAIRING_PAGE_INTRO_I18N": {
+        "string": "Share this link with friends and family and they will connect to your Conduit station. They will need to paste this link into the Psiphon app.",
+        "developer_comment": "Introduction at the top of the Personal Pairing page."
+    },
+    "PAIRING_PAGE_RESET_NOTICE_I18N": {
+        "string": "Your old pairing link no longer works. Share your new link with people to get them connected to your Conduit station.",
+        "developer_comment": "Replaces the Personal Pairing page introduction after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_YOUR_LINK_I18N": {
+        "string": "Your link",
+        "developer_comment": "Section heading above the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_DESCRIPTION_I18N": {
+        "string": "Anyone with this link can connect",
+        "developer_comment": "Secondary line under the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_NOT_READY_TITLE_I18N": {
+        "string": "Your link isn’t ready yet",
+        "developer_comment": "Shown instead of the pairing link while the station has not confirmed its pairing identity (for example while it restarts)."
+    },
+    "PAIRING_LINK_NOT_READY_DESCRIPTION_I18N": {
+        "string": "Copy and Share turn on when your station confirms the link.",
+        "developer_comment": "Secondary line explaining why Copy and Share are disabled on the Personal Pairing page."
+    },
+    "PAIRING_COPY_LINK_ACCESSIBILITY_I18N": {
+        "string": "Copy pairing link",
+        "developer_comment": "Accessibility label for the Copy button next to the pairing link."
+    },
+    "PAIRING_DETAILS_I18N": {
+        "string": "Details",
+        "developer_comment": "Section heading above the Sharing from and Send link in rows on the Personal Pairing page."
+    },
+    "PAIRING_SEND_LINK_IN_I18N": {
+        "string": "Send link in",
+        "developer_comment": "Personal Pairing page row label for the language of the message sent with the link."
+    },
+    "PAIRING_RESET_LINK_I18N": {
+        "string": "Reset link",
+        "developer_comment": "Destructive button on the Personal Pairing page (and in its confirmation) that replaces the pairing link with a new one."
+    },
+    "PAIRING_RESET_CONFIRM_TITLE_I18N": {
+        "string": "Reset pairing link?",
+        "developer_comment": "Title of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_I18N": {
+        "string": "Your current pairing link will stop working immediately. Anyone who has connected previously will need a new link to connect.",
+        "developer_comment": "Body of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_RESTART_NOTE_I18N": {
+        "string": "Your station is on, so it will restart with the new link. Anyone connected right now will be disconnected.",
+        "developer_comment": "Added to the reset confirmation when the local station is running: applying a new pairing identity restarts it."
+    },
+    "PAIRING_RESET_DONE_TOAST_I18N": {
+        "string": "New pairing link ready",
+        "developer_comment": "Toast after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_RESET_FAILED_I18N": {
+        "string": "Your link wasn’t reset. Check your connection and try again.",
+        "developer_comment": "Inline error in the reset confirmation when the reset could not be started or saved."
+    },
+    "PAIRING_RESET_NOT_CONFIRMED_I18N": {
+        "string": "Your new link isn’t confirmed yet, so the old one may still work. Try again in a moment.",
+        "developer_comment": "Inline error in the reset confirmation when the new link was requested but the station has not confirmed it in time."
+    },
+    "PAIRING_RESET_RATE_LIMITED_I18N": {
+        "string": "You reset your link a moment ago. Try again in a minute.",
+        "developer_comment": "Inline error in the reset confirmation when the server only allows one reset per minute."
+    },
+    "PAIRING_RESET_ACCOUNT_CHANGED_I18N": {
+        "string": "Your account changed during the reset. Try again.",
+        "developer_comment": "Inline error in the reset confirmation when the user signed in or out while the reset was running."
+    },
     "HOSTED_CLOUD_ON_TOAST_I18N": {
         "string": "Conduit Cloud is on",
         "developer_comment": "Toast after a Conduit Cloud purchase completed successfully."

@@ -16,15 +16,11 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Share, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { normalizeLanguageCode } from "@/src/common/localeUtils";
-import { isValidNickname, normalizeNickname } from "@/src/common/precis";
 import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
 import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
@@ -32,41 +28,18 @@ import {
     type ModalSourceRect,
     MorphModalPanel,
 } from "@/src/components/home/MorphModalPanel";
-import { useToast } from "@/src/components/ui/Toast";
+import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
+import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
-import { ASYNCSTORAGE_PAIRING_LANGUAGE_KEY } from "@/src/constants";
-import { useConduitName } from "@/src/hooks";
-import { buildPairingShareOutput } from "@/src/pairing/token";
-import { playSound } from "@/src/sound";
-
-interface LanguageOption {
-    code: string;
-    label: string;
-}
-
-const LANGUAGE_OPTIONS: LanguageOption[] = [
-    { code: "fa", label: "فارسی" },
-    { code: "ar", label: "العربية" },
-    { code: "en", label: "English" },
-    { code: "tr", label: "Türkçe" },
-    { code: "de", label: "Deutsch" },
-    { code: "es", label: "Español" },
-    { code: "fr", label: "Français" },
-    { code: "hi", label: "हिन्दी" },
-    { code: "id", label: "Bahasa Indonesia" },
-    { code: "pt-BR", label: "Português (Brasil)" },
-    { code: "pt-PT", label: "Português (Portugal)" },
-    { code: "sw", label: "Kiswahili" },
-    { code: "ur", label: "اردو" },
-    { code: "vi", label: "Tiếng Việt" },
-];
 
 /**
  * Centred Personal Pairing modal (Figma `1164:2`) opened from Home's PP button
  * and Settings. `personalCompartmentId` must be the acknowledged identity
- * (Android native readback / hosted selection); `null` while applying or
- * unavailable disables Copy and Share. Link reset is not offered here.
- * The language picker expands inline so no second app modal is stacked.
+ * (Android native readback / active hosted conduit); `null` while applying or
+ * unavailable disables Copy and Share. Copy/Share/language come from the
+ * shared `usePairingShare` owner, also used by the Personal Pairing page.
+ * Link reset is only offered on that page, never here. The language
+ * picker expands inline so no second app modal is stacked.
  */
 export function PersonalPairingShareModal({
     personalCompartmentId,
@@ -78,84 +51,10 @@ export function PersonalPairingShareModal({
     source?: ModalSourceRect | null;
 }) {
     const { skin } = useAppAppearance();
-    const { t, i18n } = useTranslation();
-    const { data: storedConduitName } = useConduitName();
+    const { t } = useTranslation();
     const { closeModal } = useModal();
-    const { showToast } = useToast();
-
-    const [selectedLanguage, setSelectedLanguageState] = React.useState("en");
+    const pairing = usePairingShare({ personalCompartmentId, wrapperBaseUrl });
     const [languagesOpen, setLanguagesOpen] = React.useState(false);
-    const [notice, setNotice] = React.useState<string | null>(null);
-
-    const normalizedName = normalizeNickname(storedConduitName ?? "");
-    const hasValidName =
-        normalizedName.length > 0 && isValidNickname(normalizedName);
-    const canSharePairingLink = hasValidName && personalCompartmentId != null;
-
-    React.useEffect(() => {
-        void AsyncStorage.getItem(ASYNCSTORAGE_PAIRING_LANGUAGE_KEY).then(
-            (stored) => {
-                const validCodes = LANGUAGE_OPTIONS.map((o) => o.code);
-                if (stored && validCodes.includes(stored)) {
-                    setSelectedLanguageState(stored);
-                } else {
-                    setSelectedLanguageState(
-                        normalizeLanguageCode(i18n.language, validCodes),
-                    );
-                }
-            },
-        );
-    }, [i18n.language]);
-
-    const shareMessageCopy = i18n.getFixedT(selectedLanguage)(
-        "PERSONAL_PAIRING_SHARE_MESSAGE_I18N.string",
-    );
-    const selectedLanguageLabel =
-        LANGUAGE_OPTIONS.find((option) => option.code === selectedLanguage)
-            ?.label ?? "English";
-
-    function shareOutput() {
-        if (!personalCompartmentId) {
-            setNotice(t("PERSONAL_PAIRING_NOT_READY_I18N.string"));
-            return null;
-        }
-        const pairingName = normalizeNickname(storedConduitName ?? "");
-        if (!pairingName || !isValidNickname(pairingName)) {
-            setNotice(t("PERSONAL_PAIRING_INVALID_NAME_I18N.string"));
-            return null;
-        }
-        return buildPairingShareOutput(
-            personalCompartmentId,
-            pairingName,
-            wrapperBaseUrl,
-        );
-    }
-
-    async function copyPairingLink(): Promise<void> {
-        const output = shareOutput();
-        if (!output) return;
-        await Clipboard.setStringAsync(output.wrapperUrl ?? output.deepLink);
-        playSound("copyToClipboard");
-        setNotice(null);
-        showToast(t("PAIRING_LINK_COPIED_I18N.string"));
-    }
-
-    async function sharePairingLink(): Promise<void> {
-        const output = shareOutput();
-        if (!output) return;
-        const shareLink = output.wrapperUrl ?? output.deepLink;
-        try {
-            // The system sheet opens over this modal and returns to it.
-            await Share.share({
-                message: `${shareMessageCopy}\n\n${shareLink}`,
-            });
-            setNotice(null);
-        } catch {
-            await Clipboard.setStringAsync(output.rawToken);
-            playSound("copyToClipboard");
-            setNotice(t("SHARE_UNAVAILABLE_TOKEN_COPIED_I18N.string"));
-        }
-    }
 
     const textStyle = {
         fontFamily: "JuraMedium",
@@ -177,8 +76,8 @@ export function PersonalPairingShareModal({
                         <OutlineControl
                             testID="pairing-modal-copy"
                             accessibilityLabel={t("PAIRING_COPY_I18N.string")}
-                            disabled={!canSharePairingLink}
-                            onPress={() => void copyPairingLink()}
+                            disabled={!pairing.canShare}
+                            onPress={() => void pairing.copy()}
                         >
                             <Icon
                                 name="copy"
@@ -192,17 +91,17 @@ export function PersonalPairingShareModal({
                             </Text>
                         </OutlineControl>
                         <PrimaryShareButton
-                            disabled={!canSharePairingLink}
+                            disabled={!pairing.canShare}
                             label={t("SHARE_LINK_I18N.string")}
-                            onPress={() => void sharePairingLink()}
+                            onPress={() => void pairing.share()}
                         />
                     </View>
-                    {notice ? (
+                    {pairing.notice ? (
                         <Text
                             accessibilityRole="alert"
                             style={[textStyle, { textAlign: "center" }]}
                         >
-                            {notice}
+                            {pairing.notice}
                         </Text>
                     ) : null}
                 </>
@@ -272,7 +171,7 @@ export function PersonalPairingShareModal({
                             <Text style={textStyle}>
                                 {t("PAIRING_SHARING_FROM_I18N.string")}
                             </Text>
-                            {hasValidName ? (
+                            {pairing.hasValidName ? (
                                 <Text
                                     testID="pairing-modal-name"
                                     numberOfLines={1}
@@ -284,11 +183,11 @@ export function PersonalPairingShareModal({
                                         },
                                     ]}
                                 >
-                                    {normalizedName}
+                                    {pairing.name}
                                 </Text>
                             ) : null}
                         </View>
-                        {!hasValidName ? (
+                        {!pairing.hasValidName ? (
                             <View style={{ gap: 4 }}>
                                 <EditableConduitAlias
                                     fallbackName={t(
@@ -320,7 +219,7 @@ export function PersonalPairingShareModal({
                             </Text>
                             <OutlineControl
                                 testID="pairing-modal-language"
-                                accessibilityLabel={`${t("SHARE_IN_I18N.string")}: ${selectedLanguageLabel}`}
+                                accessibilityLabel={`${t("SHARE_IN_I18N.string")}: ${pairing.selectedLanguageLabel}`}
                                 expanded={languagesOpen}
                                 onPress={() => setLanguagesOpen((v) => !v)}
                                 compact
@@ -331,7 +230,7 @@ export function PersonalPairingShareModal({
                                         { fontFamily: "JuraBold" },
                                     ]}
                                 >
-                                    {selectedLanguageLabel}
+                                    {pairing.selectedLanguageLabel}
                                 </Text>
                                 <Icon
                                     name="chevron-down"
@@ -341,68 +240,13 @@ export function PersonalPairingShareModal({
                             </OutlineControl>
                         </View>
                         {languagesOpen ? (
-                            <View
-                                accessibilityRole="radiogroup"
-                                style={{
-                                    borderRadius: 12,
-                                    backgroundColor: skin.home.tileSurface,
-                                    paddingVertical: 4,
+                            <PairingLanguageList
+                                selected={pairing.selectedLanguage}
+                                onSelect={(code) => {
+                                    pairing.selectLanguage(code);
+                                    setLanguagesOpen(false);
                                 }}
-                            >
-                                {LANGUAGE_OPTIONS.map((option) => {
-                                    const selected =
-                                        option.code === selectedLanguage;
-                                    return (
-                                        <Pressable
-                                            key={option.code}
-                                            testID={`pairing-language-${option.code}`}
-                                            accessibilityRole="radio"
-                                            accessibilityState={{
-                                                checked: selected,
-                                            }}
-                                            aria-checked={selected}
-                                            onPress={() => {
-                                                setSelectedLanguageState(
-                                                    option.code,
-                                                );
-                                                setLanguagesOpen(false);
-                                                void AsyncStorage.setItem(
-                                                    ASYNCSTORAGE_PAIRING_LANGUAGE_KEY,
-                                                    option.code,
-                                                );
-                                            }}
-                                            style={{
-                                                minHeight: 44,
-                                                paddingHorizontal: 14,
-                                                flexDirection: "row",
-                                                alignItems: "center",
-                                                justifyContent: "space-between",
-                                            }}
-                                        >
-                                            <Text
-                                                style={[
-                                                    textStyle,
-                                                    selected
-                                                        ? {
-                                                              fontFamily:
-                                                                  "JuraBold",
-                                                          }
-                                                        : null,
-                                                ]}
-                                            >
-                                                {option.label}
-                                            </Text>
-                                            {selected ? (
-                                                <Icon
-                                                    name="check"
-                                                    color={skin.home.text}
-                                                    size={16}
-                                                />
-                                            ) : null}
-                                        </Pressable>
-                                    );
-                                })}
-                            </View>
+                            />
                         ) : null}
                     </View>
                     {personalCompartmentId == null ? (
