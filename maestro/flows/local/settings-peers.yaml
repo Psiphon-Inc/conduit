@@ -1,4 +1,10 @@
 # Flow: local/settings-peers
+# Android, read-only. Peer limits live on Home's This Device card since # (the old Settings header Save this flow waited for no longer exists): open
+# the card's Station settings and assert the Public peers, Personal peers and
+# Speed per peer sliders render with values. Then follow the card's Quiet
+# hours row into Settings › This Device › Station settings (the interim
+# Quiet hours path until ) and assert it arrives expanded with the same
+# peer controls. No slider is released, so nothing is staged or restarted.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -7,11 +13,58 @@ tags:
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
-- runFlow:
-      file: ../../subflows/go-to.yaml
-      env:
-          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device-toggle"
+      timeout: 60000
 - tapOn:
-      id: "settings-local-expand"
+      id: "home-card-this-device-toggle"
+- scrollUntilVisible:
+      element:
+          id: "home-station-settings-toggle"
+      direction: DOWN
+- tapOn:
+      id: "home-station-settings-toggle"
+- scrollUntilVisible:
+      element:
+          id: "home-public-peers-value"
+      direction: DOWN
 - assertVisible:
+      id: "home-public-peers-value"
+- scrollUntilVisible:
+      element:
+          id: "home-personal-peers-value"
+      direction: DOWN
+- assertVisible:
+      id: "home-personal-peers-value"
+- scrollUntilVisible:
+      element:
+          id: "home-speed-per-peer-value"
+      direction: DOWN
+- assertVisible:
+      id: "home-speed-per-peer-value"
+- scrollUntilVisible:
+      element:
+          id: "home-quiet-hours"
+      direction: DOWN
+- tapOn:
+      id: "home-quiet-hours"
+- extendedWaitUntil:
+      visible:
+          id: "settings-local-expand"
+      timeout: 30000
+- scrollUntilVisible:
+      element:
+          id: "settings-public-peers-value"
+      direction: DOWN
+- assertVisible:
+      id: "settings-public-peers-value"
+- scrollUntilVisible:
+      element:
+          id: "settings-personal-peers-value"
+      direction: DOWN
+- assertVisible:
+      id: "settings-personal-peers-value"
+# Unchanged limits: the Save action only appears for staged changes.
+- assertNotVisible:
       id: "settings-save"

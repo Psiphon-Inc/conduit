@@ -223,6 +223,7 @@ function LocalStationSection({
                 {expanded ? (
                     <DropdownSection>
                         <EditableNumberSlider
+                            testID="settings-public-peers"
                             label={t("MAX_PUBLIC_PEERS_I18N.string")}
                             originalValue={inproxyParameters.maxClients}
                             stagedValue={stagedParameters.maxClients}
@@ -233,6 +234,7 @@ function LocalStationSection({
                             scrollRef={scrollRef}
                         />
                         <EditableNumberSlider
+                            testID="settings-personal-peers"
                             label={t("MAX_PERSONAL_PEERS_I18N.string")}
                             originalValue={inproxyParameters.maxPersonalClients}
                             stagedValue={stagedParameters.maxPersonalClients}
@@ -281,6 +283,7 @@ function LocalStationSection({
                             </Text>
                         ) : null}
                         <EditableNumberSlider
+                            testID="settings-speed-per-peer"
                             label={t("MAX_MBPS_PER_PEER_I18N.string")}
                             originalValue={bytesToMB(
                                 inproxyParameters.limitUpstreamBytesPerSecond,
