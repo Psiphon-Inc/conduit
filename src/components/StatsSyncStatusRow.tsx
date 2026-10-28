@@ -32,6 +32,12 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { formatUpdatedAtTime } from "@/src/common/formatters";
 import { sharedStyles as ss } from "@/src/styles";
 
+/**
+ * “Updated …” / “Syncing…” under the Home station cards. It sits on the open
+ * sky, where no opaque text colour reaches APCA Lc 75 on the light skin's
+ * peach band (even pure black measures Lc 53–60), so the row uses the Home
+ * card glass and text pair (`home.cardSurface` / `home.secondaryText`, ).
+ */
 export function StatsSyncStatusRow({
     updatedAt,
     isSyncing,
@@ -71,9 +77,13 @@ export function StatsSyncStatusRow({
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 12,
+                backgroundColor: skin.home.cardSurface,
             }}
         >
-            <Text style={[ss.tinyFont, { color: skin.mutedText }]}>
+            <Text style={[ss.tinyFont, { color: skin.home.secondaryText }]}>
                 {t("UPDATED_AT_I18N.string", {
                     time: formatUpdatedAtTime(updatedAt) ?? "--",
                 })}
@@ -82,7 +92,7 @@ export function StatsSyncStatusRow({
                 <Animated.Text
                     style={[
                         ss.tinyFont,
-                        { color: skin.mutedText },
+                        { color: skin.home.secondaryText },
                         syncingStyle,
                     ]}
                 >
