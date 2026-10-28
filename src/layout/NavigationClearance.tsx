@@ -1,5 +1,8 @@
 import React from "react";
+import { Platform } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+
+import { installNavigationFocusClearance } from "@/src/layout/navigationFocusClearance";
 
 const NavigationClearanceContext = React.createContext<number | null>(null);
 const NavigationMeasurementContext = React.createContext<
@@ -19,6 +22,11 @@ export function NavigationClearanceProvider({
 }) {
     const [measured, setMeasured] = React.useState(0);
     const clearance = bottom ?? measured;
+    React.useEffect(() => {
+        // Keyboard focus never lands beneath the floating nav (F3).
+        if (Platform.OS !== "web" || typeof document === "undefined") return;
+        return installNavigationFocusClearance(document);
+    }, []);
     if (!Number.isFinite(clearance) || clearance < 0) {
         throw new Error(
             "Navigation clearance must be finite nonnegative pixels",
