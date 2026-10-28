@@ -20,9 +20,11 @@ import {
     QueryClient,
     UseQueryResult,
     keepPreviousData,
+    useQueries,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
+import React from "react";
 
 import {
     HostedApiClientRequestError,
@@ -204,6 +206,118 @@ export function useHostedStatsLiveQuery(
             return toDashboardLiveData(response);
         },
     });
+}
+
+/** Module-level so `useQueries` keeps the combined array between renders. */
+function liveQueriesData(
+    results: readonly {
+        data: DashboardLiveData | null | undefined;
+        isError: boolean;
+    }[],
+): (DashboardLiveData | null)[] {
+    return results.map((result) =>
+        result.isError ? null : (result.data ?? null),
+    );
+}
+
+/** A 4xx other than 401 (token recovery handles 401): retrying won't help. */
+function isPermanentStatsFailure(error: unknown): boolean {
+    return (
+        error instanceof HostedApiClientRequestError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 401
+    );
+}
+
+/**
+ * Live counts for Cloud Conduit IDs other than the stats session's selected
+ * target (the Dashboard's YOUR CONDUITS rows; the selected ID keeps
+ * `useHostedStatsLiveQuery`). Each ID is its own query keyed by
+ * `hostedQueryKeys.statsLive(token, id)` (built here only), fetched through
+ * the owner's `fetchStatsWithRecovery` with the session, so a 401 refreshes
+ * the token while keeping the selected target. A non-401 4xx is permanent
+ * for that ID: no retry and its polling stops (no telemetry noise).
+ *
+ * `byProxyId` holds only successful responses whose `stationId` is the ID
+ * asked for: a failing ID reads as unknown (“–”) and never shows another
+ * ID's numbers. `refetch` refetches every one of these keys.
+ */
+export function useHostedStatsLiveQueries(
+    input: HostedStatsDependencies,
+    sessionData: HostedStatsSessionData | null | undefined,
+    proxyIds: readonly string[],
+    enabled: boolean,
+    refetchInterval: number | false,
+): {
+    readonly byProxyId: ReadonlyMap<string, DashboardLiveData>;
+    readonly refetch: () => Promise<void>;
+} {
+    const queryClient = useQueryClient();
+    const statsToken = sessionData?.statsToken ?? null;
+    const selected = sessionData?.proxyId ?? null;
+    // Keyed on the IDs' text so a re-polled snapshot with the same IDs keeps
+    // the query list (and `refetch`) stable.
+    const idsKey = proxyIds.join("\n");
+    const ids = React.useMemo(
+        () =>
+            idsKey === ""
+                ? []
+                : [...new Set(idsKey.split("\n"))].filter(
+                      (id) => id !== selected,
+                  ),
+        [idsKey, selected],
+    );
+    const keys = React.useMemo(
+        () => ids.map((id) => hostedQueryKeys.statsLive(statsToken, id)),
+        [ids, statsToken],
+    );
+    const results = useQueries({
+        queries: ids.map((id, index) => ({
+            queryKey: keys[index],
+            enabled: Boolean(enabled && sessionData?.statsToken),
+            staleTime: 10_000,
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: true,
+            retry: (failures: number, error: unknown) =>
+                !isPermanentStatsFailure(error) && failures < 1,
+            refetchInterval: (query: { state: { error: unknown } }) =>
+                isPermanentStatsFailure(query.state.error)
+                    ? false
+                    : refetchInterval,
+            queryFn: async (): Promise<DashboardLiveData | null> => {
+                if (!sessionData) return null;
+                return toDashboardLiveData(
+                    await fetchStatsWithRecovery(
+                        queryClient,
+                        input,
+                        sessionData,
+                        (fresh) =>
+                            input.hostedClient.getLive(fresh.statsToken, id),
+                    ),
+                );
+            },
+        })),
+        combine: liveQueriesData,
+    });
+    const byProxyId = React.useMemo(() => {
+        const map = new Map<string, DashboardLiveData>();
+        results.forEach((data, index) => {
+            if (data && data.stationId === ids[index])
+                map.set(ids[index], data);
+        });
+        return map;
+    }, [ids, results]);
+    const keysRef = React.useRef(keys);
+    keysRef.current = keys;
+    const refetch = React.useCallback(async () => {
+        await Promise.all(
+            keysRef.current.map((queryKey) =>
+                queryClient.refetchQueries({ queryKey, exact: true }),
+            ),
+        );
+    }, [queryClient]);
+    return { byProxyId, refetch };
 }
 
 export function useHostedHomeWidgetStats(
