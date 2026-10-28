@@ -19,7 +19,12 @@ npm run perf:build:android:stress
 ```
 
 Both targets make an embedded production bundle, enable `[PERF]` sampling, and
-build only `arm64-v8a` by default. They install alongside the normal development
+build only `arm64-v8a` by default. They always animate: the script sets
+`EXPO_PUBLIC_E2E_REDUCED_MOTION` to empty explicitly, so the mock target
+(`EXPO_PUBLIC_E2E=true`) never inherits the Android mock E2E build's reduced
+motion (`isE2EReducedMotion`, `scripts/e2e-build.sh android-mock`) from the
+shell or an env file — perf runs measure real orb motion. The device's own
+Reduce Motion setting still applies, so keep it off on the perf phone. They install alongside the normal development
 app, so running the protocol no longer destroys normal app state.
 
 For a shipping-size comparison, build the same ABI set on both revisions. The
