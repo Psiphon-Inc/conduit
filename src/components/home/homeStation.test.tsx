@@ -238,6 +238,102 @@ test("LIVE switch: a completed hold is never bounced back ON by Pressable's own 
     }
 });
 
+test("LIVE switch: a hold completed after re-entering the press area is not reversed by the release's onPress", async () => {
+    jest.useFakeTimers();
+    const requests: boolean[] = [];
+    const view = (value: boolean) => (
+        <StationSwitch
+            value={value}
+            onValueChange={(next) => requests.push(next)}
+            onHoldHint={() => {}}
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(view(true));
+        });
+        const control = () => pressable(renderer!, "home-station-switch");
+        // Leave the press area before 1 s (Pressable's one long press is
+        // then lost), re-enter: our hold restarts and completes.
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(900);
+        });
+        await act(async () => control().props.onPressOut());
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false]);
+        await act(async () => renderer?.update(view(false)));
+        // Release inside: Pressable sends onPress (never LONG_PRESS_IN).
+        await act(async () => {
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false]);
+        // A fresh tap while OFF still turns on.
+        await act(async () => {
+            control().props.onPressIn();
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false, true]);
+        // A tap that began ON never turns on at release, even if the switch
+        // reads OFF by then.
+        await act(async () => renderer?.update(view(true)));
+        await act(async () => control().props.onPressIn());
+        await act(async () => renderer?.update(view(false)));
+        await act(async () => {
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false, true]);
+    } finally {
+        await act(async () => renderer?.unmount());
+        jest.useRealTimers();
+    }
+});
+
+test("LIVE switch: after a hold settled by Pressable's long press, the next tap while OFF turns on", async () => {
+    jest.useFakeTimers();
+    const requests: boolean[] = [];
+    const view = (value: boolean) => (
+        <StationSwitch
+            value={value}
+            onValueChange={(next) => requests.push(next)}
+            onHoldHint={() => {}}
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(view(true));
+        });
+        const control = () => pressable(renderer!, "home-station-switch");
+        // Pressable's long press may also land first (still ON).
+        await act(async () => control().props.onPressIn());
+        await act(async () => control().props.onLongPress());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false]);
+        await act(async () => renderer?.update(view(false)));
+        // Release after a long press: no onPress.
+        await act(async () => control().props.onPressOut());
+        await act(async () => {
+            control().props.onPressIn();
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false, true]);
+    } finally {
+        await act(async () => renderer?.unmount());
+        jest.useRealTimers();
+    }
+});
+
 test("LIVE switch with Reduce Motion: the bar is full at once, off only after the full hold, early release cancels", async () => {
     jest.useFakeTimers();
     const reduce = jest

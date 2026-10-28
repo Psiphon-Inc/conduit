@@ -70,6 +70,37 @@ function useScreenReaderEnabled(): boolean {
     return enabled;
 }
 
+interface StationSwitchPress {
+    /** The switch value when the gesture began. */
+    readonly startedOn: boolean;
+    /** Our hold timer turned the station off during this gesture. */
+    readonly completed: boolean;
+    /** Pressable already sent this gesture's `onPress`/`onLongPress`. */
+    readonly settled: boolean;
+}
+
+const SETTLED_PRESS: StationSwitchPress = {
+    startedOn: false,
+    completed: false,
+    settled: true,
+};
+
+/**
+ * Consumes the gesture's one `onPress`/`onLongPress` and says whether it may
+ * still turn the station on: not after a completed hold, and never for a
+ * gesture that began ON. A press with no live pointer gesture (keyboard,
+ * screen-reader click) acts on the current value.
+ */
+function settleStationSwitchPress(
+    press: { current: StationSwitchPress },
+    value: boolean,
+): boolean {
+    const gesture = press.current;
+    if (gesture.settled) return !value;
+    press.current = { ...gesture, settled: true };
+    return !value && !gesture.completed && !gesture.startedOn;
+}
+
 export function StationSwitch({
     value,
     onValueChange,
@@ -117,15 +148,17 @@ export function StationSwitch({
     const latest = React.useRef({ onValueChange, disabled });
     latest.current = { onValueChange, disabled };
     /**
-     * The current pointer press: the value it started on, and whether its
-     * hold already turned the station off. Pressable's own long-press timer
-     * (same delay) may fire after that, on the re-rendered OFF switch; it must
-     * not turn the station back on.
+     * The current pointer gesture: the value it started on, whether its hold
+     * already turned the station off, and whether Pressable has already sent
+     * its one `onPress`/`onLongPress` for it (`settled`). After a completed
+     * hold the switch re-renders OFF while the finger is still down; neither
+     * Pressable's same-delay long press nor the release's `onPress` (e.g.
+     * after leaving and re-entering the press area, which re-arms our hold
+     * but not Pressable's long press) may turn the station back on.
      */
-    const press = React.useRef({ startedOn: false, completed: false });
+    const press = React.useRef<StationSwitchPress>(SETTLED_PRESS);
     const turnOff = () => {
         stopHold();
-        press.current.completed = true;
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         latest.current.onValueChange(false);
     };
@@ -146,7 +179,14 @@ export function StationSwitch({
     // Pointer/touch hold: bar and timer start together on every press-in
     // (including re-entering the press area) and stop together on press-out.
     const startHold = () => {
-        press.current = { startedOn: value, completed: false };
+        // Press-in also fires on re-entering the press area: a completed
+        // hold whose gesture Pressable hasn't settled is still that gesture.
+        if (!press.current.completed || press.current.settled)
+            press.current = {
+                startedOn: value,
+                completed: false,
+                settled: false,
+            };
         if (!value || disabled || screenReader) return;
         stopHold();
         showHold();
@@ -156,6 +196,7 @@ export function StationSwitch({
                 stopHold();
                 return;
             }
+            press.current = { ...press.current, completed: true };
             turnOff();
         }, STATION_SWITCH_HOLD_MS);
     };
@@ -227,16 +268,18 @@ export function StationSwitch({
             onPressIn={startHold}
             onPressOut={stopHold}
             onLongPress={() => {
-                // Only a long press that began while OFF turns on; one whose
-                // hold already turned the station off is done.
-                if (disabled || press.current.completed) return;
-                if (press.current.startedOn || value) return;
+                // Only a long press that began while OFF turns on.
+                const mayTurnOn = settleStationSwitchPress(press, value);
+                if (disabled || value || !mayTurnOn) return;
                 onValueChange(true);
             }}
             onPress={() => {
+                const mayTurnOn = settleStationSwitchPress(press, value);
                 if (disabled || keyHold.keyDriven()) return;
                 if (Date.now() - activatedAt.current < 600) return;
-                if (!value) onValueChange(true);
+                if (mayTurnOn) onValueChange(true);
+                // OFF, but this gesture began ON or its hold completed.
+                else if (!value) return;
                 // With a screen reader a press is its activation: toggle.
                 else if (screenReader) turnOff();
                 else onHoldHint?.();
