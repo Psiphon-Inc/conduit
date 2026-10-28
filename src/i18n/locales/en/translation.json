@@ -1758,5 +1758,9 @@
     "HOME_HOLD_TO_TURN_OFF_I18N": {
         "string": "Hold to turn off",
         "developer_comment": "Hint on the Home LIVE/OFF switch while the station is on: a quick tap does nothing; pressing and holding for about a second turns the station off. Shown as a short message after a tap and read by screen readers as the switch hint."
+    },
+    "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
+        "string": "Double-tap to turn off",
+        "developer_comment": "Screen reader hint on the Home LIVE/OFF switch while the station is on and a screen reader is running: activating the switch turns the station off (sighted users hold it instead)."
     }
 }

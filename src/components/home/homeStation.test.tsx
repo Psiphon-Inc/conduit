@@ -1,7 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
-import { AppState, Platform, Text, View } from "react-native";
+import {
+    AccessibilityInfo,
+    AppState,
+    Platform,
+    Text,
+    View,
+} from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
@@ -86,7 +92,8 @@ test("the LIVE/OFF switch exposes switch semantics and requests the opposite val
     await act(async () => renderer?.unmount());
 });
 
-test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release cancels, the screen-reader activate turns off directly", async () => {
+test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release and re-entry restart the hold", async () => {
+    jest.useFakeTimers();
     const requests: boolean[] = [];
     const hints = jest.fn();
     const view = (value: boolean) => (
@@ -97,68 +104,140 @@ test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release 
         />
     );
     let renderer: ReactTestRenderer | undefined;
-    await act(async () => {
-        renderer = create(view(true));
-    });
-    if (!renderer) throw new Error("switch did not mount");
-    const control = () => pressable(renderer!, "home-station-switch");
-    const holdBar = () =>
-        renderer!.root.findAll(
-            (node) => node.props.testID === "home-station-switch-hold",
+    try {
+        await act(async () => {
+            renderer = create(view(true));
+        });
+        if (!renderer) throw new Error("switch did not mount");
+        const control = () => pressable(renderer!, "home-station-switch");
+        const holdBar = () =>
+            renderer!.root.findAll(
+                (node) => node.props.testID === "home-station-switch-hold",
+            );
+        const advance = async (ms: number) =>
+            act(async () => {
+                jest.advanceTimersByTime(ms);
+            });
+        expect(control().props.accessibilityHint).toBe(
+            translation.HOME_HOLD_TO_TURN_OFF_I18N.string,
         );
-    expect(control().props.accessibilityHint).toBe(
-        translation.HOME_HOLD_TO_TURN_OFF_I18N.string,
-    );
-    expect(control().props.delayLongPress).toBe(STATION_SWITCH_HOLD_MS);
-    // Quick tap while on: the hint, nothing else.
-    await act(async () => {
-        control().props.onPressIn();
-        control().props.onPressOut();
-        control().props.onPress();
-    });
-    expect(hints).toHaveBeenCalledTimes(1);
-    expect(requests).toEqual([]);
-    // Early release: the progress bar shows while held, then cancels.
-    await act(async () => control().props.onPressIn());
-    expect(holdBar().length).toBeGreaterThan(0);
-    await act(async () => control().props.onPressOut());
-    expect(holdBar()).toHaveLength(0);
-    expect(requests).toEqual([]);
-    // Held for the long-press delay: off, through the same owner path.
-    await act(async () => {
-        control().props.onPressIn();
-        control().props.onLongPress();
-        control().props.onPressOut();
-    });
-    expect(requests).toEqual([false]);
-    expect(holdBar()).toHaveLength(0);
-    // Screen readers: activate turns off directly (no hold).
-    expect(control().props.accessibilityActions).toEqual([
-        { name: "activate" },
-    ]);
-    await act(async () =>
-        control().props.onAccessibilityAction({
-            nativeEvent: { actionName: "activate" },
-        }),
-    );
-    expect(requests).toEqual([false, false]);
-    // Off: a single tap (or any press) turns it on; no hint, no hold bar.
-    await act(async () => renderer?.update(view(false)));
-    expect(control().props.accessibilityHint).toBeUndefined();
-    await act(async () => {
-        control().props.onPressIn();
-        control().props.onPress();
-    });
-    expect(holdBar()).toHaveLength(0);
-    expect(requests).toEqual([false, false, true]);
-    await act(async () =>
-        control().props.onAccessibilityAction({
-            nativeEvent: { actionName: "activate" },
-        }),
-    );
-    expect(requests).toEqual([false, false, true, true]);
-    expect(hints).toHaveBeenCalledTimes(1);
-    await act(async () => renderer?.unmount());
+        // Quick tap while on: the hint, nothing else.
+        await act(async () => {
+            control().props.onPressIn();
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(hints).toHaveBeenCalledTimes(1);
+        expect(requests).toEqual([]);
+        // Early release: the bar shows while held, then cancels.
+        await act(async () => control().props.onPressIn());
+        expect(holdBar().length).toBeGreaterThan(0);
+        await advance(STATION_SWITCH_HOLD_MS - 100);
+        await act(async () => control().props.onPressOut());
+        expect(holdBar()).toHaveLength(0);
+        await advance(500);
+        expect(requests).toEqual([]);
+        // Leaving and re-entering the press area restarts the hold: off
+        // only fires a full hold after the re-entry, with the bar.
+        await act(async () => control().props.onPressIn());
+        await advance(600);
+        await act(async () => control().props.onPressOut());
+        await act(async () => control().props.onPressIn());
+        await advance(600);
+        expect(requests).toEqual([]);
+        expect(holdBar().length).toBeGreaterThan(0);
+        await advance(STATION_SWITCH_HOLD_MS - 600);
+        expect(requests).toEqual([false]);
+        expect(holdBar()).toHaveLength(0);
+        // The long press itself never turns off (the timer above does).
+        await act(async () => control().props.onLongPress());
+        expect(requests).toEqual([false]);
+        // Off: a single tap (or any press) turns it on; no hint, no bar.
+        await act(async () => renderer?.update(view(false)));
+        expect(control().props.accessibilityHint).toBeUndefined();
+        await act(async () => {
+            control().props.onPressIn();
+            control().props.onPress();
+        });
+        expect(holdBar()).toHaveLength(0);
+        expect(requests).toEqual([false, true]);
+        expect(hints).toHaveBeenCalledTimes(1);
+    } finally {
+        await act(async () => renderer?.unmount());
+        jest.useRealTimers();
+    }
+});
+
+test("LIVE switch with a screen reader: hint says double-tap, activate turns off once, no hint toast", async () => {
+    const screenReader = jest
+        .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+        .mockResolvedValue(true);
+    const requests: boolean[] = [];
+    const hints = jest.fn();
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(
+                <StationSwitch
+                    value
+                    onValueChange={(next) => requests.push(next)}
+                    onHoldHint={hints}
+                />,
+            );
+        });
+        if (!renderer) throw new Error("switch did not mount");
+        const control = () => pressable(renderer!, "home-station-switch");
+        expect(control().props.accessibilityHint).toBe(
+            translation.HOME_DOUBLE_TAP_TO_TURN_OFF_I18N.string,
+        );
+        // Activate (the double-tap); a click the platform may add right
+        // after it neither toggles again nor hints.
+        await act(async () => {
+            control().props.onAccessibilityAction({
+                nativeEvent: { actionName: "activate" },
+            });
+            control().props.onPressIn();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false]);
+        expect(hints).not.toHaveBeenCalled();
+        expect(
+            renderer.root.findAll(
+                (node) => node.props.testID === "home-station-switch-hold",
+            ),
+        ).toHaveLength(0);
+    } finally {
+        await act(async () => renderer?.unmount());
+        screenReader.mockRestore();
+    }
+});
+
+test("LIVE switch with a screen reader: a click-path activation turns off instead of hinting", async () => {
+    const screenReader = jest
+        .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+        .mockResolvedValue(true);
+    const requests: boolean[] = [];
+    const hints = jest.fn();
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(
+                <StationSwitch
+                    value
+                    onValueChange={(next) => requests.push(next)}
+                    onHoldHint={hints}
+                />,
+            );
+        });
+        await act(async () =>
+            pressable(renderer!, "home-station-switch").props.onPress(),
+        );
+        expect(requests).toEqual([false]);
+        expect(hints).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => renderer?.unmount());
+        screenReader.mockRestore();
+    }
 });
 
 test("header switch and PP button keep their 36px visuals inside a 44px web target", async () => {

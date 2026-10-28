@@ -1,13 +1,21 @@
 import * as Haptics from "expo-haptics";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Animated, Platform, Pressable, Text, View } from "react-native";
+import {
+    AccessibilityInfo,
+    Animated,
+    Platform,
+    Pressable,
+    Text,
+    View,
+} from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import {
     HOME_HEADER_WEB_HIT_INSET,
     homeHeaderFocusRing,
 } from "@/src/components/home/HomeHeader";
+import { useStationSwitchKeyHold } from "@/src/components/home/useStationSwitchKeyHold";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -27,10 +35,35 @@ export const STATION_SWITCH_HOLD_MS = 1000;
  * progress bar on the control (Reduce Motion: shown full at once, no
  * animation) and a haptic on completion. Releasing early cancels; a tap
  * while ON calls `onHoldHint` (“Hold to turn off”) and does nothing else.
- * Keyboard: holding Space/Enter works the same way (the press stays down).
- * Screen readers: the activate action (a deliberate double-tap) turns the
- * station off directly; the hint says “Hold to turn off”.
+ * The hold is timed here from press-in, in step with the bar: leaving the
+ * press area cancels it and re-entering starts over, so off never fires
+ * before the bar is full. Keyboard: holding Space/Enter works the same way
+ * (`useStationSwitchKeyHold`). Screen readers: the activate action (a
+ * deliberate double-tap) toggles directly, and the hint says so (“Double-tap
+ * to turn off”) while a screen reader runs; otherwise “Hold to turn off”.
  */
+/** Live screen-reader state (`AccessibilityInfo`), false until known. */
+function useScreenReaderEnabled(): boolean {
+    const [enabled, setEnabled] = React.useState(false);
+    React.useEffect(() => {
+        let current = true;
+        void Promise.resolve(AccessibilityInfo.isScreenReaderEnabled?.())
+            .then((value) => {
+                if (current) setEnabled(value === true);
+            })
+            .catch(() => {});
+        const subscription = AccessibilityInfo.addEventListener?.(
+            "screenReaderChanged",
+            setEnabled,
+        );
+        return () => {
+            current = false;
+            subscription?.remove();
+        };
+    }, []);
+    return enabled;
+}
+
 export function StationSwitch({
     value,
     onValueChange,
@@ -59,15 +92,26 @@ export function StationSwitch({
     const holdAnimation = React.useRef<Animated.CompositeAnimation | null>(
         null,
     );
+    const holdTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const screenReader = useScreenReaderEnabled();
+    // Presses the platform may also send right after a screen-reader
+    // activate are not a second toggle (or a hint).
+    const activatedAt = React.useRef(0);
     const stopHold = React.useCallback(() => {
+        if (holdTimer.current) clearTimeout(holdTimer.current);
+        holdTimer.current = null;
         holdAnimation.current?.stop();
         holdAnimation.current = null;
         hold.setValue(0);
         setHolding(false);
     }, [hold]);
     React.useEffect(() => stopHold, [stopHold]);
-    const startHold = () => {
-        if (!value || disabled) return;
+    const turnOff = () => {
+        stopHold();
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        onValueChange(false);
+    };
+    const showHold = () => {
         setHolding(true);
         if (reducedMotion) {
             hold.setValue(1);
@@ -81,63 +125,27 @@ export function StationSwitch({
         });
         holdAnimation.current.start();
     };
-    const turnOff = () => {
+    // Pointer/touch hold: bar and timer start together on every press-in
+    // (including re-entering the press area) and stop together on press-out.
+    const startHold = () => {
+        if (!value || disabled || screenReader) return;
         stopHold();
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        onValueChange(false);
-    };
-    // Web keyboard: react-native-web never long-presses from keys (and only
-    // Enter presses a switch), so a held Space/Enter is timed here. While a
-    // key drives the hold, the Pressable's own key press is ignored.
-    const keyHold = React.useRef<{
-        timer: ReturnType<typeof setTimeout> | null;
-        done: boolean;
-    } | null>(null);
-    React.useEffect(
-        () => () => {
-            if (keyHold.current?.timer) clearTimeout(keyHold.current.timer);
-        },
-        [],
-    );
-    const onKeyDown = (event: {
-        key: string;
-        repeat?: boolean;
-        preventDefault: () => void;
-    }) => {
-        const space = event.key === " " || event.key === "Spacebar";
-        if (disabled || (!space && event.key !== "Enter")) return;
-        if (space) event.preventDefault();
-        if (event.repeat || keyHold.current) return;
-        if (!value) {
-            if (space) onValueChange(true);
-            return;
-        }
-        startHold();
-        const state = {
-            timer: null as ReturnType<typeof setTimeout> | null,
-            done: false,
-        };
-        state.timer = setTimeout(() => {
-            state.timer = null;
-            state.done = true;
+        showHold();
+        holdTimer.current = setTimeout(() => {
+            holdTimer.current = null;
             turnOff();
         }, STATION_SWITCH_HOLD_MS);
-        keyHold.current = state;
-        const release = (up: { key: string }) => {
-            if (up.key !== event.key) return;
-            document.removeEventListener("keyup", release);
-            if (state.timer) {
-                clearTimeout(state.timer);
-                stopHold();
-                onHoldHint?.();
-            }
-            // After the Pressable's own keyup press has been ignored.
-            setTimeout(() => {
-                if (keyHold.current === state) keyHold.current = null;
-            }, 0);
-        };
-        document.addEventListener("keyup", release);
     };
+    const keyHold = useStationSwitchKeyHold({
+        value,
+        disabled,
+        holdMs: STATION_SWITCH_HOLD_MS,
+        onStart: showHold,
+        onCancel: stopHold,
+        onComplete: turnOff,
+        onHint: onHoldHint,
+        onTurnOn: () => onValueChange(true),
+    });
 
     React.useEffect(() => {
         const target = value ? 1 : 0;
@@ -169,7 +177,13 @@ export function StationSwitch({
             )}
             accessibilityState={{ checked: value, disabled, busy }}
             accessibilityHint={
-                value ? t("HOME_HOLD_TO_TURN_OFF_I18N.string") : undefined
+                value
+                    ? t(
+                          screenReader
+                              ? "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N.string"
+                              : "HOME_HOLD_TO_TURN_OFF_I18N.string",
+                      )
+                    : undefined
             }
             // A screen reader's activate (deliberate double-tap) toggles
             // directly: off needs no hold there.
@@ -177,25 +191,33 @@ export function StationSwitch({
             onAccessibilityAction={(event) => {
                 if (event.nativeEvent.actionName !== "activate" || disabled)
                     return;
+                activatedAt.current = Date.now();
+                stopHold();
                 onValueChange(!value);
             }}
             aria-checked={value}
             disabled={disabled}
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            // The hold itself is timed by `startHold`; a long press only
+            // keeps Pressable from also sending `onPress` after it.
             delayLongPress={STATION_SWITCH_HOLD_MS}
             onPressIn={startHold}
             onPressOut={stopHold}
             onLongPress={() => {
-                if (disabled) return;
-                if (value) turnOff();
-                else onValueChange(true);
+                if (disabled || value) return;
+                onValueChange(true);
             }}
             onPress={() => {
-                if (disabled || keyHold.current) return;
-                if (value) onHoldHint?.();
-                else onValueChange(true);
+                if (disabled || keyHold.keyDriven()) return;
+                if (Date.now() - activatedAt.current < 600) return;
+                if (!value) onValueChange(true);
+                // With a screen reader a press is its activation: toggle.
+                else if (screenReader) turnOff();
+                else onHoldHint?.();
             }}
-            {...(Platform.OS === "web" ? { onKeyDown } : null)}
+            {...(Platform.OS === "web"
+                ? { onKeyDown: keyHold.onKeyDown }
+                : null)}
             style={[
                 {
                     padding: HOME_HEADER_WEB_HIT_INSET,
