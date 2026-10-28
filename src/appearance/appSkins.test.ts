@@ -159,3 +159,22 @@ test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass",
         apcaLc(parseColor(skin.aliasPlaceholder).rgb, card),
     ).toBeGreaterThanOrEqual(75);
 });
+
+// 2.6 device review: Home's station cards scroll over the fixed orb scene,
+// so card text sits over the orbs' brightest paint (white at worst). Rim
+// (secondary) and primary text keep APCA Lc 75 on the card and on a tile.
+test.each(["current", "classic-dark"] as const)(
+    "%s Home card text keeps Lc 75 over the fixed orbs",
+    (id) => {
+        const home = APP_SKINS[id].home;
+        for (const beneath of ["#FFFFFF", home.orb.body, home.orb.ring]) {
+            const card = over(home.cardSurface, parseColor(beneath).rgb);
+            const tile = over(home.tileSurface, card);
+            for (const surface of [card, tile])
+                for (const text of [home.text, home.secondaryText])
+                    expect(
+                        apcaLc(parseColor(text).rgb, surface),
+                    ).toBeGreaterThanOrEqual(75);
+        }
+    },
+);

@@ -74,8 +74,8 @@ export function homeScrollPaddingBottom(
  *
  * - The orb scene is a **fixed** layer below the header, behind everything
  *   (the sky is the caller's, behind it). It never scrolls, never re-renders
- *   on scroll and is not clipped by any container, so the glow continues
- *   under the header and status bar.
+ *   on scroll and is clipped only at the screen edges, so the glow continues
+ *   under the header.
  * - Only the cards scroll. The scroll content starts with a transparent
  *   spacer as tall as the orb stage (so scroll 0 matches the previous
  *   composition), then the station cards, then a flexible gap and the Home
@@ -152,15 +152,11 @@ export function HomeLayout({
     }
 
     return (
-        <View
-            testID={testID}
-            style={{
-                flex: 1,
-                width: "100%",
-                maxWidth: APP_MAX_CONTENT_WIDTH,
-                alignSelf: "center",
-            }}
-        >
+        // Full-width root: the glow may spill past the 600 column (wide
+        // screens) but is clipped at the screen edges, so the page never
+        // scrolls sideways. It starts at the safe-area top, above any glow
+        // (the stage begins 64 below it; the glow reaches 52 above an orb).
+        <View style={{ flex: 1, overflow: "hidden" }}>
             <View
                 testID="home-orb-layer"
                 pointerEvents="none"
@@ -195,70 +191,80 @@ export function HomeLayout({
                     </View>
                 )}
             </View>
-            {header}
-            <ScrollView
-                ref={scrollRef}
-                {...scrollProps}
-                scrollEventThrottle={scrollProps?.scrollEventThrottle ?? 16}
-                onScroll={handleScroll}
-                onLayout={onScrollViewLayout}
-                contentContainerStyle={{
-                    flexGrow: 1,
-                    paddingBottom: homeScrollPaddingBottom(
-                        navigationClearance,
-                        hasActions,
-                    ),
+            <View
+                testID={testID}
+                style={{
+                    flex: 1,
+                    width: "100%",
+                    maxWidth: APP_MAX_CONTENT_WIDTH,
+                    alignSelf: "center",
                 }}
-                showsVerticalScrollIndicator={false}
             >
-                <View
-                    testID="home-orb-stage"
-                    pointerEvents="box-none"
-                    style={{ height: stageHeight }}
-                >
-                    {stageAccessory}
-                    {orbs ? (
-                        <Animated.View
-                            pointerEvents="box-none"
-                            style={[
-                                { position: "absolute", left: 0, top: 0 },
-                                targetsStyle,
-                            ]}
-                        >
-                            <HomeOrbs
-                                layer="targets"
-                                motion={motion}
-                                orbs={orbs}
-                                width={stageWidth}
-                                active={orbsActive}
-                                frozen={frozen}
-                                onFocusStation={onFocusStation}
-                            />
-                        </Animated.View>
-                    ) : null}
-                </View>
-                <View
-                    testID="home-station-cards"
-                    onLayout={onCardsLayout}
-                    style={{ paddingHorizontal: 16, gap: 12 }}
-                >
-                    {cards}
-                </View>
-                <View
-                    style={{
+                {header}
+                <ScrollView
+                    ref={scrollRef}
+                    {...scrollProps}
+                    scrollEventThrottle={scrollProps?.scrollEventThrottle ?? 16}
+                    onScroll={handleScroll}
+                    onLayout={onScrollViewLayout}
+                    contentContainerStyle={{
                         flexGrow: 1,
-                        minHeight: hasActions ? HOME_ACTIONS_GAP : 0,
+                        paddingBottom: homeScrollPaddingBottom(
+                            navigationClearance,
+                            hasActions,
+                        ),
                     }}
-                />
-                <View
-                    onLayout={(event) =>
-                        setActionsHeight(event.nativeEvent.layout.height)
-                    }
-                    style={{ paddingHorizontal: 16 }}
+                    showsVerticalScrollIndicator={false}
                 >
-                    {actions}
-                </View>
-            </ScrollView>
+                    <View
+                        testID="home-orb-stage"
+                        pointerEvents="box-none"
+                        style={{ height: stageHeight }}
+                    >
+                        {stageAccessory}
+                        {orbs ? (
+                            <Animated.View
+                                pointerEvents="box-none"
+                                style={[
+                                    { position: "absolute", left: 0, top: 0 },
+                                    targetsStyle,
+                                ]}
+                            >
+                                <HomeOrbs
+                                    layer="targets"
+                                    motion={motion}
+                                    orbs={orbs}
+                                    width={stageWidth}
+                                    active={orbsActive}
+                                    frozen={frozen}
+                                    onFocusStation={onFocusStation}
+                                />
+                            </Animated.View>
+                        ) : null}
+                    </View>
+                    <View
+                        testID="home-station-cards"
+                        onLayout={onCardsLayout}
+                        style={{ paddingHorizontal: 16, gap: 12 }}
+                    >
+                        {cards}
+                    </View>
+                    <View
+                        style={{
+                            flexGrow: 1,
+                            minHeight: hasActions ? HOME_ACTIONS_GAP : 0,
+                        }}
+                    />
+                    <View
+                        onLayout={(event) =>
+                            setActionsHeight(event.nativeEvent.layout.height)
+                        }
+                        style={{ paddingHorizontal: 16 }}
+                    >
+                        {actions}
+                    </View>
+                </ScrollView>
+            </View>
         </View>
     );
 }

@@ -517,7 +517,10 @@ export const APP_SKINS: {
             logo: "#FFFFFF",
             text: "#F1F8FC",
             secondaryText: classicOrbColors.rim,
-            cardSurface: "rgba(16,22,28,0.86)",
+            // 0.95 (was 0.86, now as homeCardSurface): Home's cards scroll
+            // over the fixed, bright orbs, and rim text on a tile must keep
+            // Lc ≥ 75 even over the orb's white body (appSkins.test.ts).
+            cardSurface: "rgba(16,22,28,0.95)",
             cardBorder: "rgba(196,215,223,0.24)",
             tileSurface: "rgba(196,215,223,0.08)",
             divider: "rgba(196,215,223,0.16)",

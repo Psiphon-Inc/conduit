@@ -640,6 +640,20 @@ async function focusInfo(page, accent = null, orbRing = null) {
                 node = node.parentElement
             )
                 offset += node.scrollTop;
+            // Home's orb buttons are translated by the scroll offset to stay
+            // over the fixed orb scene (2.6 device review); use their place
+            // in the content flow (the orb stage, untranslated) so reading
+            // order does not depend on when the translation catches up.
+            const orbTargets = element.closest(
+                '[data-testid="home-orb-targets"]',
+            );
+            const orbStage = element.closest('[data-testid="home-orb-stage"]');
+            const flowTop =
+                orbTargets && orbStage
+                    ? rect.top -
+                      orbTargets.getBoundingClientRect().top +
+                      orbStage.getBoundingClientRect().top
+                    : rect.top;
             const label =
                 element.getAttribute("aria-label") ?? element.textContent ?? "";
             const obscuredPx =
@@ -663,7 +677,7 @@ async function focusInfo(page, accent = null, orbRing = null) {
                     bottom: Math.round(rect.bottom),
                     left: Math.round(rect.left),
                 },
-                docTop: Math.round(rect.top + offset),
+                docTop: Math.round(flowTop + offset),
                 height: Math.round(rect.height),
                 inScroll: Boolean(element.closest("[data-p7-scroll]")),
                 // Close/dismiss controls conventionally come last in their card.
@@ -1227,6 +1241,8 @@ async function auditModals(browser, width, skin) {
                     skin,
                     homeStation: "on",
                     homeSettings: "1",
+                    // Beside the promotion This Device starts collapsed.
+                    homeExpanded: "this-device",
                 }),
             );
             await page.waitForSelector(READY_SELECTOR);
@@ -1471,9 +1487,8 @@ async function auditMotion(browser, skin) {
                     pills: document.querySelectorAll(
                         '[data-testid="nav-selection"]',
                     ).length,
-                    selected: tab("nav-dashboard").getAttribute(
-                        "aria-selected",
-                    ),
+                    selected:
+                        tab("nav-dashboard").getAttribute("aria-selected"),
                     active: getComputedStyle(label("nav-dashboard")).color,
                     idle: getComputedStyle(label("nav-settings")).color,
                     transition: getComputedStyle(label("nav-dashboard"))

@@ -123,10 +123,17 @@ test("scrolling chains navigation + Home handlers without re-rendering the scene
             typeof node.props.onScroll === "function" &&
             node.props.contentContainerStyle != null,
     );
-    await act(async () => {});
-    onRender.mockClear();
+    // Let mount-time async work (stored preferences) settle first.
+    for (let i = 0; i < 10; i++) {
+        onRender.mockClear();
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+        if (onRender.mock.calls.length === 0) break;
+    }
     const event = { nativeEvent: { contentOffset: { x: 0, y: 120 } } };
-    await act(async () => scroll.props.onScroll(event));
+    // Synchronous act: only what the scroll handler itself schedules.
+    act(() => scroll.props.onScroll(event));
     expect(navScroll).toHaveBeenCalledWith(event);
     expect(onScroll).toHaveBeenCalledWith(event);
     // The scroll offset is a shared value: no React commit at all.

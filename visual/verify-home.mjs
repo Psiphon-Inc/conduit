@@ -251,35 +251,39 @@ async function assertOrbComposition(page, { width, cloud, label }) {
         `${label}: no “Tap to Turn On” label`,
     );
     // 2.6 device review: the orb scene is a fixed layer outside the cards'
-    // scroll view, and no ancestor up to the Home column clips it, so the
-    // glow (52px beyond each rim) continues under the header/status bar.
+    // scroll view, and the only containers that clip it span the whole
+    // viewport width and start above the header, so the glow (52px beyond
+    // each rim) continues under the header and is cut only at screen edges.
     const clip = await page.evaluate(() => {
         const scene = document.querySelector('[data-testid="home-orbs"]');
         const layer = document.querySelector('[data-testid="home-orb-layer"]');
+        const header = document
+            .querySelector('[data-testid="home-header"]')
+            .getBoundingClientRect();
         const out = {
             inScroll: false,
             clippedBy: layer?.contains(scene) ? null : "no fixed orb layer",
         };
-        // Up to the Home column (the layer's parent); above it every
-        // container is full-screen.
-        const column = layer?.parentElement;
-        for (
-            let node = scene?.parentElement;
-            node && column?.parentElement !== node;
-            node = node.parentElement
-        ) {
+        for (let node = scene?.parentElement; node; node = node.parentElement) {
             const style = getComputedStyle(node);
             if (["auto", "scroll"].includes(style.overflowY))
                 out.inScroll = true;
-            if (style.overflowX !== "visible" || style.overflowY !== "visible")
-                out.clippedBy ??= node.dataset.testid ?? node.tagName;
+            if (style.overflowX === "visible" && style.overflowY === "visible")
+                continue;
+            const box = node.getBoundingClientRect();
+            if (
+                box.left > 0.5 ||
+                box.right < window.innerWidth - 0.5 ||
+                box.top > header.top + 0.5
+            )
+                out.clippedBy ??= `${node.dataset.testid ?? node.tagName} ${Math.round(box.left)},${Math.round(box.top)}–${Math.round(box.right)}`;
         }
         return out;
     });
     assert.deepEqual(
         clip,
         { inScroll: false, clippedBy: null },
-        `${label}: orb scene is fixed and unclipped`,
+        `${label}: orb scene is fixed and clipped only at the screen edges`,
     );
     report.orbs.push({ state: label, boxes });
     return boxes;
