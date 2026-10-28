@@ -91,6 +91,7 @@
     "@noble/hashes": "^1.8.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/cli": "^19.1.1",
+    "@react-native-community/datetimepicker": "9.1.0",
     "@revenuecat/purchases-js": "^1.33.0",
     "@scure/base": "^1.1.8",
     "@scure/bip39": "^1.4.0",
