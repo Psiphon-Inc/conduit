@@ -267,22 +267,41 @@ export function ModalHost() {
         return null;
     }
 
-    const topView = entry ? (
-        <ModalEntryContext.Provider key={entry.id} value={entry}>
-            <ModalFocusBoundary
-                initialFocusTestID={entry.options.initialFocusTestID}
-                restoreFocus={entry.restoreFocus}
-                onRequestClose={requestTopClose}
-            >
-                {entry.view}
-            </ModalFocusBoundary>
-        </ModalEntryContext.Provider>
-    ) : null;
+    // Every entry stays mounted in one keyed list: pushing a view keeps the
+    // one below alive (inert and hidden from assistive technology) and
+    // popping returns to the same instance, so it neither replays its open
+    // animation nor re-reads its data. Only the top entry is interactive and
+    // owns focus, Escape and the toast layer.
+    const layers = ctx.stack.map((layer) => {
+        const top = layer === entry;
+        return (
+            <ModalEntryContext.Provider key={layer.id} value={layer}>
+                <View
+                    pointerEvents={top ? "auto" : "none"}
+                    aria-hidden={top ? undefined : true}
+                    accessibilityElementsHidden={!top}
+                    importantForAccessibility={
+                        top ? "auto" : "no-hide-descendants"
+                    }
+                    style={StyleSheet.absoluteFill}
+                >
+                    <ModalFocusBoundary
+                        active={top}
+                        initialFocusTestID={layer.options.initialFocusTestID}
+                        restoreFocus={layer.restoreFocus}
+                        onRequestClose={requestTopClose}
+                    >
+                        {layer.view}
+                    </ModalFocusBoundary>
+                </View>
+            </ModalEntryContext.Provider>
+        );
+    });
 
     if (Platform.OS === "android") {
         return isOpen ? (
             <View role="dialog" style={styles.androidOverlay}>
-                {topView}
+                {layers}
             </View>
         ) : null;
     }
@@ -299,7 +318,7 @@ export function ModalHost() {
             onRequestClose={() => {}}
         >
             <View style={{ flex: 1, backgroundColor: "transparent" }}>
-                {topView}
+                {layers}
             </View>
         </Modal>
     );

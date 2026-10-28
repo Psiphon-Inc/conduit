@@ -18,7 +18,10 @@
 # shared `persistConduitAlias` writer and returns to the pairing modal). The
 # field only renders while the name is missing or invalid, so an
 # already-named station skips this. The draft is erased first so a name that
-# was still loading cannot be appended to.
+# was still loading cannot be appended to. One commit must stick (batch
+# regression): the pairing modal stays mounted under the editor, so it shows
+# the new name at once and never falls back to the empty field; the flow no
+# longer waits long enough to hide a revert.
 appId: ca.psiphon.conduit
 ---
 - extendedWaitUntil:
@@ -62,7 +65,15 @@ appId: ca.psiphon.conduit
           - extendedWaitUntil:
                 visible:
                     id: "pairing-modal-name"
-                timeout: 10000
+                timeout: 3000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          # Still named after the modal settled: the first commit stuck.
+          - assertNotVisible:
+                id: "alias-trigger"
+          - assertVisible:
+                id: "pairing-modal-name"
+                text: "E2E Station"
 - extendedWaitUntil:
       visible:
           id: "pairing-modal-copy"

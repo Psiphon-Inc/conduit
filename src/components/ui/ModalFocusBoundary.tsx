@@ -8,14 +8,17 @@ import { View } from "react-native";
  */
 export function ModalFocusBoundary({
     children,
+    active = true,
 }: {
     readonly children: ReactNode;
+    /** False for a ModalStore entry under a pushed one (kept mounted, inert). */
+    readonly active?: boolean;
     readonly initialFocusTestID?: string;
     readonly restoreFocus?: () => void;
     readonly onRequestClose?: () => void;
 }) {
     return (
-        <View accessibilityViewIsModal style={{ flex: 1 }}>
+        <View accessibilityViewIsModal={active} style={{ flex: 1 }}>
             {children}
         </View>
     );

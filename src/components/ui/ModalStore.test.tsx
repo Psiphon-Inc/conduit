@@ -1,3 +1,4 @@
+import React from "react";
 import {
     AccessibilityInfo,
     BackHandler,
@@ -56,9 +57,17 @@ async function mountStore(): Promise<{
             if (!api) throw new Error("useModal unavailable");
             return api;
         },
+        // The interactive (top) entry; entries under it stay mounted but are
+        // hidden from assistive technology and ignore touches.
         visible: () =>
             mounted.root
                 .findAllByType(Text)
+                .filter((node) => {
+                    for (let at = node.parent; at; at = at.parent)
+                        if (at.props.accessibilityElementsHidden === true)
+                            return false;
+                    return true;
+                })
                 .map((node) => String(node.props.children)),
         dispose: async () => act(async () => mounted.unmount()),
     };
@@ -404,3 +413,36 @@ test.each<DismissInput>(["escape", "back", "scrim"])(
         ).resolves.toEqual({ isOpen: false, dismissed: 1, closeStarted: 1 });
     },
 );
+
+test("pushModal keeps the entry below mounted (same instance, inert, hidden from a11y); popModal returns to it without a remount", async () => {
+    const mounts = jest.fn();
+    function Below() {
+        React.useEffect(() => {
+            mounts();
+        }, []);
+        return <Text>Below</Text>;
+    }
+    const store = await mountStore();
+    try {
+        await act(async () => store.modal().openModal(<Below />));
+        expect(mounts).toHaveBeenCalledTimes(1);
+        await act(async () => store.modal().pushModal(<Text>Editor</Text>));
+        expect(store.visible()).toEqual(["Editor"]);
+        const below = store.renderer.root.findByType(Below);
+        let layer = below.parent;
+        while (layer && layer.props.pointerEvents === undefined)
+            layer = layer.parent;
+        expect(layer?.props).toMatchObject({
+            pointerEvents: "none",
+            accessibilityElementsHidden: true,
+            importantForAccessibility: "no-hide-descendants",
+            "aria-hidden": true,
+        });
+        await act(async () => store.modal().popModal());
+        expect(store.visible()).toEqual(["Below"]);
+        expect(store.renderer.root.findByType(Below)).toBe(below);
+        expect(mounts).toHaveBeenCalledTimes(1);
+    } finally {
+        await store.dispose();
+    }
+});

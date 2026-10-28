@@ -7,15 +7,20 @@ import { ToastLayerContext } from "@/src/components/ui/ToastLayerContext";
  * destructive dialogs. Escape never reaches the page: it is forwarded to
  * `onRequestClose` (ModalStore's per-entry policy), which ignores it for
  * nondismissible entries. The toast layer registers this surface so modal
- * toasts stay inside the trap.
+ * toasts stay inside the trap. `active` is false for a ModalStore entry under
+ * a pushed one: it stays mounted but traps nothing, and when it is active
+ * again it keeps focus that is already inside it. Focus is restored to the
+ * opener only when the boundary unmounts (its entry closed).
  */
 export function ModalFocusBoundary({
     children,
+    active = true,
     initialFocusTestID,
     restoreFocus,
     onRequestClose,
 }: {
     readonly children: React.ReactNode;
+    readonly active?: boolean;
     readonly initialFocusTestID?: string;
     readonly restoreFocus?: () => void;
     readonly onRequestClose?: () => void;
@@ -25,11 +30,15 @@ export function ModalFocusBoundary({
     const container = React.useRef<HTMLDivElement>(null);
     const registerToastLayer = React.useContext(ToastLayerContext)?.register;
     React.useLayoutEffect(() => {
-        if (container.current) return registerToastLayer?.(container.current);
-    }, [registerToastLayer]);
+        if (active && container.current)
+            return registerToastLayer?.(container.current);
+    }, [active, registerToastLayer]);
+    const restoreFocusRef = React.useRef(restoreFocus);
+    restoreFocusRef.current = restoreFocus;
+    React.useEffect(() => () => restoreFocusRef.current?.(), []);
     React.useEffect(() => {
         const root = container.current;
-        if (!root) return;
+        if (!root || !active) return;
         const focusable = () =>
             Array.from(
                 root.querySelectorAll<HTMLElement>(
@@ -46,7 +55,8 @@ export function ModalFocusBoundary({
                   root.querySelectorAll<HTMLElement>("[data-testid]"),
               ).find((element) => element.dataset.testid === initialFocusTestID)
             : undefined;
-        (initial ?? focusable()[0] ?? root).focus();
+        if (!root.contains(document.activeElement))
+            (initial ?? focusable()[0] ?? root).focus();
         const keydown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
                 event.preventDefault();
@@ -88,9 +98,8 @@ export function ModalFocusBoundary({
         return () => {
             document.removeEventListener("keydown", keydown, true);
             document.removeEventListener("focusin", focusin);
-            restoreFocus?.();
         };
-    }, [initialFocusTestID, restoreFocus]);
+    }, [active, initialFocusTestID]);
     return (
         <div
             ref={container}
