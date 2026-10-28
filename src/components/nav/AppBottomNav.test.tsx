@@ -286,6 +286,39 @@ test("Android Back on a tab root: Dashboard/Settings return to Home, Home exits;
         expect(await back()).toBe(true);
         expect(exit).toHaveBeenCalledTimes(1);
 
+        // Re-renders with an unchanged stack keep the same Back listener.
+        mockStack.splice(0, mockStack.length, "/", "/settings");
+        await sync();
+        const subscriptions = listen.mock.calls.length;
+        await sync();
+        await sync();
+        expect(listen.mock.calls.length).toBe(subscriptions);
+        // A double tap on an inactive tab within one tick switches once
+        // (no duplicate tab root); after the route changes, taps work again.
+        mockStack.splice(0, mockStack.length, "/");
+        await sync();
+        await act(async () => {
+            const nav = renderer.root.findByType(FloatingBottomNav);
+            nav.props.onSelectTab("dashboard");
+            nav.props.onSelectTab("dashboard");
+        });
+        await sync();
+        expect(mockStack).toEqual(["/", "/hosted-dashboard"]);
+        // Two Back presses in one tick on the Dashboard root: one switch.
+        await act(async () => {
+            pressBack();
+            pressBack();
+        });
+        await sync();
+        expect(mockStack).toEqual(["/"]);
+        await act(async () =>
+            renderer.root
+                .findByType(FloatingBottomNav)
+                .props.onSelectTab("settings"),
+        );
+        await sync();
+        expect(mockStack).toEqual(["/", "/settings"]);
+
         // Sub-pages keep the normal pop.
         mockStack.splice(0, mockStack.length, "/", "/settings", "/account");
         await sync();

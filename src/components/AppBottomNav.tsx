@@ -46,6 +46,9 @@ const tabRoutes: Record<NavigationTab, Href> = {
     settings: "/(app)/settings",
 };
 
+/** Backstop for the in-flight tab switch guard (normally lifted by the route change). */
+const TAB_SWITCH_GUARD_MS = 1000;
+
 /** Single floating shell on all platforms; modal hiding preserves the source for focus restoration. */
 export function AppBottomNav() {
     const path = usePathname();
@@ -56,7 +59,13 @@ export function AppBottomNav() {
     const memory = useNavigationMemory();
     const { onOpenRyve } = useRyveAction();
     const rootState = useRootNavigationState();
-    const stack = appStackRouteNames(rootState);
+    // Stable identity while the (app) stack is unchanged, so the tab switch
+    // and the Back listener don't resubscribe on every render.
+    const stackKey = appStackRouteNames(rootState)?.join("\n") ?? null;
+    const stack = React.useMemo(
+        () => (stackKey == null ? null : stackKey.split("\n")),
+        [stackKey],
+    );
     const visible = isNavigationVisible(path);
     const [height, setHeight] = React.useState(56);
     React.useEffect(() => {
@@ -82,8 +91,27 @@ export function AppBottomNav() {
         publish(insets.bottom + 16 + (visible ? height + 8 : 0));
         return () => publish(0);
     }, [height, insets.bottom, publish, visible]);
+    // One tab switch at a time: a second tap (or Back) in the same tick
+    // would plan from the stale stack and stack a duplicate tab root. The
+    // guard lifts when the stack or path changes, or after a short backstop
+    // if the switch changed nothing.
+    const switching = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    React.useEffect(() => {
+        if (switching.current) clearTimeout(switching.current);
+        switching.current = null;
+    }, [stackKey, path]);
+    React.useEffect(
+        () => () => {
+            if (switching.current) clearTimeout(switching.current);
+        },
+        [],
+    );
     const switchTab = React.useCallback(
         (tab: NavigationTab) => {
+            if (switching.current) return;
+            switching.current = setTimeout(() => {
+                switching.current = null;
+            }, TAB_SWITCH_GUARD_MS);
             for (const step of planTabSwitch(stack, tab)) {
                 if (step.type === "dismissAll") router.dismissAll();
                 else if (step.type === "dismissTo")
