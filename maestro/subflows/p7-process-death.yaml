@@ -1,0 +1,23 @@
+# Reusable subflow (, Android): system-initiated process death of the app's
+# UI process, then a relaunch that does NOT force-stop first.
+#
+# `killApp` on Android is `am kill` (docs.maestro.dev killApp): it only kills
+# a background process, so the app is sent Home first. The station runs in
+# the separate `:ConduitService` process (InproxyForegroundService, see the
+# module's AndroidManifest.xml), which holds a foreground service and
+# survives; this is the “the OS reclaimed the app while the station kept
+# running” case. `launchApp: stopApp: false` must be used: the default
+# launchApp force-stops the package first, which would also kill the
+# station service.
+#
+# Callers prove the UI process really restarted by leaving it on a route the
+# cold start does not restore (expo-router has no state restoration: a new
+# process always opens Home) and asserting Home afterwards.
+appId: ca.psiphon.conduit
+---
+- pressKey: Home
+- killApp
+- launchApp:
+      appId: ca.psiphon.conduit
+      stopApp: false
+- runFlow: wait-for-ready.yaml

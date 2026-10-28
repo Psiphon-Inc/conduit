@@ -1,0 +1,170 @@
+# Flow: p7/p7-name-leave-background
+# Android, both E2E builds, signed out (cross-feature row “name leave vs
+# background”). Settings › Station name (`settings.md` “Station name”): the
+# draft is saved exactly when the page is LEFT (back row, Android Back, tab,
+# swipe = unmount), never per keystroke; backgrounding is not a leave, and
+# a process killed while backgrounded loses the unsaved draft (by design).
+#   1. type a draft, press Home, return (`launchApp: stopApp: false`): the
+#      page is still open with the draft (backgrounding did not leave);
+#   2. press Home again and let the OS kill the process (killApp = `am
+#      kill`): after the cold start the Settings row still shows the
+#      fallback “Conduit Station”, proving backgrounding never saved;
+#   3. leave through the back row: the Settings row shows the new name;
+#   4. leave through Android Back (the first Back closes the keyboard): the
+#      row shows that name;
+#   5. a name PRECIS rejects (“Ab”, under 3) shows the inline error and
+#      leaving keeps the previous name;
+#   6. clear × leaves an empty draft (hint shown); leaving restores the
+#      “Conduit Station” fallback.
+# Signed out, so names go to SecureStore (no hosted write). The names typed
+# are test strings, not identities.
+#
+# Keyboard: `hideKeyboard` is NOT used on this page. On Android it can press
+# Back when no keyboard is shown, which would leave (and save) the page
+# before the step under test. Android Back is pressed in a bounded loop that
+# stops as soon as the page is gone.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - android
+    - p7
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- assertVisible:
+      id: "settings-station-name"
+      text: ".*Conduit Station.*"
+# --- 1. Draft, background, return: still on the page with the draft -----------
+- tapOn:
+      id: "settings-station-name"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-input"
+          enabled: true
+      timeout: 30000
+- assertVisible:
+      id: "station-name-helper"
+- tapOn:
+      id: "station-name-input"
+- eraseText
+- inputText: "Draft Station"
+- assertVisible:
+      id: "station-name-input"
+      text: "Draft Station"
+- pressKey: Home
+- launchApp:
+      appId: ca.psiphon.conduit
+      stopApp: false
+- extendedWaitUntil:
+      visible:
+          id: "station-name-input"
+          text: "Draft Station"
+      timeout: 30000
+- assertVisible:
+      id: "station-name-helper"
+# --- 2. Background, process death: the draft was never saved -------------------
+- runFlow: ../../subflows/p7-process-death.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- assertVisible:
+      id: "settings-station-name"
+      text: ".*Conduit Station.*"
+- assertNotVisible:
+      text: ".*Draft Station.*"
+# --- 3. Leave through the back row: saved --------------------------------------
+- tapOn:
+      id: "settings-station-name"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-input"
+          enabled: true
+      timeout: 30000
+- tapOn:
+      id: "station-name-input"
+- eraseText
+- inputText: "Saved Station"
+- tapOn:
+      id: "station-name-back"
+- extendedWaitUntil:
+      visible:
+          id: "settings-station-name"
+          text: ".*Saved Station.*"
+      timeout: 30000
+# --- 4. Leave through Android Back: saved --------------------------------------
+- tapOn:
+      id: "settings-station-name"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-input"
+          text: "Saved Station"
+      timeout: 30000
+- tapOn:
+      id: "station-name-input"
+- eraseText
+- inputText: "Back Station"
+- repeat:
+      times: 2
+      while:
+          visible:
+              id: "station-name-helper"
+      commands:
+          - pressKey: back
+          - waitForAnimationToEnd:
+                timeout: 2000
+- extendedWaitUntil:
+      visible:
+          id: "settings-station-name"
+          text: ".*Back Station.*"
+      timeout: 30000
+# --- 5. A rejected name keeps the previous one ---------------------------------
+- tapOn:
+      id: "settings-station-name"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-input"
+          text: "Back Station"
+      timeout: 30000
+- tapOn:
+      id: "station-name-input"
+- eraseText
+- inputText: "Ab"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-error"
+      timeout: 10000
+- tapOn:
+      id: "station-name-back"
+- extendedWaitUntil:
+      visible:
+          id: "settings-station-name"
+          text: ".*Back Station.*"
+      timeout: 30000
+# --- 6. Empty → fallback “Conduit Station” -------------------------------------
+- tapOn:
+      id: "settings-station-name"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-clear"
+      timeout: 30000
+- tapOn:
+      id: "station-name-clear"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-empty-hint"
+      timeout: 10000
+- assertNotVisible:
+      id: "station-name-error"
+- tapOn:
+      id: "station-name-back"
+- extendedWaitUntil:
+      visible:
+          id: "settings-station-name"
+          text: ".*Conduit Station.*"
+      timeout: 30000
+- assertNotVisible:
+      text: ".*Back Station.*"

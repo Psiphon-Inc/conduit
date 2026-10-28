@@ -1,0 +1,47 @@
+# Reusable subflow (, Android): on Home, make sure the This Device card is
+# expanded and its Station settings disclosure is open, then scroll Home to
+# its end so the Quiet hours row (`home-quiet-hours`) is the last row, just
+# above the bottom Home card.
+#
+# Same steps as local/quiet-hours.yaml step 1: the This Device card starts
+# expanded on a fresh start (`useSingleOpenStationCard`) and tapping its
+# header would collapse it, so both disclosures are only tapped when their
+# body is absent. All scrolling uses left-margin swipes (swipe-to-end.yaml;
+# README: never `scrollUntilVisible` on Home, the sliders take the swipe).
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 60000
+- runFlow: swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-card-this-device-body"
+      commands:
+          - tapOn:
+                id: "home-card-this-device-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-card-this-device-body"
+                timeout: 10000
+          - runFlow: swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-station-settings"
+      commands:
+          - tapOn:
+                id: "home-station-settings-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-station-settings"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 2000
+- runFlow: swipe-to-end.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-quiet-hours"
+      timeout: 10000

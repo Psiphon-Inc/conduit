@@ -1,0 +1,148 @@
+# Flow: p7/p7-offline-retry
+# Android, both E2E builds, signed out (cross-feature row “offline/error/
+# retry”). CHANGES A DEVICE SETTING: airplane mode, through Maestro's
+# `setAirplaneMode`. `onFlowComplete` turns it off again whether the flow
+# passes or fails; if Maestro itself dies mid-flow, run
+# p7-restore-connectivity.yaml (or check the phone) before the next job.
+#
+# Preconditions (documented in docs/acceptance/conduit-2.6-device.md):
+#   - the phone is reached over USB adb (airplane mode does not cut USB; it
+#     would cut adb over Wi-Fi);
+#   - Wi-Fi is not set to stay on in airplane mode (Android remembers a
+#     user's choice to re-enable Wi-Fi in airplane mode). If it is, the app
+#     never goes offline and the flow fails at the offline marker — a rig
+#     precondition, not an app finding.
+#
+# Steps:
+#   1. online: Home loaded, hosted setup opens to sign-in
+#      (`hosted-setup-ready`); nothing is submitted;
+#   2. airplane mode ON while on hosted setup: the E2E offline marker
+#      `hosted-api-offline` appears (expo-network state) and the setup
+#      screen switches live to “No internet connection”; Try again while
+#      offline keeps the offline screen (it only retries once online);
+#   3. still offline: Back to Home, which stays usable; a local-only edit
+#      (Settings › Station name, SecureStore when signed out) saves offline;
+#      Home's Cloud entry reopens the offline screen;
+#   4. airplane mode OFF: the marker goes away and the open setup screen
+#      recovers by itself to sign-in (Sign in with Google enabled once Clerk
+#      has loaded) without another tap; Back returns Home.
+# The local station is not started: offline start behaviour differs between
+# the mock (ignores the network) and the real tunnel-core and is not part of
+# this row's contract.
+appId: ca.psiphon.conduit
+tags:
+    - hosted
+    - android
+    - p7
+    - airplane-mode
+onFlowComplete:
+    - setAirplaneMode: disabled
+---
+- setAirplaneMode: disabled
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# --- 1. Online: hosted setup reaches sign-in ------------------------------------
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 120000
+- assertNotVisible:
+      id: "hosted-api-offline"
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+# --- 2. Offline while on hosted setup -------------------------------------------
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+      visible:
+          id: "hosted-api-offline"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          text: "No internet connection"
+      timeout: 30000
+- assertVisible:
+      text: "We can.t reach the server right now.*"
+- assertNotVisible:
+      id: "hosted-setup-ready"
+- takeScreenshot: p7-offline-hosted-setup
+- tapOn:
+      text: "Try again"
+- waitForAnimationToEnd:
+      timeout: 2000
+- assertVisible:
+      text: "No internet connection"
+# --- 3. Offline Home and a local-only edit ---------------------------------------
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- assertVisible:
+      id: "home-card-this-device"
+- assertVisible:
+      id: "hosted-api-offline"
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- tapOn:
+      id: "settings-station-name"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-input"
+          enabled: true
+      timeout: 30000
+- tapOn:
+      id: "station-name-input"
+- eraseText
+- inputText: "Offline Station"
+- tapOn:
+      id: "station-name-back"
+- extendedWaitUntil:
+      visible:
+          id: "settings-station-name"
+          text: ".*Offline Station.*"
+      timeout: 30000
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 60000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          text: "No internet connection"
+      timeout: 60000
+# --- 4. Back online: the open setup screen recovers by itself --------------------
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+      notVisible:
+          id: "hosted-api-offline"
+      timeout: 120000
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 120000
+- assertNotVisible:
+      text: "No internet connection"
+- extendedWaitUntil:
+      visible:
+          id: "signin-google"
+          enabled: true
+      timeout: 120000
+- takeScreenshot: p7-online-hosted-setup
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- assertNotVisible:
+      id: "hosted-api-offline"

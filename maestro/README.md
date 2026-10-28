@@ -19,6 +19,7 @@ maestro/
     onboarding/        # first-run onboarding
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
+    p7/                # Android cross-feature acceptance (not in config.yaml)
   subflows/            # reusable building blocks invoked via runFlow
     reset-app, launch, wait-for-ready, onboarding-complete, go-to,
     sign-in-e2e, purchase-plan, delete-account, select-text,
@@ -26,7 +27,10 @@ maestro/
     sign-in-from-home, sign-out, open-personal-pairing,
     read-pairing-preview, reset-pairing-link,
     fresh-install-local-pairing, assert-no-identity-choice,
-    reveal-pairing-qr
+    reveal-pairing-qr,
+    p7-open-settings-root, p7-select-appearance,
+    p7-open-home-station-settings, p7-scroll-to-public-peers,
+    p7-process-death
 ```
 
 Subflows are composed with `runFlow` and never run on their own.
@@ -149,6 +153,11 @@ environment to your Maestro Cloud project ID.
 - `slow` — long waits (e.g. `local/quiet-hours-boundary.yaml`, ~4 min across a
   Quiet hours boundary); never part of the safe suites, which list flows
   explicitly.
+- `p7` — cross-feature acceptance flows (`flows/p7/`, see below). Never
+  part of the safe suites; `config.yaml` does not list `flows/p7/`, so a
+  whole-workspace run skips them. Run each by path.
+- `airplane-mode` / `os-theme` — the flow changes a device setting (airplane
+  mode / system dark theme) and restores it in `onFlowComplete`.
 
 ## Auth (no secret needed)
 
@@ -226,6 +235,33 @@ accounts), `android`.
 - **Mock only.** The station stays off. On the real APK a running station marks
   the local link used (native readback `applied`), which changes the case.
 
+### cross-feature flows (`flows/p7/`)
+
+Device half of the matrix. The coverage map, the variant for each flow,
+expected assertions and the unsupported/gated items are in
+`docs/acceptance/conduit-2.6-device.md`. Android only, each flow starts with
+`reset-app`, one flow per device-lab job.
+
+- `p7-restart-confirm` (both builds) — release on a running station: consent
+  with Cancel/Confirm or direct apply with 0 peers (`output.restartBranch`);
+  stopped edits never ask; persisted.
+- `p7-process-restart` (both builds) — resume, `killApp` process death (the
+  station service survives in `:ConduitService`), force stop; preferences
+  and Quiet hours restored.
+- `p7-name-leave-background` — Station name saved on leave, never on
+  background (process death after background loses the draft).
+- `p7-theme-overlay` — Appearance changes with the app's control, overlays
+  usable in each theme. `p7-theme-live-os` (`os-theme`) — OS theme flipped
+  under open overlays with Match system.
+- `p7-offline-retry` (`airplane-mode`) — hosted setup offline/recovery; local
+  edits offline. `p7-restore-connectivity` is its safety net.
+- `p7-auth-cancel` — backing out of hosted setup signed out, no account.
+- `p7-paywall-leave` (`requires-dev-hcb`, `destructive`: one disposable
+  Clerk test account) — leaves the plan step without purchasing; Account
+  confirms Cancel; sign-out.
+- `p7-diagnostics` (mock only: on the real APK Send uploads real logs) —
+  confirm, Back/Cancel, Send → result toast.
+
 ## Cross-platform handling (Android <-> iOS)
 
 Branch with `when: { platform: Android|iOS }`.
@@ -286,13 +322,35 @@ Branch with `when: { platform: Android|iOS }`.
   name."). `wait-for-local-pairing-ready.yaml` names it "E2E Station" through
   the pairing modal's inline field (`alias-trigger` › `alias-input` ›
   `alias-commit`) before waiting for Copy.
-- **Tapping the active tab does not pop to its root.** Every route other than
-  Home and Dashboard (Personal Pairing, Account, Station name, …) belongs to
-  the Settings tab, and tapping the active tab only scrolls to top. From a
-  Settings sub-page, tap `nav-home` then `nav-settings` to reach the Settings
-  root (`sign-out.yaml`); a sub-page's back row is `router.back()`, which after
-  a deep link returns to the previous screen, not Settings. Hosted setup hides
-  the navigation entirely.
+- **Reaching a tab root.** Every route other than Home and Dashboard
+  (Personal Pairing, Account, Station name, …) belongs to the Settings tab.
+  Since the active tab pops a sub-page to its root (`router.dismissTo`)
+  and scrolls a root to top (`src/components/AppBottomNav.tsx`), but flows
+  still go through another tab — `nav-home` then `nav-settings`
+  (`sign-out.yaml`, `p7-open-settings-root.yaml`) — because selecting a
+  different tab always replaces the entry with that tab's root, whatever the
+  history. A sub-page's back row is `router.back()`, which after a deep link
+  returns to the previous screen, not Settings. Hosted setup hides the
+  navigation entirely (unmounted, so `nav-home` is not visible there).
+- **Process death vs force stop.** `killApp` on Android is `am kill`: a
+  system-initiated death of the backgrounded UI process (send it Home first)
+  that leaves the station's `:ConduitService` foreground service running;
+  relaunch with `launchApp: stopApp: false` (`p7-process-death.yaml`). The
+  default `launchApp` and `stopApp` force-stop the package, which also kills
+  the real station service (the mock keeps its running flag in
+  AsyncStorage, so the builds differ after a force stop). A new process
+  always opens Home (no navigation state restoration), which flows use to
+  prove the kill happened.
+- **No `hideKeyboard` on pages that save on leave.** On Android it can press
+  Back when no keyboard is up, leaving (and saving) the page early. Press
+  `back` in a bounded `repeat` that stops once a page-only element is gone
+  (`p7-name-leave-background.yaml`, `p7-auth-cancel.yaml`).
+- **Device settings need `onFlowComplete`.** Flows that change airplane mode
+  (`setAirplaneMode`) or the OS theme (`setDarkMode`, Maestro ≥ 2.9) restore
+  them in the `onFlowComplete` hook, which runs on pass and on failure (not
+  if Maestro itself dies). Record an unknown original state first, e.g.
+  `assertDarkMode` inside an `optional` `runFlow` that sets an `output.*`
+  flag (`p7-theme-live-os.yaml`).
 - **System time picker (Quiet hours, ).** From/To open Android's framework
   `TimePickerDialog`; `pick-system-time.yaml` switches it to keyboard mode
   (`android:id/toggle_mode`) and types into `android:id/input_hour` /

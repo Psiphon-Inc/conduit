@@ -1,0 +1,154 @@
+# Flow: p7/p7-theme-live-os
+# Android, both E2E builds, signed out (cross-feature row “theme changes
+# inside overlays / live OS”). CHANGES A DEVICE SETTING: the system dark
+# theme, through Maestro's `setDarkMode` (Maestro ≥ 2.9; Android system night
+# mode). The original OS theme is recorded first and restored by
+# `onFlowComplete`, which Maestro runs whether the flow passes or fails (if
+# Maestro itself dies mid-flow the phone can be left in the other theme:
+# check it, or rerun this flow).
+#
+# With Appearance = Match system the app follows the OS live without
+# rewriting the saved preference (`app-appearance.md`; the provider
+# subscribes to RN `Appearance`; Expo's activity handles `uiMode` changes
+# without being recreated, so open overlays must survive):
+#   1. Match system; OS → dark WHILE the Send Diagnostic confirm is open:
+#      the confirm stays open and usable (Cancel closes it), the Settings row
+#      still says “Match system”;
+#   2. OS → light WHILE the Home Personal Pairing modal is open: it stays
+#      open and closes with X;
+#   3. OS → dark while the Appearance page itself is open: the page stays
+#      usable and Match system stays the preference;
+#   4. an explicit preference ignores the OS: Classic Light, OS dark, the
+#      row still says “Classic Light” (screenshot shows light paint).
+# Screenshots `p7-live-os-*` are the paint evidence; Maestro cannot read
+# colours. Nothing is sent, copied, shared or revealed.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - android
+    - p7
+    - os-theme
+onFlowComplete:
+    # Restore the OS theme recorded below; if the record is missing, leave
+    # the phone in the Android default (light).
+    - runFlow:
+          when:
+              true: ${output.osWasDark == true}
+          commands:
+              - setDarkMode: enabled
+    - runFlow:
+          when:
+              true: ${output.osWasDark != true}
+          commands:
+              - setDarkMode: disabled
+---
+# Record the OS theme before touching it.
+- evalScript: ${output.osWasDark = false}
+- runFlow:
+      optional: true
+      label: "Record whether the OS is in dark theme"
+      commands:
+          - assertDarkMode
+          - evalScript: ${output.osWasDark = true}
+- setDarkMode: disabled
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# --- 1. Match system; OS → dark under the diagnostics confirm -----------------
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- evalScript: ${output.appearanceId = "match-system"; output.appearanceLabel = "Match system"}
+- runFlow: ../../subflows/p7-select-appearance.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- extendedWaitUntil:
+      visible:
+          id: "settings-diagnostic"
+      timeout: 10000
+- tapOn:
+      id: "settings-diagnostic"
+- extendedWaitUntil:
+      visible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: p7-live-os-light-diagnostics
+- setDarkMode: enabled
+- assertDarkMode
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "diagnostics-dialog"
+- assertVisible:
+      text: "Send diagnostic info\\?"
+- takeScreenshot: p7-live-os-dark-diagnostics
+- tapOn:
+      id: "diagnostics-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- assertNotVisible:
+      text: "Diagnostic info.*"
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- assertVisible:
+      id: "skin-picker"
+      text: ".*Match system.*"
+# --- 2. OS → light under the Home pairing modal --------------------------------
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "home-pairing-button"
+      timeout: 60000
+- tapOn:
+      id: "home-pairing-button"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-modal-close"
+      timeout: 10000
+- setDarkMode: disabled
+- assertLightMode
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "pairing-modal-close"
+- tapOn:
+      id: "pairing-modal-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-modal"
+      timeout: 10000
+- takeScreenshot: p7-live-os-light-home
+# --- 3. OS → dark on the Appearance page ----------------------------------------
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- tapOn:
+      id: "skin-picker"
+- extendedWaitUntil:
+      visible:
+          id: "appearance-options"
+      timeout: 30000
+- setDarkMode: enabled
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "appearance-match-system"
+- takeScreenshot: p7-live-os-dark-appearance
+- tapOn:
+      id: "appearance-back"
+- extendedWaitUntil:
+      visible:
+          id: "skin-picker"
+          text: ".*Match system.*"
+      timeout: 30000
+# --- 4. An explicit preference ignores the OS ----------------------------------
+- evalScript: ${output.appearanceId = "current"; output.appearanceLabel = "Classic Light"}
+- runFlow: ../../subflows/p7-select-appearance.yaml
+- assertDarkMode
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: p7-live-os-dark-os-classic-light
+- assertVisible:
+      id: "skin-picker"
+      text: ".*Classic Light.*"

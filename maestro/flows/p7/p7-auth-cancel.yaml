@@ -1,0 +1,153 @@
+# Flow: p7/p7-auth-cancel
+# Android, both E2E builds, SIGNED OUT, no account is created (# cross-feature row “auth cancel”). Backs out of the hosted setup/sign-in
+# screen at each step that needs no account and checks Home stays sane:
+#   1. Home “Set up Conduit Cloud” → hosted setup (navigation hidden,
+#      sign-in offered) → Android Back → Home with navigation and the same
+#      card;
+#   2. hosted setup → an email typed into the E2E sign-in field but never
+#      submitted → Back (the first Back may only close the keyboard) → Home;
+#      reopening shows an empty field (nothing was half-submitted) and
+#      Account is still signed out;
+#   3. hosted setup → the promotion's X (60-day suppression,
+#      `hosted-promotion.md`) → Back → Home without the promotion card and
+#      without a Cloud entry on Home (native may omit it), the This Device
+#      card intact; Settings › Account still offers Sign in.
+# Never taps Sign in with Google (`signin-google`) or Account › Sign in
+# (`account-signin`): both open the system Google chooser, whose cancel path
+# is an `oauth` canary (README “OAuth canaries”): a device Google account
+# could complete a real sign-in. Never submits the E2E fields, never reaches
+# purchase/restore. Paywall cancel with a signed-in disposable account is
+# p7-paywall-leave.yaml.
+appId: ca.psiphon.conduit
+tags:
+    - hosted
+    - android
+    - p7
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# --- 1. Open setup, Back --------------------------------------------------------
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 120000
+- assertVisible:
+      id: "home-hosted-promotion"
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "signin-google"
+      timeout: 60000
+- assertNotVisible:
+      id: "nav-home"
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- assertVisible:
+      id: "nav-home"
+- assertVisible:
+      id: "home-hosted-promotion"
+- assertVisible:
+      id: "home-card-this-device"
+# --- 2. Unsubmitted email, Back -------------------------------------------------
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-email-input"
+      timeout: 60000
+- tapOn:
+      id: "e2e-email-input"
+- inputText: "qap7cancel+clerk_test@example.com"
+- repeat:
+      times: 2
+      while:
+          visible:
+              id: "hosted-setup-ready"
+      commands:
+          - pressKey: back
+          - waitForAnimationToEnd:
+                timeout: 2000
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-email-input"
+      timeout: 60000
+- assertNotVisible:
+      id: "e2e-email-input"
+      text: ".*clerk_test.*"
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signed-out"
+      timeout: 30000
+- assertNotVisible:
+      id: "account-signed-in"
+# --- 3. Dismiss the promotion on setup, Back ------------------------------------
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 60000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-promotion"
+      timeout: 60000
+- tapOn:
+      id: "dismiss-hosted-promotion"
+- extendedWaitUntil:
+      notVisible:
+          id: "hosted-setup-promotion"
+      timeout: 10000
+- assertVisible:
+      id: "hosted-setup-ready"
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- assertNotVisible:
+      id: "home-hosted-promotion"
+- assertNotVisible:
+      id: "hosted-cta"
+- assertVisible:
+      id: "home-card-this-device"
+- assertVisible:
+      id: "home-station-switch"
+- takeScreenshot: p7-auth-cancel-home
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signin"
+      timeout: 30000
+- assertVisible:
+      id: "account-signed-out"

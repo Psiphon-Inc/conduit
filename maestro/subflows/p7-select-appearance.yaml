@@ -1,0 +1,38 @@
+# Reusable subflow: choose an Appearance preference from the Settings
+# root and return to it, then check the Settings row shows the preference.
+#
+# Requires (set by the caller with `evalScript`, read as inherited `output.*`;
+# no `env:` defaults here, see maestro/README.md):
+#   output.appearanceId    – `current` | `classic-dark` | `match-system`
+#                            (radio rows `appearance-<id>`,
+#                            src/components/settings/AppearanceRadioRow.tsx)
+#   output.appearanceLabel – the row label: “Classic Light” | “Classic Dark”
+#                            | “Match system” (SKIN_*_I18N)
+#
+# Starts on the Settings root (p7-open-settings-root.yaml). The Settings row
+# `skin-picker` is labelled “Appearance, <preference>” (SettingsRow joins
+# label and value), and shows the stored preference, never the resolved skin.
+#
+# The back row is tapped straight after the radio, on purpose: selecting
+# applies at once and native lays the previous skin's gradient over the new
+# paint (`AppearanceCrossfade`, pointerEvents none) for 300 ms. A tap during
+# that fade must still reach the page (`app-appearance.md`).
+appId: ca.psiphon.conduit
+---
+- tapOn:
+      id: "skin-picker"
+- extendedWaitUntil:
+      visible:
+          id: "appearance-options"
+      timeout: 30000
+- tapOn:
+      id: "appearance-${output.appearanceId}"
+- tapOn:
+      id: "appearance-back"
+- extendedWaitUntil:
+      visible:
+          id: "skin-picker"
+          text: ".*${output.appearanceLabel}.*"
+      timeout: 30000
+- assertNotVisible:
+      id: "appearance-save-error"

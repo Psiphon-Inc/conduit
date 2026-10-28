@@ -1,0 +1,31 @@
+# Reusable subflow: land on the Settings tab ROOT from any screen that
+# shows the bottom navigation (Home, Dashboard or any Settings sub-page).
+#
+# Selecting a different tab replaces the current entry with that tab's root
+# (src/components/nav/FloatingBottomNav.tsx), so going through Home always
+# lands on the Settings root with its scroll at the top, whatever sub-page
+# (Station name, Appearance, Personal Pairing, Quiet hours) was open.
+# Not from hosted setup or onboarding, which hide the navigation
+# (src/components/nav/navigationPolicy.ts).
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "settings-title"
+      timeout: 30000
+- extendedWaitUntil:
+      visible:
+          id: "settings-station-name"
+      timeout: 30000

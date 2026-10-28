@@ -1,0 +1,158 @@
+# Flow: p7/p7-process-restart
+# Android, both E2E builds, signed out (cross-feature rows “process
+# restart/resume”). Sets user state, starts the station, then checks what
+# survives three lifecycle events:
+#   0. resume (Home key, back with `launchApp: stopApp: false`): same route
+#      (Settings › Appearance stays open), station still RUNNING;
+#   A. process death of the UI process (p7-process-death.yaml: Home key,
+#      killApp = `am kill`, relaunch without force-stop): a new process
+#      opens Home (proving the kill), the station is still RUNNING (it runs
+#      in the `:ConduitService` foreground-service process; the mock build
+#      restores its running flag from AsyncStorage), and the Appearance
+#      preference (Classic Dark), station name and Quiet hours schedule are
+#      unchanged;
+#   B. force stop + cold start (`stopApp`, which also kills the station
+#      service): the same preferences and schedule are restored from storage.
+#      The station's status after a force stop is NOT asserted: Android
+#      force-stop kills the real build's service (expected OFF), while the
+#      mock keeps its AsyncStorage running flag (LIVE); a screenshot records
+#      it.
+# Quiet hours is switched on with the station stopped (no restart consent)
+# and keeps its default schedule; the Home row's text is read before and
+# compared after (device 12/24-hour clock independent).
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - android
+    - p7
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# --- Set up: Classic Dark, station name, Quiet hours on, station LIVE ----------
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- evalScript: ${output.appearanceId = "classic-dark"; output.appearanceLabel = "Classic Dark"}
+- runFlow: ../../subflows/p7-select-appearance.yaml
+- tapOn:
+      id: "settings-station-name"
+- extendedWaitUntil:
+      visible:
+          id: "station-name-input"
+          enabled: true
+      timeout: 30000
+- tapOn:
+      id: "station-name-input"
+- eraseText
+- inputText: "Restart Station"
+- tapOn:
+      id: "station-name-back"
+- extendedWaitUntil:
+      visible:
+          id: "settings-station-name"
+          text: ".*Restart Station.*"
+      timeout: 30000
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- runFlow: ../../subflows/p7-open-home-station-settings.yaml
+- assertVisible:
+      id: "home-quiet-hours"
+      text: ".*Off.*"
+- tapOn:
+      id: "home-quiet-hours"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-page"
+      timeout: 30000
+- tapOn:
+      id: "quiet-hours-switch"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-from"
+      timeout: 15000
+- tapOn:
+      id: "quiet-hours-back"
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 30000
+- runFlow: ../../subflows/swipe-to-end.yaml
+- extendedWaitUntil:
+      notVisible:
+          id: "home-quiet-hours-value"
+          text: ".*Off.*"
+      timeout: 15000
+- copyTextFrom:
+      id: "home-quiet-hours-value"
+- evalScript: ${output.quietHours = String(maestro.copiedText)}
+- assertTrue: ${output.quietHours.length > 0 && output.quietHours.indexOf("Off") < 0}
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+# --- 0. Resume: route and station kept -----------------------------------------
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- tapOn:
+      id: "skin-picker"
+- extendedWaitUntil:
+      visible:
+          id: "appearance-options"
+      timeout: 30000
+- pressKey: Home
+- launchApp:
+      appId: ca.psiphon.conduit
+      stopApp: false
+- extendedWaitUntil:
+      visible:
+          id: "appearance-options"
+      timeout: 30000
+- assertVisible:
+      id: "conduit-running"
+# --- A. Process death of the UI process ----------------------------------------
+# Left on the Appearance page: a new process opens Home instead.
+- runFlow: ../../subflows/p7-process-death.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+- assertNotVisible:
+      id: "appearance-options"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 60000
+- runFlow: ../../subflows/p7-open-home-station-settings.yaml
+- copyTextFrom:
+      id: "home-quiet-hours-value"
+- assertTrue: ${String(maestro.copiedText) == output.quietHours}
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- assertVisible:
+      id: "skin-picker"
+      text: ".*Classic Dark.*"
+- assertVisible:
+      id: "settings-station-name"
+      text: ".*Restart Station.*"
+- takeScreenshot: p7-process-death-settings
+# --- B. Force stop and cold start ----------------------------------------------
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+- takeScreenshot: p7-force-stop-home
+- runFlow: ../../subflows/p7-open-home-station-settings.yaml
+- copyTextFrom:
+      id: "home-quiet-hours-value"
+- assertTrue: ${String(maestro.copiedText) == output.quietHours}
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- assertVisible:
+      id: "skin-picker"
+      text: ".*Classic Dark.*"
+- assertVisible:
+      id: "settings-station-name"
+      text: ".*Restart Station.*"
