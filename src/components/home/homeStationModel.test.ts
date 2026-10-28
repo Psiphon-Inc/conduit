@@ -6,6 +6,7 @@ import {
     clampReducedToNormal,
     resolveCloudCapacity,
     resolveFullUseBandwidth,
+    resolveGlobalPersonalPairing,
     resolveQuietHoursSummary,
     resolveThisDeviceCapacity,
     sameRuntimeConfiguration,
@@ -167,4 +168,72 @@ test("runtime configuration equality ignores identity and compares every value",
             reducedStartTime: "01:00",
         }),
     ).toBe(false);
+});
+
+describe("global Personal Pairing card", () => {
+    test("sums personal connections and caps across this device and Cloud", () => {
+        expect(
+            resolveGlobalPersonalPairing({
+                sources: [
+                    { connected: 3, cap: 5 },
+                    { connected: 35, cap: CLOUD_PERSONAL_PEER_CAP },
+                ],
+            }),
+        ).toEqual({ connected: 38, cap: 5 + CLOUD_PERSONAL_PEER_CAP });
+        // Several Cloud stations add up too.
+        expect(
+            resolveGlobalPersonalPairing({
+                sources: [
+                    { connected: 0, cap: 5 },
+                    { connected: 2, cap: 99 },
+                    { connected: 1, cap: 99 },
+                ],
+            }),
+        ).toEqual({ connected: 3, cap: 203 });
+    });
+
+    test("is hidden with nobody connected, and while a source is loading", () => {
+        expect(
+            resolveGlobalPersonalPairing({
+                sources: [
+                    { connected: 0, cap: 5 },
+                    { connected: 0, cap: 99 },
+                ],
+            }),
+        ).toBeNull();
+        expect(resolveGlobalPersonalPairing({ sources: [] })).toBeNull();
+        expect(
+            resolveGlobalPersonalPairing({
+                pending: true,
+                sources: [{ connected: 4, cap: 5 }],
+            }),
+        ).toBeNull();
+    });
+
+    test("never fabricates an unknown count: that station is left out of both sums", () => {
+        expect(
+            resolveGlobalPersonalPairing({
+                sources: [
+                    { connected: 2, cap: 5 },
+                    { connected: null, cap: 99 },
+                    { connected: undefined, cap: 99 },
+                    { connected: Number.NaN, cap: 99 },
+                ],
+            }),
+        ).toEqual({ connected: 2, cap: 5 });
+        expect(
+            resolveGlobalPersonalPairing({
+                sources: [{ connected: null, cap: 99 }],
+            }),
+        ).toBeNull();
+        // Reports are whole, non-negative counts.
+        expect(
+            resolveGlobalPersonalPairing({
+                sources: [
+                    { connected: 2.6, cap: 5 },
+                    { connected: -4, cap: 99 },
+                ],
+            }),
+        ).toEqual({ connected: 3, cap: 104 });
+    });
 });

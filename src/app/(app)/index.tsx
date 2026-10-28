@@ -43,10 +43,15 @@ import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
+import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
-import { resolveCloudCapacity } from "@/src/components/home/homeStationModel";
+import {
+    CLOUD_PERSONAL_PEER_CAP,
+    resolveCloudCapacity,
+    resolveGlobalPersonalPairing,
+} from "@/src/components/home/homeStationModel";
 import {
     type HomeStationCardId,
     isCloudStationLive,
@@ -57,6 +62,7 @@ import {
     useOptimisticStationSwitch,
 } from "@/src/components/home/useOptimisticStationSwitch";
 import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
+import { PERSONAL_PAIRING_FROM_HOME_HREF } from "@/src/components/pairing/pairingRoutes";
 import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
@@ -81,6 +87,7 @@ import {
     useInproxyStatus,
 } from "@/src/inproxy/hooks";
 import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
+import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import { useNavigationClearance } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 
@@ -103,6 +110,7 @@ export default function HomeScreen() {
         useHostedExperienceSnapshotBootstrapPending();
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
     const { isPersonalPairingReady, toggleInproxy } = useInproxyContext();
+    const { state: runtimeSettings } = useInproxyRuntimeSettings();
     const { data: inproxyStatus } = useInproxyStatus();
     const { data: inproxyMustUpgrade } = useInproxyMustUpgrade();
     const lastInproxyFailure = useInproxyLastFailure();
@@ -310,6 +318,32 @@ export default function HomeScreen() {
         cardFocus.onScroll(event);
     }
 
+    // Global Personal Pairing card: personal (not public) connections of
+    // this device (live native report) and of the account's Cloud station
+    // (HCB stats `personal_active_users`, the same report as the Cloud card)
+    // against their summed personal caps. Unknown counts are never invented.
+    const personalPairing = resolveGlobalPersonalPairing({
+        pending: hostedStatusMetricsPending,
+        sources: [
+            ...(showLocalExperience
+                ? [
+                      {
+                          connected: localRunning ? localPersonalConnected : 0,
+                          cap: runtimeSettings.baseline.maxPersonalClients,
+                      },
+                  ]
+                : []),
+            ...(showCloudCard
+                ? [
+                      {
+                          connected: recent ? recent.personalActiveUsers : null,
+                          cap: CLOUD_PERSONAL_PEER_CAP,
+                      },
+                  ]
+                : []),
+        ],
+    });
+
     const stationCard = (id: HomeStationCardId, card: React.ReactNode) => (
         <View key={id} onLayout={cardFocus.onCardLayout(id)}>
             {card}
@@ -391,6 +425,16 @@ export default function HomeScreen() {
                                     handleHostedPrimaryAction
                                 }
                             />
+                            {personalPairing ? (
+                                <PersonalPairingCard
+                                    pool={personalPairing}
+                                    onPress={() =>
+                                        router.push(
+                                            PERSONAL_PAIRING_FROM_HOME_HREF,
+                                        )
+                                    }
+                                />
+                            ) : null}
                             {showLocalExperience
                                 ? stationCard(
                                       "this-device",

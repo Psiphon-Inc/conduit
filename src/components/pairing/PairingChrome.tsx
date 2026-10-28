@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { type Href, router } from "expo-router";
+import { type Href, router, useLocalSearchParams } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -29,14 +29,18 @@ import { useReducedMotionPreference } from "@/src/hooks";
 import { sharedStyles } from "@/src/styles";
 
 const SETTINGS_HREF: Href = "/(app)/settings";
+const HOME_HREF: Href = "/(app)";
 
 /**
  * Sub-page header matching Account: back row “‹ Settings” above the
  * Jura 28/36 title (Figma `1440:8588`). Kept local until folds the back
- * row into the shared `ScreenHeader` (plan §3 finding).
+ * row into the shared `ScreenHeader` (plan §3 finding). Opened from
+ * Home's Personal Pairing card (`?from=home`) the row reads “‹ Home”.
  */
 export function PairingHeader({ title }: { readonly title: string }) {
     const { t } = useTranslation();
+    const { from } = useLocalSearchParams<{ from?: string }>();
+    const fromHome = from === "home";
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
@@ -47,10 +51,14 @@ export function PairingHeader({ title }: { readonly title: string }) {
                 {...interaction}
                 testID="pairing-back"
                 accessibilityRole="button"
-                accessibilityLabel={t("PAIRING_BACK_ACCESSIBILITY_I18N.string")}
+                accessibilityLabel={t(
+                    fromHome
+                        ? "HOME_BACK_ACCESSIBILITY_I18N.string"
+                        : "PAIRING_BACK_ACCESSIBILITY_I18N.string",
+                )}
                 onPress={() => {
                     if (router.canGoBack()) router.back();
-                    else router.replace(SETTINGS_HREF);
+                    else router.replace(fromHome ? HOME_HREF : SETTINGS_HREF);
                 }}
                 style={({ pressed }) => [
                     {
@@ -81,7 +89,7 @@ export function PairingHeader({ title }: { readonly title: string }) {
                         color: skin.home.text,
                     }}
                 >
-                    {t("SETTINGS_I18N.string")}
+                    {t(fromHome ? "HOME_I18N.string" : "SETTINGS_I18N.string")}
                 </Text>
             </Pressable>
             <View style={{ minHeight: 44, justifyContent: "center" }}>

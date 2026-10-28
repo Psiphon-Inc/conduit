@@ -42,7 +42,9 @@ jest.mock("expo-clipboard", () => ({
     setStringAsync: jest.fn(async () => true),
 }));
 jest.mock("@/src/sound", () => ({ playSound: jest.fn() }));
+let mockSearchParams: { from?: string } = {};
 jest.mock("expo-router", () => ({
+    useLocalSearchParams: () => mockSearchParams,
     router: {
         canGoBack: jest.fn(() => false),
         back: jest.fn(),
@@ -202,6 +204,27 @@ test("acknowledged link: shows the link, Copy toasts, Share opens the system she
         );
         expect(router.replace).toHaveBeenCalledWith("/(app)/settings");
     } finally {
+        await h.dispose();
+    }
+});
+
+test("opened from Home's Personal Pairing card, the back row reads Home and returns there", async () => {
+    mockSearchParams = { from: "home" };
+    const h = await mount({
+        personalCompartmentId: null,
+        canReset: false,
+        reset: jest.fn(async () => {}),
+    });
+    try {
+        const back = pressable(h.renderer, "pairing-back");
+        expect(back.props.accessibilityLabel).toBe(
+            en.HOME_BACK_ACCESSIBILITY_I18N.string,
+        );
+        expect(texts(h.renderer)).toContain(en.HOME_I18N.string);
+        await act(async () => back.props.onPress());
+        expect(router.replace).toHaveBeenCalledWith("/(app)");
+    } finally {
+        mockSearchParams = {};
         await h.dispose();
     }
 });

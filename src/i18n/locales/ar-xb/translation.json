@@ -1330,5 +1330,11 @@
     },
     "RYVE_QR_TOO_LONG_I18N": {
         "string": "‮⊥ɥıs‬ ‮ɔʅɐıɯ‬ ‮ıs‬ ‮ʇoo‬ ‮ʅouƃ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮Òᴚ‬ ‮ɔopǝ‬. ‮∩sǝ‬ ‮Odǝu‬ ‮ıu‬ ‮ᴚʎʌǝ‬ ‮ıusʇǝɐp‬."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_TITLE_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬"
+    },
+    "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬: {{connected}} ‮oɟ‬ {{cap}} ‮dǝɹsouɐʅ‬ ‮ɔouuǝɔʇıous‬ ‮ɐɔɹoss‬ ‮ʎonɹ‬ ‮sʇɐʇıous‬. ‮Odǝus‬ ‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬."
     }
 }

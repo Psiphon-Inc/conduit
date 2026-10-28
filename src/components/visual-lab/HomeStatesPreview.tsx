@@ -29,10 +29,15 @@ import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
+import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
-import { resolveCloudCapacity } from "@/src/components/home/homeStationModel";
+import {
+    CLOUD_PERSONAL_PEER_CAP,
+    resolveCloudCapacity,
+    resolveGlobalPersonalPairing,
+} from "@/src/components/home/homeStationModel";
 import { resolveHomeOrbs } from "@/src/components/home/orb/homeOrbSemantics";
 import {
     type StationSwitchFailure,
@@ -58,7 +63,10 @@ import {
     useInproxyLastFailure,
 } from "@/src/inproxy/proxyFailures";
 import { InproxyRuntimeSettings } from "@/src/inproxy/runtimeSettings";
-import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
+import {
+    RuntimeSettingsContext,
+    useInproxyRuntimeSettings,
+} from "@/src/inproxy/runtimeSettingsReact";
 import type { InproxyStatusEnum } from "@/src/inproxy/types";
 import { getDefaultInproxyParameters } from "@/src/inproxy/utils";
 import {
@@ -356,6 +364,19 @@ function HomeStatesContent({
     });
     const running = status === "RUNNING";
     const personalPeers = running ? Math.min(4, params.peers) : 0;
+    const { state: runtimeSettings } = useInproxyRuntimeSettings();
+    // Same sums as Home: this device's personal peers + the Cloud fixture's.
+    const personalPairing = resolveGlobalPersonalPairing({
+        sources: [
+            {
+                connected: personalPeers,
+                cap: runtimeSettings.baseline.maxPersonalClients,
+            },
+            ...(params.cloud === "owned"
+                ? [{ connected: 35, cap: CLOUD_PERSONAL_PEER_CAP }]
+                : []),
+        ],
+    });
     const orbs = resolveHomeOrbs({
         thisDevice: {
             live: powered,
@@ -445,6 +466,16 @@ function HomeStatesContent({
                                     showToast("Lab: opens Conduit Cloud setup")
                                 }
                             />
+                            {personalPairing ? (
+                                <PersonalPairingCard
+                                    pool={personalPairing}
+                                    onPress={() =>
+                                        showToast(
+                                            "Lab: opens the Personal Pairing page",
+                                        )
+                                    }
+                                />
+                            ) : null}
                             <View
                                 onLayout={cardFocus.onCardLayout("this-device")}
                             >

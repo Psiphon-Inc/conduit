@@ -1706,5 +1706,13 @@
     "RYVE_QR_TOO_LONG_I18N": {
         "string": "This claim is too long for a QR code. Use Open in Ryve instead.",
         "developer_comment": "Shown instead of the Ryve claim QR code when the claim (for example several stations) does not fit in a QR code."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_TITLE_I18N": {
+        "string": "Personal Pairing",
+        "developer_comment": "Title of the Home card that sums personal (paired) connections across all of the user’s stations; tapping it opens the Personal Pairing page."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
+        "string": "Personal Pairing: {{connected}} of {{cap}} personal connections across your stations. Opens Personal Pairing.",
+        "developer_comment": "Screen reader label for the Home Personal Pairing card. {{connected}} paired people are connected across this device and Cloud stations, out of a combined limit of {{cap}}."
     }
 }

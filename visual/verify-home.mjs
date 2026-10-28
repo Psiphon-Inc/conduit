@@ -289,6 +289,36 @@ async function assertOrbComposition(page, { width, cloud, label }) {
     return boxes;
 }
 
+/** Global Personal Pairing card: numbers, label and its feed slot. */
+async function assertPersonalPairingCard(page, { label, text, announce }) {
+    const card = page.getByTestId("home-personal-pairing");
+    await card.waitFor();
+    assert.match(
+        (await page.getByTestId("home-personal-pairing-total").innerText())
+            .replace(/\s+/g, " ")
+            .trim(),
+        text,
+        `${label}: Personal Pairing n / m`,
+    );
+    assert.equal(await card.getAttribute("aria-label"), announce);
+    assert.equal(await card.getAttribute("role"), "button");
+    const box = await card.boundingBox();
+    const device = await page
+        .getByTestId("home-card-this-device")
+        .boundingBox();
+    assert(
+        box.y + box.height <= device.y,
+        `${label}: Personal Pairing card above This Device`,
+    );
+    if ((await page.getByTestId("home-cards").count()) > 0) {
+        const top = await page.getByTestId("home-cards").boundingBox();
+        assert(
+            top.y + top.height <= box.y,
+            `${label}: Personal Pairing card below the Home card`,
+        );
+    }
+}
+
 async function openModalCount(page) {
     return page.locator('[aria-modal="true"], [role="dialog"]').count();
 }
@@ -317,10 +347,12 @@ try {
             await page.getByTestId("home-hosted-promotion").waitFor();
             await page.getByTestId("dismiss-hosted-promotion").waitFor();
             await page.getByTestId("floating-bottom-nav").waitFor();
+            // Global Personal Pairing card: only with
+            // personal peers connected, so none while the station is off.
             assert.equal(
-                await page.getByTestId("home-card-personal-pairing").count(),
+                await page.getByTestId("home-personal-pairing").count(),
                 0,
-                "Two-station model: no separate Personal Pairing card",
+                "No Personal Pairing card with 0 personal peers",
             );
             const header = await page.getByTestId("home-header").boundingBox();
             const logo = await page.getByTestId("home-logo").boundingBox();
@@ -399,6 +431,15 @@ try {
             assert.match(await orbLabel(page, "home-orb-pool"), /, live, /);
             await measureApca(page, '[data-testid="home-lab"]', `on-${tag}`);
             await page.screenshot({ path: join(output, `lab-on-${tag}.png`) });
+            // LIVE with 4 personal peers (fixture, cap 5): the Personal
+            // Pairing card takes the second feed slot, after the Home card
+            // and before This Device.
+            await assertPersonalPairingCard(page, {
+                label: `on-${tag}`,
+                text: /^4\s*\/\s*5$/,
+                announce:
+                    "Personal Pairing: 4 of 5 personal connections across your stations. Opens Personal Pairing.",
+            });
             // Without Cloud the pool orb focuses This Device's PERSONAL tile.
             assert.match(
                 await orbLabel(page, "home-orb-pool"),
@@ -531,6 +572,13 @@ try {
                 },
             });
             await cloud.page.getByTestId("home-card-cloud").waitFor();
+            // This Device 4 / 5 + Cloud 35 / 99 personal (no Home card here).
+            await assertPersonalPairingCard(cloud.page, {
+                label: `cloud-${tag}`,
+                text: /^39\s*\/\s*104$/,
+                announce:
+                    "Personal Pairing: 39 of 104 personal connections across your stations. Opens Personal Pairing.",
+            });
             assert.equal(await cloud.page.getByTestId("home-cards").count(), 0);
             await assertOrbComposition(cloud.page, {
                 width,

@@ -32,7 +32,9 @@ jest.mock("expo-clipboard", () => ({
     setStringAsync: jest.fn(async () => true),
 }));
 jest.mock("@/src/sound", () => ({ playSound: jest.fn() }));
+let mockSearchParams: { from?: string } = {};
 jest.mock("expo-router", () => ({
+    useLocalSearchParams: () => mockSearchParams,
     router: { canGoBack: jest.fn(() => false), back: jest.fn() },
 }));
 jest.mock("@/src/personalCompartmentId", () => ({

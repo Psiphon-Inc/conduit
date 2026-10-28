@@ -77,6 +77,43 @@ export function resolveCloudCapacity({
     };
 }
 
+/**
+ * One station's contribution to the global Personal Pairing card: its live
+ * personal (paired, not public) connections, or `null` when that station's
+ * count is not known, and its configured personal capacity.
+ */
+export interface PersonalPairingSource {
+    readonly connected: number | null | undefined;
+    readonly cap: number;
+}
+
+/**
+ * Global Personal Pairing card (Home feed, decision):
+ * personal connections summed across this device and the account's Cloud
+ * stations against their summed personal capacity. Never fabricated: while a
+ * source is still loading the card waits (`null`), and a source whose count
+ * is unknown is left out of both sums rather than counted as 0. Hidden
+ * (`null`) when nobody is connected.
+ */
+export function resolveGlobalPersonalPairing({
+    sources,
+    pending = false,
+}: {
+    readonly sources: readonly PersonalPairingSource[];
+    readonly pending?: boolean;
+}): PeerPool | null {
+    if (pending) return null;
+    let connected = 0;
+    let cap = 0;
+    for (const source of sources) {
+        if (source.connected == null || !Number.isFinite(source.connected))
+            continue;
+        connected += wholeCount(source.connected);
+        cap += Math.max(0, source.cap);
+    }
+    return connected > 0 ? { connected, cap } : null;
+}
+
 /** Bar fill in [0, 1]; a zero cap renders empty rather than dividing by zero. */
 export function capacityFraction(pool: PeerPool): number {
     if (pool.cap <= 0) return 0;
