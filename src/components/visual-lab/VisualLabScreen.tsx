@@ -57,6 +57,10 @@ import {
     QuietHoursStatesLab,
 } from "@/src/components/visual-lab/QuietHoursStatesPreview";
 import {
+    RYVE_HANDOFF_SCENARIO_ID,
+    RyveHandoffLab,
+} from "@/src/components/visual-lab/RyveHandoffPreview";
+import {
     SETTINGS_STATES_SCENARIO_ID,
     SettingsStatesLab,
 } from "@/src/components/visual-lab/SettingsStatesPreview";
@@ -390,6 +394,8 @@ export function VisualLabScreen() {
         return <PairingStatesLab skinId={skinId} ready={ready} />;
     if (scenarioId === QUIET_HOURS_STATES_SCENARIO_ID)
         return <QuietHoursStatesLab skinId={skinId} ready={ready} />;
+    if (scenarioId === RYVE_HANDOFF_SCENARIO_ID)
+        return <RyveHandoffLab skinId={skinId} ready={ready} />;
     if (!scenario) {
         return (
             <div style={{ ...CONTROL_STYLE, padding: 24, color: "#fff" }}>
