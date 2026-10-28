@@ -599,7 +599,8 @@ try {
             await open({
                 ryvePlatform: "android",
                 ryveInstalled: "0",
-                ryveClaims: "16",
+                // This phone + 15 hosted = 16 stations (17 is too many).
+                ryveClaims: "15",
             });
             await page.getByTestId("nav-ryve").click();
             await waitSettled(page, MODAL);
