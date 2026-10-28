@@ -21,23 +21,22 @@
  * acceptance (, `ryve-claim-bundles.md` sender check):
  * from one fixed snapshot, every Ryve entry — the OAT button (real
  * `AppBottomNav` → `FloatingBottomNav`) and Settings › Rewards (real
- * `RewardsRow`) — is tapped, and what each actually hands over (Android:
- * the URL opened; web: the Open in Ryve URL and the QR data when the QR
- * fits) is decoded with an independent decoder (Node `URL`-free string
+ * `RewardsRow`) — is tapped; each opens the Ryve claim modal, and what it
+ * actually hands over (the revealed claim QR's data, when the QR fits, and
+ * the URL its Open in Ryve opens, on Android and web) is decoded with an independent decoder (Node `URL`-free string
  * parsing, `Buffer` base64url/base64, `@noble/curves`). It asserts the
  * exact destination, a single `claim` parameter, and that the set of
  * derived Ed25519 public keys equals the eligible acknowledged identities
  * of that snapshot — Android's station key pair (the `conduitKeyPair`
  * query the inproxy owner runs with) and/or the hosted conduits' claims —
  * with the release gate OFF (single station) and ON (bundle, the default).
- * On web the claim QR's content is present for every case (bundles of up
- * to 3 stations now fit) and must equal the opened link; that `QRDisplay`
+ * The claim QR's content is present for every case (bundles of up to 3
+ * stations fit) and must equal the opened link; that `QRDisplay`
  * encodes exactly its data is pinned against an independent encoder in
  * `QRDisplay.test.tsx`. Fixture keys from fixed seeds only, including the
  * spec's 0x01/0x02 fixture.
  */
 import { ed25519 } from "@noble/curves/ed25519";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { base64nopad } from "@scure/base";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
@@ -47,8 +46,7 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppBottomNav } from "@/src/components/AppBottomNav";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
-import { RevealableQR } from "@/src/components/RevealableQR";
-import { RYVE_EXPLAINER_SEEN_STORAGE_KEY } from "@/src/components/ryve/ryveHandoff";
+import { QRDisplay } from "@/src/components/QRDisplay";
 import { RewardsRow } from "@/src/components/settings/SettingsSections";
 import {
     QUERYKEY_CONDUIT_NAME,
@@ -268,12 +266,10 @@ beforeEach(async () => {
     mockOpened.length = 0;
     mockLinking.installed = true;
     mockGate.on = true;
-    await AsyncStorage.setItem(RYVE_EXPLAINER_SEEN_STORAGE_KEY, "1");
 });
-afterEach(async () => {
+afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
-    await AsyncStorage.clear();
 });
 
 async function withPlatform<T>(os: string, run: () => Promise<T>) {
@@ -357,20 +353,35 @@ async function mount({
     return {
         press,
         exists,
-        /** Taps an entry; every claim link it handed over (QR data first on web). */
+        /**
+         * Taps an entry: the Ryve claim modal opens (every tap, both
+         * platforms). Returns every claim link it hands over — the revealed
+         * QR's data first, then the URL Open in Ryve opened — and what the
+         * modal offered; the modal is closed afterwards.
+         */
         async claimFrom(entry: "nav-ryve" | "settings-rewards") {
             mockOpened.length = 0;
             await press(entry);
+            expect(exists("ryve-claim")).toBe(true);
+            const offered = {
+                open: exists("ryve-claim-open"),
+                get: exists("ryve-claim-get"),
+                failure: exists("ryve-claim-failure"),
+                qr: exists("ryve-claim-qr-reveal"),
+            };
             const links: string[] = [];
-            if (Platform.OS === "web" && exists("ryve-claim")) {
-                const qr = mounted.root.findAllByType(RevealableQR);
-                if (qr.length) links.push(qr[0].props.data);
-                else expect(exists("ryve-claim-qr-too-long")).toBe(true);
-                await press("ryve-claim-open");
-                await press("ryve-claim-close");
-            }
+            if (offered.qr) {
+                await press("ryve-claim-qr-reveal");
+                const qr = mounted.root.findAllByType(QRDisplay);
+                expect(qr).toHaveLength(1);
+                links.push(qr[0].props.data);
+            } else if (!offered.failure && offered.open)
+                expect(exists("ryve-claim-qr-too-long")).toBe(true);
+            if (offered.open) await press("ryve-claim-open");
             links.push(...mockOpened.filter((url) => url.includes("?claim=")));
-            return links;
+            if (exists("ryve-claim")) await press("ryve-claim-close");
+            expect(exists("ryve-claim")).toBe(false);
+            return { links, offered };
         },
         async dispose() {
             await act(async () => mounted.unmount());
@@ -462,13 +473,11 @@ describe.each([
                 const expected = expectedIdentities(snapshot, gate);
                 const decoded: Decoded[] = [];
                 for (const entry of ENTRIES) {
-                    const links = await h.claimFrom(entry);
-                    // Web: the QR is shown for every case here (bundles of
-                    // up to 3 stations fit the panel) and its content is
-                    // the opened link. Android: the opened link.
-                    expect(links).toHaveLength(
-                        snapshot.platform === "web" ? 2 : 1,
-                    );
+                    const { links } = await h.claimFrom(entry);
+                    // The revealed QR is shown for every case here (bundles
+                    // of up to 3 stations fit the modal) and its content is
+                    // the link Open in Ryve opened.
+                    expect(links).toHaveLength(2);
                     expect(new Set(links).size).toBe(1);
                     decoded.push(independentDecode(links[0]));
                 }
@@ -508,9 +517,14 @@ describe.each([
             const h = await mount({ keyPair: {}, conduits: [CLOUD] });
             try {
                 for (const entry of ENTRIES) {
-                    expect(await h.claimFrom(entry)).toEqual([]);
-                    expect(h.exists("ryve-failure")).toBe(true);
-                    await h.press("ryve-failure-secondary");
+                    const { links, offered } = await h.claimFrom(entry);
+                    expect(links).toEqual([]);
+                    expect(offered).toEqual({
+                        open: false,
+                        get: false,
+                        failure: true,
+                        qr: false,
+                    });
                 }
             } finally {
                 await h.dispose();
@@ -526,9 +540,14 @@ describe.each([
             });
             try {
                 for (const entry of ENTRIES) {
-                    expect(await h.claimFrom(entry)).toEqual([]);
-                    expect(h.exists("ryve-get")).toBe(true);
-                    await h.press("ryve-get-secondary");
+                    const { links, offered } = await h.claimFrom(entry);
+                    expect(links).toEqual([]);
+                    expect(offered).toEqual({
+                        open: false,
+                        get: true,
+                        failure: false,
+                        qr: false,
+                    });
                 }
                 expect(Linking.canOpenURL).not.toHaveBeenCalled();
             } finally {
@@ -544,12 +563,12 @@ describe.each([
                 const h = await mount({ keyPair: LOCAL, conduits: SEVENTEEN });
                 try {
                     for (const entry of ENTRIES) {
-                        const links = await h.claimFrom(entry);
+                        const { links, offered } = await h.claimFrom(entry);
                         if (gate) {
                             // Explicit notice; never a truncated bundle.
                             expect(links).toEqual([]);
-                            expect(h.exists("ryve-failure")).toBe(true);
-                            await h.press("ryve-failure-primary");
+                            expect(offered.failure).toBe(true);
+                            expect(offered.qr).toBe(false);
                         } else {
                             // Gate OFF: the documented single station.
                             const claim = independentDecode(links[0]);
@@ -575,43 +594,49 @@ test("gate ON, Android local + hosted: both entries hand over the spec fixture's
         const h = await mount({ keyPair: LOCAL, conduits: [CLOUD] });
         try {
             for (const entry of ENTRIES)
-                expect(await h.claimFrom(entry)).toEqual([SPEC_LINK]);
+                expect((await h.claimFrom(entry)).links).toEqual([
+                    SPEC_LINK,
+                    SPEC_LINK,
+                ]);
         } finally {
             await h.dispose();
         }
     }));
 
-test("Ryve not installed (Android): both entries show Get Ryve and hand over nothing", async () =>
+test("Ryve not installed (Android): both entries offer Get Ryve, open nothing, and the QR still carries the eligible set", async () =>
     withPlatform("android", async () => {
         mockLinking.installed = false;
-        await AsyncStorage.clear();
         const h = await mount({ keyPair: LOCAL, conduits: [CLOUD] });
         try {
             for (const entry of ENTRIES) {
-                expect(await h.claimFrom(entry)).toEqual([]);
-                expect(h.exists("ryve-get")).toBe(true);
-                expect(h.exists("ryve-explainer")).toBe(false);
-                await h.press("ryve-get-secondary");
+                const { links, offered } = await h.claimFrom(entry);
+                expect(offered).toEqual({
+                    open: false,
+                    get: true,
+                    failure: false,
+                    qr: true,
+                });
+                // Only the QR: no claim link was opened.
+                expect(links).toEqual([SPEC_LINK]);
+                expect(mockOpened).toEqual([]);
             }
-            // Fewest taps: the explainer was not consumed.
-            expect(
-                await AsyncStorage.getItem(RYVE_EXPLAINER_SEEN_STORAGE_KEY),
-            ).toBeNull();
         } finally {
             await h.dispose();
         }
     }));
 
-test("the first tap from either entry consumes the shared explainer", async () =>
+test("every tap from either entry opens the claim modal; nothing is handed over until Open in Ryve", async () =>
     withPlatform("android", async () => {
-        await AsyncStorage.clear();
         const h = await mount({ keyPair: LOCAL, conduits: [] });
         try {
-            await h.press("settings-rewards");
-            expect(h.exists("ryve-explainer")).toBe(true);
-            await h.press("ryve-explainer-secondary");
-            expect(await h.claimFrom("nav-ryve")).toHaveLength(1);
-            expect(h.exists("ryve-explainer")).toBe(false);
+            for (const entry of [...ENTRIES, ...ENTRIES]) {
+                mockOpened.length = 0;
+                await h.press(entry);
+                expect(h.exists("ryve-claim")).toBe(true);
+                expect(mockOpened).toEqual([]);
+                await h.press("ryve-claim-close");
+                expect(h.exists("ryve-claim")).toBe(false);
+            }
         } finally {
             await h.dispose();
         }

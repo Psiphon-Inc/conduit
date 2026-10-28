@@ -1,31 +1,33 @@
 # Flow: local/ryve-handoff
-# Android e2e-mock (signed out). OAT/Ryve handoff, option C with
-# the fewest-taps rule. Settings › Rewards uses
-# the same owner and first-use flag as the OAT button.
+# Android e2e-mock (signed out). Ryve claim modal (decision
+# “Ryve claim modal restored”): every tap on the OAT button or Settings ›
+# Rewards opens the same modal (`ryve-claim`), morphing out of the tapped
+# control, with the claim planned by the owner.
 #
-# The first tap after a fresh install asserts whatever matches the device:
-# - Ryve not installed (expected on the test phones): the “Get Ryve to claim
-#   your rewards” modal on the very first tap and on every tap after it, from
-#   both entries; closed with Not now / X. Get Ryve ↗ is never tapped, so no
-#   store is opened. The explainer is never shown (it is kept for the first
-#   tap once Ryve is installed).
-# - Ryve installed: the first tap (OAT button) shows the “Earn OAT rewards
-#   in Ryve” explainer; Not now closes and consumes it; the second tap, from
-#   Settings › Rewards, hands over to Ryve's Conduits screen directly, so
+# Each tap asserts whatever matches the device:
+# - Ryve not installed (expected on the test phones): “Get Ryve to claim
+#   your rewards” with Get Ryve ↗ (`ryve-claim-get`) and the claim QR behind
+#   Reveal QR; no Open in Ryve. Closed with X and Android Back, from both
+#   entries. Get Ryve ↗ and Reveal QR are never tapped, so no store is opened
+#   and no claim code is shown.
+# - Ryve installed: “Earn OAT rewards in Ryve” with Open in Ryve
+#   (`ryve-claim-open`) and the QR; no Get Ryve. The first tap (OAT button)
+#   is closed with X; the second, from Settings › Rewards, taps Open in Ryve,
+#   which hands over to Ryve's Conduits screen and closes the modal, so
 #   Conduit leaves the foreground. Opening that screen never claims (Ryve
 #   asks for confirmation). The flow never interacts with Ryve's UI: it
 #   force-stops Ryve (`stopApp`, never `clearState`) and brings Conduit's
 #   existing task back with `launchApp: stopApp: false`, then asserts the
-#   Settings route survived (a crash or cold start would land on Home).
-#   System Back is not used: on a Pixel 7 it left Ryve (or its black
-#   splash) in front.
-# Open Ryve in the explainer is never tapped. No rewards claim is made.
+#   Settings route survived with no modal left open (a crash or cold start
+#   would land on Home). System Back is not used to leave Ryve: on a Pixel 7
+#   it left Ryve (or its black splash) in front.
+# No rewards claim is made.
 #
-# Branch choice: the first tap must show exactly one of the two modals
-# (`ryve-get` or `ryve-explainer`), never the failure modal; each branch
-# records itself in `output.ryveBranch`, and the flow fails unless one ran,
-# so a tap that opens no modal fails instead of passing both `when` guards.
-# The claim link is never read, asserted or printed.
+# Branch choice: the first tap must open the modal with exactly one of the
+# two primary actions, never the failure state; each branch records itself
+# in `output.ryveBranch`, and the flow fails unless one ran, so a tap that
+# opens no modal fails instead of passing both `when` guards. The claim link
+# is never read, asserted or printed.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -39,52 +41,51 @@ tags:
       visible:
           id: "nav-ryve"
       timeout: 30000
-# First tap: exactly one of Get Ryve / the explainer, never a failure.
+# First tap: the claim modal, never the failure state.
 - evalScript: ${output.ryveBranch = ""}
 - tapOn:
       id: "nav-ryve"
 - extendedWaitUntil:
       visible:
-          id: "ryve-(get|explainer)"
+          id: "ryve-claim"
       timeout: 15000
 - waitForAnimationToEnd:
       timeout: 3000
 - assertNotVisible:
-      id: "ryve-failure"
-# Ryve not installed: Get Ryve straight away, every tap, both entries.
+      id: "ryve-claim-failure"
+- assertVisible:
+      id: "ryve-claim-qr-reveal"
+# Ryve not installed: Get Ryve ↗ on every tap, from both entries.
 - runFlow:
       when:
           visible:
-              id: "ryve-get"
+              id: "ryve-claim-get"
       commands:
           - evalScript: ${output.ryveBranch = "get"}
           - assertNotVisible:
-                id: "ryve-explainer"
+                id: "ryve-claim-open"
           - assertVisible:
                 text: "Get Ryve to claim your rewards"
           - assertVisible:
                 text: "Your station earns OAT rewards. You claim and keep them in Ryve, the Psiphon wallet. It’s free on Google Play and the App Store."
-          - assertVisible:
-                id: "ryve-get-primary"
           - tapOn:
-                id: "ryve-get-secondary"
+                id: "ryve-claim-close"
           - extendedWaitUntil:
                 notVisible:
-                    id: "ryve-get"
+                    id: "ryve-claim"
                 timeout: 10000
           - tapOn:
                 id: "nav-ryve"
           - extendedWaitUntil:
                 visible:
-                    id: "ryve-get"
+                    id: "ryve-claim-get"
                 timeout: 10000
-          - assertNotVisible:
-                id: "ryve-explainer"
-          - tapOn:
-                id: "ryve-get-close"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - back
           - extendedWaitUntil:
                 notVisible:
-                    id: "ryve-get"
+                    id: "ryve-claim"
                 timeout: 10000
           - tapOn:
                 id: "nav-settings"
@@ -110,46 +111,41 @@ tags:
                 id: "settings-rewards"
           - extendedWaitUntil:
                 visible:
-                    id: "ryve-get"
+                    id: "ryve-claim-get"
                 timeout: 10000
           - assertNotVisible:
-                id: "ryve-explainer"
+                id: "ryve-claim-open"
           - tapOn:
-                id: "ryve-get-secondary"
+                id: "ryve-claim-close"
           - extendedWaitUntil:
                 notVisible:
-                    id: "ryve-get"
+                    id: "ryve-claim"
                 timeout: 10000
           - assertVisible:
                 id: "settings-rewards"
-# Ryve installed: explainer on the first tap, then a direct handoff.
+# Ryve installed: Open in Ryve on every tap; the second hands over.
 - runFlow:
       when:
           visible:
-              id: "ryve-explainer"
+              id: "ryve-claim-open"
       commands:
-          - evalScript: ${output.ryveBranch = "explainer"}
+          - evalScript: ${output.ryveBranch = "open"}
           - assertNotVisible:
-                id: "ryve-get"
+                id: "ryve-claim-get"
           - assertVisible:
                 text: "Earn OAT rewards in Ryve"
           - assertVisible:
                 text: "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app."
           - tapOn:
-                id: "ryve-explainer-secondary"
+                id: "ryve-claim-close"
           - extendedWaitUntil:
                 notVisible:
-                    id: "ryve-explainer"
+                    id: "ryve-claim"
                 timeout: 10000
-          - extendedWaitUntil:
-                visible:
-                    id: "nav-ryve"
-                timeout: 10000
-          # Second tap, from Settings › Rewards (same owner and first-use
-          # flag, so this also covers the second entry): straight to Ryve,
-          # no modal. Handing off from a non-default route proves the round
-          # trip resumes Conduit's task: a crash or cold start lands on
-          # Home, where settings-title is absent.
+          # Second tap, from Settings › Rewards (same owner and modal).
+          # Handing off from a non-default route proves the round trip
+          # resumes Conduit's task: a crash or cold start lands on Home,
+          # where settings-title is absent.
           - tapOn:
                 id: "nav-settings"
           - extendedWaitUntil:
@@ -172,8 +168,15 @@ tags:
                 timeout: 10000
           - tapOn:
                 id: "settings-rewards"
-          # Conduit leaves the foreground: Ryve opened its Conduits screen
-          # (a modal would keep Conduit's nav on screen and time out here).
+          - extendedWaitUntil:
+                visible:
+                    id: "ryve-claim-open"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - tapOn:
+                id: "ryve-claim-open"
+          # Conduit leaves the foreground: Ryve opened its Conduits screen.
           - extendedWaitUntil:
                 notVisible:
                     id: "nav-ryve"
@@ -193,11 +196,11 @@ tags:
           - assertVisible:
                 id: "nav-ryve"
 # Exactly one branch ran (a tap with no modal fails here).
-- assertTrue: ${output.ryveBranch == "get" || output.ryveBranch == "explainer"}
+- assertTrue: ${output.ryveBranch == "get" || output.ryveBranch == "open"}
 # Whichever branch ran, Conduit is in front with no Ryve modal open.
 - extendedWaitUntil:
       visible:
           id: "nav-ryve"
       timeout: 30000
 - assertNotVisible:
-      id: "ryve-(explainer|get|failure)"
+      id: "ryve-claim"

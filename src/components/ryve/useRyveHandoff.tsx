@@ -24,23 +24,18 @@ import { Platform, type View } from "react-native";
 import { useConduitKeyPair } from "@/src/auth/hooks";
 import { isE2E } from "@/src/common/e2e";
 import { useModal } from "@/src/components/ModalStore";
-import { RyveClaimModalContent } from "@/src/components/RyveCallToAction";
 import {
     type ModalSourceRect,
     measureModalSource,
 } from "@/src/components/home/MorphModalPanel";
 import {
-    GetRyveModal,
-    RyveExplainerModal,
-    RyveFailureModal,
-    type RyveFailureReason,
+    RyveClaimModal,
+    type RyveModalState,
 } from "@/src/components/ryve/RyveHandoffModals";
 import {
-    type RyveFirstUseStore,
     localRyveClaim,
     planRyveClaim,
     ryveClaimBundlesEnabled,
-    ryveFirstUseStore,
 } from "@/src/components/ryve/ryveHandoff";
 import {
     type RyveClaimMaterial,
@@ -87,53 +82,37 @@ const systemLinking: RyveLinking = {
     openURL: openSystemURL,
 };
 
-/**
- * Runs `run` on the next frame: a follow-on modal opened after another one
- * closed is created once ModalStore has restored focus to the original
- * trigger, so web focus returns there again when the follow-on closes.
- */
-function nextFrame(run: () => void): void {
-    if (typeof requestAnimationFrame === "function")
-        requestAnimationFrame(() => run());
-    else setTimeout(run, 0);
-}
-
 export interface RyveHandoffOptions {
     /** Every hosted claim in the snapshot (`ConduitActions.hostedRyveClaims`). */
     readonly hostedClaims: readonly RyveClaimMaterial[];
     readonly platform?: string;
     readonly linking?: RyveLinking;
-    readonly firstUse?: RyveFirstUseStore;
     /** Claim bundle release gate (default `RYVE_CLAIM_BUNDLES_ENABLED`). */
     readonly bundles?: boolean;
 }
 
 /**
- * The one OAT / Settings › Rewards handoff owner (option C,
- * ), guided by fewest taps:
+ * The one OAT / Settings › Rewards handoff owner. Every tap opens the Ryve
+ * claim modal (`RyveClaimModal`, decision “Ryve claim modal
+ * restored”), morphing out of the tapped control, on Android and web:
  *
  * - The claim comes from one snapshot (`planRyveClaim`): every eligible
  *   station as a bundle (gate ON, the default) or one station (gate OFF,
- *   `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`). A failed
- *   plan (no local identity, malformed claim, more than 16 stations) shows
- *   a truthful failure; nothing is handed over.
- * - Android: `canOpenURL` first. Not installed → Get Ryve on every tap,
- *   the first included (the explainer is not shown or consumed). Installed:
- *   the first tap (`ryveExplainerSeen`, consumed when shown whatever
- *   follows) shows the explainer, Open Ryve then opens Ryve; later taps
- *   open Ryve's Conduits screen directly. A refused open → failure.
- * - Web/iOS (no install detection, no local identity): a claim opens one
- *   panel (Open in Ryve + QR + Get Ryve), titled with the explainer copy on
- *   the first tap (consuming it); no claim → Get Ryve (not consumed).
+ *   `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`).
+ * - Android: `canOpenURL` decides the primary action (installed → Open in
+ *   Ryve, else Get Ryve ↗); the claim QR is behind Reveal QR either way.
+ * - Web/iOS (no reliable install detection, no local identity): Open in
+ *   Ryve and Get Ryve ↗ with the QR; no hosted claim → Get Ryve only.
+ * - A failed plan (no local identity, malformed claim, more than 16
+ *   stations) is shown truthfully in the modal; nothing is handed over, and
+ *   Try again re-plans from a fresh snapshot.
  *
- * Leaving for Ryve or the store never changes the Conduit route, and no
- * modal is left open behind it.
+ * Leaving for Ryve or the store never changes the Conduit route.
  */
 export function useRyveHandoff({
     hostedClaims,
     platform = Platform.OS,
     linking = systemLinking,
-    firstUse = ryveFirstUseStore,
     bundles = ryveClaimBundlesEnabled(),
 }: RyveHandoffOptions): {
     readonly onOpenRyve: (sourceNode?: View | null) => void;
@@ -147,7 +126,6 @@ export function useRyveHandoff({
         name: conduitName.data,
         platform,
         linking,
-        firstUse,
         bundles,
         openModal,
     };
@@ -157,95 +135,69 @@ export function useRyveHandoff({
     });
     const busy = React.useRef(false);
 
+    /** Plans one tap from the latest snapshot. */
+    const plan = React.useCallback(async (): Promise<RyveModalState> => {
+        const current = latest.current;
+        const planned = planRyveClaim({
+            platform: current.platform,
+            localClaim: localRyveClaim(current.keyPair),
+            hostedClaims: current.hostedClaims,
+            stationName: current.name,
+            bundles: current.bundles,
+        });
+        switch (planned.kind) {
+            case "link":
+                return {
+                    kind: "claim",
+                    link: planned.link,
+                    installed:
+                        current.platform === "android"
+                            ? await current.linking.canOpenURL(planned.link)
+                            : null,
+                };
+            case "none":
+                return current.platform === "android"
+                    ? {
+                          kind: "failure",
+                          reason: { kind: "identity-unavailable" },
+                      }
+                    : { kind: "get" };
+            case "unavailable":
+                return {
+                    kind: "failure",
+                    reason: { kind: "identity-unavailable" },
+                };
+            case "invalid":
+                return { kind: "failure", reason: { kind: "invalid-claim" } };
+            case "too-many":
+                return {
+                    kind: "failure",
+                    reason: { kind: "too-many", count: planned.count },
+                };
+        }
+    }, []);
+
     const launch = React.useCallback(
         async (source: ModalSourceRect | null): Promise<void> => {
+            const initial = await plan();
             const current = latest.current;
-            const retry = () => nextFrame(() => void launch(null));
-            const fail = (reason: RyveFailureReason) =>
-                current.openModal(
-                    <RyveFailureModal
-                        source={source}
-                        reason={reason}
-                        onRetry={retry}
-                    />,
-                );
-            const openStore = async () => {
-                await current.linking.openURL(
-                    getRyveInstallUrl(current.platform),
-                );
-            };
-            const getRyve = () =>
-                current.openModal(
-                    <GetRyveModal source={source} openStore={openStore} />,
-                );
-            const plan = planRyveClaim({
-                platform: current.platform,
-                localClaim: localRyveClaim(current.keyPair),
-                hostedClaims: current.hostedClaims,
-                stationName: current.name,
-                bundles: current.bundles,
-            });
-            switch (plan.kind) {
-                case "link":
-                    break;
-                case "none":
-                    if (current.platform === "android")
-                        fail({ kind: "identity-unavailable" });
-                    else getRyve();
-                    return;
-                case "unavailable":
-                    fail({ kind: "identity-unavailable" });
-                    return;
-                case "invalid":
-                    fail({ kind: "invalid-claim" });
-                    return;
-                case "too-many":
-                    fail({ kind: "too-many", count: plan.count });
-                    return;
-            }
-            const { link } = plan;
-            if (current.platform !== "android") {
-                const first = !(await current.firstUse.hasSeen());
-                if (first) await current.firstUse.markSeen();
-                current.openModal(
-                    <RyveClaimModalContent
-                        link={link}
-                        source={source}
-                        firstUse={first}
-                        openLink={async (url) => {
-                            await current.linking.openURL(url);
-                        }}
-                        openStore={openStore}
-                    />,
-                );
-                return;
-            }
-            if (!(await current.linking.canOpenURL(link))) {
-                getRyve();
-                return;
-            }
-            const open = async () => {
-                try {
-                    await current.linking.openURL(link);
-                } catch {
-                    fail({ kind: "open-failed" });
-                }
-            };
-            if (!(await current.firstUse.hasSeen())) {
-                // Consumed when shown: Open Ryve, Not now, X, scrim, Escape
-                // and Back all leave it seen.
-                await current.firstUse.markSeen();
-                current.openModal(
-                    <RyveExplainerModal
-                        source={source}
-                        onOpenRyve={() => nextFrame(() => void open())}
-                    />,
-                );
-                return;
-            }
-            await open();
+            current.openModal(
+                <RyveClaimModal
+                    source={source}
+                    initial={initial}
+                    replan={plan}
+                    openLink={async (url) => {
+                        await latest.current.linking.openURL(url);
+                    }}
+                    openStore={async () => {
+                        await latest.current.linking.openURL(
+                            getRyveInstallUrl(latest.current.platform),
+                        );
+                    }}
+                />,
+            );
         },
-        [],
+        [plan],
     );
 
     const onOpenRyve = React.useCallback(

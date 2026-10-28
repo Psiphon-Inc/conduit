@@ -1655,10 +1655,6 @@
         "string": "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app.",
         "developer_comment": "Body of the first-tap Ryve explainer modal."
     },
-    "NOT_NOW_I18N": {
-        "string": "Not now",
-        "developer_comment": "Button that closes an optional prompt without doing anything."
-    },
     "RYVE_GET_TITLE_I18N": {
         "string": "Get Ryve to claim your rewards",
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."

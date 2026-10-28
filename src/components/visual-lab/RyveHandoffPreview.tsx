@@ -34,10 +34,7 @@ import {
     useModal,
 } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
-import {
-    createRyveFirstUseStore,
-    ryveClaimBundlesEnabled,
-} from "@/src/components/ryve/ryveHandoff";
+import { ryveClaimBundlesEnabled } from "@/src/components/ryve/ryveHandoff";
 import {
     type RyveLinking,
     useRyveHandoff,
@@ -64,9 +61,6 @@ import {
 
 /** Lab-only scenario id; rendered by VisualLabScreen outside the orb registry. */
 export const RYVE_HANDOFF_SCENARIO_ID = "ryve-handoff";
-
-/** Lab-scoped first-use flag (localStorage), so the app's own flag is untouched. */
-export const RYVE_LAB_FIRST_USE_KEY = "ryveExplainerSeen.lab";
 
 /** Fixture key pair from a fixed lab seed (never a real station key). */
 function fixtureKeyPair(seedByte: number) {
@@ -179,16 +173,11 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
         () => fixtureHostedClaims(params.hostedClaims),
         [params.hostedClaims],
     );
-    const firstUse = React.useMemo(
-        () => createRyveFirstUseStore(RYVE_LAB_FIRST_USE_KEY),
-        [],
-    );
     const { onOpenRyve } = useRyveHandoff({
         hostedClaims,
         bundles: params.bundles,
         platform: params.platform,
         linking,
-        firstUse,
     });
     const row = React.useRef<View>(null);
     return (

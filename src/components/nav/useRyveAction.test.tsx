@@ -23,8 +23,8 @@ test("OAT and Settings › Rewards share the one handoff owner with the snapshot
     await act(async () => {
         create(<Probe />);
     });
-    // Platform, system linking, the persisted first-use flag and the claim
-    // bundle gate are the owner's defaults (behaviour: ryve/useRyveHandoff.test, :
+    // Platform, system linking and the claim bundle gate are the owner's
+    // defaults (behaviour: ryve/useRyveHandoff.test, :
     // ryve/ryveIdentity.g7.test).
     expect(mockHandoff).toHaveBeenCalledWith({ hostedClaims: [mockClaim] });
     expect(action?.onOpenRyve).toBe(mockOpen);

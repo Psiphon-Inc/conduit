@@ -17,7 +17,6 @@
  *
  */
 import { ed25519 } from "@noble/curves/ed25519";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { base64nopad, base64url } from "@scure/base";
 
 import {
@@ -31,13 +30,6 @@ import {
     resolvePreferredRyveName,
 } from "@/src/components/ryveClaim";
 import { RYVE_CLAIM_DEEP_LINK } from "@/src/constants";
-
-/**
- * Persisted per device (AsyncStorage) / per browser (localStorage on web):
- * set when the option C explainer is first shown — on Android only
- * once Ryve is installed — whatever the person then chooses.
- */
-export const RYVE_EXPLAINER_SEEN_STORAGE_KEY = "ryveExplainerSeen";
 
 /**
  * Release gate for Ryve claim bundles (wire version 2,
@@ -63,40 +55,6 @@ export const RYVE_CLAIM_BUNDLE_MAX_STATIONS = 16;
 
 /** Where a claimed station runs (display only in Ryve). */
 export type RyveClaimSource = "local" | "hosted";
-
-/** Explainer first-use flag; injectable so the lab and tests use their own. */
-export interface RyveFirstUseStore {
-    readonly hasSeen: () => Promise<boolean>;
-    readonly markSeen: () => Promise<void>;
-}
-
-/**
- * AsyncStorage-backed first-use flag. A failed read shows the explainer
- * (harmless, truthful); a failed write may show it once more.
- */
-export function createRyveFirstUseStore(
-    key: string = RYVE_EXPLAINER_SEEN_STORAGE_KEY,
-    storage: Pick<typeof AsyncStorage, "getItem" | "setItem"> = AsyncStorage,
-): RyveFirstUseStore {
-    return {
-        hasSeen: async () => {
-            try {
-                return (await storage.getItem(key)) === "1";
-            } catch {
-                return false;
-            }
-        },
-        markSeen: async () => {
-            try {
-                await storage.setItem(key, "1");
-            } catch {
-                // Not persisted: the explainer may show again next time.
-            }
-        },
-    };
-}
-
-export const ryveFirstUseStore = createRyveFirstUseStore();
 
 /** Every hosted conduit's Ryve claim in one snapshot, in snapshot order. */
 export function selectHostedRyveClaims(

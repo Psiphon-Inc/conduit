@@ -17,14 +17,11 @@
  *
  */
 import { ed25519 } from "@noble/curves/ed25519";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { base64nopad } from "@scure/base";
 
 import {
     RYVE_CLAIM_BUNDLES_ENABLED,
-    RYVE_EXPLAINER_SEEN_STORAGE_KEY,
     buildRyveClaimBundleLink,
-    createRyveFirstUseStore,
     localRyveClaim,
     planRyveClaim,
     ryveNickname,
@@ -45,8 +42,6 @@ const KEY_1 =
     "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgKBOXcOqH0XX1ajVGbDTH7My42KkbTuN6Jd9g9bj8mzlA";
 const SPEC_LINK =
     "network.ryve.app://(app)/conduits?claim=eyJ2ZXJzaW9uIjoyLCJkYXRhIjp7InN0YXRpb25zIjpbeyJzb3VyY2UiOiJsb2NhbCIsImtleSI6IkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUdLaU9QZGRBbnhsZjFTMnkwOHVsMXl5bWNKdngyVUVodnpkSWdCdEE5dlhBIiwibmFtZSI6IlRlc3QgcGhvbmUifSx7InNvdXJjZSI6Imhvc3RlZCIsImtleSI6IkFnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0tCT1hjT3FIMFhYMWFqVkdiRFRIN015NDJLa2JUdU42SmQ5ZzliajhtemxBIiwibmFtZSI6IlRlc3QgaG9zdGVkIn1dfX0=";
-
-afterEach(() => AsyncStorage.clear());
 
 test("the spec fixture keys reproduce", () => {
     expect(fixtureKey(0x01)).toBe(KEY_0);
@@ -281,14 +276,4 @@ test("hosted claims are every conduit carrying one, in snapshot order", () => {
         selectHostedRyveClaims([{}, { ryve_claim: a }, { ryve_claim: b }]),
     ).toEqual([a, b]);
     expect(selectHostedRyveClaims([{}])).toEqual([]);
-});
-
-test("first use persists one flag per device/browser", async () => {
-    const store = createRyveFirstUseStore();
-    expect(await store.hasSeen()).toBe(false);
-    await store.markSeen();
-    expect(await AsyncStorage.getItem(RYVE_EXPLAINER_SEEN_STORAGE_KEY)).toBe(
-        "1",
-    );
-    expect(await createRyveFirstUseStore().hasSeen()).toBe(true);
 });
