@@ -1,7 +1,7 @@
 # Reusable subflow (, Android): on Home, make sure the This Device card is
 # expanded and its Station settings disclosure is open, then scroll Home to
 # its end so the Quiet hours row (`home-quiet-hours`) is the last row, just
-# above the bottom Home card.
+# above the floating nav (the Home card leads the feed, above the cards).
 #
 # Same steps as local/quiet-hours.yaml step 1: the This Device card starts
 # expanded on a fresh start (`useSingleOpenStationCard`) and tapping its

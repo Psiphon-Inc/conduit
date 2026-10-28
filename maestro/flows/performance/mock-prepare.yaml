@@ -11,8 +11,9 @@ appId: ca.psiphon.conduit.perf
       visible:
           id: "orb-primary"
       timeout: 180000
-# Since only the LIVE/OFF switch starts the station (an orb tap focuses
-# its card). The perf mock flips to RUNNING synchronously and starts its
+# The LIVE/OFF switch starts the station deterministically (the off main
+# orb and “Tap to turn on” also start it since the 2026-10-28 decision; once
+# live, an orb tap focuses its card, as mock-interaction measures). The perf mock flips to RUNNING synchronously and starts its
 # deterministic seven-light workload before this tap completes. Do not wait on
 # the hidden E2E state marker here: perf builds deliberately render it nearly
 # transparent.

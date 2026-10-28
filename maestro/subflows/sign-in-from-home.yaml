@@ -6,8 +6,9 @@
 # system Google chooser; the E2E email/code fields render only on the
 # hosted-setup screen (src/components/HostedSetupSections.tsx), reached from
 # Home's `hosted-cta`: the “Set up Conduit Cloud” card on a fresh install,
-# or the “Sign in to Conduit Cloud” card after a sign-out. `hosted-cta` is
-# disabled while the hosted status loads, so wait for it to enable.
+# or the “Sign in to Conduit Cloud” card after a sign-out. That card leads
+# Home's feed (top slot), so Home is scrolled to its top first. `hosted-cta`
+# is disabled while the hosted status loads, so wait for it to enable.
 #
 # Call it from Home or a Settings sub-page (e.g. Personal Pairing): `nav-home`
 # replaces either with the Home root. Not from hosted-setup, which hides the
@@ -22,6 +23,7 @@ appId: ca.psiphon.conduit
       file: go-to.yaml
       env:
           DEST: home
+- runFlow: scroll-home-to-top.yaml
 - extendedWaitUntil:
       visible:
           id: "hosted-cta"

@@ -1,9 +1,12 @@
 # Flow: local/toggle
-# Android e2e-mock only. Deterministically flips the mock proxy through the
-# Home header LIVE/OFF switch (optimistic, no confirmation) — the only toggle
-# since — then checks that tapping the This Device orb focuses its card
-# (collapsed card expands) without starting the station or opening a modal.
-# Does not require hosted personal-pairing setup.
+# Android e2e-mock only. Deterministically flips the mock proxy with every
+# Home start control (This Device decision, user 2026-10-28) — the header
+# LIVE/OFF switch (optimistic, no confirmation), the This Device card's “Tap
+# to turn on” (in place of the count while off) and the off main orb — and
+# stops it with the switch, the only stop control. Then, live, checks that
+# tapping the main orb focuses its card (collapsed card expands) without
+# stopping the station or opening a modal. Does not require hosted
+# personal-pairing setup.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -18,6 +21,7 @@ tags:
       visible:
           id: "home-station-switch"
       timeout: 60000
+# --- 1. Header switch: on, off ---------------------------------------------------
 - tapOn:
       id: "home-station-switch"
 - extendedWaitUntil:
@@ -30,9 +34,49 @@ tags:
       notVisible:
           id: "conduit-running"
       timeout: 60000
-# Orb tap → card focus. This Device starts expanded; collapse it first.
+# --- 2. “Tap to turn on” on the This Device card ---------------------------------
+# The card follows the Home card in the feed; on a fresh start it is open and
+# on screen at scroll 0.
+- extendedWaitUntil:
+      visible:
+          id: "home-this-device-turn-on"
+      timeout: 30000
 - tapOn:
-      id: "home-card-this-device-toggle"
+      id: "home-this-device-turn-on"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- assertNotVisible:
+      id: "home-this-device-turn-on"
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
+# --- 3. The off main orb turns the station on ------------------------------------
+- extendedWaitUntil:
+      visible:
+          id: "home-this-device-turn-on"
+      timeout: 30000
+- tapOn:
+      id: "orb-primary"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- assertNotVisible:
+      id: "local-modal-turnoff"
+# --- 4. Live: orb tap → card focus, no toggle ------------------------------------
+# This Device is open; collapse it first.
+- runFlow:
+      when:
+          visible:
+              id: "home-card-this-device-body"
+      commands:
+          - tapOn:
+                id: "home-card-this-device-toggle"
 - extendedWaitUntil:
       notVisible:
           id: "home-card-this-device-body"
@@ -43,8 +87,8 @@ tags:
       visible:
           id: "home-card-this-device-body"
       timeout: 10000
-# The orb neither starts the station nor opens the retired local modal.
-- assertNotVisible:
+# The live orb neither stops the station nor opens the retired local modal.
+- assertVisible:
       id: "conduit-running"
 - assertNotVisible:
       id: "local-modal-turnoff"

@@ -120,6 +120,8 @@ tags:
       file: ../../subflows/go-to.yaml
       env:
           DEST: home
+# The Home card leads the feed: back to the top of Home first.
+- runFlow: ../../subflows/scroll-home-to-top.yaml
 - extendedWaitUntil:
       visible:
           id: "hosted-cta"

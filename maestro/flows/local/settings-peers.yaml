@@ -16,8 +16,10 @@
 # (`useSingleOpenStationCard`); tapping its header would collapse it. The flow
 # only taps the header when the card body is absent. All scrolling uses
 # left-margin swipes (`swipe-to-end.yaml`) so a swipe never starts on a
-# slider, and Home rows are tapped only after scrolling to the end, where
-# Home's content clears the bottom Home card ("Set up Conduit Cloud").
+# slider, and Home rows are tapped after scrolling to the end, where they
+# sit clear of the floating nav. (The Home card — "Set up Conduit Cloud" —
+# leads Home's feed above the station cards since the Home feed decision,
+# user 2026-10-28, so it never covers a row.)
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -47,7 +49,7 @@ tags:
                 timeout: 10000
           - runFlow: ../../subflows/swipe-to-end.yaml
 # Open Station settings unless it is already open (fresh state: closed, and
-# its toggle is the card's last row, just above the Home card).
+# its toggle is the card's last row, above the nav at the end of the scroll).
 - runFlow:
       when:
           notVisible:
