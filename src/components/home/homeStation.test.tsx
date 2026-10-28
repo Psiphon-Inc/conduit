@@ -267,6 +267,8 @@ test("This Device off: “Tap to turn on” replaces the count, turns the statio
     expect(texts(renderer)).not.toContain("/ 7");
     // Sibling of the disclosure toggle, never inside it.
     const toggle = pressable(renderer, "home-card-this-device-toggle");
+    // Off: the toggle says so instead of announcing “0 of 7 connected”.
+    expect(toggle.props.accessibilityLabel).toBe("This Device: off");
     expect(
         toggle.findAll(
             (node) => node.props.testID === "home-this-device-turn-on",
@@ -290,6 +292,10 @@ test("This Device off: “Tap to turn on” replaces the count, turns the statio
         ),
     ).toHaveLength(0);
     expect(texts(renderer)).toEqual(expect.arrayContaining(["0", "/ 7"]));
+    expect(
+        pressable(renderer, "home-card-this-device-toggle").props
+            .accessibilityLabel,
+    ).toBe("This Device: 0 of 7 connected");
     await act(async () => renderer?.unmount());
 });
 

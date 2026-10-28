@@ -72,14 +72,19 @@ export function ThisDeviceCard({
             title={t("HOME_THIS_DEVICE_I18N.string")}
             expanded={expanded}
             onToggle={onToggle}
-            accessibilityLabel={t(
-                "HOME_STATION_CARD_ACCESSIBILITY_I18N.string",
-                {
-                    station: t("HOME_THIS_DEVICE_I18N.string"),
-                    connected: countText,
-                    cap: total.cap,
-                },
-            )}
+            // Off, the count is replaced by “Tap to turn on”, so the toggle
+            // says the station is off instead of “0 of n connected”.
+            accessibilityLabel={
+                onTurnOn
+                    ? t("HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N.string", {
+                          station: t("HOME_THIS_DEVICE_I18N.string"),
+                      })
+                    : t("HOME_STATION_CARD_ACCESSIBILITY_I18N.string", {
+                          station: t("HOME_THIS_DEVICE_I18N.string"),
+                          connected: countText,
+                          cap: total.cap,
+                      })
+            }
             action={
                 onTurnOn ? (
                     <StationCardAction

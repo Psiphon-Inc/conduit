@@ -1342,5 +1342,8 @@
     },
     "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
         "string": "Ŧħīīş ƈŀȧȧīīḿ īīş ŧǿǿǿǿ ŀǿǿƞɠ ƒǿǿř ȧȧ ɊŘ ƈǿǿḓḗḗ. Īīƞşŧȧȧŀŀ Řẏṽḗḗ ǿǿƞ ŧħīīş ƥħǿǿƞḗḗ ŧǿǿ ƈŀȧȧīīḿ īīŧ."
+    },
+    "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: ǿǿƒƒ"
     }
 }

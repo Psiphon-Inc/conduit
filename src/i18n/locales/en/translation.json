@@ -1722,5 +1722,9 @@
     "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
         "string": "This claim is too long for a QR code. Install Ryve on this phone to claim it.",
         "developer_comment": "Shown instead of the Ryve claim QR code on an Android phone without the Ryve app when the claim (for example several stations) does not fit in a QR code. The person needs to install Ryve on this phone to claim."
+    },
+    "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: off",
+        "developer_comment": "Screen reader label for the Home This Device card header (it opens and closes the card) while the station is off. {{station}} is the card name. The separate Tap to turn on button starts the station."
     }
 }
