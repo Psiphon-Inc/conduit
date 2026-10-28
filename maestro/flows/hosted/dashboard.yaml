@@ -2,8 +2,9 @@
 # Dashboard v1: connected station selector, Live/48h/7d/30d windows
 # (Live keeps the pre-2.6 `dash-window-5m` ID) and the Connected/Data chart
 # selector. An owned Cloud station shows the Data card (chart, or the Cloud
-# no-data message) and, with real history, YOUR CONDUITS with each conduit's
-# Identicon badge.
+# no-data message) and, with real history, YOUR CONDUITS: one row per Conduit
+# ID (Personal and Public merged; a purchase deploys two Cloud conduits), each
+# with its Identicon badge.
 appId: ca.psiphon.conduit
 tags:
     - hosted
@@ -49,6 +50,10 @@ tags:
           - assertVisible:
                 id: "dash-your-conduits"
           - assertVisible:
-                id: "dash-conduit-personal-identicon"
+                id: "dash-conduit-hosted-1-identicon"
           - assertVisible:
-                id: "dash-conduit-public-identicon"
+                id: "dash-conduit-hosted-2-identicon"
+          - assertNotVisible:
+                id: "dash-conduit-personal"
+          - assertNotVisible:
+                id: "dash-conduit-public"
