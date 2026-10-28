@@ -6,6 +6,7 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 import { AppBottomNav } from "@/src/components/AppBottomNav";
 import { ModalProvider, useModal } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
+import { registerNavigationLeaveGuard } from "@/src/components/quietHours/navigationLeaveGuard";
 import {
     NavigationClearanceProvider,
     useNavigationClearance,
@@ -328,6 +329,73 @@ test("Android Back on a tab root: Dashboard/Settings return to Home, Home exits;
         await act(async () => renderer?.unmount());
         listen.mockRestore();
         exit.mockRestore();
+        idle.mockRestore();
+        mockStack.splice(0, mockStack.length, "/");
+    }
+});
+
+test("a registered leave guard holds tab taps before the stack changes; leaving replays the tap", async () => {
+    const idle = jest
+        .spyOn(InteractionManager, "runAfterInteractions")
+        .mockReturnValue({
+            cancel: () => {},
+            then: jest.fn(),
+            done: jest.fn(),
+        });
+    const tree = () => (
+        <SafeAreaInsetsContext.Provider
+            value={{ top: 0, bottom: 24, left: 0, right: 0 }}
+        >
+            <NavigationClearanceProvider>
+                <ModalProvider>
+                    <NavigationScrollProvider>
+                        <AppBottomNav />
+                    </NavigationScrollProvider>
+                </ModalProvider>
+            </NavigationClearanceProvider>
+        </SafeAreaInsetsContext.Provider>
+    );
+    const held: (() => void)[] = [];
+    let unregister = () => {};
+    let renderer!: ReactTestRenderer;
+    const select = async (tab: string) => {
+        await act(async () =>
+            renderer.root.findByType(FloatingBottomNav).props.onSelectTab(tab),
+        );
+        await act(async () => renderer.update(tree()));
+    };
+    try {
+        // Quiet hours (a Settings sub-page) with staged changes.
+        mockStack.splice(0, mockStack.length, "/", "/settings", "/quiet-hours");
+        jest.clearAllMocks();
+        await act(async () => {
+            renderer = create(tree());
+        });
+        unregister = registerNavigationLeaveGuard((proceed) =>
+            held.push(proceed),
+        );
+        // Another tab: nothing moves while the user decides (Keep editing
+        // simply never proceeds).
+        await select("dashboard");
+        expect(held).toHaveLength(1);
+        expect(mockStack).toEqual(["/", "/settings", "/quiet-hours"]);
+        expect(mockRouter.dismissAll).not.toHaveBeenCalled();
+        expect(mockRouter.push).not.toHaveBeenCalled();
+        expect(mockImpact).not.toHaveBeenCalled();
+        // The active tab on its sub-page is held too.
+        await select("settings");
+        expect(held).toHaveLength(2);
+        expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+        // Discard: the guard lifts itself, then the held tap runs as usual.
+        unregister();
+        await act(async () => held[0]());
+        await act(async () => renderer.update(tree()));
+        expect(mockStack).toEqual(["/", "/hosted-dashboard"]);
+        expect(mockImpact).toHaveBeenCalledWith("light");
+        expect(held).toHaveLength(2);
+    } finally {
+        unregister();
+        await act(async () => renderer?.unmount());
         idle.mockRestore();
         mockStack.splice(0, mockStack.length, "/");
     }

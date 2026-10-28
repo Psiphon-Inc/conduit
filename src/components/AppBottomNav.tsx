@@ -37,6 +37,7 @@ import {
     planTabSwitch,
 } from "@/src/components/nav/navigationPolicy";
 import { useRyveAction } from "@/src/components/nav/useRyveAction";
+import { holdNavigationLeave } from "@/src/components/quietHours/navigationLeaveGuard";
 import { usePublishNavigationClearance } from "@/src/layout/NavigationClearance";
 import { useNavigationMemory } from "@/src/layout/NavigationScroll";
 
@@ -166,7 +167,10 @@ export function AppBottomNav() {
                 activeTab={activeTab}
                 onOpenRyve={onOpenRyve}
                 onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-                onSelectTab={(tab) => {
+                onSelectTab={function selectTab(tab: NavigationTab) {
+                    // Unapplied changes (Quiet hours) ask first; the tap
+                    // replays only if the user leaves.
+                    if (holdNavigationLeave(() => selectTab(tab))) return;
                     if (tab === activeTab) {
                         // Familiar tab bars: on a sub-page pop back to the
                         // tab's root; at the root scroll to top.

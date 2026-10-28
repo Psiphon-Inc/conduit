@@ -8,6 +8,7 @@ import {
 import React from "react";
 
 import { useQuietHoursDiscardConfirmation } from "@/src/components/quietHours/QuietHoursDiscardConfirm";
+import { registerNavigationLeaveGuard } from "@/src/components/quietHours/navigationLeaveGuard";
 
 /** The parts of the app stack's navigation state the leave planners read. */
 export interface QuietHoursStackState {
@@ -34,12 +35,13 @@ function stackReset(
 
 /**
  * Discard chosen: the action that completes the prevented leave. Usually the
- * prevented action itself (Back row, Android Back, a tab tap that only pops).
- * A tab switch to another tab is `dismissAll` (prevented) followed by a push
- * that still lands above this page (`AppBottomNav`/`planTabSwitch`), so
- * when routes sit above the page the stack is reset to what the switch
- * meant: the prevented pop applied beneath (`POP_TO_TOP` → the first route;
- * anything else → the routes below this page) plus the routes pushed since.
+ * prevented action itself (Back row, Android Back). Fallback for multi-step
+ * navigation that is not held first (bottom-nav tab taps are, through
+ * `holdNavigationLeave`): a pop (prevented) followed by a push that still
+ * lands above this page, e.g. `planTabSwitch`'s `dismissAll` + push. When
+ * routes sit above the page the stack is reset to what was meant: the
+ * prevented pop applied beneath (`POP_TO_TOP` → the first route; anything
+ * else → the routes below this page) plus the routes pushed since.
  */
 export function planQuietHoursDiscard(
     state: QuietHoursStackState | undefined,
@@ -68,38 +70,68 @@ export function planQuietHoursKeepEditing(
     return stackReset(state, state.routes.slice(0, at + 1));
 }
 
+/** After a completed leave, how long until a page still in the stack re-arms. */
+export const QUIET_HOURS_LEAVE_REARM_MS = 1000;
+
 /**
- * While `staged`, leaving the Quiet hours route (back row, Android Back, a
- * tab tap — anything that removes it) asks “Discard changes?” first
- * (`usePreventRemove`). Discard lifts the guard, then completes the leave
- * (`planQuietHoursDiscard`); Keep editing stays (`planQuietHoursKeepEditing`).
- * Unstaged pages leave normally.
+ * While `staged`, leaving the Quiet hours route asks “Discard changes?”
+ * first: route removals (back row, Android Back) through `usePreventRemove`,
+ * and bottom-navigation tab taps through `registerNavigationLeaveGuard`
+ * before the tab switch touches the stack. Discard lifts both guards, then
+ * completes the leave (the prevented action, `planQuietHoursDiscard`, or the
+ * held tab switch); Keep editing stays (`planQuietHoursKeepEditing` returns
+ * to the page if something was pushed above it). Unstaged pages leave
+ * normally. If the page is still in the stack shortly after a Discard (the
+ * leave did not happen), the guard re-arms.
  */
 export function useQuietHoursLeaveGuard(staged: boolean): void {
     const navigation = useNavigation();
     const { key: routeKey } = useRoute();
     const { confirmDiscard } = useQuietHoursDiscardConfirmation();
-    const [leaving, setLeaving] = React.useState<NavigationAction | null>(null);
+    const [leaving, setLeaving] = React.useState<{
+        readonly run: () => void;
+    } | null>(null);
+    const guarded = staged && leaving === null;
     const stackState = (): QuietHoursStackState | undefined =>
         navigation.getState();
-    usePreventRemove(staged && leaving === null, ({ data }) => {
+    usePreventRemove(guarded, ({ data }) => {
         confirmDiscard({
-            onDiscard: () => setLeaving(data.action),
+            onDiscard: () =>
+                setLeaving({
+                    run: () =>
+                        navigation.dispatch(
+                            planQuietHoursDiscard(
+                                stackState(),
+                                routeKey,
+                                data.action,
+                            ),
+                        ),
+                }),
             onKeepEditing: () => {
                 const back = planQuietHoursKeepEditing(stackState(), routeKey);
                 if (back) navigation.dispatch(back);
             },
         });
     });
-    // Dispatch once the guard is lifted (usePreventRemove reads the latest
-    // render), so the completing action is not prevented again.
+    React.useEffect(() => {
+        if (!guarded) return;
+        return registerNavigationLeaveGuard((proceed) =>
+            confirmDiscard({
+                onDiscard: () => setLeaving({ run: proceed }),
+                onKeepEditing: () => {},
+            }),
+        );
+    }, [confirmDiscard, guarded]);
+    // Run once both guards are lifted (this render's effects unregistered
+    // the tab guard; usePreventRemove reads the latest render), so the
+    // completing navigation is not held again.
     React.useEffect(() => {
         if (leaving === null) return;
-        navigation.dispatch(
-            planQuietHoursDiscard(stackState(), routeKey, leaving),
-        );
-        // Removed: this unmounts. Still in the stack (a stale action): re-arm.
-        if (stackState()?.routes.some((route) => route.key === routeKey))
-            setLeaving(null);
+        leaving.run();
+        const rearm = setTimeout(() => {
+            if (stackState()?.routes.some((route) => route.key === routeKey))
+                setLeaving(null);
+        }, QUIET_HOURS_LEAVE_REARM_MS);
+        return () => clearTimeout(rearm);
     }, [leaving]);
 }

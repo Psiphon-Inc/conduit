@@ -2,6 +2,7 @@ import { Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import { holdNavigationLeave } from "@/src/components/quietHours/navigationLeaveGuard";
 import {
     type QuietHoursStackState,
     planQuietHoursDiscard,
@@ -228,5 +229,42 @@ describe("useQuietHoursLeaveGuard", () => {
         } finally {
             await h.unmount();
         }
+    });
+
+    test("tab taps are held through the registry while staged; Discard lifts both guards, then replays the tap", async () => {
+        navigation.state = stack("index", "settings", "qh");
+        const h = await mount(false);
+        const proceed = jest.fn();
+        try {
+            // Nothing staged: tab taps are not held.
+            expect(holdNavigationLeave(proceed)).toBe(false);
+            await h.rerender(true);
+            await act(async () => {
+                expect(holdNavigationLeave(proceed)).toBe(true);
+            });
+            expect(h.dialogShown()).toBe(true);
+            await h.press("quiet-hours-keep-editing");
+            expect(proceed).not.toHaveBeenCalled();
+            expect(navigation.dispatch).not.toHaveBeenCalled();
+
+            let state: { prevent: boolean; held: boolean } | undefined;
+            proceed.mockImplementationOnce(() => {
+                state = {
+                    prevent: h.latest()[0],
+                    held: holdNavigationLeave(() => {}),
+                };
+            });
+            await act(async () => {
+                holdNavigationLeave(proceed);
+            });
+            await h.press("quiet-hours-discard");
+            expect(proceed).toHaveBeenCalledTimes(1);
+            expect(state).toEqual({ prevent: false, held: false });
+            expect(navigation.dispatch).not.toHaveBeenCalled();
+        } finally {
+            await h.unmount();
+        }
+        // Unmounted: nothing holds tab taps any more.
+        expect(holdNavigationLeave(proceed)).toBe(false);
     });
 });
