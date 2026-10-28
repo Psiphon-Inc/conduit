@@ -10,6 +10,7 @@ import {
     labUrl,
     measureTextApca,
     packageEvidenceRoot,
+    summarizeApca,
 } from "./lib.mjs";
 
 // Settings (, S12). Real web routes /settings,
@@ -21,14 +22,19 @@ import {
 // verify-quiet-hours.mjs). Evidence:
 // CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p4c/web)/settings.
 const output = ensureDir(join(packageEvidenceRoot("p4c"), "settings"));
-const WIDTHS = [320, 390, 1280];
+// : 1440 proves the 600 clamp at the widest acceptance width.
+const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [] };
+// `apcaMin`: lowest Lc per measured state (labels carry skin and width).
+const report = { apca: [], apcaMin: [], geometry: [], states: [] };
 const NAME_KEY = "conduitName";
 
 async function apca(page, rootSelector, label) {
-    const entries = await measureTextApca(page, rootSelector);
+    const entries = await measureTextApca(page, rootSelector, {
+        occluders: ['[data-testid="floating-bottom-nav"]'],
+    });
     assert(entries.length > 0, `${label}: no text measured`);
+    report.apcaMin.push({ state: label, ...summarizeApca(entries) });
     for (const entry of entries) {
         report.apca.push({ state: label, ...entry });
         assert.equal(entry.alpha, 1, `${label}: opaque text (${entry.text})`);
@@ -346,30 +352,48 @@ try {
         "PASS: Station name focus, back/Escape/browser back/tab leave/pagehide save, no keystroke or background save, max 32, invalid kept, clear → fallback",
     );
 
-    // --- Appearance page geometry/APCA (behaviour: verify-skins.mjs) ------
+    // --- Appearance and Station name geometry/APCA at every width ---------
+    // (behaviour: verify-skins.mjs and the Station name block above).
     for (const skin of SKINS) {
-        const { context, page, errors } = await newPage(browser, {
-            width: 390,
-            skin,
-        });
-        await page.goto(new URL("/appearance", BASE_URL).toString());
-        await page.getByTestId("appearance-options").waitFor({
-            timeout: 120000,
-        });
-        for (const id of ["current", "classic-dark", "match-system"]) {
-            const box = await rowBox(page, `appearance-${id}`);
-            assert(Math.abs(box.height - 56) <= 1, `${skin}: ${id} 56 tall`);
+        for (const width of WIDTHS) {
+            const tag = `${skin}-${width}`;
+            const { context, page, errors } = await newPage(browser, {
+                width,
+                skin,
+            });
+            await page.goto(new URL("/appearance", BASE_URL).toString());
+            await page.getByTestId("appearance-options").waitFor({
+                timeout: 120000,
+            });
+            for (const id of ["current", "classic-dark", "match-system"]) {
+                const box = await rowBox(page, `appearance-${id}`);
+                assert(Math.abs(box.height - 56) <= 1, `${tag}: ${id} 56 tall`);
+            }
+            await apca(
+                page,
+                '[data-testid="appearance-page"]',
+                `appearance-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `appearance-${tag}.png`),
+            });
+            await page.goto(new URL("/station-name", BASE_URL).toString());
+            await page.getByTestId("station-name-input").waitFor({
+                timeout: 120000,
+            });
+            await apca(
+                page,
+                '[data-testid="station-name-page"]',
+                `station-name-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `station-name-${tag}.png`),
+            });
+            assert.deepEqual(errors, []);
+            await context.close();
         }
-        await apca(
-            page,
-            '[data-testid="appearance-page"]',
-            `appearance-${skin}`,
-        );
-        await page.screenshot({ path: join(output, `appearance-${skin}.png`) });
-        assert.deepEqual(errors, []);
-        await context.close();
     }
-    console.log("PASS: Appearance page rows and APCA");
+    console.log("PASS: Appearance page rows and APCA; Station name APCA");
 
     // --- S12 diagnostics (lab: Android composition, fixture results) ------
     for (const skin of SKINS) {

@@ -126,17 +126,42 @@ export function apcaLc(text, background) {
 }
 
 /**
+ * PRD APCA thresholds (open item 4): Lc 75 for body/small text, 45 for
+ * titles 24px and larger, 30 for disabled text (a disabled control or text
+ * inside one).
+ */
+export function apcaRequirement({ fontSize, disabled = false }) {
+    if (disabled) return 30;
+    return fontSize >= 24 ? 45 : 75;
+}
+
+/**
  * APCA for every visible text element under `rootSelector`: the computed
  * text colour against the median of its composited background pixels with
  * the text hidden. Returns entries `{text, fontSize, color, background, lc,
- * required, opacity, alpha}`; callers assert (Lc ≥ 75 below 24px, else 45).
+ * required, opacity, alpha, disabled}`; callers assert `lc ≥ required`
+ * (`apcaRequirement`: 75 below 24px, 45 at 24px+, 30 when disabled).
+ *
+ * `options.occluders` lists selectors of pinned overlays (the floating nav,
+ * Home cards): text outside them that currently sits beneath one is skipped,
+ * because its sampled background would be the overlay, not its own.
+ * `options.exclude` skips text inside matching elements (measured
+ * separately). `options.unclippedOnly` skips text partly scrolled out of a
+ * clipping ancestor or the viewport, whose clip would sample neighbours;
+ * callers that sweep the scroll range measure it at another position.
  */
-export async function measureTextApca(page, rootSelector) {
+export async function measureTextApca(page, rootSelector, options = {}) {
     const { PNG } = await import("pngjs");
+    const filters = {
+        occluders: options.occluders ?? [],
+        exclude: options.exclude ?? [],
+        unclippedOnly: options.unclippedOnly ?? false,
+    };
     const handles = await page.$$(`${rootSelector} [dir="auto"]`);
     const results = [];
     for (const handle of handles) {
-        const info = await handle.evaluate((element) => {
+        const info = await handle.evaluate((element, filters) => {
+            const occluderSelectors = filters.occluders;
             const own = Array.from(element.childNodes)
                 .filter((node) => node.nodeType === Node.TEXT_NODE)
                 .map((node) => node.textContent)
@@ -147,6 +172,52 @@ export async function measureTextApca(page, rootSelector) {
             let opacity = 1;
             for (let node = element; node; node = node.parentElement)
                 opacity *= Number(getComputedStyle(node).opacity);
+            const disabled = Boolean(
+                element.closest(
+                    '[aria-disabled="true"], button:disabled, input:disabled',
+                ),
+            );
+            let occluded = false;
+            for (const selector of occluderSelectors) {
+                for (const overlay of document.querySelectorAll(selector)) {
+                    if (overlay.contains(element) || !overlay.checkVisibility())
+                        continue;
+                    const box = overlay.getBoundingClientRect();
+                    if (
+                        rect.bottom > box.top + 0.5 &&
+                        rect.top < box.bottom - 0.5 &&
+                        rect.right > box.left + 0.5 &&
+                        rect.left < box.right - 0.5
+                    )
+                        occluded = true;
+                }
+            }
+            const excluded = filters.exclude.some((selector) =>
+                element.closest(selector),
+            );
+            let clipped =
+                rect.top < -0.5 ||
+                rect.bottom > window.innerHeight + 0.5 ||
+                rect.left < -0.5 ||
+                rect.right > window.innerWidth + 0.5;
+            for (
+                let node = element.parentElement;
+                filters.unclippedOnly && node && !clipped;
+                node = node.parentElement
+            ) {
+                const overflow = getComputedStyle(node);
+                if (
+                    overflow.overflowY === "visible" &&
+                    overflow.overflowX === "visible"
+                )
+                    continue;
+                const box = node.getBoundingClientRect();
+                clipped =
+                    rect.top < box.top - 0.5 ||
+                    rect.bottom > box.bottom + 0.5 ||
+                    rect.left < box.left - 0.5 ||
+                    rect.right > box.right + 0.5;
+            }
             return {
                 text: own,
                 color: style.color,
@@ -164,9 +235,12 @@ export async function measureTextApca(page, rootSelector) {
                     height: rect.height,
                 },
                 opacity,
+                disabled,
+                occluded,
+                skip: excluded || (filters.unclippedOnly && clipped),
             };
-        });
-        if (!info.text || !info.visible) continue;
+        }, filters);
+        if (!info.text || !info.visible || info.occluded || info.skip) continue;
         const match = /rgba?\(([^)]+)\)/.exec(info.color);
         if (!match) throw new Error(`Unparseable colour ${info.color}`);
         const [r, g, b, a = "1"] = match[1].split(",").map((p) => p.trim());
@@ -200,12 +274,42 @@ export async function measureTextApca(page, rootSelector) {
             color: info.color,
             background: `rgb(${background.join(", ")})`,
             lc: Math.round(lc * 10) / 10,
-            required: info.fontSize >= 24 ? 45 : 75,
+            required: apcaRequirement(info),
             opacity: info.opacity,
             alpha: Number(a),
+            disabled: info.disabled,
         });
     }
     return results;
+}
+
+/**
+ * Lowest APCA Lc per requirement class for a set of `measureTextApca`
+ * entries: `{samples, body (≥75 class), title (≥45), disabled (≥30),
+ * margin}` where each class is `{lc, text} | null` and `margin` is the
+ * smallest `lc − required` over all entries (negative means a failure).
+ */
+export function summarizeApca(entries) {
+    const lowest = (required) =>
+        entries
+            .filter((entry) => entry.required === required)
+            .reduce(
+                (min, entry) =>
+                    !min || entry.lc < min.lc
+                        ? { lc: entry.lc, text: entry.text }
+                        : min,
+                null,
+            );
+    const margins = entries.map((entry) => entry.lc - entry.required);
+    return {
+        samples: entries.length,
+        body: lowest(75),
+        title: lowest(45),
+        disabled: lowest(30),
+        margin: margins.length
+            ? Math.round(Math.min(...margins) * 10) / 10
+            : null,
+    };
 }
 
 /**

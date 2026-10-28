@@ -8,8 +8,10 @@ import {
     BASE_URL,
     PACKAGE_EVIDENCE_ROOT,
     READY_SELECTOR,
+    apcaRequirement,
     ensureDir,
     labUrl,
+    summarizeApca,
 } from "./lib.mjs";
 
 // Home state matrix. The real web Home is verified directly (header, logo,
@@ -27,7 +29,15 @@ import {
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "home"));
 const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [], orbs: [], syncRow: [] };
+const report = {
+    apca: [],
+    // Lowest Lc per measured state (state labels carry width and skin).
+    apcaMin: [],
+    geometry: [],
+    states: [],
+    orbs: [],
+    syncRow: [],
+};
 
 function hexToRgb(value) {
     const match = /rgba?\(([^)]+)\)/.exec(value);
@@ -85,6 +95,11 @@ async function measureApca(page, rootSelector, label) {
             const insideNav = Boolean(
                 element.closest('[data-testid="floating-bottom-nav"]'),
             );
+            const disabled = Boolean(
+                element.closest(
+                    '[aria-disabled="true"], button:disabled, input:disabled',
+                ),
+            );
             return {
                 text: own,
                 color: style.color,
@@ -103,6 +118,7 @@ async function measureApca(page, rootSelector, label) {
                 },
                 opacity,
                 insideNav,
+                disabled,
             };
         });
         if (!info.text || !info.visible || info.insideNav) continue;
@@ -124,7 +140,7 @@ async function measureApca(page, rootSelector, label) {
             element.style.color = element.dataset.apcaColor ?? "";
         });
         const lc = Math.abs(apca(foreground.rgb, background));
-        const required = info.fontSize >= 24 ? 45 : 75;
+        const required = apcaRequirement(info);
         const entry = {
             state: label,
             text: info.text.slice(0, 48),
@@ -151,6 +167,7 @@ async function measureApca(page, rootSelector, label) {
         );
     }
     assert(results.length > 0, `${label}: no text measured`);
+    report.apcaMin.push({ state: label, ...summarizeApca(results) });
     return results;
 }
 
@@ -476,7 +493,14 @@ try {
             // : the real StatsSyncStatusRow under the cards (Cloud owned,
             // as on Home) on the composited sky. Text is solid in both states
             // (APCA ≥ 75, no text opacity); while syncing only the dot pulses.
-            for (const sync of ["updated", "syncing"]) {
+            // `tall` is the Cloud-owned Home with This Device's Station
+            // settings open at the 844 viewport: the row is the last content
+            // and must still scroll clear of the pinned Home cards and nav.
+            for (const { sync, tall } of [
+                { sync: "updated", tall: false },
+                { sync: "syncing", tall: false },
+                { sync: "updated", tall: true },
+            ]) {
                 const row = await labPage(browser, {
                     width,
                     skin,
@@ -484,21 +508,59 @@ try {
                     params: {
                         homeStation: "on",
                         homeCloud: "owned",
-                        homeExpanded: "none",
+                        ...(tall
+                            ? { homeSettings: "1" }
+                            : { homeExpanded: "none" }),
                         homeSync: sync,
                     },
                 });
-                const label = `sync-row-${sync}-${tag}`;
+                const label = `sync-row-${sync}${tall ? "-tall" : ""}-${tag}`;
                 const rowLocator = row.page.getByTestId("home-stats-sync");
-                await rowLocator.scrollIntoViewIfNeeded();
+                // Scroll Home to its end: the row is the last scroll content,
+                // so this is where it settles nearest the pinned overlays.
+                await rowLocator.evaluate((element) => {
+                    for (let node = element; node; node = node.parentElement) {
+                        const { overflowY } = getComputedStyle(node);
+                        if (
+                            ["auto", "scroll"].includes(overflowY) &&
+                            node.scrollHeight > node.clientHeight
+                        ) {
+                            node.scrollTop = node.scrollHeight;
+                            return;
+                        }
+                    }
+                });
+                await row.page.waitForTimeout(100);
                 const rowBox = await rowLocator.boundingBox();
                 const navBox = await row.page
                     .getByTestId("floating-bottom-nav")
                     .boundingBox();
                 assert(
-                    rowBox.y + rowBox.height <= navBox.y,
-                    `${label}: row clear of the bottom nav`,
+                    rowBox && navBox,
+                    `${label}: sync row and bottom nav rendered`,
                 );
+                assert(
+                    rowBox.y + rowBox.height <= navBox.y,
+                    `${label}: row clear of the bottom nav (row bottom ${rowBox.y + rowBox.height}, nav ${navBox.y})`,
+                );
+                // Home cards (ActionsArea) are pinned above the nav; when
+                // present the row must clear them too, so its sampled
+                // background is the row glass over the sky, not a card.
+                const cardsBox =
+                    (await row.page.getByTestId("home-cards").count()) > 0
+                        ? await row.page.getByTestId("home-cards").boundingBox()
+                        : null;
+                if (cardsBox)
+                    assert(
+                        rowBox.y + rowBox.height <= cardsBox.y,
+                        `${label}: row clear of the Home cards (row bottom ${rowBox.y + rowBox.height}, cards ${cardsBox.y})`,
+                    );
+                report.geometry.push({
+                    state: label,
+                    row: rowBox,
+                    nav: navBox,
+                    cards: cardsBox,
+                });
                 assert.match(
                     await row.page
                         .getByTestId("home-stats-sync-updated")
@@ -534,6 +596,7 @@ try {
                     report.syncRow.push(
                         ...entries.map((entry) => ({
                             sync,
+                            tall,
                             width,
                             skin,
                             ...entry,
