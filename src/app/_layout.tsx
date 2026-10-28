@@ -33,7 +33,7 @@ import { AppStartupGate } from "@/src/appearance/AppStartupGate";
 import { AppearanceChrome } from "@/src/appearance/AppearanceChrome";
 import { reportAppearanceFailure } from "@/src/appearance/appearanceErrors";
 import { AuthProvider } from "@/src/auth/context";
-import { isE2E } from "@/src/common/e2e";
+import { isE2E, isE2EReducedMotion } from "@/src/common/e2e";
 import { PERF_ENABLED, PerfRecorderHost } from "@/src/common/perfProbe";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import { HostedAuthProvider } from "@/src/hosted/auth/provider";
@@ -93,11 +93,12 @@ function NativeRootContent() {
             onReady={hideNativeSplash}
         >
             <KeyboardProvider>
-                {/* E2E builds disable Reanimated-driven animations. The idle
-                withRepeat loops behind the Skia scenes otherwise repaint
-                continuously, saturating the UI thread on emulators/test
-                devices and starving Maestro's input driver. */}
-                {isE2E() ? (
+                {/* The Android mock E2E build disables Reanimated-driven
+                animations (`isE2EReducedMotion`): idle withRepeat loops
+                otherwise repaint continuously, saturating the UI thread on
+                test devices and starving Maestro's input driver. The real
+                E2E build animates like a release build. */}
+                {isE2EReducedMotion() ? (
                     <ReducedMotionConfig mode={ReduceMotion.Always} />
                 ) : null}
                 {PERF_ENABLED ? <PerfRecorderHost /> : null}

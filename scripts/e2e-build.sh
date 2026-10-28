@@ -6,6 +6,12 @@
 #   conduit-e2e-real.apk
 #   conduit-e2e-mock.apk
 #   conduit-sim.zip
+#
+# Motion: only the Android mock build sets EXPO_PUBLIC_E2E_REDUCED_MOTION=1
+# (`isE2EReducedMotion`, src/common/e2e.ts): Reanimated ReduceMotion.Always
+# and a still orb scene, so idle animation loops cannot starve Maestro's
+# input driver on mock runs. The real build (the device walkthrough build)
+# and the iOS simulator build animate like a release build.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -141,6 +147,7 @@ build_android_real() {
     cd "$PROJECT_DIR/android"
     ./gradlew clean --console=plain
     NODE_ENV=production EXPO_PUBLIC_E2E=true EXPO_PUBLIC_E2E_MOCK_PROXY= \
+      EXPO_PUBLIC_E2E_REDUCED_MOTION= \
       ./gradlew "${ANDROID_E2E_GRADLE_TARGETS[@]}" -PconduitE2eDebuggable=true "$cache_flag" --console=plain
   )
   copy_android_release_apk "$APK_REAL_OUT"
@@ -158,6 +165,7 @@ build_android_mock() {
     cd "$PROJECT_DIR/android"
     ./gradlew clean --console=plain
     NODE_ENV=production EXPO_PUBLIC_E2E=true EXPO_PUBLIC_E2E_MOCK_PROXY=1 \
+      EXPO_PUBLIC_E2E_REDUCED_MOTION=1 \
       ./gradlew "${ANDROID_E2E_GRADLE_TARGETS[@]}" -PconduitE2eDebuggable=true "$cache_flag" --console=plain
   )
   copy_android_release_apk "$APK_MOCK_OUT"
@@ -167,7 +175,7 @@ build_android_mock() {
 build_ios() {
   log "Building iOS simulator .app"
   "$SCRIPT_DIR/prepare-ios-rncore-release.sh"
-  NODE_ENV=production EXPO_PUBLIC_E2E=true xcodebuild \
+  NODE_ENV=production EXPO_PUBLIC_E2E=true EXPO_PUBLIC_E2E_REDUCED_MOTION= xcodebuild \
     -workspace "$PROJECT_DIR/ios/conduit.xcworkspace" \
     -scheme conduit \
     -configuration Release \

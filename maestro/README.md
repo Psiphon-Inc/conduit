@@ -76,6 +76,17 @@ build without it, e.g. `scripts/e2e-build.sh --no-cache android-mock`.
 > The installed Play/dev build does NOT have the testIDs or E2E behaviour - you
 > must install one of the builds above for the flows to pass.
 
+**Motion.** The real Android E2E build (the device walkthrough build) and the
+iOS simulator build animate like a release build: Reanimated motion, modal
+morphs and the live orb scene. Only the **mock** build is built with
+`EXPO_PUBLIC_E2E_REDUCED_MOTION=1` (`isE2EReducedMotion`,
+`src/common/e2e.ts`): Reanimated `ReduceMotion.Always` and a still orb scene,
+so idle animation loops cannot saturate the UI thread and starve Maestro's
+input driver; mock runs stay input-stable. Flows on the real build should wait
+for animations (`waitForAnimationToEnd`) where a morph precedes a tap. Test
+markers and test inputs (testID markers, the E2E email field, the orbs'
+Pressable harness) stay on `EXPO_PUBLIC_E2E` in both builds.
+
 Android E2E APKs are release builds marked `debuggable` (via
 `-PconduitE2eDebuggable=true`): the RevenueCat SDK hard-blocks Test Store
 (`test_*`) API keys in non-debuggable builds with a fatal "Wrong API Key"

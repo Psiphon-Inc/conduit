@@ -36,7 +36,7 @@ import Animated, {
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { isE2E, isPerf } from "@/src/common/e2e";
+import { isE2EReducedMotion, isPerf } from "@/src/common/e2e";
 import {
     ConnectionLightMotionSpec,
     connectionLightSeed,
@@ -516,7 +516,7 @@ export function OrbSceneNative(props: OrbSceneProps) {
     const { t } = useTranslation();
     const appIsActive = useAppIsActive();
     const systemReducedMotion =
-        useReducedMotionPreference() || (isE2E() && !isPerf());
+        useReducedMotionPreference() || (isE2EReducedMotion() && !isPerf());
     const frozen = visualTest?.frozen === true;
     const frozenProgress = clampVisualProgress(visualTest?.progress ?? 0);
     const reducedMotion = visualTest
