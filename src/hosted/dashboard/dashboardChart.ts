@@ -100,6 +100,14 @@ export function parseDashboardWindow(value: unknown): DashboardWindow | null {
     return DASHBOARD_WINDOWS.find((window) => window === value) ?? null;
 }
 
+/** With no (valid) stored choice the Dashboard opens on Live. */
+export const DEFAULT_DASHBOARD_WINDOW: DashboardWindow = "5m";
+
+/** The stored window when valid, else Live. */
+export function resolveStoredDashboardWindow(stored: unknown): DashboardWindow {
+    return parseDashboardWindow(stored) ?? DEFAULT_DASHBOARD_WINDOW;
+}
+
 const HOUR_MS = 60 * 60 * 1000;
 
 interface LocalDateParts {

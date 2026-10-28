@@ -1,6 +1,8 @@
 # Flow: hosted/dashboard
 # Dashboard v1: connected station selector, Live/48h/7d/30d windows
-# (Live keeps the pre-2.6 `dash-window-5m` ID) and the Connected/Data chart
+# (Live keeps the pre-2.6 `dash-window-5m` ID; with no stored choice the
+# Dashboard opens on Live, decision — each window is tapped
+# explicitly, so the flow holds either way) and the Connected/Data chart
 # selector. An owned Cloud station shows the Data card (chart, or the Cloud
 # no-data message) and, with real history, YOUR CONDUITS: one row per Conduit
 # ID (Personal and Public merged; a purchase deploys two Cloud conduits), each

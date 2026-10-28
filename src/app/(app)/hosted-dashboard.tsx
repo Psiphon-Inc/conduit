@@ -16,7 +16,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
@@ -28,22 +27,15 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useConduitKeyPair } from "@/src/auth/hooks";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
-import {
-    APP_MAX_CONTENT_WIDTH,
-    ASYNCSTORAGE_DASHBOARD_RECENT_WINDOW_KEY,
-    ASYNCSTORAGE_DASHBOARD_STATION_MODE_KEY,
-    ASYNCSTORAGE_DASHBOARD_STATUS_MODE_KEY,
-} from "@/src/constants";
+import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useConduitName } from "@/src/hooks";
 import { orderedConduitsForDisplay } from "@/src/hosted/conduitDisplay";
 import {
     DASHBOARD_LIVE_WINDOW,
-    type DashboardMetric,
-    type DashboardWindow,
+    DEFAULT_DASHBOARD_WINDOW,
     buildDashboardBuckets,
     createLocalCalendar,
     isDashboardLiveWindow,
-    parseDashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
 import { resolveCloudInput } from "@/src/hosted/dashboard/dashboardCloudInput";
 import {
@@ -60,14 +52,12 @@ import {
 import {
     DASHBOARD_LIVE_STALE_AFTER_MS,
     DASHBOARD_STALE_AFTER_MS,
-    type DashboardStation,
-    defaultDashboardStation,
-    parseStoredDashboardStation,
     resolveCloudView,
     resolveThisDeviceView,
 } from "@/src/hosted/dashboard/dashboardViewState";
 import { useHostedDashboardStatsQueries } from "@/src/hosted/dashboard/hooks";
 import { useDashboardClock } from "@/src/hosted/dashboard/useDashboardClock";
+import { useDashboardPreferences } from "@/src/hosted/dashboard/useDashboardPreferences";
 import {
     useHostedExperienceInitialSessionResolved,
     useHostedExperienceLastAuthProvider,
@@ -94,65 +84,6 @@ const EMPTY_LOCAL_SERIES: DashboardStationSeries = {
     hasHistory: false,
 };
 
-interface DashboardPreferences {
-    readonly station: DashboardStation;
-    readonly window: DashboardWindow;
-    readonly metric: DashboardMetric;
-}
-
-/** Loads the stored station/window/metric; a stored `5m` restores Live. */
-function useDashboardPreferences(thisDeviceSupported: boolean) {
-    const [preferences, setPreferences] =
-        React.useState<DashboardPreferences | null>(null);
-    React.useEffect(() => {
-        let cancelled = false;
-        const read = (key: string) =>
-            AsyncStorage.getItem(key).catch(() => null);
-        void Promise.all([
-            read(ASYNCSTORAGE_DASHBOARD_STATION_MODE_KEY),
-            read(ASYNCSTORAGE_DASHBOARD_RECENT_WINDOW_KEY),
-            read(ASYNCSTORAGE_DASHBOARD_STATUS_MODE_KEY),
-        ]).then(([station, window, metric]) => {
-            if (cancelled) return;
-            setPreferences({
-                station:
-                    parseStoredDashboardStation(station) ??
-                    defaultDashboardStation(thisDeviceSupported),
-                window: parseDashboardWindow(window) ?? "48h",
-                metric: metric === "connected" ? "connected" : "data",
-            });
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [thisDeviceSupported]);
-    const update = React.useCallback((next: Partial<DashboardPreferences>) => {
-        setPreferences((current) =>
-            current ? { ...current, ...next } : current,
-        );
-        if (next.station) {
-            void AsyncStorage.setItem(
-                ASYNCSTORAGE_DASHBOARD_STATION_MODE_KEY,
-                next.station,
-            );
-        }
-        if (next.window) {
-            void AsyncStorage.setItem(
-                ASYNCSTORAGE_DASHBOARD_RECENT_WINDOW_KEY,
-                next.window,
-            );
-        }
-        if (next.metric) {
-            // Stored IDs predate 2.6: "bytes" is the Data chart.
-            void AsyncStorage.setItem(
-                ASYNCSTORAGE_DASHBOARD_STATUS_MODE_KEY,
-                next.metric === "data" ? "bytes" : "connected",
-            );
-        }
-    }, []);
-    return { preferences, update };
-}
-
 export default function HostedDashboardScreen() {
     const { skin } = useAppAppearance();
     const { i18n } = useTranslation();
@@ -161,7 +92,7 @@ export default function HostedDashboardScreen() {
     const thisDeviceSupported = supportsLocalConduitExperience();
     const { preferences, update } =
         useDashboardPreferences(thisDeviceSupported);
-    const window = preferences?.window ?? "48h";
+    const window = preferences?.window ?? DEFAULT_DASHBOARD_WINDOW;
     const live = isDashboardLiveWindow(window);
     const station = preferences?.station ?? "this-device";
     const metric = preferences?.metric ?? "data";
