@@ -44,7 +44,6 @@ export function AppearanceControlsPreview() {
                 testID="preview-hosted-primary"
                 label="Hosted primary action"
                 variant="primary"
-                gradientBackground
                 onPress={() => {}}
             />
             <ActionButton
@@ -55,7 +54,6 @@ export function AppearanceControlsPreview() {
             <ActionButton
                 label="Hosted disabled action"
                 variant="primary"
-                gradientBackground
                 disabled
                 onPress={() => {}}
             />

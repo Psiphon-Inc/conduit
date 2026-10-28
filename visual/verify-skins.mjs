@@ -308,28 +308,16 @@ try {
                 const dropdownPaint = await gradientPaint(
                     "preview-local-dropdown",
                 );
-                const buttonPaint = await gradientPaint(
-                    "preview-hosted-primary",
-                );
                 if (skin === "classic-dark") {
                     assert(
                         dropdownPaint.includes("rgb(16, 22, 28)") &&
                             dropdownPaint.includes("rgb(35, 73, 90)"),
                         dropdownPaint,
                     );
-                    assert(
-                        buttonPaint.includes("rgb(35, 73, 90)") &&
-                            buttonPaint.includes("rgb(46, 33, 50)"),
-                        buttonPaint,
-                    );
                 } else {
                     assert(
                         dropdownPaint.includes("rgba(255, 255, 255, 0.94)"),
                         dropdownPaint,
-                    );
-                    assert(
-                        buttonPaint.includes("rgb(126, 92, 184)"),
-                        buttonPaint,
                     );
                 }
             }

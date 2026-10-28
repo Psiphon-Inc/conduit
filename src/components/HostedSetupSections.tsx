@@ -17,7 +17,6 @@
  *
  */
 import { Image as ExpoImage } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Linking from "expo-linking";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -81,16 +80,23 @@ export function HostedPlanSelection({
             {offeringsLoading ? (
                 <StatusText>Loading plan options from RevenueCat...</StatusText>
             ) : null}
-            {options.length > 0
-                ? options.map((option) => (
-                      <HostedPlanOptionButton
-                          key={option.key}
-                          option={option}
-                          selected={selectedPlanKey === option.key}
-                          onSelect={onSelectPlan}
-                      />
-                  ))
-                : null}
+            {options.length > 0 ? (
+                <View
+                    testID="hosted-plan-options"
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel={t("CHOOSE_A_PLAN_I18N.string")}
+                    style={[ss.column]}
+                >
+                    {options.map((option) => (
+                        <HostedPlanOptionButton
+                            key={option.key}
+                            option={option}
+                            selected={selectedPlanKey === option.key}
+                            onSelect={onSelectPlan}
+                        />
+                    ))}
+                </View>
+            ) : null}
             {offeringsError ? <StatusText>{offeringsError}</StatusText> : null}
             {offeringsError ? (
                 <ActionButton
@@ -103,8 +109,15 @@ export function HostedPlanSelection({
     );
 }
 
-/** Plan card with the shared hover 8% / press 12% paint and accent focus ring. */
-function HostedPlanOptionButton({
+/**
+ * Plan card (Figma choose-a-plan `1453:6048`), a radio in the plan
+ * `radiogroup` (the design draws a radio, `1453:6059`): checked is the control surface
+ * with a 2px `border-strong` (accent) outline and primary text, not the old
+ * `#7E5CB8` fill whose `#E0E0E0` text measured APCA Lc ≈ 60; the badge is the
+ * action pill (`home.onActionPrimary` on `home.actionPrimary`). Shared hover
+ * 8% / press 12% paint and accent focus ring.
+ */
+export function HostedPlanOptionButton({
     option,
     selected,
     onSelect,
@@ -118,12 +131,13 @@ function HostedPlanOptionButton({
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
-    const textColor = selected ? palette.white : skin.text;
-    const badgeColor = selected ? palette.white : skin.accent;
+    const textColor = skin.text;
     return (
         <Pressable
             {...interaction}
             testID={`plan-${option.matchedPlanId ?? option.key}`}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
             onPress={() => {
                 onSelect(option);
             }}
@@ -134,23 +148,13 @@ function HostedPlanOptionButton({
                     borderRadius: 14,
                     paddingHorizontal: 14,
                     paddingVertical: 12,
-                    backgroundColor: selected
-                        ? skin.setupButtons.selectedPlanSurface
-                        : pressed
-                          ? skin.bottomNav.pressed
-                          : hovered
-                            ? skin.bottomNav.hover
+                    backgroundColor: pressed
+                        ? skin.bottomNav.pressed
+                        : hovered
+                          ? skin.bottomNav.hover
+                          : selected
+                            ? skin.controlSurface
                             : skin.background,
-                    shadowColor: selected
-                        ? skin.setupButtons.selectedPlanShadow
-                        : palette.transparent,
-                    shadowOpacity: selected ? 0.34 : 0,
-                    shadowRadius: selected ? 12 : 0,
-                    shadowOffset: {
-                        width: 0,
-                        height: selected ? 6 : 0,
-                    },
-                    elevation: selected ? 4 : 0,
                     gap: 6,
                 },
                 focusStyle,
@@ -170,7 +174,19 @@ function HostedPlanOptionButton({
                     {option.title}
                 </Text>
                 {option.badge ? (
-                    <Text style={[ss.tinyFont, { color: badgeColor }]}>
+                    <Text
+                        style={[
+                            ss.tinyFont,
+                            {
+                                color: skin.home.onActionPrimary,
+                                backgroundColor: skin.home.actionPrimary,
+                                borderRadius: 9,
+                                overflow: "hidden",
+                                paddingHorizontal: 8,
+                                paddingVertical: 2,
+                            },
+                        ]}
+                    >
                         {option.badge}
                     </Text>
                 ) : null}
@@ -610,17 +626,16 @@ export function StatusText(props: React.PropsWithChildren) {
 /**
  * Setup action with button semantics, including disabled state, on native and
  * web. Plain actions are the shared `Button` (F8, Figma setup sign-in
- * `1453:6029`): primary is the solid `skin.action` fill with a white label
- * (`#4E3677` light / `#23495A` dark), secondary the control surface with the
+ * `1453:6029`): primary is the design's solid `home.actionPrimary` fill with
+ * the `home.onActionPrimary` label, secondary the control surface with the
  * skin text colour, both with the shared hover/press paint and 2px accent
- * focus ring. The old pale gradient's white label measured APCA Lc ≈ 46.
+ * focus ring. The old pale gradient's label measured APCA Lc ≈ 46.
  */
 export function ActionButton({
     label,
     onPress,
     disabled,
     variant,
-    gradientBackground,
     leadingIcon,
     leadingIconTintColor,
     testID,
@@ -629,18 +644,12 @@ export function ActionButton({
     onPress: () => void;
     disabled?: boolean;
     variant: ActionButtonVariant;
-    /**
-     * Legacy pre-2.6 gradient fill. No hosted setup action uses it any more
-     * (F8); only the visual-lab skin preview (`verify-skins.mjs`) still
-     * renders it.
-     */
-    gradientBackground?: boolean;
     /** Leading mark (Sign in with Apple, iOS only). */
     leadingIcon?: number;
     leadingIconTintColor?: string;
     testID?: string;
 }) {
-    if (!leadingIcon && !gradientBackground) {
+    if (leadingIcon === undefined) {
         return (
             <Button
                 label={label}
@@ -652,12 +661,11 @@ export function ActionButton({
         );
     }
     return (
-        <DecoratedActionButton
+        <IconActionButton
             label={label}
             onPress={onPress}
             disabled={disabled}
             variant={variant}
-            gradientBackground={gradientBackground}
             leadingIcon={leadingIcon}
             leadingIconTintColor={leadingIconTintColor}
             testID={testID}
@@ -665,13 +673,12 @@ export function ActionButton({
     );
 }
 
-/** Icon or legacy-gradient action, with the shared hover paint and focus ring. */
-function DecoratedActionButton({
+/** Action with a leading mark, with the shared hover paint and focus ring. */
+function IconActionButton({
     label,
     onPress,
     disabled,
     variant,
-    gradientBackground,
     leadingIcon,
     leadingIconTintColor,
     testID,
@@ -680,19 +687,15 @@ function DecoratedActionButton({
     onPress: () => void;
     disabled?: boolean;
     variant: ActionButtonVariant;
-    gradientBackground?: boolean;
-    leadingIcon?: number;
+    leadingIcon: number;
     leadingIconTintColor?: string;
     testID?: string;
 }) {
-    const isPrimary = variant === "primary";
-    const showGradient = Boolean(gradientBackground) && !disabled;
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
-    const textColor = showGradient ? palette.white : skin.text;
 
     return (
         <Pressable
@@ -705,56 +708,43 @@ function DecoratedActionButton({
                     borderColor: skin.accent,
                     borderRadius: 12,
                     height: 48,
-                    paddingHorizontal: showGradient ? 0 : 14,
+                    paddingHorizontal: 14,
                     justifyContent: "center",
                     alignItems: "center",
                     overflow: "hidden",
                     backgroundColor: disabled
                         ? skin.setupButtons.disabledSurface
-                        : showGradient
-                          ? skin.setupButtons.gradientSurface
-                          : isPrimary
-                            ? skin.setupButtons.primarySurface
-                            : skin.setupButtons.secondarySurface,
+                        : variant === "primary"
+                          ? skin.setupButtons.primarySurface
+                          : skin.setupButtons.secondarySurface,
                 },
                 focusStyle,
             ]}
             onPress={onPress}
             disabled={disabled}
         >
-            {showGradient ? (
-                <LinearGradient
-                    style={[ss.absoluteFill]}
-                    pointerEvents="none"
-                    start={{ x: 0, y: 0.5 }}
-                    end={{ x: 1, y: 0.5 }}
-                    colors={skin.setupButtons.gradient}
-                />
-            ) : null}
             <View style={[ss.row, ss.alignCenter, ss.justifyCenter]}>
-                {leadingIcon ? (
-                    <View
+                <View
+                    style={{
+                        backgroundColor: palette.white,
+                        padding: 5,
+                        borderRadius: 20,
+                        borderWidth: 1,
+                        borderColor: skin.accent,
+                    }}
+                >
+                    <ExpoImage
+                        source={leadingIcon}
+                        contentFit="contain"
                         style={{
-                            backgroundColor: palette.white,
-                            padding: 5,
-                            borderRadius: 20,
-                            borderWidth: 1,
-                            borderColor: skin.accent,
+                            width: 18,
+                            height: 18,
+                            tintColor: leadingIconTintColor,
                         }}
-                    >
-                        <ExpoImage
-                            source={leadingIcon}
-                            contentFit="contain"
-                            style={{
-                                width: 18,
-                                height: 18,
-                                tintColor: leadingIconTintColor,
-                            }}
-                        />
-                    </View>
-                ) : null}
+                    />
+                </View>
                 <Text
-                    style={[ss.bodyFont, ss.centeredText, { color: textColor }]}
+                    style={[ss.bodyFont, ss.centeredText, { color: skin.text }]}
                 >
                     {label}
                 </Text>

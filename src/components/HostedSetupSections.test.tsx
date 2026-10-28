@@ -6,8 +6,11 @@ import { StyleSheet, Text } from "react-native";
 import { act, create } from "react-test-renderer";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
+import { apcaLc, over, parseColor } from "@/src/appearance/apcaContrast";
 import { APP_SKINS } from "@/src/appearance/appSkins";
 import {
+    HostedPlanOptionButton,
+    HostedPlanSelection,
     HostedSetupBackButton,
     PrimaryActionBlock,
 } from "@/src/components/HostedSetupSections";
@@ -15,6 +18,7 @@ import {
     type HostedAuthReadiness,
     HostedAuthServiceError,
 } from "@/src/hosted/auth/types";
+import type { HostedPlanOption } from "@/src/hosted/planUtils";
 import translationEN from "@/src/i18n/locales/en/translation.json";
 
 it("keeps SDK loading/failure recoverable and enables sign-in only when ready", async () => {
@@ -152,6 +156,93 @@ describe.each(["current", "classic-dark"] as const)(
             await act(async () => root.unmount());
         });
 
+        it("plan card is a checked/unchecked radio, selects its option and keeps Lc 75 text in both states", async () => {
+            const option: HostedPlanOption = {
+                key: "yearly-package",
+                package: {} as HostedPlanOption["package"],
+                title: "Friends & Family · Yearly",
+                features: ["Private connections for up to 99 people"],
+                priceText: "$99.99",
+                badge: "Recommended",
+                sortOrder: 0,
+                matchedPlanId: "yearly",
+                isGenericFallback: false,
+            };
+            const selections: string[] = [];
+            const card = (selected: boolean) => (
+                <AppSkinPreview skinId={skinId}>
+                    <HostedPlanOptionButton
+                        option={option}
+                        selected={selected}
+                        onSelect={(picked) => selections.push(picked.key)}
+                    />
+                </AppSkinPreview>
+            );
+            let root!: ReturnType<typeof create>;
+            await act(async () => {
+                root = create(card(false));
+            });
+            const pressable = () =>
+                root.root.find(
+                    (node) =>
+                        node.props.testID === "plan-yearly" &&
+                        typeof node.props.style === "function",
+                );
+            const paint = (pressed = false) =>
+                StyleSheet.flatten(pressable().props.style({ pressed }));
+            const page = parseColor(skin.background).rgb;
+            const textOn = (surface: string) =>
+                pressable()
+                    .findAllByType(Text)
+                    .filter((text) => text.props.children !== option.badge)
+                    .map((text) =>
+                        apcaLc(
+                            parseColor(
+                                StyleSheet.flatten(text.props.style).color,
+                            ).rgb,
+                            over(surface, page),
+                        ),
+                    );
+            expect(pressable().props.accessibilityRole).toBe("radio");
+            expect(pressable().props.accessibilityState).toEqual({
+                checked: false,
+            });
+            expect(paint().borderColor).toBe(skin.subtleBorder);
+            expect(paint().backgroundColor).toBe(skin.background);
+            expect(Math.min(...textOn(skin.background))).toBeGreaterThan(75);
+            expect(paint(true).backgroundColor).toBe(skin.bottomNav.pressed);
+            await act(async () => pressable().props.onHoverIn());
+            expect(paint().backgroundColor).toBe(skin.bottomNav.hover);
+            await act(async () => pressable().props.onHoverOut());
+            await act(async () => pressable().props.onPress());
+            expect(selections).toEqual(["yearly-package"]);
+
+            await act(async () => root.update(card(true)));
+            expect(pressable().props.accessibilityState).toEqual({
+                checked: true,
+            });
+            expect(paint().borderColor).toBe(skin.accent);
+            expect(paint().borderWidth).toBe(2);
+            expect(paint().backgroundColor).toBe(skin.controlSurface);
+            // The old selected fill (`#7E5CB8` + `#E0E0E0`) measured Lc ≈ 60.
+            expect(Math.min(...textOn(skin.controlSurface))).toBeGreaterThan(
+                75,
+            );
+            const badge = StyleSheet.flatten(
+                pressable()
+                    .findAllByType(Text)
+                    .find((text) => text.props.children === option.badge)?.props
+                    .style,
+            );
+            expect(
+                apcaLc(
+                    parseColor(badge.color).rgb,
+                    parseColor(badge.backgroundColor).rgb,
+                ),
+            ).toBeGreaterThan(75);
+            await act(async () => root.unmount());
+        });
+
         it("Back uses the primary text token with hover 8% / press 12% paint", async () => {
             let root!: ReturnType<typeof create>;
             await act(async () => {
@@ -180,3 +271,58 @@ describe.each(["current", "classic-dark"] as const)(
         });
     },
 );
+
+it("plan list is a radiogroup of plan radios with one checked", async () => {
+    const i18n = createInstance();
+    await i18n.init({
+        lng: "en",
+        resources: { en: { translation: translationEN } },
+    });
+    const plan = (key: string): HostedPlanOption => ({
+        key,
+        package: {} as HostedPlanOption["package"],
+        title: key,
+        features: [],
+        priceText: "$1.00",
+        badge: null,
+        sortOrder: 0,
+        matchedPlanId: key,
+        isGenericFallback: false,
+    });
+    let root!: ReturnType<typeof create>;
+    await act(async () => {
+        root = create(
+            <I18nextProvider i18n={i18n}>
+                <HostedPlanSelection
+                    offeringsLoading={false}
+                    offeringsError={null}
+                    offeringIdentifier="default"
+                    options={[plan("yearly"), plan("monthly")]}
+                    selectedPlanKey="monthly"
+                    onSelectPlan={() => {}}
+                    onRetry={() => {}}
+                />
+            </I18nextProvider>,
+        );
+    });
+    const group = root.root.find(
+        (node) =>
+            node.props.accessibilityRole === "radiogroup" &&
+            typeof node.type !== "string",
+    );
+    expect(group.props.accessibilityLabel).toBe("Choose a plan");
+    const radios = group.findAll(
+        (node) =>
+            node.props.accessibilityRole === "radio" &&
+            typeof node.props.onPress === "function",
+        { deep: false },
+    );
+    expect(radios.map((radio) => radio.props.testID)).toEqual([
+        "plan-yearly",
+        "plan-monthly",
+    ]);
+    expect(
+        radios.map((radio) => radio.props.accessibilityState.checked),
+    ).toEqual([false, true]);
+    await act(async () => root.unmount());
+});
