@@ -47,27 +47,29 @@ const QUIET_ZONE = 12;
 const modulePx = (link: string, size: number) =>
     (size - QUIET_ZONE * 2) / (qrModuleCount(link) ?? Infinity);
 
-test("a single-station claim keeps the 240 px code (160 px floor on tiny screens)", () => {
+test("a single-station claim keeps the 240 px code where it fits (160 px floor on tiny screens)", () => {
     const link = buildRyveClaimDeepLink(
         { version: 1, key: fixtureKey(0x01) },
         "Test phone",
     );
-    for (const width of [320, 390, 1280])
+    for (const width of [390, 1280])
         expect(ryveClaimQRSize(link, width, "web")).toBe(240);
+    // 320 px: the panel content is 320 − 32 − 1 (borders) − 48 = 239 px.
+    expect(ryveClaimQRSize(link, 320, "web")).toBe(239);
     expect(ryveClaimQRSize(link, 200, "web")).toBe(160);
 });
 
 test.each([
     // [stations, window width, expected size (null = too-long message)]
-    [2, 320, 240],
+    [2, 320, 239],
     [2, 390, 255],
     [2, 1280, 255],
-    [4, 320, 240],
-    [4, 390, 310],
+    [4, 320, 239],
+    [4, 390, 309],
     [4, 1280, 315],
     [8, 320, null],
-    [8, 390, 310],
-    [8, 1280, 352],
+    [8, 390, 309],
+    [8, 1280, 351],
     [15, 1280, null],
     [16, 1280, null],
 ] as const)(
@@ -80,8 +82,9 @@ test.each([
             expect(modulePx(link, size)).toBeGreaterThanOrEqual(
                 QR_MIN_MODULE_PX,
             );
-            // Never wider than the panel content (min(width - 32, 400) - 48).
-            expect(size).toBeLessThanOrEqual(Math.min(width - 32, 400) - 48);
+            // Never wider than the panel content: min(width − 32, 400)
+            // minus 0.5 px borders and 24 px padding on each side.
+            expect(size).toBeLessThanOrEqual(Math.min(width - 32, 400) - 49);
         }
     },
 );
@@ -92,5 +95,5 @@ test("beyond QR version 40 there is no code at any width", () => {
 });
 
 test("native panels are capped at 360 px wide", () => {
-    expect(ryveClaimQRSize(webBundle(4), 1280, "ios")).toBe(312);
+    expect(ryveClaimQRSize(webBundle(4), 1280, "ios")).toBe(311);
 });

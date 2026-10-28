@@ -41,6 +41,7 @@ jest.mock("react-native-svg", () => {
         __esModule: true,
         default: mock("Svg"),
         Rect: mock("Rect"),
+        Path: mock("Path"),
     };
 });
 
@@ -57,7 +58,7 @@ describe("QRDisplay", () => {
         jest.restoreAllMocks();
     });
 
-    test("renders static rounded modules without frame callbacks", () => {
+    test("renders one static path of square modules, no frame callbacks", () => {
         let renderer: ReturnType<typeof create>;
 
         act(() => {
@@ -68,44 +69,63 @@ describe("QRDisplay", () => {
         // React state; the SVG treatment must stay fully static.
         expect(requestAnimationFrameMock).not.toHaveBeenCalled();
 
+        // Background rect plus one path, whatever the module count.
+        const svg = renderer!.root.findAll(
+            (node) => String(node.type) === "Svg",
+        )[0];
+        expect(svg.props.viewBox).toBe("0 0 21 21");
         const rects = renderer!.root.findAll(
             (node) => String(node.type) === "Rect",
         );
-        // Background rect plus at least the finder-pattern modules.
-        expect(rects.length).toBeGreaterThan(100);
-
-        const moduleRects = rects.filter((rect) => rect.props.rx != null);
-        // "test" fits QR version 1: 21x21 modules of size 200/21.
-        const expectedRadius = (200 / 21) * 0.2;
-        for (const rect of moduleRects) {
-            expect(rect.props.rx).toBeCloseTo(expectedRadius);
-        }
-        expect(moduleRects.length).toBeGreaterThan(0);
+        expect(rects).toHaveLength(1);
+        expect(rects[0].props).toMatchObject({ width: 21, height: 21 });
+        expect(rects[0].props.rx).toBeUndefined();
+        const paths = renderer!.root.findAll(
+            (node) => String(node.type) === "Path",
+        );
+        expect(paths).toHaveLength(1);
+        expect(paths[0].props.d).toMatch(/^(M\d+ \d+h\d+v1h-\d+z)+$/);
 
         act(() => renderer!.unmount());
     });
 
-    test("scales module size with the rendered size", () => {
+    test("scales the module grid to the rendered size", () => {
         let renderer: ReturnType<typeof create>;
 
         act(() => {
             renderer = create(<QRDisplay data="test" size={420} />);
         });
 
-        const moduleRects = renderer!.root.findAll(
-            (node) => String(node.type) === "Rect" && node.props.rx != null,
-        );
-        expect(moduleRects[0].props.width).toBeCloseTo(420 / 21);
+        const svg = renderer!.root.findAll(
+            (node) => String(node.type) === "Svg",
+        )[0];
+        expect(svg.props).toMatchObject({
+            width: 420,
+            height: 420,
+            viewBox: "0 0 21 21",
+        });
 
+        act(() => renderer!.unmount());
+    });
+
+    test("a dense code is still three SVG nodes (no element per module)", () => {
+        let renderer: ReturnType<typeof create>;
+        // Version 36 (161 × 161 modules): 13,090 module rects before.
+        const data = "Conduit-".repeat(400).slice(0, 2431);
+        act(() => {
+            renderer = create(<QRDisplay data={data} size={400} />);
+        });
+        const svgNodes = renderer!.root.findAll((node) =>
+            ["Svg", "Rect", "Path"].includes(String(node.type)),
+        );
+        expect(svgNodes).toHaveLength(3);
         act(() => renderer!.unmount());
     });
 });
 
 /**
- * Independent reference encoder: `qrcode` (lockfile-pinned through
- * @clerk/clerk-js → … → @solana-mobile/wallet-standard-mobile; the same one
- * `visual/verify-pairing.mjs` uses). If it ever leaves the dependency tree,
- * replace it with another independent encoder/decoder — don't drop the check.
+ * Independent reference encoder: `qrcode` (devDependency pinned at 1.5.4;
+ * the same one `visual/verify-pairing.mjs` and `verify-ryve.mjs` use).
  */
 const referenceQr = require("qrcode") as {
     create: (
@@ -124,22 +144,21 @@ const BYTE_CAPACITY_L = [
     1732, 1840, 1952, 2068, 2188, 2303, 2431, 2563, 2699, 2809, 2953,
 ];
 
-/** Dark-module rows of the rendered code, read back from its rects. */
+/** Dark-module rows of the rendered code, read back from its path. */
 function renderedMatrix(data: string, size = 400): string[] {
     let renderer: ReactTestRenderer | undefined;
     act(() => {
         renderer = create(<QRDisplay data={data} size={size} />);
     });
-    const rects = renderer!.root.findAll(
-        (node) => String(node.type) === "Rect" && node.props.rx != null,
-    );
-    const moduleSize = rects[0].props.width as number;
-    const count = Math.round(size / moduleSize);
+    const count = renderer!.root.findAll(
+        (node) => String(node.type) === "Rect",
+    )[0].props.width as number;
+    const d = renderer!.root.findAll((node) => String(node.type) === "Path")[0]
+        .props.d as string;
     const rows = Array.from({ length: count }, () => Array(count).fill("0"));
-    for (const rect of rects)
-        rows[Math.round(rect.props.y / moduleSize)][
-            Math.round(rect.props.x / moduleSize)
-        ] = "1";
+    for (const [, x, y, run] of d.matchAll(/M(\d+) (\d+)h(\d+)v1h-\3z/g))
+        for (let i = 0; i < Number(run); i++)
+            rows[Number(y)][Number(x) + i] = "1";
     act(() => renderer!.unmount());
     return rows.map((row) => row.join(""));
 }

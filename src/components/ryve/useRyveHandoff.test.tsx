@@ -55,7 +55,12 @@ jest.mock("react-native-svg", () => {
         Component.displayName = name;
         return Component;
     };
-    return { __esModule: true, default: mock("Svg"), Rect: mock("Rect") };
+    return {
+        __esModule: true,
+        default: mock("Svg"),
+        Rect: mock("Rect"),
+        Path: mock("Path"),
+    };
 });
 
 // Fixture identity from a fixed test seed; not a real station key.

@@ -99,23 +99,22 @@ try {
     referenceQr = null;
 }
 
-/** Dark-module matrix of the revealed code `<prefix>-qr-code`, read from its SVG. */
+/**
+ * Dark-module matrix of the revealed code `<prefix>-qr-code`, read from its
+ * SVG: the background rect is `moduleCount` units wide (viewBox in module
+ * units) and one path holds every run of dark modules (`M{x} {y}h{n}v1h-{n}z`).
+ */
 async function renderedQrMatrix(page, prefix) {
     return page.getByTestId(`${prefix}-qr-code`).evaluate((element) => {
         const svg = element.querySelector("svg");
-        const rects = [...svg.querySelectorAll("rect")];
-        const size = Number(rects[0].getAttribute("width"));
-        const modules = rects.slice(1);
-        const moduleSize = Number(modules[0].getAttribute("width"));
-        const count = Math.round(size / moduleSize);
+        const count = Number(svg.querySelector("rect").getAttribute("width"));
+        const d = svg.querySelector("path").getAttribute("d");
         const matrix = Array.from({ length: count }, () =>
             Array(count).fill(false),
         );
-        for (const rect of modules) {
-            const x = Math.round(Number(rect.getAttribute("x")) / moduleSize);
-            const y = Math.round(Number(rect.getAttribute("y")) / moduleSize);
-            matrix[y][x] = true;
-        }
+        for (const [, x, y, run] of d.matchAll(/M(\d+) (\d+)h(\d+)v1h-\3z/g))
+            for (let i = 0; i < Number(run); i++)
+                matrix[Number(y)][Number(x) + i] = true;
         return matrix.map((row) => row.map((dark) => (dark ? 1 : 0)).join(""));
     });
 }

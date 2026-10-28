@@ -46,8 +46,9 @@ const CLAIM_QR_TARGET_MODULE_PX = 3;
  * Ordinary codes (one station) keep 240 px. A denser code (a claim bundle,
  * up to QR version 40) grows towards 3 px modules, up to the panel's content
  * width (`MorphModalPanel`: 16 px screen margins, max width 400 on web / 360
- * native, 24 px padding). It is drawn only if its modules stay at least
- * `QR_MIN_MODULE_PX` (2 px) at that size; never smaller. In practice 2–4
+ * native, 0.5 px border, 24 px padding). It is drawn only if its modules
+ * stay at least `QR_MIN_MODULE_PX` (2 px, a heuristic) at that size; never
+ * smaller. In practice 2–4
  * stations render on a 320 px phone, about 8 on 390 px, and a full
  * 16-station bundle never fits (beyond version 40 with names, or under 2 px
  * modules without).
@@ -63,7 +64,8 @@ export function ryveClaimQRSize(
         windowWidth - 32,
         platform === "web" ? 400 : 360,
     );
-    const contentWidth = Math.floor(panelWidth - 48);
+    // 0.5 px border and 24 px padding on each side.
+    const contentWidth = Math.floor(panelWidth - 49);
     const wanted = Math.max(
         CLAIM_QR_BASE_SIZE,
         modules * CLAIM_QR_TARGET_MODULE_PX + CLAIM_QR_QUIET_ZONE * 2,

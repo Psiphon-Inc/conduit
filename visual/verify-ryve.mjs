@@ -153,8 +153,7 @@ async function assertPanel(
 
 const flag = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 
-// Independent encoder (transitive dependency, as in verify-pairing.mjs):
-// required here, because the bundle QR check depends on it.
+// Independent encoder (`qrcode` devDependency, as in verify-pairing.mjs).
 const referenceQr = createRequire(import.meta.url)("qrcode");
 
 /** Lab fixture key (`RyveHandoffPreview`: seed 0x40 + i), built with Node crypto. */
@@ -197,32 +196,34 @@ function expectedLabBundle(count) {
 /** Dark-module rows and drawn size of the revealed claim QR, from its SVG. */
 async function renderedClaimQr(page) {
     return page.getByTestId("ryve-claim-qr-code").evaluate((element) => {
+        // Background rect `moduleCount` units wide (viewBox in module units),
+        // one path of dark-module runs `M{x} {y}h{n}v1h-{n}z`.
         const svg = element.querySelector("svg");
-        const rects = [...svg.querySelectorAll("rect")];
-        const size = Number(rects[0].getAttribute("width"));
-        const modules = rects.slice(1);
-        const moduleSize = Number(modules[0].getAttribute("width"));
-        const count = Math.round(size / moduleSize);
+        const count = Number(svg.querySelector("rect").getAttribute("width"));
+        const d = svg.querySelector("path").getAttribute("d");
         const matrix = Array.from({ length: count }, () =>
             Array(count).fill(false),
         );
-        for (const rect of modules) {
-            const x = Math.round(Number(rect.getAttribute("x")) / moduleSize);
-            const y = Math.round(Number(rect.getAttribute("y")) / moduleSize);
-            matrix[y][x] = true;
-        }
+        for (const [, x, y, run] of d.matchAll(/M(\d+) (\d+)h(\d+)v1h-\3z/g))
+            for (let i = 0; i < Number(run); i++)
+                matrix[Number(y)][Number(x) + i] = true;
         const box = svg.getBoundingClientRect();
         return {
-            rows: matrix.map((row) => row.map((d) => (d ? 1 : 0)).join("")),
-            moduleSize,
+            rows: matrix.map((row) =>
+                row.map((dark) => (dark ? 1 : 0)).join(""),
+            ),
+            moduleSize: box.width / count,
             drawnWidth: box.width,
+            svgNodes: svg.querySelectorAll("rect, path").length,
         };
     });
 }
 
 /** Asserts the revealed claim QR encodes `link` exactly (byte, level L, any mask). */
 async function assertClaimQrEncodes(page, link, label) {
-    const { rows, moduleSize, drawnWidth } = await renderedClaimQr(page);
+    const { rows, moduleSize, drawnWidth, svgNodes } =
+        await renderedClaimQr(page);
+    assert.equal(svgNodes, 2, `${label}: one rect + one path`);
     assert(moduleSize >= 2, `${label}: modules ≥ 2 px (${moduleSize})`);
     let matched = false;
     for (let maskPattern = 0; maskPattern < 8 && !matched; maskPattern++) {
@@ -244,6 +245,7 @@ async function assertClaimQrEncodes(page, link, label) {
         modules: rows.length,
         modulePx: Math.round(moduleSize * 100) / 100,
         drawnWidth: Math.round(drawnWidth),
+        svgNodes,
         encodes: "independently built bundle link",
     });
 }

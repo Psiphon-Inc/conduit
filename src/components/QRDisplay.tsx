@@ -18,7 +18,7 @@
  */
 import React from "react";
 import { View } from "react-native";
-import Svg, { Rect } from "react-native-svg";
+import Svg, { Path, Rect } from "react-native-svg";
 
 import { palette } from "@/src/styles";
 
@@ -27,13 +27,6 @@ interface QRDisplayProps {
     size?: number;
     backgroundColor?: string;
     foregroundColor?: string;
-}
-
-interface QRModule {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
 }
 
 /**
@@ -943,10 +936,12 @@ class RSBlock {
 QRCodeGenerator.initializeTables();
 
 /**
- * Smallest module edge (px/dp) a QR code is drawn with: below about 2 px a
- * phone camera no longer reads a code from a screen reliably. Callers whose
- * code can be dense (claim bundles) size it with `qrModuleCount` and show a
- * fallback instead of a smaller code.
+ * Smallest module edge (px/dp) a dense QR code is drawn with. A heuristic,
+ * not measured: no scan tests back it (it assumes a phone camera reads
+ * ~2 CSS px modules from a screen at a normal distance; real limits depend
+ * on display density, camera and scanner). Callers whose code can be dense
+ * (claim bundles) size it with `qrModuleCount` and show a fallback instead
+ * of a smaller code. Revisit with device scan evidence.
  */
 export const QR_MIN_MODULE_PX = 2;
 
@@ -974,64 +969,70 @@ export function canEncodeQRData(data: string): boolean {
     return qrModuleCount(data) !== null;
 }
 
+/**
+ * The dark modules of `data`'s code as one SVG path in module units (the
+ * code is `moduleCount` units square): each horizontal run of dark modules
+ * in a row is one `M{x} {y}h{run}v1h-{run}z` rectangle. One path instead of
+ * one element per module keeps a dense code (claim bundle, up to 177 × 177
+ * modules) at three SVG nodes.
+ */
+function qrModulesPath(data: string): {
+    readonly moduleCount: number;
+    readonly path: string;
+} {
+    const generator = new QRCodeGenerator();
+    generator.addData(data);
+    generator.make();
+    const moduleCount = generator.getModuleCount();
+    const runs: string[] = [];
+    for (let row = 0; row < moduleCount; row++) {
+        let col = 0;
+        while (col < moduleCount) {
+            if (!generator.isDark(row, col)) {
+                col++;
+                continue;
+            }
+            const start = col;
+            while (col < moduleCount && generator.isDark(row, col)) col++;
+            const run = col - start;
+            runs.push(`M${start} ${row}h${run}v1h-${run}z`);
+        }
+    }
+    return { moduleCount, path: runs.join("") };
+}
+
+/**
+ * The code for `data`, `size` px square: background plus one path of
+ * square dark modules (no quiet zone; callers add one). Static: the former
+ * Skia version pulsed rounded module corners from a requestAnimationFrame
+ * loop; scannability is the requirement, so modules are plain squares.
+ */
 export const QRDisplay: React.FC<QRDisplayProps> = ({
     data,
     size = 200,
     backgroundColor = palette.white,
     foregroundColor = palette.black,
 }) => {
-    const modules = React.useMemo(() => {
-        const generator = new QRCodeGenerator();
-        generator.addData(data);
-        generator.make();
-
-        const moduleCount = generator.getModuleCount();
-        const moduleSize = size / moduleCount;
-        const result: QRModule[] = [];
-
-        for (let row = 0; row < moduleCount; row++) {
-            for (let col = 0; col < moduleCount; col++) {
-                if (generator.isDark(row, col)) {
-                    result.push({
-                        x: col * moduleSize,
-                        y: row * moduleSize,
-                        width: moduleSize,
-                        height: moduleSize,
-                    });
-                }
-            }
-        }
-        return { modules: result, moduleSize };
-    }, [data, size]);
-
-    // Static rounded-module treatment. The former Skia version pulsed the
-    // corner radius from a requestAnimationFrame loop, re-rendering hundreds
-    // of rects through React state every frame; scannability is the hard
-    // requirement here, decoration is not.
-    const cornerRadius = modules.moduleSize * 0.2;
+    const { moduleCount, path } = React.useMemo(
+        () => qrModulesPath(data),
+        [data],
+    );
 
     return (
         <View style={{ width: size, height: size }}>
-            <Svg width={size} height={size}>
+            <Svg
+                width={size}
+                height={size}
+                viewBox={`0 0 ${moduleCount} ${moduleCount}`}
+            >
                 <Rect
                     x={0}
                     y={0}
-                    width={size}
-                    height={size}
+                    width={moduleCount}
+                    height={moduleCount}
                     fill={backgroundColor}
                 />
-                {modules.modules.map((module, index) => (
-                    <Rect
-                        key={index}
-                        x={module.x}
-                        y={module.y}
-                        width={module.width}
-                        height={module.height}
-                        rx={cornerRadius}
-                        ry={cornerRadius}
-                        fill={foregroundColor}
-                    />
-                ))}
+                <Path d={path} fill={foregroundColor} />
             </Svg>
         </View>
     );

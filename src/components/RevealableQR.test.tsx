@@ -32,7 +32,12 @@ jest.mock("react-native-svg", () => {
         Component.displayName = name;
         return Component;
     };
-    return { __esModule: true, default: mock("Svg"), Rect: mock("Rect") };
+    return {
+        __esModule: true,
+        default: mock("Svg"),
+        Rect: mock("Rect"),
+        Path: mock("Path"),
+    };
 });
 
 beforeAll(() => i18nService.initI18n());
