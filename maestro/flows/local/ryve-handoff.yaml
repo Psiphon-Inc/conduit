@@ -1,17 +1,19 @@
 # Flow: local/ryve-handoff
-# Android e2e-mock (signed out). OAT/Ryve handoff, option C:
-# the first OAT tap after a fresh install shows the “Earn OAT rewards in
-# Ryve” explainer; Not now closes it and consumes it (persisted); the second
-# tap is a “later tap”. Settings › Rewards uses the same owner and flag.
+# Android e2e-mock (signed out). OAT/Ryve handoff, option C with
+# the fewest-taps rule. Settings › Rewards uses
+# the same owner and first-use flag as the OAT button.
 #
-# The later tap asserts whatever matches the device:
+# The first tap after a fresh install asserts whatever matches the device:
 # - Ryve not installed (expected on the test phones): the “Get Ryve to claim
-#   your rewards” modal on every tap; closed with Not now / X. Get Ryve ↗ is
-#   never tapped, so no store is opened.
-# - Ryve installed: Conduit hands over to Ryve's Conduits screen directly
-#   (no modal). The flow does not touch Ryve; system Back returns to Conduit,
-#   which must still show the nav (route/state kept). Opening the screen is
-#   the only effect; nothing is confirmed in Ryve.
+#   your rewards” modal on the very first tap and on every tap after it, from
+#   both entries; closed with Not now / X. Get Ryve ↗ is never tapped, so no
+#   store is opened. The explainer is never shown (it is kept for the first
+#   tap once Ryve is installed).
+# - Ryve installed: the first tap shows the “Earn OAT rewards in Ryve”
+#   explainer; Not now closes and consumes it; the second tap hands over to
+#   Ryve's Conduits screen directly. The flow does not touch Ryve; system
+#   Back returns to Conduit, which must still show the nav (route/state
+#   kept). Opening that screen never claims (Ryve asks for confirmation).
 # Open Ryve in the explainer is never tapped. No rewards claim is made.
 appId: ca.psiphon.conduit
 tags:
@@ -22,50 +24,27 @@ tags:
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
-# First tap: explainer.
 - extendedWaitUntil:
       visible:
           id: "nav-ryve"
       timeout: 30000
-- tapOn:
-      id: "nav-ryve"
-- extendedWaitUntil:
-      visible:
-          id: "ryve-explainer"
-      timeout: 10000
-- assertVisible:
-      text: "Earn OAT rewards in Ryve"
-- assertVisible:
-      text: "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app."
-- assertVisible:
-      id: "ryve-explainer-primary"
-- assertVisible:
-      id: "ryve-explainer-secondary"
-# Not now closes and consumes the explainer.
-- tapOn:
-      id: "ryve-explainer-secondary"
-- extendedWaitUntil:
-      notVisible:
-          id: "ryve-explainer"
-      timeout: 10000
-- extendedWaitUntil:
-      visible:
-          id: "nav-ryve"
-      timeout: 10000
-# Second tap: a later tap (never the explainer again).
+# First tap.
 - tapOn:
       id: "nav-ryve"
 - waitForAnimationToEnd:
       timeout: 3000
-- assertNotVisible:
-      id: "ryve-explainer"
+# Ryve not installed: Get Ryve straight away, every tap, both entries.
 - runFlow:
       when:
           visible:
               id: "ryve-get"
       commands:
+          - assertNotVisible:
+                id: "ryve-explainer"
           - assertVisible:
                 text: "Get Ryve to claim your rewards"
+          - assertVisible:
+                text: "Your station earns OAT rewards. You claim and keep them in Ryve, the Psiphon wallet. It’s free on Google Play and the App Store."
           - assertVisible:
                 id: "ryve-get-primary"
           - tapOn:
@@ -74,20 +53,20 @@ tags:
                 notVisible:
                     id: "ryve-get"
                 timeout: 10000
-          # Every tap while Ryve is absent shows Get Ryve again.
           - tapOn:
                 id: "nav-ryve"
           - extendedWaitUntil:
                 visible:
                     id: "ryve-get"
                 timeout: 10000
+          - assertNotVisible:
+                id: "ryve-explainer"
           - tapOn:
                 id: "ryve-get-close"
           - extendedWaitUntil:
                 notVisible:
                     id: "ryve-get"
                 timeout: 10000
-          # Settings › Rewards shares the owner: Get Ryve, no explainer.
           - tapOn:
                 id: "nav-settings"
           - extendedWaitUntil:
@@ -124,16 +103,46 @@ tags:
                 timeout: 10000
           - assertVisible:
                 id: "settings-rewards"
+# Ryve installed: explainer on the first tap, then a direct handoff.
 - runFlow:
       when:
-          notVisible:
-              id: "nav-ryve"
+          visible:
+              id: "ryve-explainer"
       commands:
+          - assertVisible:
+                text: "Earn OAT rewards in Ryve"
+          - assertVisible:
+                text: "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app."
+          - tapOn:
+                id: "ryve-explainer-secondary"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "ryve-explainer"
+                timeout: 10000
+          - extendedWaitUntil:
+                visible:
+                    id: "nav-ryve"
+                timeout: 10000
+          - tapOn:
+                id: "nav-ryve"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - assertNotVisible:
+                id: "ryve-explainer"
+          - assertNotVisible:
+                id: "ryve-get"
           # Ryve opened its Conduits screen; return without touching it.
           - back
           - extendedWaitUntil:
                 visible:
                     id: "nav-ryve"
                 timeout: 30000
-          - assertNotVisible:
-                id: "ryve-get"
+# Whichever branch ran, Conduit is back in front with no Ryve modal open.
+- extendedWaitUntil:
+      visible:
+          id: "nav-ryve"
+      timeout: 30000
+- assertNotVisible:
+      id: "ryve-explainer"
+- assertNotVisible:
+      id: "ryve-get"

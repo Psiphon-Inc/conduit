@@ -206,7 +206,7 @@ describe("ConduitActionsProvider", () => {
         expect(contextValue.isPersonalPairingShareReady).toBe(true);
     });
 
-    it("exposes the first hosted conduit's Ryve claim as the one hosted claim", () => {
+    it("exposes every hosted conduit's Ryve claim of the snapshot, in order", () => {
         // Redacted fixture claims, not real keys.
         const first = { version: 1, key: "b".repeat(86) };
         const second = { version: 1, key: "c".repeat(86) };
@@ -237,7 +237,7 @@ describe("ConduitActionsProvider", () => {
 
         const contextValue = renderProvider(createTestQueryClient());
 
-        expect(contextValue.hostedRyveClaim).toBe(first);
+        expect(contextValue.hostedRyveClaims).toEqual([first, second]);
         // The OAT/Rewards owner is the only claim launcher.
         expect("openRyveClaimModal" in contextValue).toBe(false);
     });

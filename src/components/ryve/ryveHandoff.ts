@@ -16,32 +16,51 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { ed25519 } from "@noble/curves/ed25519";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { base64nopad, base64url } from "@scure/base";
 
 import {
     type Ed25519KeyPair,
     keyPairToBase64nopad,
 } from "@/src/common/cryptography";
+import { isValidNickname, normalizeNickname } from "@/src/common/precis";
 import {
     type RyveClaimMaterial,
     buildRyveClaimDeepLink,
     resolvePreferredRyveName,
 } from "@/src/components/ryveClaim";
+import { RYVE_CLAIM_DEEP_LINK } from "@/src/constants";
 
 /**
  * Persisted per device (AsyncStorage) / per browser (localStorage on web):
- * set by the first OAT or Settings › Rewards tap, which shows the option C
- * explainer whatever the person then chooses.
+ * set when the option C explainer is first shown — on Android only
+ * once Ryve is installed — whatever the person then chooses.
  */
 export const RYVE_EXPLAINER_SEEN_STORAGE_KEY = "ryveExplainerSeen";
 
-/** Which Conduit identity a Ryve claim carries. */
-export type RyveClaimSource = "local" | "hosted";
+/**
+ * Release gate for Ryve claim bundles (wire version 2,
+ * `ryve-claim-bundles.md`). Released Ryve builds reject version 2, and
+ * `canOpenURL` cannot tell versions apart, so bundles are emitted only when
+ * a build sets `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=1` after a compatible Ryve
+ * release has shipped. Default OFF: the single-station version 1 claim
+ * (Android: this device's station; web/iOS: the first hosted claim) is the
+ * explicit product behaviour, never a downgrade of a bundle.
+ */
+export const RYVE_CLAIM_BUNDLES_ENABLED =
+    process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES === "1";
 
-export interface SelectedRyveClaim {
-    readonly source: RyveClaimSource;
-    readonly claim: RyveClaimMaterial;
+/** The release gate as the Ryve owner reads it (one place to stub in tests). */
+export function ryveClaimBundlesEnabled(): boolean {
+    return RYVE_CLAIM_BUNDLES_ENABLED;
 }
+
+/** Ryve accepts at most 16 stations per bundle. */
+export const RYVE_CLAIM_BUNDLE_MAX_STATIONS = 16;
+
+/** Where a claimed station runs (display only in Ryve). */
+export type RyveClaimSource = "local" | "hosted";
 
 /** Explainer first-use flag; injectable so the lab and tests use their own. */
 export interface RyveFirstUseStore {
@@ -77,11 +96,13 @@ export function createRyveFirstUseStore(
 
 export const ryveFirstUseStore = createRyveFirstUseStore();
 
-/** Hosted conduits with a Ryve claim, in snapshot order; the first is used. */
-export function selectHostedRyveClaim(
+/** Every hosted conduit's Ryve claim in one snapshot, in snapshot order. */
+export function selectHostedRyveClaims(
     conduits: readonly { readonly ryve_claim?: RyveClaimMaterial }[],
-): RyveClaimMaterial | undefined {
-    return conduits.find((conduit) => conduit.ryve_claim)?.ryve_claim;
+): readonly RyveClaimMaterial[] {
+    return conduits.flatMap((conduit) =>
+        conduit.ryve_claim ? [conduit.ryve_claim] : [],
+    );
 }
 
 /** This device's station claim: its inproxy key pair (null if unavailable). */
@@ -94,40 +115,177 @@ export function localRyveClaim(
 }
 
 /**
- * The one Conduit identity every Ryve entry (OAT, Settings › Rewards) claims
- * (, ):
- *
- * - Android: always this device's station (local key pair), the identity
- *   the station runs with, even when a hosted claim exists. Without a local
- *   key pair there is no claim; the hosted claim is never substituted.
- * - Web/iOS: no local station, so the account's hosted claim (first hosted
- *   conduit carrying one), or none.
+ * The station identity (base64 Ed25519 public key) of an 86-character key,
+ * or null unless it is exactly 64 bytes of unpadded standard base64 with
+ * zero trailing bits whose seed derives the supplied public half — the
+ * checks Ryve applies before accepting any station.
  */
-export function selectRyveClaim({
-    platform,
-    localClaim,
-    hostedClaim,
-}: {
-    readonly platform: string;
-    readonly localClaim: RyveClaimMaterial | null | undefined;
-    readonly hostedClaim: RyveClaimMaterial | null | undefined;
-}): SelectedRyveClaim | null {
-    if (platform === "android")
-        return localClaim ? { source: "local", claim: localClaim } : null;
-    return hostedClaim ? { source: "hosted", claim: hostedClaim } : null;
+export function ryveStationIdentity(key: string): string | null {
+    if (key.length !== 86 || !/^[A-Za-z0-9+/]+$/.test(key)) return null;
+    try {
+        const bytes = base64nopad.decode(key);
+        if (bytes.length !== 64 || base64nopad.encode(bytes) !== key)
+            return null;
+        const derived = ed25519.getPublicKey(bytes.slice(0, 32));
+        const supplied = bytes.slice(32);
+        if (base64nopad.encode(derived) !== base64nopad.encode(supplied))
+            return null;
+        return base64nopad.encode(supplied);
+    } catch {
+        return null;
+    }
 }
 
 /**
- * Deep link to Ryve's Conduits screen carrying `selected`; the station name
- * (local alias first, then the hosted default) is included when valid.
- * Throws if the claim material is malformed.
+ * A name Ryve keeps (its nickname policy: PRECIS nickname normalization,
+ * 3–32 letters, digits, marks, `-`, `.`, `_` and spaces, no reserved names;
+ * unlike Conduit's policy no apostrophe), else undefined so it is omitted.
  */
-export function buildRyveHandoffLink(
-    selected: SelectedRyveClaim,
-    stationName: string | null | undefined,
+export function ryveNickname(
+    candidate: string | null | undefined,
+): string | undefined {
+    if (!candidate) return undefined;
+    const normalized = normalizeNickname(candidate);
+    if (normalized.includes("'")) return undefined;
+    return isValidNickname(normalized) ? normalized : undefined;
+}
+
+interface RyveStation {
+    readonly source: RyveClaimSource;
+    readonly claim: RyveClaimMaterial;
+}
+
+/** What one OAT / Rewards tap hands to Ryve, from one snapshot. */
+export type RyveClaimPlan =
+    | {
+          readonly kind: "link";
+          /** The same string is opened and encoded as QR content. */
+          readonly link: string;
+          readonly version: 1 | 2;
+          readonly stationCount: number;
+      }
+    /** Web/iOS: no hosted claim to hand over. */
+    | { readonly kind: "none" }
+    /** Android: this device's station identity is not available. */
+    | { readonly kind: "unavailable" }
+    /** A claim's key material is malformed; nothing is sent. */
+    | { readonly kind: "invalid" }
+    /** More eligible stations than one bundle holds; nothing is sent. */
+    | { readonly kind: "too-many"; readonly count: number };
+
+/**
+ * The one claim every Ryve entry (OAT, Settings › Rewards) hands over
+ * (, ), from one snapshot.
+ *
+ * Gate OFF (`bundles: false`, today): one station, wire version 1.
+ * Android: this device's station (local key pair), even when hosted claims
+ * exist; web/iOS: the first hosted claim. Named by the local alias, then the
+ * hosted default name (unchanged v1 naming).
+ *
+ * Gate ON: exactly all eligible acknowledged stations — Android: this
+ * device's station plus every hosted conduit carrying a claim; web/iOS:
+ * every hosted claim — deduplicated by derived public key (first wins,
+ * local first). One station keeps the version 1 link (readable by every
+ * Ryve build, nothing dropped); 2–16 make a version 2 bundle with names
+ * only where Ryve keeps them; more than 16 is `too-many` (never truncated).
+ *
+ * Android without a local key pair is `unavailable` in both modes: the
+ * device's own station would otherwise be silently missing. Any malformed
+ * key is `invalid` rather than silently dropped.
+ */
+export function planRyveClaim({
+    platform,
+    localClaim,
+    hostedClaims,
+    stationName,
+    bundles = ryveClaimBundlesEnabled(),
+}: {
+    readonly platform: string;
+    readonly localClaim: RyveClaimMaterial | null | undefined;
+    readonly hostedClaims: readonly RyveClaimMaterial[];
+    readonly stationName: string | null | undefined;
+    readonly bundles?: boolean;
+}): RyveClaimPlan {
+    const android = platform === "android";
+    if (android && !localClaim) return { kind: "unavailable" };
+    const candidates: RyveStation[] = [
+        ...(android && localClaim
+            ? [{ source: "local" as const, claim: localClaim }]
+            : []),
+        ...hostedClaims.map((claim) => ({ source: "hosted" as const, claim })),
+    ];
+    const considered = bundles ? candidates : candidates.slice(0, 1);
+    const stations: RyveStation[] = [];
+    const identities = new Set<string>();
+    for (const station of considered) {
+        const identity = ryveStationIdentity(station.claim.key);
+        if (!identity) return { kind: "invalid" };
+        if (identities.has(identity)) continue;
+        identities.add(identity);
+        stations.push(station);
+    }
+    if (stations.length === 0) return { kind: "none" };
+    if (stations.length > RYVE_CLAIM_BUNDLE_MAX_STATIONS)
+        return { kind: "too-many", count: stations.length };
+    try {
+        if (stations.length === 1)
+            return {
+                kind: "link",
+                link: buildRyveClaimDeepLink(
+                    stations[0].claim,
+                    resolvePreferredRyveName(
+                        stationName,
+                        stations[0].claim.default_name,
+                    ),
+                ),
+                version: 1,
+                stationCount: 1,
+            };
+        return {
+            kind: "link",
+            link: buildRyveClaimBundleLink(
+                stations.map((station) => ({
+                    source: station.source,
+                    key: station.claim.key,
+                    name: ryveNickname(
+                        station.source === "local"
+                            ? stationName
+                            : station.claim.default_name,
+                    ),
+                })),
+            ),
+            version: 2,
+            stationCount: stations.length,
+        };
+    } catch {
+        return { kind: "invalid" };
+    }
+}
+
+/**
+ * Version 2 claim bundle link: compact JSON
+ * `{"version":2,"data":{"stations":[{"source","key","name"?}]}}`, UTF-8,
+ * padded base64url, exact destination, one `claim` parameter. Never log or
+ * persist the claim link.
+ */
+export function buildRyveClaimBundleLink(
+    stations: readonly {
+        readonly source: RyveClaimSource;
+        readonly key: string;
+        readonly name?: string;
+    }[],
 ): string {
-    return buildRyveClaimDeepLink(
-        selected.claim,
-        resolvePreferredRyveName(stationName, selected.claim.default_name),
-    );
+    if (stations.length < 1 || stations.length > RYVE_CLAIM_BUNDLE_MAX_STATIONS)
+        throw new Error("A claim bundle holds 1 to 16 stations");
+    const payload = {
+        version: 2,
+        data: {
+            stations: stations.map(({ source, key, name }) => ({
+                source,
+                key,
+                ...(name ? { name } : {}),
+            })),
+        },
+    };
+    return `${RYVE_CLAIM_DEEP_LINK}${base64url.encode(new TextEncoder().encode(JSON.stringify(payload)))}`;
 }

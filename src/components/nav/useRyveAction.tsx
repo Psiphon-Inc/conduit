@@ -6,12 +6,13 @@ import { useRyveHandoff } from "@/src/components/ryve/useRyveHandoff";
 /**
  * The OAT button and Settings › Rewards share this one action (,
  * option C): first-tap explainer, then a direct handoff to Ryve's
- * Conduits screen with the one Conduit identity `selectRyveClaim` picks.
+ * Conduits screen with the claim `planRyveClaim` builds (one station, or
+ * every eligible station once claim bundles are enabled).
  * Pass the tapped control so the modal morphs out of it.
  */
 export function useRyveAction(): {
     readonly onOpenRyve: (sourceNode?: View | null) => void;
 } {
-    const { hostedRyveClaim } = useConduitActions();
-    return useRyveHandoff({ hostedClaim: hostedRyveClaim });
+    const { hostedRyveClaims } = useConduitActions();
+    return useRyveHandoff({ hostedClaims: hostedRyveClaims });
 }

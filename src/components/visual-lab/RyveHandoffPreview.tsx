@@ -16,6 +16,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { ed25519 } from "@noble/curves/ed25519";
+import { base64nopad, base64url } from "@scure/base";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -63,22 +65,36 @@ export const RYVE_HANDOFF_SCENARIO_ID = "ryve-handoff";
 /** Lab-scoped first-use flag (localStorage), so the app's own flag is untouched. */
 export const RYVE_LAB_FIRST_USE_KEY = "ryveExplainerSeen.lab";
 
-// Redacted, structurally valid fixture claim (not a real station key): the
-// lab never opens Ryve or a store, it only records the destination kind.
-const FIXTURE_HOSTED_CLAIM: RyveClaimMaterial = {
-    version: 1,
-    key: "A".repeat(86),
-    default_name: "Fixture Cloud",
-};
-const FIXTURE_KEY_PAIR = {
-    privateKey: new Uint8Array(32).fill(1),
-    publicKey: new Uint8Array(32).fill(2),
-};
+/** Fixture key pair from a fixed lab seed (never a real station key). */
+function fixtureKeyPair(seedByte: number) {
+    const privateKey = new Uint8Array(32).fill(seedByte);
+    return {
+        privateKey,
+        publicKey: new Uint8Array(ed25519.getPublicKey(privateKey)),
+    };
+}
+
+/** Fixture hosted claims: the lab never opens Ryve or a store. */
+function fixtureHostedClaims(count: number): RyveClaimMaterial[] {
+    return Array.from({ length: count }, (_, i) => {
+        const pair = fixtureKeyPair(0x40 + i);
+        return {
+            version: 1,
+            key: base64nopad.encode(
+                new Uint8Array([...pair.privateKey, ...pair.publicKey]),
+            ),
+            default_name: `Fixture Cloud ${i + 1}`,
+        };
+    });
+}
+const FIXTURE_KEY_PAIR = fixtureKeyPair(0x3f);
 
 interface RyveLabParams {
     readonly platform: "web" | "android";
     readonly installed: boolean;
-    readonly hostedClaim: boolean;
+    /** Hosted claims in the fixture snapshot (web default 1). */
+    readonly hostedClaims: number;
+    readonly bundles: boolean;
     readonly localIdentity: boolean;
     readonly openFails: boolean;
     readonly storeFails: boolean;
@@ -87,8 +103,9 @@ interface RyveLabParams {
 /**
  * `ryvePlatform=web|android` (default web: the real browser branch;
  * android simulates the native branch with fixture linking),
- * `ryveInstalled=0` (Android: Ryve absent), `ryveClaim=none` (web: no
- * hosted claim), `ryveIdentity=0` (Android: no local key pair),
+ * `ryveInstalled=0` (Android: Ryve absent), `ryveClaim=none` (no hosted
+ * claim) or `ryveClaims=<n>` (n hosted claims), `ryveBundles=1` (claim
+ * bundle gate ON for this lab only), `ryveIdentity=0` (Android: no local key pair),
  * `ryveOpenFails=1`, `ryveStoreFails=1`.
  */
 function readParams(): RyveLabParams {
@@ -98,11 +115,31 @@ function readParams(): RyveLabParams {
     return {
         platform: params.get("ryvePlatform") === "android" ? "android" : "web",
         installed: params.get("ryveInstalled") !== "0",
-        hostedClaim: params.get("ryveClaim") !== "none",
+        hostedClaims:
+            params.get("ryveClaim") === "none"
+                ? 0
+                : Math.max(0, Number(params.get("ryveClaims") ?? "1") || 0),
+        bundles: params.get("ryveBundles") === "1",
         localIdentity: params.get("ryveIdentity") !== "0",
         openFails: params.get("ryveOpenFails") === "1",
         storeFails: params.get("ryveStoreFails") === "1",
     };
+}
+
+/** Destination and station count only; the payload (keys) is never shown. */
+function describeRyveLink(url: string): string {
+    try {
+        const json = JSON.parse(
+            new TextDecoder().decode(
+                base64url.decode(url.slice(RYVE_CLAIM_DEEP_LINK.length)),
+            ),
+        ) as { version: number; data: { stations?: unknown[] } };
+        const count =
+            json.version === 2 ? (json.data.stations?.length ?? 0) : 1;
+        return `Ryve Conduits screen (v${json.version}, ${count} station${count === 1 ? "" : "s"})`;
+    } catch {
+        return "Ryve Conduits screen";
+    }
 }
 
 function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
@@ -125,18 +162,23 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
                 // Destination kind only; the claim payload is never shown.
                 setOpened((previous) => [
                     ...previous,
-                    ryve ? "Ryve Conduits screen" : `Store ${url}`,
+                    ryve ? describeRyveLink(url) : `Store ${url}`,
                 ]);
             },
         }),
         [params],
+    );
+    const hostedClaims = React.useMemo(
+        () => fixtureHostedClaims(params.hostedClaims),
+        [params.hostedClaims],
     );
     const firstUse = React.useMemo(
         () => createRyveFirstUseStore(RYVE_LAB_FIRST_USE_KEY),
         [],
     );
     const { onOpenRyve } = useRyveHandoff({
-        hostedClaim: params.hostedClaim ? FIXTURE_HOSTED_CLAIM : undefined,
+        hostedClaims,
+        bundles: params.bundles,
         platform: params.platform,
         linking,
         firstUse,

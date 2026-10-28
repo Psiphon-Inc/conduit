@@ -59,7 +59,8 @@ export function RyveInfoPanel<Action extends string>({
         /** Runs instead of closing; resolve true to close, false to stay open. */
         readonly run?: () => Promise<boolean>;
     };
-    readonly secondary: { readonly label: string; readonly action: Action };
+    /** Omitted for single-action panels (too many stations: Close only). */
+    readonly secondary?: { readonly label: string; readonly action: Action };
     readonly notice?: string | null;
     readonly onDismissed?: (action: Action | null) => void;
 }) {
@@ -103,15 +104,17 @@ export function RyveInfoPanel<Action extends string>({
                                 .finally(() => setPending(false));
                         }}
                     />
-                    <Button
-                        testID={`${testID}-secondary`}
-                        variant="secondary"
-                        label={secondary.label}
-                        onPress={() => {
-                            chosen.current = secondary.action;
-                            close();
-                        }}
-                    />
+                    {secondary ? (
+                        <Button
+                            testID={`${testID}-secondary`}
+                            variant="secondary"
+                            label={secondary.label}
+                            onPress={() => {
+                                chosen.current = secondary.action;
+                                close();
+                            }}
+                        />
+                    ) : null}
                 </View>
             )}
         >
@@ -217,7 +220,10 @@ export function RyveCloseButton({
     );
 }
 
-/** First tap (option C): “Earn OAT rewards in Ryve”, Open Ryve / Not now. */
+/**
+ * Android first tap once Ryve is installed (option C): “Earn OAT rewards in
+ * Ryve”, Open Ryve / Not now.
+ */
 export function RyveExplainerModal({
     source,
     onOpenRyve,
@@ -243,8 +249,8 @@ export function RyveExplainerModal({
 }
 
 /**
- * Ryve not installed (every tap on Android), or no claim to hand over on
- * web: “Get Ryve to claim your rewards”, Get Ryve ↗ (platform store) /
+ * Ryve not installed (every tap on Android, the first included: fewest
+ * taps), or no claim to hand over on web: “Get Ryve to claim your rewards”, Get Ryve ↗ (platform store) /
  * Not now. A store that cannot be opened keeps the modal open with an
  * inline notice instead of pretending it opened.
  */
@@ -283,10 +289,18 @@ export function GetRyveModal({
     );
 }
 
+export type RyveFailureReason =
+    | { readonly kind: "open-failed" }
+    | { readonly kind: "identity-unavailable" }
+    | { readonly kind: "invalid-claim" }
+    | { readonly kind: "too-many"; readonly count: number };
+
 /**
- * Truthful failure: Ryve reported as installed could not be opened, or this
- * device's station identity is not available to claim. Try again repeats
- * the handoff after closing.
+ * Truthful failure; nothing was handed to Ryve. Ryve reported as installed
+ * refused the link, this device's station identity is not available, a
+ * claim's key material is malformed, or more stations are eligible than one
+ * claim bundle holds (16; never silently truncated — Close only). Try again
+ * repeats the whole handoff from a fresh snapshot after closing.
  */
 export function RyveFailureModal({
     source,
@@ -294,20 +308,33 @@ export function RyveFailureModal({
     onRetry,
 }: {
     readonly source: ModalSourceRect | null;
-    readonly reason: "open-failed" | "identity-unavailable";
+    readonly reason: RyveFailureReason;
     readonly onRetry: () => void;
 }) {
     const { t } = useTranslation();
+    if (reason.kind === "too-many")
+        return (
+            <RyveInfoPanel
+                source={source}
+                testID="ryve-failure"
+                title={t("RYVE_TOO_MANY_TITLE_I18N.string")}
+                body={t("RYVE_TOO_MANY_BODY_I18N.string", {
+                    count: reason.count,
+                })}
+                primary={{ label: t("CLOSE_I18N.string"), action: "dismiss" }}
+            />
+        );
+    const body = {
+        "open-failed": "RYVE_LINK_FAILURE_I18N.string",
+        "identity-unavailable": "RYVE_IDENTITY_UNAVAILABLE_I18N.string",
+        "invalid-claim": "RYVE_INVALID_CLAIM_I18N.string",
+    }[reason.kind];
     return (
         <RyveInfoPanel
             source={source}
             testID="ryve-failure"
             title={t("RYVE_FAILURE_TITLE_I18N.string")}
-            body={t(
-                reason === "open-failed"
-                    ? "RYVE_LINK_FAILURE_I18N.string"
-                    : "RYVE_IDENTITY_UNAVAILABLE_I18N.string",
-            )}
+            body={t(body)}
             primary={{ label: t("TRY_AGAIN_I18N.string"), action: "retry" }}
             secondary={{ label: t("CLOSE_I18N.string"), action: "dismiss" }}
             onDismissed={(action) => {

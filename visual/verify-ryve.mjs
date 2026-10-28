@@ -12,13 +12,16 @@ import {
     packageEvidenceRoot,
 } from "./lib.mjs";
 
-// OAT/Ryve handoff (option C; Figma `1470:42` Open Ryve,
-// `1470:62` Get Ryve, OAT `1116:1979`). Real web routes `/` and `/settings`
-// signed out (no hosted claim on web → Get Ryve; nothing is claimed), plus
-// `/orb-lab?scenario=ryve-handoff` for the hosted-claim panel and the
-// Android branch with fixture linking (the lab records only the destination
-// kind; Ryve and stores are never opened). The one real “Get Ryve ↗” click
-// is answered by a local stub route, so no external site is contacted.
+// OAT/Ryve handoff (option C, fewest taps; Figma `1470:42` Open
+// Ryve, `1470:62` Get Ryve, OAT `1116:1979`). Real web routes `/` and
+// `/settings` signed out (no hosted claim on web → Get Ryve on every tap, the
+// explainer not consumed; nothing is claimed), plus
+// `/orb-lab?scenario=ryve-handoff` for the hosted-claim panel (first tap
+// carries the explainer copy), the Android branch and claim bundles (gate
+// ON in the lab only) with fixture linking — the lab records only the
+// destination kind and station count; Ryve and stores are never opened. The
+// one real “Get Ryve ↗” click is answered by a local stub route, so no
+// external site is contacted.
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p6/web)/ryve.
 const output = ensureDir(join(packageEvidenceRoot("p6"), "ryve"));
 const WIDTHS = [320, 390, 1280];
@@ -98,8 +101,18 @@ async function closedPanel(page, testID) {
         .waitFor({ state: "detached", timeout: 5000 });
 }
 
-/** Centred glass panel geometry, scrim and copy. */
-async function assertPanel(page, testID, { title, body, width, label }) {
+/** Centred glass panel geometry, scrim, copy and 48px actions. */
+async function assertPanel(
+    page,
+    testID,
+    {
+        title,
+        body,
+        width,
+        label,
+        buttons = [`${testID}-primary`, `${testID}-secondary`],
+    },
+) {
     const panel = page.getByTestId(testID);
     await panel.getByText(title, { exact: true }).waitFor();
     if (body) await panel.getByText(body, { exact: true }).waitFor();
@@ -113,16 +126,16 @@ async function assertPanel(page, testID, { title, body, width, label }) {
         Math.abs(box.x + box.width / 2 - width / 2) <= 1,
         `${label}: panel centred`,
     );
-    const style = await panel.evaluate((el) => {
-        const s = getComputedStyle(el);
-        return { radius: s.borderTopLeftRadius, blur: s.backdropFilter };
-    });
-    assert.equal(style.radius, "32px", `${label}: radius 32`);
+    assert.equal(
+        await panel.evaluate((el) => getComputedStyle(el).borderTopLeftRadius),
+        "32px",
+        `${label}: radius 32`,
+    );
     const scrim = await page
         .getByTestId(`${testID}-scrim`)
         .evaluate((el) => getComputedStyle(el.parentElement).backgroundColor);
     assert.equal(scrim, SCRIM, `${label}: scrim #1A0F30 24%`);
-    for (const id of [`${testID}-primary`, `${testID}-secondary`]) {
+    for (const id of buttons) {
         const b = await panel.getByTestId(id).boundingBox();
         assert(b.height >= 48, `${label}: ${id} 48 tall`);
     }
@@ -131,9 +144,11 @@ async function assertPanel(page, testID, { title, body, width, label }) {
     report.geometry.push({ state: label, panel: box });
 }
 
+const flag = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
+
 const browser = await chromium.launch();
 try {
-    // --- Real app: first use, dismiss, reload, later taps, both entries ---
+    // --- Real app (web, no hosted claim): Get Ryve every tap, both entries --
     for (const skin of SKINS) {
         for (const width of WIDTHS) {
             const tag = `${skin}-${width}`;
@@ -155,47 +170,8 @@ try {
             assert.equal(await oat.getAttribute("aria-label"), COPY.openRyve);
             const path = new URL(page.url()).pathname;
 
-            // First tap: explainer, consumed immediately.
-            await oat.click();
-            await waitSettled(page, "ryve-explainer");
-            assert.equal(
-                await page.evaluate((k) => localStorage.getItem(k), APP_FLAG),
-                "1",
-                `${tag}: first tap persists the explainer flag`,
-            );
-            await assertPanel(page, "ryve-explainer", {
-                title: COPY.explainerTitle,
-                body: COPY.explainerBody,
-                width,
-                label: `explainer-${tag}`,
-            });
-            const explainer = page.getByTestId("ryve-explainer");
-            assert.equal(
-                await explainer
-                    .getByTestId("ryve-explainer-primary")
-                    .getAttribute("aria-label"),
-                COPY.openRyve,
-            );
-            assert.equal(
-                await explainer
-                    .getByTestId("ryve-explainer-secondary")
-                    .getAttribute("aria-label"),
-                COPY.notNow,
-            );
-            await apca(
-                page,
-                '[data-testid="ryve-explainer"]',
-                `explainer-${tag}`,
-            );
-            await page.screenshot({
-                path: join(output, `explainer-${tag}.png`),
-            });
-            // Not now closes; nothing opened, route unchanged.
-            await explainer.getByTestId("ryve-explainer-secondary").click();
-            await closedPanel(page, "ryve-explainer");
-            assert.equal(new URL(page.url()).pathname, path);
-
-            // Later tap (web, no hosted claim): Get Ryve, every time.
+            // Fewest taps: the very first tap is Get Ryve, no explainer, and
+            // the explainer stays unconsumed.
             for (const closer of ["secondary", "close", "escape", "scrim"]) {
                 await oat.click();
                 await waitSettled(page, "ryve-get");
@@ -203,6 +179,7 @@ try {
                     await page.getByTestId("ryve-explainer").count(),
                     0,
                 );
+                assert.equal(await page.getByTestId("ryve-claim").count(), 0);
                 if (closer === "secondary") {
                     await assertPanel(page, "ryve-get", {
                         title: COPY.getTitle,
@@ -227,9 +204,13 @@ try {
                     await page.mouse.click(4, 4);
                 }
                 await closedPanel(page, "ryve-get");
+                assert.equal(new URL(page.url()).pathname, path);
             }
-
-            // Reload: the flag survives; still a later tap.
+            assert.equal(
+                await flag(page, APP_FLAG),
+                null,
+                `${tag}: Get Ryve never consumes the explainer`,
+            );
             await page.reload();
             await vis(page, "nav-ryve").waitFor({ timeout: 120000 });
             await vis(page, "nav-ryve").click();
@@ -237,30 +218,29 @@ try {
             await page.keyboard.press("Escape");
             await closedPanel(page, "ryve-get");
 
-            // Settings › Rewards is the same owner and shares the flag.
+            // Settings › Rewards is the same owner.
             await page.goto(new URL("/settings", BASE_URL).toString());
             await page.getByTestId("settings-title").waitFor({
                 timeout: 120000,
             });
             await vis(page, "settings-rewards").click();
             await waitSettled(page, "ryve-get");
-            assert.equal(await page.getByTestId("ryve-explainer").count(), 0);
             await page.getByTestId("ryve-get-close").click();
             await closedPanel(page, "ryve-get");
             assert.deepEqual(errors, [], `${tag}: no page errors`);
             report.states.push({
                 state: `app-${tag}`,
                 verified:
-                    "tooltip, first-tap explainer persisted, Not now, Get Ryve every later tap (Not now/X/Escape/scrim), reload, Settings shares the flag",
+                    "tooltip, Get Ryve on every tap incl. the first (Not now/X/Escape/scrim), explainer not consumed, reload, Settings › Rewards",
             });
             await context.close();
         }
     }
     console.log(
-        "PASS: real app first use / dismiss / reload / later taps / Get Ryve / Settings › Rewards / tooltip",
+        "PASS: real app Get Ryve on every tap (first included) / reload / Settings › Rewards / tooltip",
     );
 
-    // --- Real app: first use from Settings › Rewards; Get Ryve ↗ ----------
+    // --- Real app: Get Ryve ↗ opens the Ryve site in a new tab -------------
     for (const skin of SKINS) {
         const { context, page, errors } = await newPage(browser, {
             width: 390,
@@ -269,17 +249,7 @@ try {
         await page.goto(new URL("/settings", BASE_URL).toString());
         await page.getByTestId("settings-title").waitFor({ timeout: 120000 });
         await vis(page, "settings-rewards").click();
-        await waitSettled(page, "ryve-explainer");
-        await page.screenshot({
-            path: join(output, `explainer-from-rewards-${skin}.png`),
-        });
-        // Back/Escape also consume it.
-        await page.keyboard.press("Escape");
-        await closedPanel(page, "ryve-explainer");
-        await vis(page, "nav-ryve").click();
         await waitSettled(page, "ryve-get");
-        // Get Ryve ↗ opens the Ryve site (stubbed), closes the modal and
-        // leaves Conduit on Settings.
         const popup = page.waitForEvent("popup", { timeout: 5000 });
         await page.getByTestId("ryve-get-primary").click();
         const store = await popup;
@@ -289,13 +259,12 @@ try {
         assert.equal(new URL(page.url()).pathname, "/settings");
         assert.deepEqual(errors, []);
         report.states.push({
-            state: `app-rewards-first-${skin}`,
-            verified:
-                "Rewards first tap, Escape consumes, Get Ryve ↗ → ryve.app",
+            state: `app-store-${skin}`,
+            verified: "Get Ryve ↗ → ryve.app in a new tab; Conduit stays",
         });
         await context.close();
     }
-    console.log("PASS: Rewards first use and Get Ryve ↗ (web store link)");
+    console.log("PASS: Get Ryve ↗ (web store link in a new tab)");
 
     // --- Morph timing: 350 ms open, Reduce Motion 150 ms crossfade --------
     for (const reducedMotion of ["no-preference", "reduce"]) {
@@ -304,10 +273,16 @@ try {
             skin: "current",
             reducedMotion,
         });
-        await page.goto(labUrl({ scenario: "ryve-handoff", chrome: "0" }));
+        await page.goto(
+            labUrl({
+                scenario: "ryve-handoff",
+                chrome: "0",
+                ryveClaim: "none",
+            }),
+        );
         await page.waitForSelector(READY_SELECTOR);
         await page.getByTestId("nav-ryve").click();
-        const panel = page.getByTestId("ryve-explainer");
+        const panel = page.getByTestId("ryve-get");
         await panel.waitFor();
         const sample = () =>
             panel.evaluate((el) => {
@@ -334,7 +309,7 @@ try {
     }
     console.log("PASS: morph and Reduce Motion crossfade");
 
-    // --- Lab: hosted claim panel (web) and Android branch -----------------
+    // --- Lab: web claim panel, Android branch, bundles --------------------
     for (const skin of SKINS) {
         for (const width of WIDTHS) {
             const tag = `${skin}-${width}`;
@@ -353,59 +328,121 @@ try {
                 );
                 await page.waitForSelector(READY_SELECTOR);
             };
-            const opened = () =>
-                page.getByTestId("ryve-lab-opened").textContent();
+            const resetFlag = async () => {
+                await page.evaluate(
+                    (k) => localStorage.removeItem(k),
+                    LAB_FLAG,
+                );
+                await page.reload();
+                await page.waitForSelector(READY_SELECTOR);
+            };
+            const opened = async () =>
+                (
+                    await page.getByTestId("ryve-lab-opened").textContent()
+                ).trim();
 
-            // Web with a hosted claim: explainer → Open Ryve → claim panel.
+            // Web with a hosted claim: the first tap is ONE panel carrying
+            // the explainer copy and the claim (Open in Ryve + QR + Get Ryve).
             await open({});
-            await page.evaluate((k) => localStorage.removeItem(k), LAB_FLAG);
+            await resetFlag();
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, "ryve-claim");
+            assert.equal(await flag(page, LAB_FLAG), "1", `${tag}: consumed`);
+            await assertPanel(page, "ryve-claim", {
+                title: COPY.explainerTitle,
+                body: COPY.explainerBody,
+                width,
+                label: `claim-first-${tag}`,
+                buttons: ["ryve-claim-open", "ryve-claim-get"],
+            });
+            const claim = page.getByTestId("ryve-claim");
+            await claim.getByTestId("ryve-claim-qr-reveal").click();
+            await claim.getByTestId("ryve-claim-qr-code").waitFor();
+            await apca(
+                page,
+                '[data-testid="ryve-claim"]',
+                `claim-first-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `claim-first-${tag}.png`),
+            });
+            await claim.getByTestId("ryve-claim-open").click();
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v1, 1 station)",
+            );
+            await page.keyboard.press("Escape");
+            await closedPanel(page, "ryve-claim");
+            // Reload keeps it consumed: later taps show the claim panel.
             await page.reload();
             await page.waitForSelector(READY_SELECTOR);
-            await page.getByTestId("nav-ryve").click();
-            await waitSettled(page, "ryve-explainer");
-            await page.getByTestId("ryve-explainer-primary").click();
+            await page.getByTestId("settings-rewards").click();
             await waitSettled(page, "ryve-claim");
-            const claim = page.getByTestId("ryve-claim");
             await claim
                 .getByText("Claim rewards in Ryve", { exact: true })
                 .waitFor();
-            await claim.getByTestId("ryve-claim-qr-reveal").click();
-            await claim.getByTestId("ryve-claim-qr-code").waitFor();
-            await apca(page, '[data-testid="ryve-claim"]', `claim-${tag}`);
+            assert.equal(
+                await page.getByTestId("ryve-claim-explainer").count(),
+                0,
+            );
             await page.screenshot({ path: join(output, `claim-${tag}.png`) });
-            await claim.getByTestId("ryve-claim-open").click();
-            assert.equal((await opened()).trim(), "Ryve Conduits screen");
-            await page.keyboard.press("Escape");
-            await closedPanel(page, "ryve-claim");
-            // Later tap goes straight to the claim panel (no explainer).
-            await page.getByTestId("settings-rewards").click();
-            await waitSettled(page, "ryve-claim");
             await page.getByTestId("ryve-claim-close").click();
             await closedPanel(page, "ryve-claim");
 
-            // Android, installed: later taps open Ryve directly, no modal.
-            await open({ ryvePlatform: "android" });
-            await page.getByTestId("nav-ryve").click();
-            await page.waitForTimeout(400);
-            assert.equal(await page.getByTestId("ryve-get").count(), 0);
-            assert.equal(await page.getByTestId("ryve-claim").count(), 0);
-            assert.equal((await opened()).trim(), "Ryve Conduits screen");
-
-            // Android, not installed: Get Ryve every tap → Google Play.
+            // Android, Ryve absent: Get Ryve on the first tap and every tap;
+            // the explainer is not consumed. Get Ryve ↗ → Google Play.
             await open({ ryvePlatform: "android", ryveInstalled: "0" });
+            await resetFlag();
             for (let i = 0; i < 2; i++) {
                 await page.getByTestId("nav-ryve").click();
                 await waitSettled(page, "ryve-get");
+                assert.equal(
+                    await page.getByTestId("ryve-explainer").count(),
+                    0,
+                );
                 await page.getByTestId("ryve-get-secondary").click();
                 await closedPanel(page, "ryve-get");
             }
+            assert.equal(await flag(page, LAB_FLAG), null);
             await page.getByTestId("settings-rewards").click();
             await waitSettled(page, "ryve-get");
             await page.getByTestId("ryve-get-primary").click();
             await closedPanel(page, "ryve-get");
             assert.match(
-                (await opened()).trim(),
+                await opened(),
                 /^Store https:\/\/play\.google\.com\/store\/apps\/details\?id=network\.ryve\.app/,
+            );
+
+            // Android, installed: first tap explains (consumed), later taps
+            // open Ryve directly with no modal.
+            await open({ ryvePlatform: "android" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, "ryve-explainer");
+            await assertPanel(page, "ryve-explainer", {
+                title: COPY.explainerTitle,
+                body: COPY.explainerBody,
+                width,
+                label: `explainer-${tag}`,
+            });
+            await apca(
+                page,
+                '[data-testid="ryve-explainer"]',
+                `explainer-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `explainer-${tag}.png`),
+            });
+            await page.getByTestId("ryve-explainer-secondary").click();
+            await closedPanel(page, "ryve-explainer");
+            assert.equal(await flag(page, LAB_FLAG), "1");
+            assert.equal(await opened(), "Nothing opened yet");
+            await page.getByTestId("nav-ryve").click();
+            await page.waitForTimeout(400);
+            assert.equal(await page.getByTestId("ryve-explainer").count(), 0);
+            assert.equal(await page.getByTestId("ryve-get").count(), 0);
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v1, 1 station)",
             );
 
             // Store failure stays open with a notice; open failure reports.
@@ -440,17 +477,67 @@ try {
             });
             await page.getByTestId("ryve-failure-secondary").click();
             await closedPanel(page, "ryve-failure");
+
+            // Claim bundles (gate ON in the lab only).
+            await open({
+                ryvePlatform: "android",
+                ryveBundles: "1",
+                ryveClaims: "2",
+            });
+            await page.getByTestId("nav-ryve").click();
+            await page.waitForTimeout(400);
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v2, 3 stations)",
+                `${tag}: Android bundle carries this phone + 2 hosted`,
+            );
+            await open({ ryveBundles: "1", ryveClaims: "3" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, "ryve-claim");
+            // A 3-station link exceeds the QR generator: truthful message.
+            await page.getByTestId("ryve-claim-qr-too-long").waitFor();
+            assert.equal(
+                await page.getByTestId("ryve-claim-qr-reveal").count(),
+                0,
+            );
+            await apca(page, '[data-testid="ryve-claim"]', `bundle-${tag}`);
+            await page.screenshot({ path: join(output, `bundle-${tag}.png`) });
+            await page.getByTestId("ryve-claim-open").click();
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v2, 3 stations)",
+            );
+            await page.keyboard.press("Escape");
+            await closedPanel(page, "ryve-claim");
+            await open({ ryveBundles: "1", ryveClaims: "17" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, "ryve-failure");
+            await page
+                .getByTestId("ryve-failure")
+                .getByText("Too many stations for one claim", { exact: true })
+                .waitFor();
+            assert.equal(
+                await page.getByTestId("ryve-failure-secondary").count(),
+                0,
+            );
+            await apca(page, '[data-testid="ryve-failure"]', `too-many-${tag}`);
+            await page.screenshot({
+                path: join(output, `too-many-${tag}.png`),
+            });
+            await page.getByTestId("ryve-failure-primary").click();
+            await closedPanel(page, "ryve-failure");
+            assert.equal(await opened(), "Nothing opened yet");
             assert.deepEqual(errors, [], `${tag}: no lab page errors`);
             report.states.push({
                 state: `lab-${tag}`,
                 verified:
-                    "web claim panel (explainer → Open Ryve → QR + Open in Ryve), Android installed direct, Get Ryve every tap → Google Play, store/open failures",
+                    "web first tap = one panel (explainer copy + claim), reload, later claim panel; Android absent → Get Ryve every tap (not consumed) → Google Play; installed → explainer then direct; store/open failures; bundles (v2 3 stations, QR too long, >16 notice)",
             });
             await context.close();
         }
     }
     console.log(
-        "PASS: lab claim panel, Android installed/absent/store/failure",
+        "PASS: lab claim panel, Android absent/installed/store/failure, claim bundles",
     );
 
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));

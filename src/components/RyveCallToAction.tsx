@@ -22,6 +22,7 @@ import { Text, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useModal } from "@/src/components/ModalStore";
+import { canEncodeQRData } from "@/src/components/QRDisplay";
 import { RevealableQR } from "@/src/components/RevealableQR";
 import {
     type ModalSourceRect,
@@ -36,22 +37,27 @@ function claimQRSize(windowWidth: number): number {
 }
 
 /**
- * Web/iOS claim handoff (no reliable install detection): the centred glass
- * panel “Claim rewards in Ryve” with the hosted station's claim. Open in Ryve
- * opens the same deep link the QR encodes (it works when the browser can
- * hand the link to an installed Ryve; a refusal shows an inline notice);
- * “Scan this QR code…” behind the shared Reveal QR gate covers a desktop
- * browser with Ryve on a phone; Get Ryve ↗ opens the Ryve site. `link` is
- * built once by the Ryve owner (`useRyveHandoff`), so the button and QR can
- * never carry different identities.
+ * Web/iOS claim handoff (no reliable install detection): one centred glass
+ * panel with the claim. Open in Ryve opens the deep link (it works when the
+ * browser can hand the custom scheme to an installed Ryve; a refusal shows
+ * an inline notice); “Scan this QR code…” behind the shared Reveal QR gate
+ * covers a desktop browser with Ryve on a phone; Get Ryve ↗ opens the Ryve
+ * site. `firstUse` (the first tap on this browser) titles it with the option C
+ * explainer copy, so the explanation costs no extra step; later taps show
+ * “Claim rewards in Ryve”. `link` is built once by the Ryve owner
+ * (`planRyveClaim`), so the button and QR never carry different identities;
+ * a link beyond the QR generator's capacity (e.g. a multi-station bundle)
+ * shows a truthful message instead of a QR.
  */
 export function RyveClaimModalContent({
     link,
     source = null,
     openLink,
     openStore,
+    firstUse = false,
 }: {
     readonly link: string;
+    readonly firstUse?: boolean;
     readonly source?: ModalSourceRect | null;
     /** Opens `link`; rejects when the platform refuses it. */
     readonly openLink: (url: string) => Promise<void>;
@@ -63,7 +69,18 @@ export function RyveClaimModalContent({
     const win = useWindowDimensions();
     const [notice, setNotice] = React.useState<string | null>(null);
     const textColor = skin.home.text;
-    const title = t("CLAIM_REWARDS_IN_RYVE_I18N.string");
+    const title = t(
+        firstUse
+            ? "RYVE_EXPLAINER_TITLE_I18N.string"
+            : "CLAIM_REWARDS_IN_RYVE_I18N.string",
+    );
+    const encodable = React.useMemo(() => canEncodeQRData(link), [link]);
+    const bodyStyle = {
+        fontFamily: "JuraMedium",
+        fontSize: 15,
+        lineHeight: 22,
+        color: textColor,
+    } as const;
 
     return (
         <MorphModalPanel
@@ -124,35 +141,44 @@ export function RyveClaimModalContent({
                             onPress={close}
                         />
                     </View>
+                    {firstUse ? (
+                        <Text testID="ryve-claim-explainer" style={bodyStyle}>
+                            {t("RYVE_EXPLAINER_BODY_I18N.string")}
+                        </Text>
+                    ) : null}
                     <Text
-                        style={{
-                            fontFamily: "JuraMedium",
-                            fontSize: 15,
-                            lineHeight: 22,
-                            color: textColor,
-                        }}
+                        testID={
+                            encodable ? undefined : "ryve-claim-qr-too-long"
+                        }
+                        style={bodyStyle}
                     >
-                        {t("SCAN_THIS_FROM_RYVE_APP_I18N.string")}
+                        {t(
+                            encodable
+                                ? "SCAN_THIS_FROM_RYVE_APP_I18N.string"
+                                : "RYVE_QR_TOO_LONG_I18N.string",
+                        )}
                     </Text>
-                    <View style={{ alignItems: "center" }}>
-                        <RevealableQR
-                            data={link}
-                            size={claimQRSize(win.width)}
-                            testID="ryve-claim-qr"
-                            qrAccessibilityLabel={t(
-                                "RYVE_QR_ACCESSIBILITY_I18N.string",
-                            )}
-                            qrAccessibilityHint={t(
-                                "HIDE_QR_ACCESSIBILITY_HINT_I18N.string",
-                            )}
-                            appearance={{
-                                controlColor: textColor,
-                                focusColor: skin.accent,
-                                quietZone: 12,
-                                placeholder: "compact",
-                            }}
-                        />
-                    </View>
+                    {encodable ? (
+                        <View style={{ alignItems: "center" }}>
+                            <RevealableQR
+                                data={link}
+                                size={claimQRSize(win.width)}
+                                testID="ryve-claim-qr"
+                                qrAccessibilityLabel={t(
+                                    "RYVE_QR_ACCESSIBILITY_I18N.string",
+                                )}
+                                qrAccessibilityHint={t(
+                                    "HIDE_QR_ACCESSIBILITY_HINT_I18N.string",
+                                )}
+                                appearance={{
+                                    controlColor: textColor,
+                                    focusColor: skin.accent,
+                                    quietZone: 12,
+                                    placeholder: "compact",
+                                }}
+                            />
+                        </View>
+                    ) : null}
                     {notice ? (
                         <Text
                             testID="ryve-claim-notice"

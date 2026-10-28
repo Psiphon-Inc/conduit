@@ -18,19 +18,23 @@
  */
 
 /**
- * acceptance (“one Conduit ID everywhere”): every Ryve
- * entry — the OAT button (real `AppBottomNav` → `FloatingBottomNav`) and
- * Settings › Rewards (real `RewardsRow`) — is tapped, and the claim payload
- * each one actually hands over (Android: the URL opened; web: the Open in
- * Ryve URL and the QR's data) is decoded and compared with the acknowledged
- * identity: Android's station key pair (the `conduitKeyPair` query the
- * inproxy owner runs with, proxy ID = Dashboard's This Device) or the
- * hosted conduit's `proxy_id` from the conduits snapshot. Shared code alone
- * is not taken as proof. All identities are fixtures from fixed test seeds.
+ * acceptance (, `ryve-claim-bundles.md` sender check):
+ * from one fixed snapshot, every Ryve entry — the OAT button (real
+ * `AppBottomNav` → `FloatingBottomNav`) and Settings › Rewards (real
+ * `RewardsRow`) — is tapped, and what each actually hands over (Android:
+ * the URL opened; web: the Open in Ryve URL and the QR data when the QR
+ * fits) is decoded with an independent decoder (Node `URL`-free string
+ * parsing, `Buffer` base64url/base64, `@noble/curves`). It asserts the
+ * exact destination, a single `claim` parameter, and that the set of
+ * derived Ed25519 public keys equals the eligible acknowledged identities
+ * of that snapshot — Android's station key pair (the `conduitKeyPair`
+ * query the inproxy owner runs with) and/or the hosted conduits' claims —
+ * with the release gate OFF (single station) and ON (bundle). Fixture keys
+ * from fixed seeds only, including the spec's 0x01/0x02 fixture.
  */
 import { ed25519 } from "@noble/curves/ed25519";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { base64nopad, base64url } from "@scure/base";
+import { base64nopad } from "@scure/base";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { InteractionManager, Platform } from "react-native";
@@ -47,7 +51,6 @@ import {
     QUERYKEY_INPROXY_KEYPAIR,
 } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
-import { getProxyId } from "@/src/inproxy/utils";
 import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
 import { NavigationScrollProvider } from "@/src/layout/NavigationScroll";
 
@@ -91,16 +94,25 @@ jest.mock("react-native-svg", () => {
 jest.mock("@/src/app/(app)/hosted-dashboard", () => ({}));
 jest.mock("@/src/app/(app)/settings", () => ({}));
 
-// The provider exposes `selectHostedRyveClaim(conduitsSnapshot.conduits)`
+// The provider exposes `selectHostedRyveClaims(conduitsSnapshot.conduits)`
 // (pinned in ConduitActionsContext.test); the same function runs here.
 const mockActions: { conduits: HostedConduitFixture[] } = { conduits: [] };
 jest.mock("@/src/components/ConduitActionsContext", () => ({
     useConduitActions: () => ({
-        hostedRyveClaim: jest
+        hostedRyveClaims: jest
             .requireActual("@/src/components/ryve/ryveHandoff")
-            .selectHostedRyveClaim(mockActions.conduits),
+            .selectHostedRyveClaims(mockActions.conduits),
     }),
 }));
+// The release gate as the owner reads it (`EXPO_PUBLIC_RYVE_CLAIM_BUNDLES`).
+const mockGate = { on: false };
+jest.mock("@/src/components/ryve/ryveHandoff", () => {
+    const actual = jest.requireActual("@/src/components/ryve/ryveHandoff");
+    return {
+        ...actual,
+        ryveClaimBundlesEnabled: () => mockGate.on,
+    };
+});
 
 interface HostedConduitFixture {
     readonly conduit_id: string;
@@ -113,6 +125,8 @@ interface HostedConduitFixture {
 }
 
 const CONDUITS_DESTINATION = "network.ryve.app://(app)/conduits";
+const SPEC_LINK =
+    "network.ryve.app://(app)/conduits?claim=eyJ2ZXJzaW9uIjoyLCJkYXRhIjp7InN0YXRpb25zIjpbeyJzb3VyY2UiOiJsb2NhbCIsImtleSI6IkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUdLaU9QZGRBbnhsZjFTMnkwOHVsMXl5bWNKdngyVUVodnpkSWdCdEE5dlhBIiwibmFtZSI6IlRlc3QgcGhvbmUifSx7InNvdXJjZSI6Imhvc3RlZCIsImtleSI6IkFnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0tCT1hjT3FIMFhYMWFqVkdiRFRIN015NDJLa2JUdU42SmQ5ZzliajhtemxBIiwibmFtZSI6IlRlc3QgaG9zdGVkIn1dfX0=";
 
 /** Deterministic fixture key pair (never a real station key). */
 function fixtureKeyPair(seed: number) {
@@ -123,63 +137,115 @@ function fixtureKeyPair(seed: number) {
     };
 }
 
-function proxyIdOf(publicKey: Uint8Array): string {
-    return base64nopad.encode(ed25519.utils.toMontgomery(publicKey));
+/** Station identity as Ryve defines it: base64 (no padding) Ed25519 public key. */
+function identityOf(publicKey: Uint8Array): string {
+    return base64nopad.encode(publicKey);
 }
 
-const LOCAL = fixtureKeyPair(3);
-const LOCAL_PROXY_ID = getProxyId(LOCAL);
-const LOCAL_NAME = "Fixture Phone";
+// Spec fixture: station 0 (seed 0x01) is this phone, station 1 (0x02) hosted.
+const LOCAL = fixtureKeyPair(0x01);
+const LOCAL_ID = identityOf(LOCAL.publicKey);
+const LOCAL_NAME = "Test phone";
 
 function hostedConduit(seed: number, name: string): HostedConduitFixture {
     const pair = fixtureKeyPair(seed);
-    const both = new Uint8Array(64);
-    both.set(pair.privateKey, 0);
-    both.set(pair.publicKey, 32);
     return {
         conduit_id: `conduit-${seed}`,
-        proxy_id: proxyIdOf(pair.publicKey),
+        proxy_id: base64nopad.encode(
+            ed25519.utils.toMontgomery(pair.publicKey),
+        ),
         ryve_claim: {
             version: 1,
-            key: base64nopad.encode(both),
+            key: base64nopad.encode(
+                new Uint8Array([...pair.privateKey, ...pair.publicKey]),
+            ),
             default_name: name,
         },
     };
 }
+/** Expected identity of a hosted conduit's claim (its key's public half). */
+const idOfConduit = (conduit: HostedConduitFixture) =>
+    identityOf(base64nopad.decode(conduit.ryve_claim!.key).slice(32));
 
-const CLOUD = hostedConduit(5, "Fixture Cloud");
-const CLOUD_2 = hostedConduit(6, "Fixture Cloud Two");
+const CLOUD = hostedConduit(0x02, "Test hosted");
+const CLOUD_B = hostedConduit(0x03, "Cloud B");
+const CLOUD_C = hostedConduit(0x04, "Cloud C");
 const PERSONAL_ONLY: HostedConduitFixture = {
     conduit_id: "conduit-personal",
-    proxy_id: proxyIdOf(fixtureKeyPair(8).publicKey),
+    proxy_id: "personal-proxy",
 };
+/** The same identity as this phone, reported by the account. */
+const DUPLICATE_OF_LOCAL: HostedConduitFixture = {
+    conduit_id: "conduit-dup",
+    proxy_id: "dup",
+    ryve_claim: { ...hostedConduit(0x01, "Duplicate").ryve_claim! },
+};
+const SEVENTEEN = Array.from({ length: 17 }, (_, i) =>
+    hostedConduit(0x20 + i, `Cloud ${i}`),
+);
 
-interface DecodedClaim {
+interface Decoded {
     readonly destination: string;
+    readonly claimParams: number;
     readonly version: number;
-    readonly name?: string;
-    readonly proxyId: string;
-    readonly keyPairConsistent: boolean;
+    readonly stations: readonly {
+        readonly identity: string;
+        readonly source?: string;
+        readonly name?: string;
+        readonly keyConsistent: boolean;
+    }[];
 }
 
-/** Decodes a claim link in-test; asserts structure, returns derived identity only. */
-function decodeClaim(link: string): DecodedClaim {
-    const [destination, encoded] = link.split("?claim=");
-    const payload = JSON.parse(
-        new TextDecoder().decode(base64url.decode(encoded)),
-    ) as { version: number; data: { key: string; name?: string } };
-    const pair = base64nopad.decode(payload.data.key);
-    expect(pair).toHaveLength(64);
-    const privateKey = pair.slice(0, 32);
-    const publicKey = pair.slice(32);
+/**
+ * Independent decoder: string-split destination and query, Node `Buffer`
+ * base64url → UTF-8 JSON, `Buffer` base64 keys, seed → public key via
+ * `@noble/curves`. Returns identities only (never key material).
+ */
+function independentDecode(link: string): Decoded {
+    const queryAt = link.indexOf("?");
+    const destination = link.slice(0, queryAt);
+    const params = link
+        .slice(queryAt + 1)
+        .split("&")
+        .map((pair) => pair.split("="))
+        .map(([name, ...value]) => [
+            decodeURIComponent(name),
+            decodeURIComponent(value.join("=")),
+        ]);
+    const claims = params.filter(([name]) => name === "claim");
+    const json = JSON.parse(
+        Buffer.from(claims[0][1], "base64url").toString("utf8"),
+    ) as {
+        version: number;
+        data: {
+            key?: string;
+            name?: string;
+            stations?: { source: string; key: string; name?: string }[];
+        };
+    };
+    const raw =
+        json.version === 2
+            ? (json.data.stations ?? [])
+            : [{ key: json.data.key!, name: json.data.name }];
     return {
         destination,
-        version: payload.version,
-        name: payload.data.name,
-        proxyId: proxyIdOf(publicKey),
-        keyPairConsistent:
-            base64nopad.encode(ed25519.getPublicKey(privateKey)) ===
-            base64nopad.encode(publicKey),
+        claimParams: claims.length,
+        version: json.version,
+        stations: raw.map((station) => {
+            const bytes = Buffer.from(station.key, "base64");
+            expect(station.key).toHaveLength(86);
+            expect(bytes).toHaveLength(64);
+            const supplied = new Uint8Array(bytes.subarray(32));
+            const derived = ed25519.getPublicKey(
+                new Uint8Array(bytes.subarray(0, 32)),
+            );
+            return {
+                identity: identityOf(supplied),
+                source: "source" in station ? station.source : undefined,
+                name: station.name,
+                keyConsistent: identityOf(derived) === identityOf(supplied),
+            };
+        }),
     };
 }
 
@@ -194,6 +260,7 @@ beforeEach(async () => {
     } as unknown as ReturnType<typeof InteractionManager.runAfterInteractions>);
     mockOpened.length = 0;
     mockLinking.installed = true;
+    mockGate.on = false;
     await AsyncStorage.setItem(RYVE_EXPLAINER_SEEN_STORAGE_KEY, "1");
 });
 afterEach(async () => {
@@ -283,13 +350,15 @@ async function mount({
     return {
         press,
         exists,
-        /** Taps an entry and returns every claim link it handed over. */
+        /** Taps an entry; every claim link it handed over (QR data first on web). */
         async claimFrom(entry: "nav-ryve" | "settings-rewards") {
             mockOpened.length = 0;
             await press(entry);
             const links: string[] = [];
             if (Platform.OS === "web" && exists("ryve-claim")) {
-                links.push(mounted.root.findByType(RevealableQR).props.data);
+                const qr = mounted.root.findAllByType(RevealableQR);
+                if (qr.length) links.push(qr[0].props.data);
+                else expect(exists("ryve-claim-qr-too-long")).toBe(true);
                 await press("ryve-claim-open");
                 await press("ryve-claim-close");
             }
@@ -305,39 +374,126 @@ async function mount({
 
 const ENTRIES = ["nav-ryve", "settings-rewards"] as const;
 
-describe("Android: OAT and Settings › Rewards claim this device's station", () => {
-    test.each([
-        ["local only", []],
-        ["local and hosted", [CLOUD]],
-        ["local and several hosted", [PERSONAL_ONLY, CLOUD_2, CLOUD]],
-    ] as const)("%s", async (_case, conduits) =>
-        withPlatform("android", async () => {
-            const h = await mount({ keyPair: LOCAL, conduits: [...conduits] });
+type Snapshot = {
+    readonly platform: "android" | "web";
+    readonly local: boolean;
+    readonly conduits: readonly HostedConduitFixture[];
+};
+
+/** The eligible acknowledged identities of a snapshot under the gate. */
+function expectedIdentities(snapshot: Snapshot, gate: boolean): string[] {
+    const hosted = snapshot.conduits
+        .filter((conduit) => conduit.ryve_claim)
+        .map(idOfConduit);
+    const all = [
+        ...(snapshot.platform === "android" && snapshot.local
+            ? [LOCAL_ID]
+            : []),
+        ...hosted,
+    ];
+    const unique = [...new Set(all)];
+    return gate ? unique : unique.slice(0, 1);
+}
+
+const CASES: readonly [string, Snapshot][] = [
+    ["Android local only", { platform: "android", local: true, conduits: [] }],
+    [
+        "Android local + hosted",
+        { platform: "android", local: true, conduits: [CLOUD] },
+    ],
+    [
+        "Android local + several hosted",
+        {
+            platform: "android",
+            local: true,
+            conduits: [PERSONAL_ONLY, CLOUD, CLOUD_B, CLOUD_C],
+        },
+    ],
+    [
+        "Android duplicate identity (account reports this phone)",
+        {
+            platform: "android",
+            local: true,
+            conduits: [DUPLICATE_OF_LOCAL, CLOUD],
+        },
+    ],
+    ["web hosted only", { platform: "web", local: false, conduits: [CLOUD] }],
+    [
+        "web browser key + hosted",
+        { platform: "web", local: true, conduits: [CLOUD] },
+    ],
+    [
+        "web several hosted",
+        {
+            platform: "web",
+            local: false,
+            conduits: [PERSONAL_ONLY, CLOUD, CLOUD_B],
+        },
+    ],
+    [
+        "web duplicate identity",
+        {
+            platform: "web",
+            local: false,
+            conduits: [CLOUD, { ...CLOUD, conduit_id: "conduit-2" }],
+        },
+    ],
+];
+
+describe.each([
+    ["gate OFF", false],
+    ["gate ON", true],
+] as const)("%s", (_gate, gate) => {
+    test.each(CASES)("%s", async (_name, snapshot) =>
+        withPlatform(snapshot.platform, async () => {
+            mockGate.on = gate;
+            const h = await mount({
+                keyPair: snapshot.local ? LOCAL : {},
+                conduits: [...snapshot.conduits],
+            });
             try {
-                const perEntry: DecodedClaim[] = [];
+                const expected = expectedIdentities(snapshot, gate);
+                const decoded: Decoded[] = [];
                 for (const entry of ENTRIES) {
                     const links = await h.claimFrom(entry);
-                    expect(links).toHaveLength(1);
-                    perEntry.push(decodeClaim(links[0]));
+                    expect(links.length).toBeGreaterThan(0);
+                    // QR content (when shown) is the opened link.
+                    expect(new Set(links).size).toBe(1);
+                    decoded.push(independentDecode(links[0]));
                 }
-                for (const claim of perEntry) {
+                for (const claim of decoded) {
                     expect(claim.destination).toBe(CONDUITS_DESTINATION);
-                    expect(claim.version).toBe(1);
-                    expect(claim.keyPairConsistent).toBe(true);
-                    expect(claim.proxyId).toBe(LOCAL_PROXY_ID);
-                    expect(claim.name).toBe(LOCAL_NAME);
-                    for (const hosted of conduits)
-                        expect(claim.proxyId).not.toBe(hosted.proxy_id);
+                    expect(claim.claimParams).toBe(1);
+                    expect(claim.version).toBe(expected.length > 1 ? 2 : 1);
+                    const ids = claim.stations.map((s) => s.identity);
+                    // Exactly the eligible set: none missing/extra, each once.
+                    expect(ids).toHaveLength(new Set(ids).size);
+                    expect(new Set(ids)).toEqual(new Set(expected));
+                    for (const station of claim.stations)
+                        expect(station.keyConsistent).toBe(true);
+                    if (claim.version === 2) {
+                        expect(claim.stations[0].source).toBe(
+                            snapshot.platform === "android"
+                                ? "local"
+                                : "hosted",
+                        );
+                        expect(
+                            claim.stations
+                                .slice(snapshot.platform === "android" ? 1 : 0)
+                                .every((s) => s.source === "hosted"),
+                        ).toBe(true);
+                    }
                 }
-                expect(perEntry[0]).toEqual(perEntry[1]);
+                expect(decoded[0]).toEqual(decoded[1]);
             } finally {
                 await h.dispose();
             }
         }),
     );
 
-    test("hosted only (no local key pair): neither entry substitutes the hosted claim", async () =>
+    test("Android hosted only (no local key pair): nothing is handed over", async () =>
         withPlatform("android", async () => {
+            mockGate.on = gate;
             const h = await mount({ keyPair: {}, conduits: [CLOUD] });
             try {
                 for (const entry of ENTRIES) {
@@ -350,56 +506,9 @@ describe("Android: OAT and Settings › Rewards claim this device's station", ()
             }
         }));
 
-    test("Ryve not installed: both entries show Get Ryve and hand over nothing", async () =>
-        withPlatform("android", async () => {
-            mockLinking.installed = false;
-            const h = await mount({ keyPair: LOCAL, conduits: [CLOUD] });
-            try {
-                for (const entry of ENTRIES) {
-                    expect(await h.claimFrom(entry)).toEqual([]);
-                    expect(h.exists("ryve-get")).toBe(true);
-                    await h.press("ryve-get-secondary");
-                }
-            } finally {
-                await h.dispose();
-            }
-        }));
-});
-
-describe("web: OAT and Settings › Rewards claim the account's hosted station", () => {
-    test.each([
-        ["hosted only", null, [CLOUD], CLOUD],
-        ["browser key pair and hosted", LOCAL, [CLOUD], CLOUD],
-        ["several hosted", null, [PERSONAL_ONLY, CLOUD, CLOUD_2], CLOUD],
-    ] as const)("%s", async (_case, keyPair, conduits, expected) =>
+    test("web without a hosted claim: Get Ryve, nothing handed over", async () =>
         withPlatform("web", async () => {
-            const h = await mount({ keyPair, conduits: [...conduits] });
-            try {
-                const all: DecodedClaim[] = [];
-                for (const entry of ENTRIES) {
-                    const links = await h.claimFrom(entry);
-                    // QR data and the Open in Ryve URL.
-                    expect(links).toHaveLength(2);
-                    expect(links[0]).toBe(links[1]);
-                    all.push(decodeClaim(links[0]));
-                }
-                for (const claim of all) {
-                    expect(claim.destination).toBe(CONDUITS_DESTINATION);
-                    expect(claim.keyPairConsistent).toBe(true);
-                    expect(claim.proxyId).toBe(expected.proxy_id);
-                    expect(claim.proxyId).not.toBe(LOCAL_PROXY_ID);
-                    // The local alias (same browser) names it, as on base.
-                    expect(claim.name).toBe(LOCAL_NAME);
-                }
-                expect(all[0]).toEqual(all[1]);
-            } finally {
-                await h.dispose();
-            }
-        }),
-    );
-
-    test("no hosted claim: both entries show Get Ryve and hand over nothing", async () =>
-        withPlatform("web", async () => {
+            mockGate.on = gate;
             const h = await mount({
                 keyPair: LOCAL,
                 conduits: [PERSONAL_ONLY],
@@ -415,7 +524,72 @@ describe("web: OAT and Settings › Rewards claim the account's hosted station",
                 await h.dispose();
             }
         }));
+
+    test.each(["android", "web"] as const)(
+        "%s more than 16 eligible stations",
+        async (platform) =>
+            withPlatform(platform, async () => {
+                mockGate.on = gate;
+                const h = await mount({ keyPair: LOCAL, conduits: SEVENTEEN });
+                try {
+                    for (const entry of ENTRIES) {
+                        const links = await h.claimFrom(entry);
+                        if (gate) {
+                            // Explicit notice; never a truncated bundle.
+                            expect(links).toEqual([]);
+                            expect(h.exists("ryve-failure")).toBe(true);
+                            await h.press("ryve-failure-primary");
+                        } else {
+                            // Gate OFF: the documented single station.
+                            const claim = independentDecode(links[0]);
+                            expect(
+                                claim.stations.map((s) => s.identity),
+                            ).toEqual([
+                                platform === "android"
+                                    ? LOCAL_ID
+                                    : idOfConduit(SEVENTEEN[0]),
+                            ]);
+                        }
+                    }
+                } finally {
+                    await h.dispose();
+                }
+            }),
+    );
 });
+
+test("gate ON, Android local + hosted: both entries hand over the spec fixture's exact link", async () =>
+    withPlatform("android", async () => {
+        mockGate.on = true;
+        const h = await mount({ keyPair: LOCAL, conduits: [CLOUD] });
+        try {
+            for (const entry of ENTRIES)
+                expect(await h.claimFrom(entry)).toEqual([SPEC_LINK]);
+        } finally {
+            await h.dispose();
+        }
+    }));
+
+test("Ryve not installed (Android): both entries show Get Ryve and hand over nothing", async () =>
+    withPlatform("android", async () => {
+        mockLinking.installed = false;
+        await AsyncStorage.clear();
+        const h = await mount({ keyPair: LOCAL, conduits: [CLOUD] });
+        try {
+            for (const entry of ENTRIES) {
+                expect(await h.claimFrom(entry)).toEqual([]);
+                expect(h.exists("ryve-get")).toBe(true);
+                expect(h.exists("ryve-explainer")).toBe(false);
+                await h.press("ryve-get-secondary");
+            }
+            // Fewest taps: the explainer was not consumed.
+            expect(
+                await AsyncStorage.getItem(RYVE_EXPLAINER_SEEN_STORAGE_KEY),
+            ).toBeNull();
+        } finally {
+            await h.dispose();
+        }
+    }));
 
 test("the first tap from either entry consumes the shared explainer", async () =>
     withPlatform("android", async () => {

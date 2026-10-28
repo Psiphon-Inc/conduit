@@ -17,6 +17,7 @@
  *
  */
 import { ed25519 } from "@noble/curves/ed25519";
+import { base64nopad } from "@scure/base";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BackHandler, Platform, Pressable, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
@@ -59,7 +60,16 @@ jest.mock("react-native-svg", () => {
 // Fixture identity from a fixed test seed; not a real station key.
 const privateKey = new Uint8Array(32).fill(7);
 const KEY_PAIR = { privateKey, publicKey: ed25519.getPublicKey(privateKey) };
-const HOSTED: RyveClaimMaterial = { version: 1, key: "h".repeat(86) };
+function fixtureClaim(seedByte: number): RyveClaimMaterial {
+    const seed = new Uint8Array(32).fill(seedByte);
+    return {
+        version: 1,
+        key: base64nopad.encode(
+            new Uint8Array([...seed, ...ed25519.getPublicKey(seed)]),
+        ),
+    };
+}
+const HOSTED = fixtureClaim(2);
 const RYVE_PREFIX = "network.ryve.app://(app)/conduits?claim=";
 
 beforeAll(() => i18nService.initI18n());
@@ -191,7 +201,7 @@ describe("first tap explainer (option C)", () => {
             const firstUse = memoryFirstUse();
             const linking = fakeLinking();
             const h = await mount({
-                hostedClaim: undefined,
+                hostedClaims: [],
                 platform: "android",
                 linking,
                 firstUse,
@@ -236,7 +246,7 @@ describe("first tap explainer (option C)", () => {
         });
         const firstUse = memoryFirstUse();
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking: fakeLinking(),
             firstUse,
@@ -262,7 +272,7 @@ describe("first tap explainer (option C)", () => {
     test("Open Ryve closes the explainer, then opens Ryve's Conduits screen", async () => {
         const linking = fakeLinking();
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking,
             firstUse: memoryFirstUse(),
@@ -278,19 +288,26 @@ describe("first tap explainer (option C)", () => {
         }
     });
 
-    test("Open Ryve without Ryve installed continues to Get Ryve", async () => {
+    test("Ryve not installed: the first tap goes straight to Get Ryve and keeps the explainer for later", async () => {
+        const firstUse = memoryFirstUse();
         const linking = fakeLinking({ installed: false });
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking,
-            firstUse: memoryFirstUse(),
+            firstUse,
         });
         try {
             await h.tap();
-            await h.press("ryve-explainer-primary");
             expect(h.exists("ryve-get")).toBe(true);
-            expect(linking.opened).toEqual([]);
+            expect(h.exists("ryve-explainer")).toBe(false);
+            expect(firstUse.seen()).toBe(false);
+            await h.press("ryve-get-secondary");
+            // Ryve installed later: now the first tap explains.
+            jest.spyOn(linking, "canOpenURL").mockResolvedValue(true);
+            await h.tap();
+            expect(h.exists("ryve-explainer")).toBe(true);
+            expect(firstUse.seen()).toBe(true);
         } finally {
             await h.dispose();
         }
@@ -298,7 +315,7 @@ describe("first tap explainer (option C)", () => {
 
     test("an unreadable first-use flag shows the explainer rather than guessing", async () => {
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking: fakeLinking(),
             firstUse: createRyveFirstUseStore("test", {
@@ -323,7 +340,7 @@ describe("later taps on Android", () => {
     test("Ryve not installed shows Get Ryve on every tap; Get Ryve ↗ opens Google Play", async () => {
         const linking = fakeLinking({ installed: false });
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking,
             firstUse: memoryFirstUse(true),
@@ -355,7 +372,7 @@ describe("later taps on Android", () => {
     test("a store that cannot be opened stays open with an inline notice", async () => {
         const linking = fakeLinking({ installed: false, storeFails: true });
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking,
             firstUse: memoryFirstUse(true),
@@ -373,7 +390,7 @@ describe("later taps on Android", () => {
     test("an installed Ryve that refuses the link reports it; Try again repeats the handoff", async () => {
         const linking = fakeLinking({ openFails: true });
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking,
             firstUse: memoryFirstUse(true),
@@ -395,7 +412,7 @@ describe("later taps on Android", () => {
         const linking = fakeLinking();
         const h = await mount(
             {
-                hostedClaim: HOSTED,
+                hostedClaims: [HOSTED],
                 platform: "android",
                 linking,
                 firstUse: memoryFirstUse(true),
@@ -417,7 +434,7 @@ describe("later taps on Android", () => {
     test("leaving for Ryve leaves no modal open (return lands where the person left)", async () => {
         const linking = fakeLinking();
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "android",
             linking,
             firstUse: memoryFirstUse(true),
@@ -433,11 +450,123 @@ describe("later taps on Android", () => {
 });
 
 describe("web (no install detection, no local identity)", () => {
+    test("the first tap shows one panel with the explainer copy and the claim; later taps the claim panel", async () => {
+        const firstUse = memoryFirstUse();
+        const h = await mount({
+            hostedClaims: [HOSTED],
+            platform: "web",
+            linking: fakeLinking(),
+            firstUse,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim")).toBe(true);
+            expect(h.exists("ryve-claim-explainer")).toBe(true);
+            expect(h.texts()).toEqual(
+                expect.arrayContaining([
+                    en.RYVE_EXPLAINER_TITLE_I18N.string,
+                    en.RYVE_EXPLAINER_BODY_I18N.string,
+                ]),
+            );
+            expect(firstUse.seen()).toBe(true);
+            await h.press("ryve-claim-close");
+            await h.tap();
+            expect(h.exists("ryve-claim")).toBe(true);
+            expect(h.exists("ryve-claim-explainer")).toBe(false);
+            expect(h.texts()).toContain(en.CLAIM_REWARDS_IN_RYVE_I18N.string);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("without a claim, Get Ryve does not consume the explainer", async () => {
+        const firstUse = memoryFirstUse();
+        const h = await mount({
+            hostedClaims: [],
+            platform: "web",
+            linking: fakeLinking(),
+            firstUse,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-get")).toBe(true);
+            expect(firstUse.seen()).toBe(false);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a malformed hosted claim is a truthful failure, not Get Ryve", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: [{ version: 1, key: "h".repeat(86) }],
+            platform: "web",
+            linking,
+            firstUse: memoryFirstUse(true),
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-failure")).toBe(true);
+            expect(h.exists("ryve-get")).toBe(false);
+            expect(h.texts()).toContain(en.RYVE_INVALID_CLAIM_I18N.string);
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("bundles: more than 16 stations show the explicit notice (Close only); nothing is sent", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: Array.from({ length: 17 }, (_, i) =>
+                fixtureClaim(20 + i),
+            ),
+            platform: "web",
+            linking,
+            firstUse: memoryFirstUse(true),
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-failure")).toBe(true);
+            expect(h.exists("ryve-failure-secondary")).toBe(false);
+            expect(h.texts()).toContain(
+                en.RYVE_TOO_MANY_BODY_I18N.string.replace("{{count}}", "17"),
+            );
+            await h.press("ryve-failure-primary");
+            expect(modal?.isOpen).toBe(false);
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("bundles: a link beyond the QR capacity shows the too-long message, Open in Ryve still works", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: [fixtureClaim(2), fixtureClaim(3), fixtureClaim(4)],
+            platform: "web",
+            linking,
+            firstUse: memoryFirstUse(true),
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-qr-too-long")).toBe(true);
+            expect(h.exists("ryve-claim-qr-reveal")).toBe(false);
+            expect(h.texts()).toContain(en.RYVE_QR_TOO_LONG_I18N.string);
+            await h.press("ryve-claim-open");
+            expect(linking.opened).toHaveLength(1);
+        } finally {
+            await h.dispose();
+        }
+    });
+
     test("a hosted claim opens the claim panel; Open in Ryve and the QR carry one link", async () => {
         const linking = fakeLinking();
         const canOpen = jest.spyOn(linking, "canOpenURL");
         const h = await mount({
-            hostedClaim: HOSTED,
+            hostedClaims: [HOSTED],
             platform: "web",
             linking,
             firstUse: memoryFirstUse(true),
@@ -465,7 +594,7 @@ describe("web (no install detection, no local identity)", () => {
 
     test("a refused Open in Ryve shows an inline notice instead of claiming success", async () => {
         const h = await mount({
-            hostedClaim: HOSTED,
+            hostedClaims: [HOSTED],
             platform: "web",
             linking: fakeLinking({ openFails: true }),
             firstUse: memoryFirstUse(true),
@@ -482,7 +611,7 @@ describe("web (no install detection, no local identity)", () => {
     test("no hosted claim shows Get Ryve (the Ryve site); the browser key is never claimed", async () => {
         const linking = fakeLinking();
         const h = await mount({
-            hostedClaim: undefined,
+            hostedClaims: [],
             platform: "web",
             linking,
             firstUse: memoryFirstUse(true),
@@ -517,7 +646,7 @@ test("web store links open in a new tab so Conduit keeps its route; a blocked ta
         removeEventListener: () => {},
     });
     const h = await mount({
-        hostedClaim: undefined,
+        hostedClaims: [],
         platform: "web",
         firstUse: memoryFirstUse(true),
     });

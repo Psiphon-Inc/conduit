@@ -1318,5 +1318,17 @@
     },
     "RYVE_QR_ACCESSIBILITY_I18N": {
         "string": "‮Òᴚ‬ ‮ɔopǝ‬ ‮ʇo‬ ‮ɔʅɐıɯ‬ ‮ɹǝʍɐɹps‬ ‮ıu‬ ‮ᴚʎʌǝ‬"
+    },
+    "RYVE_TOO_MANY_TITLE_I18N": {
+        "string": "‮⊥oo‬ ‮ɯɐuʎ‬ ‮sʇɐʇıous‬ ‮ɟoɹ‬ ‮ouǝ‬ ‮ɔʅɐıɯ‬"
+    },
+    "RYVE_TOO_MANY_BODY_I18N": {
+        "string": "‮ᴚʎʌǝ‬ ‮ɔɐu‬ ‮ɐpp‬ ‮nd‬ ‮ʇo‬ 16 ‮sʇɐʇıous‬ ‮ɐʇ‬ ‮ouɔǝ‬, ‮ɐup‬ ‮ʎon‬ ‮ɥɐʌǝ‬ {{count}}. ‮Noʇɥıuƃ‬ ‮ʍɐs‬ ‮sǝuʇ‬ ‮ʇo‬ ‮ᴚʎʌǝ‬."
+    },
+    "RYVE_INVALID_CLAIM_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬’‮s‬ ‮ɔʅɐıɯ‬ ‮pǝʇɐıʅs‬ ‮ɔonʅpu‬’‮ʇ‬ ‮qǝ‬ ‮ɹǝɐp‬, ‮so‬ ‮uoʇɥıuƃ‬ ‮ʍɐs‬ ‮sǝuʇ‬ ‮ʇo‬ ‮ᴚʎʌǝ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ʅɐʇǝɹ‬."
+    },
+    "RYVE_QR_TOO_LONG_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ɔʅɐıɯ‬ ‮ıs‬ ‮ʇoo‬ ‮ʅouƃ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮Òᴚ‬ ‮ɔopǝ‬. ‮∩sǝ‬ ‮Odǝu‬ ‮ıu‬ ‮ᴚʎʌǝ‬ ‮ıusʇǝɐp‬."
     }
 }

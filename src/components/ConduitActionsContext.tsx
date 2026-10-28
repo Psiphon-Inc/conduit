@@ -29,7 +29,7 @@ import {
     IDENTITY_CHOICE_LATER_TEST_ID,
     PersonalPairingIdentityChoiceModal,
 } from "@/src/components/identity/PersonalPairingIdentityChoiceModal";
-import { selectHostedRyveClaim } from "@/src/components/ryve/ryveHandoff";
+import { selectHostedRyveClaims } from "@/src/components/ryve/ryveHandoff";
 import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
 import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
@@ -107,11 +107,11 @@ export interface ConduitActionsContextValue {
     /** True when personal pairing can be shown as a share action */
     isPersonalPairingShareReady: boolean;
     /**
-     * The hosted Ryve claim of the first hosted conduit carrying one
-     * (`selectHostedRyveClaim`). The OAT/Rewards owner (`useRyveAction`)
-     * claims it on web/iOS only; Android claims this device's station.
+     * Every hosted conduit's Ryve claim in this snapshot, in snapshot order
+     * (`selectHostedRyveClaims`). The OAT/Rewards owner (`useRyveAction` →
+     * `planRyveClaim`) decides which of them a claim carries.
      */
-    hostedRyveClaim: RyveClaimMaterial | undefined;
+    hostedRyveClaims: readonly RyveClaimMaterial[];
 }
 
 const ConduitActionsContext =
@@ -354,8 +354,8 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         pollConduitsOnce: hostedActions.pollConduitsOnce,
     });
 
-    const hostedRyveClaim = React.useMemo(
-        () => selectHostedRyveClaim(conduits),
+    const hostedRyveClaims = React.useMemo(
+        () => selectHostedRyveClaims(conduits),
         [conduits],
     );
 
@@ -379,7 +379,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             resetPersonalPairingLink,
             isPersonalPairingPreparing,
             isPersonalPairingShareReady,
-            hostedRyveClaim,
+            hostedRyveClaims,
         }),
         [
             openPersonalPairingModal,
@@ -390,7 +390,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             resetPersonalPairingLink,
             isPersonalPairingPreparing,
             isPersonalPairingShareReady,
-            hostedRyveClaim,
+            hostedRyveClaims,
         ],
     );
 
