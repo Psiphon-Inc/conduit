@@ -306,3 +306,101 @@ test("a closing panel stops accepting presses until it is gone", async () => {
         await store.dispose();
     }
 });
+
+type DismissInput = "escape" | "back" | "scrim";
+
+/**
+ * Mounts a MorphModalPanel that does not pass `dismissible` inside an entry
+ * opened with `entryOptions`, then dismisses it via `input`.
+ */
+async function dismissDefaultPanel(
+    input: DismissInput,
+    entryOptions: { dismissible?: boolean },
+    panelProps: { dismissible?: boolean } = {},
+): Promise<{ isOpen: boolean; dismissed: number; closeStarted: number }> {
+    jest.useFakeTimers();
+    const backHandlers: (() => boolean | null | undefined)[] = [];
+    if (input === "back") {
+        setPlatform("android");
+        jest.spyOn(BackHandler, "addEventListener").mockImplementation(
+            (_event, handler) => {
+                backHandlers.push(() =>
+                    handler({ type: "hardwareBackPress", timeStamp: 0 }),
+                );
+                return { remove: () => {} };
+            },
+        );
+    }
+    const store = await mountStore();
+    let dismissed = 0;
+    let closeStarted = 0;
+    try {
+        await act(async () =>
+            store.modal().openModal(
+                <MorphModalPanel
+                    {...panelProps}
+                    onDismissed={() => {
+                        dismissed++;
+                        store.modal().completeModal();
+                    }}
+                    onCloseStart={() => closeStarted++}
+                    accessibilityLabel="Delete station"
+                    testID="panel"
+                >
+                    {() => <Text>Deleting…</Text>}
+                </MorphModalPanel>,
+                entryOptions,
+            ),
+        );
+        await act(async () => jest.advanceTimersByTime(500));
+        await act(async () => {
+            if (input === "escape")
+                (
+                    store.renderer.root.findByType(ModalFocusBoundary).props
+                        .onRequestClose as () => void
+                )();
+            else if (input === "back") expect(backHandlers[0]()).toBe(true);
+            else
+                store.renderer.root
+                    .findByProps({ testID: "panel-scrim" })
+                    .props.onPress();
+        });
+        await act(async () => jest.advanceTimersByTime(500));
+        return { isOpen: store.modal().isOpen, dismissed, closeStarted };
+    } finally {
+        await store.dispose();
+    }
+}
+
+test.each<DismissInput>(["escape", "back", "scrim"])(
+    "a pending destructive confirmation (dismissible: false entry, panel default) stays open on %s",
+    async (input) => {
+        await expect(
+            dismissDefaultPanel(input, { dismissible: false }),
+        ).resolves.toEqual({ isOpen: true, dismissed: 0, closeStarted: 0 });
+    },
+);
+
+test.each<DismissInput>(["escape", "back", "scrim"])(
+    "an ordinary panel (dismissible entry, panel default) still closes on %s",
+    async (input) => {
+        await expect(dismissDefaultPanel(input, {})).resolves.toEqual({
+            isOpen: false,
+            dismissed: 1,
+            closeStarted: 1,
+        });
+    },
+);
+
+test.each<DismissInput>(["escape", "back", "scrim"])(
+    "an explicit panel `dismissible` overrides a nondismissible entry (%s)",
+    async (input) => {
+        await expect(
+            dismissDefaultPanel(
+                input,
+                { dismissible: false },
+                { dismissible: true },
+            ),
+        ).resolves.toEqual({ isOpen: false, dismissed: 1, closeStarted: 1 });
+    },
+);

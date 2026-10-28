@@ -28,7 +28,10 @@ import { useReducedMotionPreference } from "@/src/hooks";
  * Escape for a dismissible top entry. Content may instead register its own
  * handler with `useModalRequestClose`, which applies to any entry because
  * the content decides (it registers none while work is pending); without
- * either, both stay ignored.
+ * either, both stay ignored. Panels default their own dismissibility from
+ * the entry (`useModalEntryDismissible`), so content inside a
+ * `dismissible: false` entry registers no handler unless it explicitly
+ * opts in.
  */
 export interface ModalOptions {
     readonly dismissible?: boolean;
@@ -64,9 +67,7 @@ interface ModalInternalContext extends ModalActions {
 }
 
 const ModalContext = React.createContext<ModalInternalContext | null>(null);
-const ModalEntryContext = React.createContext<{
-    current: (() => void) | null;
-} | null>(null);
+const ModalEntryContext = React.createContext<ModalEntry | null>(null);
 
 /** Entries from the bottom through the topmost nondismissible entry. */
 function retainPending(stack: readonly ModalEntry[]): ModalEntry[] {
@@ -99,7 +100,7 @@ function requestEntryClose(entry: ModalEntry | null): void {
  * ModalStore entry so isolated content can handle input itself.
  */
 export function useModalRequestClose(handler: (() => void) | null): boolean {
-    const slot = React.useContext(ModalEntryContext);
+    const slot = React.useContext(ModalEntryContext)?.requestClose ?? null;
     React.useEffect(() => {
         if (!slot) return;
         slot.current = handler;
@@ -108,6 +109,17 @@ export function useModalRequestClose(handler: (() => void) | null): boolean {
         };
     }, [handler, slot]);
     return slot !== null;
+}
+
+/**
+ * The enclosing ModalStore entry's dismissibility (`dismissible` option,
+ * default true), or null outside an entry. Panels use it as their default so
+ * a pending (`dismissible: false`) entry offers no scrim/Escape/Back
+ * dismissal unless the panel explicitly overrides it.
+ */
+export function useModalEntryDismissible(): boolean | null {
+    const entry = React.useContext(ModalEntryContext);
+    return entry ? entry.options.dismissible !== false : null;
 }
 
 /** Shared modal actions; completeModal releases a pending destructive modal. */
@@ -256,7 +268,7 @@ export function ModalHost() {
     }
 
     const topView = entry ? (
-        <ModalEntryContext.Provider key={entry.id} value={entry.requestClose}>
+        <ModalEntryContext.Provider key={entry.id} value={entry}>
             <ModalFocusBoundary
                 initialFocusTestID={entry.options.initialFocusTestID}
                 restoreFocus={entry.restoreFocus}

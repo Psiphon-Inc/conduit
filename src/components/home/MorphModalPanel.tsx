@@ -11,7 +11,10 @@ import {
 } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { useModalRequestClose } from "@/src/components/ModalStore";
+import {
+    useModalEntryDismissible,
+    useModalRequestClose,
+} from "@/src/components/ModalStore";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /** Window-coordinate rectangle of the control that opened the modal. */
@@ -60,14 +63,17 @@ export function measureModalSource(
  * on X, scrim, Escape (web) and Android back — the latter two through
  * ModalStore's per-entry `useModalRequestClose`; `dismissible: false` panels
  * ignore scrim/Escape/back so pending work cannot be dismissed, unless the
- * caller supplies `onRequestClose` (e.g. Cancel on an idle confirm). Once
+ * caller supplies `onRequestClose` (e.g. Cancel on an idle confirm).
+ * `dismissible` defaults to the ModalStore entry's option (true outside an
+ * entry), so a panel opened with `{ dismissible: false }` is nondismissible
+ * unless it passes `dismissible` explicitly. Once
  * closing starts the panel stops accepting presses (the scrim still absorbs
  * them), so no action can run after Cancel/X during the close morph. Content
  * scrolls inside the 80%-height panel while `actions` stay pinned below it.
  */
 export function MorphModalPanel({
     source,
-    dismissible = true,
+    dismissible: dismissibleOverride,
     onDismissed,
     accessibilityLabel,
     testID,
@@ -77,6 +83,7 @@ export function MorphModalPanel({
     onRequestClose,
 }: {
     readonly source?: ModalSourceRect | null;
+    /** Defaults to the enclosing ModalStore entry's `dismissible` (else true). */
     readonly dismissible?: boolean;
     /** Called after the close animation; the caller releases the ModalStore entry. */
     readonly onDismissed: () => void;
@@ -94,6 +101,8 @@ export function MorphModalPanel({
     readonly onRequestClose?: (close: () => void) => void;
 }) {
     const { skin } = useAppAppearance();
+    const entryDismissible = useModalEntryDismissible();
+    const dismissible = dismissibleOverride ?? entryDismissible ?? true;
     const reducedMotion = useReducedMotionPreference();
     const viewport = useWindowDimensions();
     const progress = React.useRef(new Animated.Value(0)).current;
