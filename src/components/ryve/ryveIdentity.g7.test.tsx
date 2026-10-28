@@ -69,6 +69,8 @@ jest.mock("expo-linking", () => ({
 jest.mock("expo-router", () => ({
     usePathname: () => "/settings",
     useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
+    // AppBottomNav reads the (app) stack for tab switches / Back.
+    useRootNavigationState: () => undefined,
 }));
 jest.mock("expo-blur", () => ({
     BlurView: "BlurView",
