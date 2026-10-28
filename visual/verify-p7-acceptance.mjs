@@ -118,7 +118,10 @@ const SCREENS = [
     {
         id: "home-lab-off",
         lab: { scenario: "home-states", viewport: "fit" },
-        ready: "home-station-switch",
+        // Inside the feed's scroll view, so tagScreen finds Home's scroll
+        // owner (the header switch sits outside it; This Device now starts
+        // open below the Home card, so the feed overflows at 320×640).
+        ready: "home-card-this-device",
         root: "home-lab",
         apca: "home",
         note: "Android local station OFF (fixture)",
@@ -1593,12 +1596,25 @@ async function auditHistory(browser, width) {
         await tab("nav-settings").click();
         await go("/settings");
         const afterTabs = await page.evaluate(() => history.length);
+        // Tab switches leave [Home, tab root]:
+        // one entry above Home however many switches, and browser Back from
+        // a tab root returns to Home.
         check(
             base,
-            "tab switches replace history",
-            afterTabs === startLength,
+            "tab switches keep [Home, tab root] history",
+            afterTabs === startLength + 1,
             `history ${startLength} → ${afterTabs}`,
         );
+        await page.goBack();
+        let backHome = true;
+        try {
+            await go("/");
+        } catch {
+            backHome = false;
+        }
+        check(base, "Back from a tab root → Home", backHome, page.url());
+        await tab("nav-settings").click();
+        await go("/settings");
         await tab("skin-picker").click();
         await go("/appearance");
         await page.goBack();
