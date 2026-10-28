@@ -41,10 +41,8 @@ const PAIRING_QR_QUIET_ZONE = 12;
  * so the page's Share/Reset and the modal keep their pre-QR layout.
  *
  * `onRevealed` fires once each time the code becomes visible (: a
- * revealed QR counts as shared, see `usePairingShare().markQRRevealed`).
- * `RevealableQR` keeps its revealed state private, so the reveal is observed
- * from the gate's layout: only the revealed code is at least `size` tall
- * (the hidden gate is the compact control). Works for touch, keyboard and
+ * revealed QR counts as shared, see `usePairingShare().markQRRevealed`),
+ * from the gate's `onRevealedChange`. Works for touch, keyboard and
  * screen-reader activation alike.
  *
  * Selectors: `<testID>-qr` (hidden gate), `<testID>-qr-reveal`,
@@ -67,7 +65,6 @@ export function PairingQR({
         () => link == null || canEncodeQRData(link),
         [link],
     );
-    const revealed = React.useRef(false);
 
     if (!encodable)
         return (
@@ -86,20 +83,15 @@ export function PairingQR({
         );
 
     return (
-        <View
-            style={{ alignItems: "center" }}
-            onLayout={(event) => {
-                const isRevealed =
-                    link != null && event.nativeEvent.layout.height >= size;
-                if (isRevealed && !revealed.current) onRevealed?.();
-                revealed.current = isRevealed;
-            }}
-        >
+        <View style={{ alignItems: "center" }}>
             <RevealableQR
                 key={link ?? "unavailable"}
                 data={link ?? ""}
                 size={size}
                 disabled={link == null}
+                onRevealedChange={(isRevealed) => {
+                    if (isRevealed) onRevealed?.();
+                }}
                 testID={`${testID}-qr`}
                 qrAccessibilityLabel={t("PAIRING_QR_ACCESSIBILITY_I18N.string")}
                 qrAccessibilityHint={t(

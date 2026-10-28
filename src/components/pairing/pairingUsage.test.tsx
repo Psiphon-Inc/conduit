@@ -19,16 +19,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { Share } from "react-native";
-import {
-    type ReactTestInstance,
-    type ReactTestRenderer,
-    act,
-    create,
-} from "react-test-renderer";
+import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
-import { PairingQR } from "@/src/components/pairing/PairingQR";
 import { PersonalPairingScreen } from "@/src/components/pairing/PersonalPairingScreen";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import { QUERYKEY_CONDUIT_NAME } from "@/src/constants";
@@ -97,15 +91,15 @@ async function mount(element: React.ReactElement) {
     };
 }
 
-/** The QR gate reports its height: compact hidden control vs revealed code. */
-async function layoutQR(renderer: ReactTestRenderer, height: number) {
-    const qr = renderer.root.findByType(PairingQR);
-    const frame = qr.children[0] as ReactTestInstance;
-    await act(async () =>
-        frame.props.onLayout({
-            nativeEvent: { layout: { x: 0, y: 0, width: 300, height } },
-        }),
-    );
+/** Reveals (`-qr-reveal`) or hides (tap on `-qr-code`) the pairing QR gate. */
+async function toggleQR(
+    renderer: ReactTestRenderer,
+    prefix: string,
+    target: "reveal" | "code",
+) {
+    const node = control(renderer, `${prefix}-qr-${target}`);
+    expect(node).toBeDefined();
+    await act(async () => node.props.onPress());
 }
 
 const surfaces = [
@@ -174,17 +168,20 @@ describe.each(surfaces)(
             }
         });
 
-        test("revealing the QR marks it used once per reveal; the hidden gate does not", async () => {
+        test("revealing the QR (onRevealedChange) marks it used once per reveal; hiding does not", async () => {
             const h = await mount(element());
             try {
-                await layoutQR(h.renderer, 44);
                 expect(markPersonalPairingLinkUsed).not.toHaveBeenCalled();
-                await layoutQR(h.renderer, 224);
-                await layoutQR(h.renderer, 224);
+                await toggleQR(h.renderer, prefix, "reveal");
                 expect(markPersonalPairingLinkUsed).toHaveBeenCalledTimes(1);
                 expect(markPersonalPairingLinkUsed).toHaveBeenCalledWith(ID);
-                await layoutQR(h.renderer, 44);
-                await layoutQR(h.renderer, 224);
+                // Re-rendering a revealed code does not count again.
+                await act(async () => jest.advanceTimersByTime(500));
+                expect(markPersonalPairingLinkUsed).toHaveBeenCalledTimes(1);
+                // Hiding does not mark; revealing again does.
+                await toggleQR(h.renderer, prefix, "code");
+                expect(markPersonalPairingLinkUsed).toHaveBeenCalledTimes(1);
+                await toggleQR(h.renderer, prefix, "reveal");
                 expect(markPersonalPairingLinkUsed).toHaveBeenCalledTimes(2);
             } finally {
                 await h.dispose();
@@ -207,7 +204,13 @@ test("nothing is marked while the link is unavailable", async () => {
         await act(async () =>
             control(h.renderer, "pairing-page-copy").props.onPress(),
         );
-        await layoutQR(h.renderer, 400);
+        // The gate is disabled: pressing it reveals (and marks) nothing.
+        await toggleQR(h.renderer, "pairing-page", "reveal");
+        expect(
+            h.renderer.root.findAll(
+                (node) => node.props.testID === "pairing-page-qr-code",
+            ),
+        ).toHaveLength(0);
         expect(markPersonalPairingLinkUsed).not.toHaveBeenCalled();
     } finally {
         await h.dispose();

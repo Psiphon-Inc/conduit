@@ -54,7 +54,10 @@ export interface RevealableQRAppearance {
  * square unless `compact`), and tapping the revealed code hides it again.
  * `disabled` keeps the code hidden and the control inert. The revealed state
  * is local: callers remount (React `key`) to collapse it when the encoded
- * content changes identity.
+ * content changes identity. `onRevealedChange` reports every change of the
+ * code's visibility (touch, keyboard or screen reader alike): `true` when it
+ * becomes visible (including on mount when `initiallyRevealed`), `false`
+ * when it is hidden again or `disabled` hides it.
  */
 export function RevealableQR({
     data,
@@ -65,6 +68,7 @@ export function RevealableQR({
     qrAccessibilityLabel,
     qrAccessibilityHint,
     appearance,
+    onRevealedChange,
 }: {
     readonly data: string;
     readonly size: number;
@@ -76,10 +80,20 @@ export function RevealableQR({
     readonly qrAccessibilityLabel?: string;
     readonly qrAccessibilityHint?: string;
     readonly appearance?: RevealableQRAppearance;
+    readonly onRevealedChange?: (revealed: boolean) => void;
 }) {
     const [revealed, setRevealed] = React.useState(initiallyRevealed);
+    const visible = revealed && !disabled;
+    const onRevealedChangeRef = React.useRef(onRevealedChange);
+    onRevealedChangeRef.current = onRevealedChange;
+    const reported = React.useRef(false);
+    React.useEffect(() => {
+        if (reported.current === visible) return;
+        reported.current = visible;
+        onRevealedChangeRef.current?.(visible);
+    }, [visible]);
 
-    if (revealed && !disabled)
+    if (visible)
         return (
             <RevealedCode
                 data={data}

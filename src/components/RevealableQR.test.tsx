@@ -165,6 +165,51 @@ test("placeholder: Ryve reserves the code's square; compact shows only the contr
     act(() => compact.unmount());
 });
 
+test("onRevealedChange reports each visibility change (reveal, hide, disabled), never a hidden mount", () => {
+    const changes: boolean[] = [];
+    const element = (disabled: boolean) => (
+        <RevealableQR
+            data="ryve://claim"
+            size={200}
+            testID="t-qr"
+            disabled={disabled}
+            onRevealedChange={(revealed) => changes.push(revealed)}
+        />
+    );
+    const renderer = mount(element(false));
+    expect(changes).toEqual([]);
+    act(() => reveal(renderer).props.onPress());
+    expect(changes).toEqual([true]);
+    act(() => renderer.update(element(false)));
+    expect(changes).toEqual([true]);
+    act(() =>
+        renderer.root
+            .find(
+                (node) =>
+                    node.props.testID === "t-qr-code" &&
+                    typeof node.props.onPress === "function",
+            )
+            .props.onPress(),
+    );
+    expect(changes).toEqual([true, false]);
+    act(() => reveal(renderer).props.onPress());
+    act(() => renderer.update(element(true)));
+    expect(changes).toEqual([true, false, true, false]);
+    act(() => renderer.unmount());
+
+    const initially: boolean[] = [];
+    const open = mount(
+        <RevealableQR
+            data="ryve://claim"
+            size={200}
+            initiallyRevealed
+            onRevealedChange={(revealed) => initially.push(revealed)}
+        />,
+    );
+    expect(initially).toEqual([true]);
+    act(() => open.unmount());
+});
+
 test("canEncodeQRData: rejects empty and over-capacity data instead of throwing", () => {
     expect(canEncodeQRData("")).toBe(false);
     expect(canEncodeQRData(`psiphon://pair/${"A".repeat(120)}`)).toBe(true);
