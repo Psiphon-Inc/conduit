@@ -1,0 +1,139 @@
+# Flow: local/ryve-handoff
+# Android e2e-mock (signed out). OAT/Ryve handoff, option C:
+# the first OAT tap after a fresh install shows the “Earn OAT rewards in
+# Ryve” explainer; Not now closes it and consumes it (persisted); the second
+# tap is a “later tap”. Settings › Rewards uses the same owner and flag.
+#
+# The later tap asserts whatever matches the device:
+# - Ryve not installed (expected on the test phones): the “Get Ryve to claim
+#   your rewards” modal on every tap; closed with Not now / X. Get Ryve ↗ is
+#   never tapped, so no store is opened.
+# - Ryve installed: Conduit hands over to Ryve's Conduits screen directly
+#   (no modal). The flow does not touch Ryve; system Back returns to Conduit,
+#   which must still show the nav (route/state kept). Opening the screen is
+#   the only effect; nothing is confirmed in Ryve.
+# Open Ryve in the explainer is never tapped. No rewards claim is made.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - local-mock
+    - android
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# First tap: explainer.
+- extendedWaitUntil:
+      visible:
+          id: "nav-ryve"
+      timeout: 30000
+- tapOn:
+      id: "nav-ryve"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-explainer"
+      timeout: 10000
+- assertVisible:
+      text: "Earn OAT rewards in Ryve"
+- assertVisible:
+      text: "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app."
+- assertVisible:
+      id: "ryve-explainer-primary"
+- assertVisible:
+      id: "ryve-explainer-secondary"
+# Not now closes and consumes the explainer.
+- tapOn:
+      id: "ryve-explainer-secondary"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-explainer"
+      timeout: 10000
+- extendedWaitUntil:
+      visible:
+          id: "nav-ryve"
+      timeout: 10000
+# Second tap: a later tap (never the explainer again).
+- tapOn:
+      id: "nav-ryve"
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertNotVisible:
+      id: "ryve-explainer"
+- runFlow:
+      when:
+          visible:
+              id: "ryve-get"
+      commands:
+          - assertVisible:
+                text: "Get Ryve to claim your rewards"
+          - assertVisible:
+                id: "ryve-get-primary"
+          - tapOn:
+                id: "ryve-get-secondary"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "ryve-get"
+                timeout: 10000
+          # Every tap while Ryve is absent shows Get Ryve again.
+          - tapOn:
+                id: "nav-ryve"
+          - extendedWaitUntil:
+                visible:
+                    id: "ryve-get"
+                timeout: 10000
+          - tapOn:
+                id: "ryve-get-close"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "ryve-get"
+                timeout: 10000
+          # Settings › Rewards shares the owner: Get Ryve, no explainer.
+          - tapOn:
+                id: "nav-settings"
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-title"
+                timeout: 30000
+          # Small screens: scroll along the left margin (README: never from
+          # the centre, where station sliders capture the swipe).
+          - runFlow:
+                when:
+                    notVisible:
+                        id: "settings-rewards"
+                commands:
+                    - swipe:
+                          start: "7%, 70%"
+                          end: "7%, 40%"
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-rewards"
+                timeout: 10000
+          - tapOn:
+                id: "settings-rewards"
+          - extendedWaitUntil:
+                visible:
+                    id: "ryve-get"
+                timeout: 10000
+          - assertNotVisible:
+                id: "ryve-explainer"
+          - tapOn:
+                id: "ryve-get-secondary"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "ryve-get"
+                timeout: 10000
+          - assertVisible:
+                id: "settings-rewards"
+- runFlow:
+      when:
+          notVisible:
+              id: "nav-ryve"
+      commands:
+          # Ryve opened its Conduits screen; return without touching it.
+          - back
+          - extendedWaitUntil:
+                visible:
+                    id: "nav-ryve"
+                timeout: 30000
+          - assertNotVisible:
+                id: "ryve-get"
