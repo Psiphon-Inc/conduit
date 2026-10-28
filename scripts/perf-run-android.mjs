@@ -118,7 +118,23 @@ async function resolveTapTargets() {
         process.env[x],
         process.env[y],
     ]);
-    if (fromEnv.flat().every((value) => value != null && value !== "")) {
+    const isSet = (value) => value != null && value !== "";
+    const setCount = fromEnv.flat().filter(isSet).length;
+    if (setCount > 0 && setCount < fromEnv.flat().length) {
+        // Overrides are all-or-nothing: a partial set is ignored, so say so
+        // instead of silently tapping uiautomator bounds.
+        const missing = TAP_TARGETS.flatMap(({ env }) => env).filter(
+            (name) => !isSet(process.env[name]),
+        );
+        console.warn(
+            `Ignoring partial tap overrides: set all of ${TAP_TARGETS.flatMap(
+                ({ env }) => env,
+            ).join(", ")} (missing ${missing.join(
+                ", ",
+            )}); resolving targets by testID instead.`,
+        );
+    }
+    if (fromEnv.flat().every(isSet)) {
         return TAP_TARGETS.map((target, index) => ({
             ...target,
             source: "env",
