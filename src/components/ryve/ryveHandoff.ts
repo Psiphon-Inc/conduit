@@ -41,15 +41,17 @@ export const RYVE_EXPLAINER_SEEN_STORAGE_KEY = "ryveExplainerSeen";
 
 /**
  * Release gate for Ryve claim bundles (wire version 2,
- * `ryve-claim-bundles.md`). Released Ryve builds reject version 2, and
- * `canOpenURL` cannot tell versions apart, so bundles are emitted only when
- * a build sets `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=1` after a compatible Ryve
- * release has shipped. Default OFF: the single-station version 1 claim
- * (Android: this device's station; web/iOS: the first hosted claim) is the
- * explicit product behaviour, never a downgrade of a bundle.
+ * `ryve-claim-bundles.md`). Default ON (decision: the Ryve
+ * release that reads version 2 is assumed to ship soon). A build with
+ * `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0` turns it OFF; any other value or none
+ * leaves it ON. Receiver-first risk, accepted: Ryve builds
+ * without the version 2 reader reject a 2–16 station bundle as invalid
+ * (nothing is claimed), and `canOpenURL` cannot tell Ryve versions apart.
+ * OFF: the single-station version 1 claim (Android: this device's station;
+ * web/iOS: the first hosted claim), never a downgrade of a bundle.
  */
 export const RYVE_CLAIM_BUNDLES_ENABLED =
-    process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES === "1";
+    process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES !== "0";
 
 /** The release gate as the Ryve owner reads it (one place to stub in tests). */
 export function ryveClaimBundlesEnabled(): boolean {
@@ -177,7 +179,8 @@ export type RyveClaimPlan =
  * The one claim every Ryve entry (OAT, Settings › Rewards) hands over
  * (, ), from one snapshot.
  *
- * Gate OFF (`bundles: false`, today): one station, wire version 1.
+ * Gate OFF (`bundles: false`, `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`): one
+ * station, wire version 1.
  * Android: this device's station (local key pair), even when hosted claims
  * exist; web/iOS: the first hosted claim. Named by the local alias, then the
  * hosted default name (unchanged v1 naming).

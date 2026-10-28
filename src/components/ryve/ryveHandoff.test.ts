@@ -73,9 +73,66 @@ test("gate ON, Android local + hosted reproduces the spec's exact link", () => {
     ).toEqual({ kind: "link", link: SPEC_LINK, version: 2, stationCount: 2 });
 });
 
-test("the release gate is OFF by default (no EXPO_PUBLIC_RYVE_CLAIM_BUNDLES)", () => {
-    expect(RYVE_CLAIM_BUNDLES_ENABLED).toBe(false);
+test("the release gate is ON by default (no EXPO_PUBLIC_RYVE_CLAIM_BUNDLES)", () => {
+    expect(process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES).toBeUndefined();
+    expect(RYVE_CLAIM_BUNDLES_ENABLED).toBe(true);
 });
+
+test.each([
+    [undefined, true],
+    ["1", true],
+    ["", true],
+    ["0", false],
+])(
+    "EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=%p → gate %p (only 0 turns it off)",
+    (value, enabled) => {
+        const original = process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES;
+        if (value === undefined)
+            delete process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES;
+        else process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES = value;
+        try {
+            jest.isolateModules(() => {
+                const gate = jest.requireActual(
+                    "@/src/components/ryve/ryveHandoff",
+                ) as typeof import("@/src/components/ryve/ryveHandoff");
+                expect(gate.RYVE_CLAIM_BUNDLES_ENABLED).toBe(enabled);
+                expect(gate.ryveClaimBundlesEnabled()).toBe(enabled);
+                // The planner's default follows the gate.
+                expect(
+                    gate.planRyveClaim({
+                        platform: "android",
+                        localClaim: { version: 1, key: KEY_0 },
+                        hostedClaims: [
+                            {
+                                version: 1,
+                                key: KEY_1,
+                                default_name: "Test hosted",
+                            },
+                        ],
+                        stationName: "Test phone",
+                    }),
+                ).toEqual(
+                    enabled
+                        ? {
+                              kind: "link",
+                              link: SPEC_LINK,
+                              version: 2,
+                              stationCount: 2,
+                          }
+                        : expect.objectContaining({
+                              kind: "link",
+                              version: 1,
+                              stationCount: 1,
+                          }),
+                );
+            });
+        } finally {
+            if (original === undefined)
+                delete process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES;
+            else process.env.EXPO_PUBLIC_RYVE_CLAIM_BUNDLES = original;
+        }
+    },
+);
 
 test("gate OFF keeps the single-station version 1 claim (no bundle, no downgrade of one)", () => {
     const hosted = [

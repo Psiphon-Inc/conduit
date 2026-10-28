@@ -34,7 +34,10 @@ import {
     useModal,
 } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
-import { createRyveFirstUseStore } from "@/src/components/ryve/ryveHandoff";
+import {
+    createRyveFirstUseStore,
+    ryveClaimBundlesEnabled,
+} from "@/src/components/ryve/ryveHandoff";
 import {
     type RyveLinking,
     useRyveHandoff,
@@ -104,8 +107,9 @@ interface RyveLabParams {
  * `ryvePlatform=web|android` (default web: the real browser branch;
  * android simulates the native branch with fixture linking),
  * `ryveInstalled=0` (Android: Ryve absent), `ryveClaim=none` (no hosted
- * claim) or `ryveClaims=<n>` (n hosted claims), `ryveBundles=1` (claim
- * bundle gate ON for this lab only), `ryveIdentity=0` (Android: no local key pair),
+ * claim) or `ryveClaims=<n>` (n hosted claims), `ryveBundles=0|1` (claim
+ * bundle gate OFF/ON for this lab only; default: the build's gate, ON unless
+ * `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`), `ryveIdentity=0` (Android: no local key pair),
  * `ryveOpenFails=1`, `ryveStoreFails=1`.
  */
 function readParams(): RyveLabParams {
@@ -119,7 +123,10 @@ function readParams(): RyveLabParams {
             params.get("ryveClaim") === "none"
                 ? 0
                 : Math.max(0, Number(params.get("ryveClaims") ?? "1") || 0),
-        bundles: params.get("ryveBundles") === "1",
+        bundles:
+            params.get("ryveBundles") === null
+                ? ryveClaimBundlesEnabled()
+                : params.get("ryveBundles") === "1",
         localIdentity: params.get("ryveIdentity") !== "0",
         openFails: params.get("ryveOpenFails") === "1",
         storeFails: params.get("ryveStoreFails") === "1",

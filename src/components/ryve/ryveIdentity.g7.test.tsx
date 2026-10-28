@@ -29,8 +29,12 @@
  * derived Ed25519 public keys equals the eligible acknowledged identities
  * of that snapshot — Android's station key pair (the `conduitKeyPair`
  * query the inproxy owner runs with) and/or the hosted conduits' claims —
- * with the release gate OFF (single station) and ON (bundle). Fixture keys
- * from fixed seeds only, including the spec's 0x01/0x02 fixture.
+ * with the release gate OFF (single station) and ON (bundle, the default).
+ * On web the claim QR's content is present for every case (bundles of up
+ * to 3 stations now fit) and must equal the opened link; that `QRDisplay`
+ * encodes exactly its data is pinned against an independent encoder in
+ * `QRDisplay.test.tsx`. Fixture keys from fixed seeds only, including the
+ * spec's 0x01/0x02 fixture.
  */
 import { ed25519 } from "@noble/curves/ed25519";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -104,8 +108,9 @@ jest.mock("@/src/components/ConduitActionsContext", () => ({
             .selectHostedRyveClaims(mockActions.conduits),
     }),
 }));
-// The release gate as the owner reads it (`EXPO_PUBLIC_RYVE_CLAIM_BUNDLES`).
-const mockGate = { on: false };
+// The release gate as the owner reads it (`EXPO_PUBLIC_RYVE_CLAIM_BUNDLES`;
+// ON unless the build sets it to 0). Tests that don't set it run the default.
+const mockGate = { on: true };
 jest.mock("@/src/components/ryve/ryveHandoff", () => {
     const actual = jest.requireActual("@/src/components/ryve/ryveHandoff");
     return {
@@ -260,7 +265,7 @@ beforeEach(async () => {
     } as unknown as ReturnType<typeof InteractionManager.runAfterInteractions>);
     mockOpened.length = 0;
     mockLinking.installed = true;
-    mockGate.on = false;
+    mockGate.on = true;
     await AsyncStorage.setItem(RYVE_EXPLAINER_SEEN_STORAGE_KEY, "1");
 });
 afterEach(async () => {
@@ -456,8 +461,12 @@ describe.each([
                 const decoded: Decoded[] = [];
                 for (const entry of ENTRIES) {
                     const links = await h.claimFrom(entry);
-                    expect(links.length).toBeGreaterThan(0);
-                    // QR content (when shown) is the opened link.
+                    // Web: the QR is shown for every case here (bundles of
+                    // up to 3 stations fit the panel) and its content is
+                    // the opened link. Android: the opened link.
+                    expect(links).toHaveLength(
+                        snapshot.platform === "web" ? 2 : 1,
+                    );
                     expect(new Set(links).size).toBe(1);
                     decoded.push(independentDecode(links[0]));
                 }

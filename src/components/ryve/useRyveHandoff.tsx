@@ -112,8 +112,9 @@ export interface RyveHandoffOptions {
  * The one OAT / Settings › Rewards handoff owner (option C,
  * ), guided by fewest taps:
  *
- * - The claim comes from one snapshot (`planRyveClaim`): one station
- *   (gate OFF) or every eligible station as a bundle (gate ON). A failed
+ * - The claim comes from one snapshot (`planRyveClaim`): every eligible
+ *   station as a bundle (gate ON, the default) or one station (gate OFF,
+ *   `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`). A failed
  *   plan (no local identity, malformed claim, more than 16 stations) shows
  *   a truthful failure; nothing is handed over.
  * - Android: `canOpenURL` first. Not installed → Get Ryve on every tap,

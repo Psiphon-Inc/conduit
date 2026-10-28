@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createPrivateKey, createPublicKey } from "node:crypto";
 import { writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
@@ -17,16 +19,19 @@ import {
 // `/settings` signed out (no hosted claim on web → Get Ryve on every tap, the
 // explainer not consumed; nothing is claimed), plus
 // `/orb-lab?scenario=ryve-handoff` for the hosted-claim panel (first tap
-// carries the explainer copy), the Android branch and claim bundles (gate
-// ON in the lab only) with fixture linking — the lab records only the
-// destination kind and station count; Ryve and stores are never opened. The
+// carries the explainer copy), the Android branch and claim bundles (gate ON
+// by default, `ryveBundles=0` OFF) with fixture linking — the lab records
+// only the destination kind and station count; Ryve and stores are never
+// opened. A bundle's QR is read back from its SVG and compared with an
+// independently built link (Node crypto + JSON) encoded by the independent
+// `qrcode` encoder; links and keys are never printed or saved. The
 // one real “Get Ryve ↗” click is answered by a local stub route, so no
 // external site is contacted.
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p6/web)/ryve.
 const output = ensureDir(join(packageEvidenceRoot("p6"), "ryve"));
 const WIDTHS = [320, 390, 1280];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [] };
+const report = { apca: [], geometry: [], states: [], qr: [] };
 
 const COPY = {
     explainerTitle: "Earn OAT rewards in Ryve",
@@ -39,6 +44,8 @@ const COPY = {
     notNow: "Not now",
     getRyve: "Get Ryve ↗",
 };
+const QR_TOO_LONG =
+    "This claim is too long for a QR code. Use Open in Ryve instead.";
 const APP_FLAG = "ryveExplainerSeen";
 const LAB_FLAG = "ryveExplainerSeen.lab";
 const SCRIM = "rgba(26, 15, 48, 0.24)";
@@ -145,6 +152,101 @@ async function assertPanel(
 }
 
 const flag = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
+
+// Independent encoder (transitive dependency, as in verify-pairing.mjs):
+// required here, because the bundle QR check depends on it.
+const referenceQr = createRequire(import.meta.url)("qrcode");
+
+/** Lab fixture key (`RyveHandoffPreview`: seed 0x40 + i), built with Node crypto. */
+function labFixtureKey(index) {
+    const seed = Buffer.alloc(32, 0x40 + index);
+    const privateKey = createPrivateKey({
+        key: Buffer.concat([
+            Buffer.from("302e020100300506032b657004220420", "hex"),
+            seed,
+        ]),
+        format: "der",
+        type: "pkcs8",
+    });
+    const publicKey = Buffer.from(
+        createPublicKey(privateKey).export({ format: "jwk" }).x,
+        "base64url",
+    );
+    return Buffer.concat([seed, publicKey])
+        .toString("base64")
+        .replace(/=+$/, "");
+}
+
+/** The web lab's n-station bundle link, built independently of the app. */
+function expectedLabBundle(count) {
+    const json = JSON.stringify({
+        version: 2,
+        data: {
+            stations: Array.from({ length: count }, (_, i) => ({
+                source: "hosted",
+                key: labFixtureKey(i),
+                name: `Fixture Cloud ${i + 1}`,
+            })),
+        },
+    });
+    const claim = Buffer.from(json, "utf8").toString("base64url");
+    const padded = claim + "=".repeat((4 - (claim.length % 4)) % 4);
+    return `network.ryve.app://(app)/conduits?claim=${padded}`;
+}
+
+/** Dark-module rows and drawn size of the revealed claim QR, from its SVG. */
+async function renderedClaimQr(page) {
+    return page.getByTestId("ryve-claim-qr-code").evaluate((element) => {
+        const svg = element.querySelector("svg");
+        const rects = [...svg.querySelectorAll("rect")];
+        const size = Number(rects[0].getAttribute("width"));
+        const modules = rects.slice(1);
+        const moduleSize = Number(modules[0].getAttribute("width"));
+        const count = Math.round(size / moduleSize);
+        const matrix = Array.from({ length: count }, () =>
+            Array(count).fill(false),
+        );
+        for (const rect of modules) {
+            const x = Math.round(Number(rect.getAttribute("x")) / moduleSize);
+            const y = Math.round(Number(rect.getAttribute("y")) / moduleSize);
+            matrix[y][x] = true;
+        }
+        const box = svg.getBoundingClientRect();
+        return {
+            rows: matrix.map((row) => row.map((d) => (d ? 1 : 0)).join("")),
+            moduleSize,
+            drawnWidth: box.width,
+        };
+    });
+}
+
+/** Asserts the revealed claim QR encodes `link` exactly (byte, level L, any mask). */
+async function assertClaimQrEncodes(page, link, label) {
+    const { rows, moduleSize, drawnWidth } = await renderedClaimQr(page);
+    assert(moduleSize >= 2, `${label}: modules ≥ 2 px (${moduleSize})`);
+    let matched = false;
+    for (let maskPattern = 0; maskPattern < 8 && !matched; maskPattern++) {
+        const reference = referenceQr.create([{ data: link, mode: "byte" }], {
+            errorCorrectionLevel: "L",
+            maskPattern,
+        });
+        const n = reference.modules.size;
+        if (n !== rows.length) break;
+        let same = true;
+        for (let y = 0; y < n && same; y++)
+            for (let x = 0; x < n && same; x++)
+                same = (reference.modules.get(y, x) ? "1" : "0") === rows[y][x];
+        matched = same;
+    }
+    assert(matched, `${label}: QR does not encode the expected bundle link`);
+    report.qr.push({
+        state: label,
+        modules: rows.length,
+        modulePx: Math.round(moduleSize * 100) / 100,
+        drawnWidth: Math.round(drawnWidth),
+        encodes: "independently built bundle link",
+    });
+}
 
 const browser = await chromium.launch();
 try {
@@ -440,9 +542,11 @@ try {
             await page.waitForTimeout(400);
             assert.equal(await page.getByTestId("ryve-explainer").count(), 0);
             assert.equal(await page.getByTestId("ryve-get").count(), 0);
+            // The build's default gate is ON: this phone + 1 hosted claim.
             assert.equal(
                 await opened(),
-                "Ryve Conduits screen (v1, 1 station)",
+                "Ryve Conduits screen (v2, 2 stations)",
+                `${tag}: default gate ON in this build`,
             );
 
             // Store failure stays open with a notice; open failure reports.
@@ -478,12 +582,8 @@ try {
             await page.getByTestId("ryve-failure-secondary").click();
             await closedPanel(page, "ryve-failure");
 
-            // Claim bundles (gate ON in the lab only).
-            await open({
-                ryvePlatform: "android",
-                ryveBundles: "1",
-                ryveClaims: "2",
-            });
+            // Claim bundles: gate ON by default; ryveBundles=0 is OFF.
+            await open({ ryvePlatform: "android", ryveClaims: "2" });
             await page.getByTestId("nav-ryve").click();
             await page.waitForTimeout(400);
             assert.equal(
@@ -491,14 +591,42 @@ try {
                 "Ryve Conduits screen (v2, 3 stations)",
                 `${tag}: Android bundle carries this phone + 2 hosted`,
             );
-            await open({ ryveBundles: "1", ryveClaims: "3" });
+            await open({
+                ryvePlatform: "android",
+                ryveClaims: "2",
+                ryveBundles: "0",
+            });
+            await page.getByTestId("nav-ryve").click();
+            await page.waitForTimeout(400);
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v1, 1 station)",
+                `${tag}: gate OFF hands over this phone only`,
+            );
+            // Web 3-station bundle: the QR now renders and encodes exactly
+            // the link Open in Ryve opens (built independently here).
+            await open({ ryveClaims: "3" });
             await page.getByTestId("nav-ryve").click();
             await waitSettled(page, "ryve-claim");
-            // A 3-station link exceeds the QR generator: truthful message.
-            await page.getByTestId("ryve-claim-qr-too-long").waitFor();
             assert.equal(
-                await page.getByTestId("ryve-claim-qr-reveal").count(),
+                await page.getByTestId("ryve-claim-qr-too-long").count(),
                 0,
+            );
+            await page.getByTestId("ryve-claim-qr-reveal").click();
+            await page.getByTestId("ryve-claim-qr-code").waitFor();
+            await assertClaimQrEncodes(
+                page,
+                expectedLabBundle(3),
+                `bundle-3-${tag}`,
+            );
+            const qrBox = await page
+                .getByTestId("ryve-claim-qr-code")
+                .boundingBox();
+            const panelBox = await page.getByTestId("ryve-claim").boundingBox();
+            assert(
+                qrBox.x >= panelBox.x &&
+                    qrBox.x + qrBox.width <= panelBox.x + panelBox.width,
+                `${tag}: bundle QR inside the panel`,
             );
             await apca(page, '[data-testid="ryve-claim"]', `bundle-${tag}`);
             await page.screenshot({ path: join(output, `bundle-${tag}.png`) });
@@ -509,7 +637,46 @@ try {
             );
             await page.keyboard.press("Escape");
             await closedPanel(page, "ryve-claim");
-            await open({ ryveBundles: "1", ryveClaims: "17" });
+            // Gate OFF on web: the first hosted claim only (version 1 QR).
+            await open({ ryveClaims: "3", ryveBundles: "0" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, "ryve-claim");
+            await page.getByTestId("ryve-claim-qr-reveal").waitFor();
+            await page.getByTestId("ryve-claim-open").click();
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v1, 1 station)",
+            );
+            await page.keyboard.press("Escape");
+            await closedPanel(page, "ryve-claim");
+            // 16 named stations exceed QR version 40: truthful message,
+            // Open in Ryve still hands over all 16.
+            await open({ ryveClaims: "16" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, "ryve-claim");
+            const tooLong = page.getByTestId("ryve-claim-qr-too-long");
+            await tooLong.waitFor();
+            assert.equal((await tooLong.innerText()).trim(), QR_TOO_LONG);
+            assert.equal(
+                await page.getByTestId("ryve-claim-qr-reveal").count(),
+                0,
+            );
+            await apca(
+                page,
+                '[data-testid="ryve-claim"]',
+                `bundle-too-long-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `bundle-too-long-${tag}.png`),
+            });
+            await page.getByTestId("ryve-claim-open").click();
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v2, 16 stations)",
+            );
+            await page.keyboard.press("Escape");
+            await closedPanel(page, "ryve-claim");
+            await open({ ryveClaims: "17" });
             await page.getByTestId("nav-ryve").click();
             await waitSettled(page, "ryve-failure");
             await page
@@ -531,13 +698,13 @@ try {
             report.states.push({
                 state: `lab-${tag}`,
                 verified:
-                    "web first tap = one panel (explainer copy + claim), reload, later claim panel; Android absent → Get Ryve every tap (not consumed) → Google Play; installed → explainer then direct; store/open failures; bundles (v2 3 stations, QR too long, >16 notice)",
+                    "web first tap = one panel (explainer copy + claim), reload, later claim panel; Android absent → Get Ryve every tap (not consumed) → Google Play; installed → explainer then direct; store/open failures; bundles default ON (Android v2 phone + hosted; web 3-station QR = independently built link, modules ≥ 2 px; 16 stations QR too long), ryveBundles=0 → v1 one station; >16 notice",
             });
             await context.close();
         }
     }
     console.log(
-        "PASS: lab claim panel, Android absent/installed/store/failure, claim bundles",
+        "PASS: lab claim panel, Android absent/installed/store/failure, claim bundles (default ON, QR decodes to the bundle link, gate OFF)",
     );
 
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
