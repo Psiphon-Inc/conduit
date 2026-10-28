@@ -55,9 +55,34 @@ export interface RyveLinking {
     readonly openURL: (url: string) => Promise<unknown>;
 }
 
+interface BrowserWindowHandle {
+    opener: unknown;
+}
+
+/**
+ * On web, expo-linking replaces the current page, which would drop the
+ * Conduit route/state; web store/site links open in a new tab instead (a
+ * blocked tab rejects, so the panel reports it). The Ryve deep link keeps
+ * expo-linking's behaviour (the browser hands a custom scheme to the OS).
+ */
+async function openSystemURL(url: string): Promise<void> {
+    const open = (
+        globalThis as {
+            open?: (url: string, target: string) => BrowserWindowHandle | null;
+        }
+    ).open;
+    if (Platform.OS === "web" && /^https?:/i.test(url) && open) {
+        const tab = open(url, "_blank");
+        if (!tab) throw new Error("The new tab was blocked");
+        tab.opener = null;
+        return;
+    }
+    await Linking.openURL(url);
+}
+
 const systemLinking: RyveLinking = {
     canOpenURL: canOpenRyveClaimDeepLink,
-    openURL: (url) => Linking.openURL(url),
+    openURL: openSystemURL,
 };
 
 export interface RyveHandoffOptions {

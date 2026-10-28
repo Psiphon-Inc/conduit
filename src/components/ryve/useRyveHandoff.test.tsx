@@ -497,3 +497,46 @@ describe("web (no install detection, no local identity)", () => {
         }
     });
 });
+
+test("web store links open in a new tab so Conduit keeps its route; a blocked tab is reported", async () => {
+    const platform = Platform.OS;
+    const g = globalThis as unknown as { open?: unknown };
+    const originalOpen = g.open;
+    const tab = { opener: {} as unknown };
+    const open = jest.fn().mockReturnValueOnce(tab).mockReturnValueOnce(null);
+    g.open = open;
+    Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: "web",
+    });
+    const win = globalThis as unknown as { matchMedia?: unknown };
+    const originalMatchMedia = win.matchMedia;
+    win.matchMedia = () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    });
+    const h = await mount({
+        hostedClaim: undefined,
+        platform: "web",
+        firstUse: memoryFirstUse(true),
+    });
+    try {
+        await h.tap();
+        await h.press("ryve-get-primary");
+        expect(open).toHaveBeenCalledWith(getRyveInstallUrl("web"), "_blank");
+        expect(tab.opener).toBeNull();
+        expect(modal?.isOpen).toBe(false);
+        await h.tap();
+        await h.press("ryve-get-primary");
+        expect(h.exists("ryve-get-notice")).toBe(true);
+    } finally {
+        await h.dispose();
+        g.open = originalOpen;
+        win.matchMedia = originalMatchMedia;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: platform,
+        });
+    }
+});
