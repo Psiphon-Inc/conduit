@@ -233,6 +233,27 @@ describe("Station name page", () => {
         expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Roof top");
     });
 
+    it("the whole field card focuses a 44px text field (F6)", async () => {
+        const { renderer } = await mount(<StationNamePage />);
+        const field = input(renderer);
+        expect(field.props.style[0].minHeight).toBeGreaterThanOrEqual(44);
+        // Negative margins keep the 32px line inside the 72px card.
+        expect(
+            field.props.style[0].minHeight +
+                2 * field.props.style[0].marginVertical,
+        ).toBe(32);
+        const focus = jest.fn();
+        field.instance.focus = focus;
+        const card = renderer.root.find(
+            (node) =>
+                node.props.testID === "station-name-field" &&
+                typeof node.props.onResponderRelease === "function",
+        );
+        expect(card.props.onStartShouldSetResponder()).toBe(true);
+        await act(async () => card.props.onResponderRelease());
+        expect(focus).toHaveBeenCalledTimes(1);
+    });
+
     it("limits input to 32 characters and accepts non-ASCII names", async () => {
         const { renderer } = await mount(<StationNamePage />);
         await type(renderer, "ب".repeat(40));

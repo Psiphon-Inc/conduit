@@ -9,6 +9,7 @@ import {
     TextInput,
     type TextStyle,
     View,
+    type ViewStyle,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
@@ -34,6 +35,13 @@ const WEB_INPUT_WITHOUT_OUTLINE =
     Platform.OS === "web"
         ? ({ outlineStyle: "none" } as unknown as TextStyle)
         : null;
+
+/** Minimum text-field target (F6: the 32px line was the only target). */
+export const STATION_NAME_INPUT_TARGET = 44;
+
+/** RN types allow only `auto`/`pointer` cursors; the card reads as a text field. */
+const WEB_TEXT_CURSOR =
+    Platform.OS === "web" ? ({ cursor: "text" } as unknown as ViewStyle) : null;
 
 /**
  * Commits the Station name draft exactly when the page is left, never per
@@ -161,18 +169,25 @@ export function StationNamePage() {
             <View style={{ gap: 12, paddingTop: 8 }}>
                 <View
                     testID="station-name-field"
-                    style={{
-                        backgroundColor: skin.home.cardSurface,
-                        // The field's focus ring: 2px accent instead of the rim.
-                        borderColor: focused
-                            ? skin.accent
-                            : skin.home.cardBorder,
-                        borderWidth: focused ? 2 : 0.5,
-                        borderRadius: 24,
-                        paddingHorizontal: focused ? 10.5 : 12,
-                        paddingVertical: focused ? 2.5 : 4,
-                        overflow: "hidden",
-                    }}
+                    // The whole 72px card, label included, focuses the field
+                    // (F6); the clear × claims its own press first.
+                    onStartShouldSetResponder={() => true}
+                    onResponderRelease={() => input.current?.focus()}
+                    style={[
+                        WEB_TEXT_CURSOR,
+                        {
+                            backgroundColor: skin.home.cardSurface,
+                            // The field's focus ring: 2px accent instead of the rim.
+                            borderColor: focused
+                                ? skin.accent
+                                : skin.home.cardBorder,
+                            borderWidth: focused ? 2 : 0.5,
+                            borderRadius: 24,
+                            paddingHorizontal: focused ? 10.5 : 12,
+                            paddingVertical: focused ? 2.5 : 4,
+                            overflow: "hidden",
+                        },
+                    ]}
                 >
                     <View
                         style={{
@@ -220,7 +235,12 @@ export function StationNamePage() {
                                 returnKeyType="done"
                                 style={[
                                     {
-                                        minHeight: 32,
+                                        // 44px target; the negative margins
+                                        // keep the 32px line and card height.
+                                        minHeight: STATION_NAME_INPUT_TARGET,
+                                        marginVertical:
+                                            -(STATION_NAME_INPUT_TARGET - 32) /
+                                            2,
                                         padding: 0,
                                         fontFamily: "JuraMedium",
                                         fontSize: 16,
