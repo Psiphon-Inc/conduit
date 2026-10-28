@@ -31,9 +31,12 @@ Web has no local runtime controls or native bridge; this hook is native-only.
 - `owner.stage(patch: Partial<RuntimeSettingsValues>): void`: live preview only.
 - `owner.release(patch?: Partial<RuntimeSettingsValues>): RuntimeEditResult`:
   validates and commits the preview. Returns `confirmation-required`,
-  `queued`, `invalid`, `duplicate`, `no-op`, or `not-ready`. Every control
-  (Home and Settings Station settings, Quiet hours page) calls this on
-  release; there is no Save button.
+  `queued`, `invalid`, `duplicate`, `no-op`, or `not-ready`. Home and
+  Settings Station settings call this on slider release (no Save button).
+  The Quiet hours page stages its switch, picks and slider moves in a
+  page-local draft (no `stage`/`release`, no prompt while editing) and
+  calls this once on **Done** with all five reduced fields (decision
+  2026-10-28); Cancel at the consent keeps that draft on the page.
 - `owner.confirm(): RuntimeEditResult`: grants restart consent for that edit only.
 - `owner.reload(): void`: after `load-failed`, re-read storage (never writes).
 - `owner.cancel(): void`: discards the unsubmitted preview/confirmation and restores
@@ -184,8 +187,9 @@ Decided before the Quiet hours UI was built; implemented in
 - **Overnight ranges are valid** (start after end, e.g. 22:00–07:00, which
   may or may not be overnight once in UTC); **equal start and end are
   invalid** (schema; tunnel-core also rejects “reduced all day”). The page
-  refuses an equal pick inline before releasing, comparing both the local
-  times and the UTC values.
+  stages an equal pick but flags it inline at once (“From and To can’t be
+  the same time.”, comparing both the local times and the UTC values) and
+  keeps Done disabled, so it is never released.
 - **Turning Quiet hours off clears all five reduced fields together**
   (`QUIET_HOURS_OFF`); turning it on sets all five together: the default
   **daytime** schedule 09:00–17:00 local (`QUIET_HOURS_DEFAULT_LOCAL`,
@@ -221,7 +225,8 @@ Decided before the Quiet hours UI was built; implemented in
     - Within a day of a transition the stored UTC time can recur before the
       picked local time (23/25-hour local day); the page then shows that
       earlier, real switch time. Picks that would read equal to the other
-      end, or store an equal UTC value, are refused.
+      end, or store an equal UTC value, are flagged inline and keep Done
+      disabled.
 - `isReducedWindowAt` mirrors tunnel-core's window rule for explanation and
   tests only; it is never presented as evidence that native applied limits.
 

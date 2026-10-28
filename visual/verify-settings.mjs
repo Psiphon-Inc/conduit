@@ -689,26 +689,35 @@ try {
             "Back to Settings",
         );
         await noReducedUsageLabel(busy.page, `quiet-hours-${skin}`);
-        // With peers connected, turning Quiet hours on asks first; Cancel
-        // reverts to Off (page: switch, no Edit/Clear).
+        // With peers connected, turning Quiet hours on only stages; Done
+        // asks first, and Cancel keeps the staged draft (stage-then-Done,
+        // decision; full matrix in verify-quiet-hours.mjs).
         const quietSwitch = busy.page
             .getByTestId("quiet-hours-page")
             .getByRole("switch");
+        const quietDone = busy.page.getByTestId("quiet-hours-done");
         await quietSwitch.click();
+        await busy.page.getByTestId("quiet-hours-schedule").waitFor();
+        assert.equal(await confirm.count(), 0, "staging does not prompt");
+        await quietDone.click();
         await confirm.waitFor();
         await busy.page.getByTestId("runtime-settings-cancel").click();
         await confirm.waitFor({ state: "detached" });
-        await busy.page.getByTestId("quiet-hours-off-helper").waitFor();
-        assert.equal(await quietSwitch.isChecked(), false, "Cancel reverts");
+        assert.equal(
+            await quietSwitch.isChecked(),
+            true,
+            "Cancel keeps the draft",
+        );
+        await quietDone.waitFor();
         await busy.page.screenshot({
             path: join(output, `quiet-hours-page-${skin}.png`),
         });
         assert.deepEqual(busy.errors, []);
         await busy.page.close();
 
-        // Zero peers on the Quiet hours page: the switch applies at once and
-        // turns it off again; no prompt either way. The whole page is
-        // APCA-checked (; the interim page sampled only its header).
+        // Zero peers on the Quiet hours page: the switch stages on and off
+        // again; no prompt either way. The whole page is APCA-checked (;
+        // the interim page sampled only its header).
         const page = await stationLab(skin, {
             settingsStation: "on",
             settingsPeers: "0",

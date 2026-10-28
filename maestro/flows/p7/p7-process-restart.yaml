@@ -32,8 +32,8 @@
 #       contract; Android force-stop kills the real service, expected OFF,
 #       while the mock keeps its AsyncStorage flag, LIVE); a screenshot
 #       records it.
-# Quiet hours is switched on with the station stopped (no restart consent)
-# and keeps its default schedule; the Home row's text is read before and
+# Quiet hours is switched on and applied with Done with the station stopped
+# (no restart consent) and keeps its default schedule; the Home row's text is read before and
 # compared after (device 12/24-hour clock independent).
 appId: ca.psiphon.conduit
 tags:
@@ -86,6 +86,41 @@ tags:
       visible:
           id: "quiet-hours-from"
       timeout: 15000
+# The switch only stages; Done applies it (stopped: no restart prompt, but
+# confirm one if shown). Done is last on the page, the back row first.
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-done"
+      commands:
+          - swipe:
+                start: 7%, 60%
+                end: 7%, 35%
+                duration: 800
+- tapOn:
+      id: "quiet-hours-done"
+- runFlow:
+      when:
+          visible:
+              id: "runtime-settings-confirm"
+      commands:
+          - tapOn:
+                id: "runtime-settings-confirm"
+- extendedWaitUntil:
+      notVisible:
+          id: "quiet-hours-done"
+      timeout: 15000
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-back"
+      commands:
+          - swipe:
+                start: 7%, 35%
+                end: 7%, 60%
+                duration: 800
 - tapOn:
       id: "quiet-hours-back"
 - extendedWaitUntil:
