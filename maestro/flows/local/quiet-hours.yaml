@@ -7,11 +7,25 @@
 #      QUIET HOURS;
 #   3. From → system time picker → 08:30 (8:30 AM); To → 18:45 (6:45 PM), via
 #      the dialog's keyboard mode (`pick-system-time.yaml`);
-#   4. drags the Public peers slider (reduced range 1–2 at the default
-#      normal cap) and checks its value changed;
+#   4. reads the Public peers value the page shows, drags the slider right
+#      until it shows a higher value, and records it;
 #   5. back to Home: the Quiet hours row shows the local schedule
 #      (“08:30–18:45” or “8:30 AM–6:45 PM”, device 12/24-hour clock);
-#   6. reopens the page, turns Quiet hours off, and Home shows “Off”.
+#   6. reopens the page: the raised Public peers value persisted; turns Quiet
+#      hours off, and Home shows “Off”.
+#
+# Public peers slider (step 4): the reduced range is 1 … the normal Public
+# cap, and switching on starts at ceil(cap / 2). After `reset-app` the cap is
+# DEFAULT_INPROXY_MAX_CLIENTS (2), so the range is 1–2 starting at 1: one
+# step spans the whole track and the value only becomes 2 once the thumb is
+# past the middle (`min + round(pct * (max - min))`). A Maestro swipe from the
+# track (it starts at the track's centre and ends at 90% of the screen width)
+# moves the thumb by roughly that half track and can stop short of it (seen
+# on a Pixel 7: thumb at ~45%, still “Up to 1”). The released thumb keeps its
+# position, so the flow swipes again (bounded) until the value changes, and
+# derives the expectation from the value read first instead of hard-coding
+# it. Values are read with `copyTextFrom` (“Up to N”) and matched with
+# `.*[^0-9]N` so 1 never matches 12.
 # The picks stay in the half of the day of the dialog's initial value, so the
 # AM/PM spinner keeps its setting on 12-hour devices.
 appId: ca.psiphon.conduit
@@ -117,20 +131,41 @@ tags:
                 start: 7%, 60%
                 end: 7%, 35%
                 duration: 800
-- assertVisible:
+- copyTextFrom:
       id: "quiet-hours-peers-value"
-      text: ".*1.*"
-- swipe:
-      from:
-          id: "quiet-hours-peers-track"
-      direction: RIGHT
-      duration: 800
-- extendedWaitUntil:
-      visible:
-          id: "quiet-hours-peers-value"
-          text: ".*2.*"
-      timeout: 10000
+- evalScript: ${output.peersStart = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
+- assertTrue: ${output.peersStart.length > 0}
+# Swipes start on the track (never on the left margin used for scrolling).
+- repeat:
+      times: 4
+      while:
+          visible:
+              id: "quiet-hours-peers-value"
+              text: ".*[^0-9]${output.peersStart}"
+      commands:
+          - swipe:
+                from:
+                    id: "quiet-hours-peers-track"
+                direction: RIGHT
+                duration: 800
+          - waitForAnimationToEnd:
+                timeout: 2000
+- copyTextFrom:
+      id: "quiet-hours-peers-value"
+- evalScript: ${output.peersAfter = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
+- assertTrue: ${output.peersAfter.length > 0 && Number(output.peersAfter) > Number(output.peersStart)}
 # --- 5. Home row shows the local schedule ------------------------------------
+# The back row is at the top of the page.
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-back"
+      commands:
+          - swipe:
+                start: 7%, 35%
+                end: 7%, 60%
+                duration: 800
 - tapOn:
       id: "quiet-hours-back"
 - extendedWaitUntil:
@@ -148,6 +183,31 @@ tags:
       visible:
           id: "quiet-hours-page"
       timeout: 30000
+# The released Public peers value persisted across leaving the page.
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-peers-value"
+      commands:
+          - swipe:
+                start: 7%, 60%
+                end: 7%, 35%
+                duration: 800
+- assertVisible:
+      id: "quiet-hours-peers-value"
+      text: ".*[^0-9]${output.peersAfter}"
+# The switch is at the top of the page.
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-switch"
+      commands:
+          - swipe:
+                start: 7%, 35%
+                end: 7%, 60%
+                duration: 800
 - tapOn:
       id: "quiet-hours-switch"
 - extendedWaitUntil:
