@@ -281,12 +281,17 @@ export const APP_SKINS: {
         navigationDivider: palette.thinPurple,
         disabledPrimarySurface: "#C8BAE1",
         bottomNav: {
-            surface: "rgba(255,255,255,0.4)",
-            oatSurface: "rgba(255,255,255,0.3)",
+            // F1: labels are the #1A0F30 primary text token on a glass
+            // dense enough (as Classic Dark's 0.8) that whatever scrolls
+            // beneath keeps them at APCA Lc ≥ 75; the selection pill is
+            // opaque (white + 16% #7E5CB8), so the selected label never
+            // depends on the content under the nav.
+            surface: "rgba(255,255,255,0.8)",
+            oatSurface: "rgba(255,255,255,0.7)",
             opaqueSurface: "#F0E9F7",
-            idle: "#2F2047",
-            active: "#4E3677",
-            selected: "rgba(126,92,184,0.16)",
+            idle: "#1A0F30",
+            active: "#1A0F30",
+            selected: "#EAE5F4",
             hover: "rgba(126,92,184,0.08)",
             pressed: "rgba(126,92,184,0.12)",
             focusGap: palette.white,

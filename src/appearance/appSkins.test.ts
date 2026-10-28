@@ -35,3 +35,81 @@ test("Current keeps original native control and navigation paint roles", () => {
     expect(skin.navigationMode).toBe("default");
     expect(skin.background).toBe(palette.white);
 });
+
+/** APCA-W3 0.0.98G Lc magnitude, as `visual/lib.mjs` measures pixels. */
+function apcaLc(text: Rgb, background: Rgb): number {
+    const y = ([r, g, b]: Rgb) =>
+        0.2126729 * (r / 255) ** 2.4 +
+        0.7151522 * (g / 255) ** 2.4 +
+        0.072175 * (b / 255) ** 2.4;
+    const clamp = (value: number) =>
+        value > 0.022 ? value : value + (0.022 - value) ** 1.414;
+    const yt = clamp(y(text));
+    const yb = clamp(y(background));
+    const s =
+        yb > yt
+            ? (yb ** 0.56 - yt ** 0.57) * 1.14
+            : (yb ** 0.65 - yt ** 0.62) * 1.14;
+    return Math.abs(s) < 0.1 ? 0 : Math.abs(s) * 100 - 2.7;
+}
+
+type Rgb = readonly [number, number, number];
+interface Rgba {
+    readonly rgb: Rgb;
+    readonly alpha: number;
+}
+
+function parseColor(color: string): Rgba {
+    const match = /^rgba?\(([^)]+)\)$/.exec(color);
+    if (match) {
+        const [r = 0, g = 0, b = 0, alpha = 1] = match[1]
+            .split(",")
+            .map(Number);
+        return { rgb: [r, g, b], alpha };
+    }
+    const { r, g, b } = hexToRgbChannels(color);
+    return { rgb: [r, g, b], alpha: 1 };
+}
+
+function over(top: string, bottom: Rgb): Rgb {
+    const { rgb, alpha } = parseColor(top);
+    return [0, 1, 2].map(
+        (index) => rgb[index] * alpha + bottom[index] * (1 - alpha),
+    ) as unknown as Rgb;
+}
+
+// F1: nav labels (12px, Lc ≥ 75) over content scrolling beneath the
+// glass. Light worst cases are the darkest filled controls/text that can sit
+// under the nav (unblurred, i.e. stricter than the browser composite).
+test.each([
+    {
+        id: "current" as const,
+        beneath: ["#4E3677", "#1A0F30", "#9C81C9", "#F59F86", "#FFFFFF"],
+    },
+    { id: "classic-dark" as const, beneath: ["#000000", "#23495A"] },
+])(
+    "$id bottom-nav labels keep APCA Lc 75 over content beneath",
+    ({ id, beneath }) => {
+        const nav = APP_SKINS[id].bottomNav;
+        expect(parseColor(nav.idle).alpha).toBe(1);
+        expect(parseColor(nav.active).alpha).toBe(1);
+        for (const content of beneath) {
+            const glass = over(nav.surface, parseColor(content).rgb);
+            const pill = over(nav.selected, glass);
+            expect(
+                apcaLc(parseColor(nav.idle).rgb, glass),
+            ).toBeGreaterThanOrEqual(75);
+            expect(
+                apcaLc(parseColor(nav.active).rgb, pill),
+            ).toBeGreaterThanOrEqual(75);
+        }
+    },
+);
+
+test("Classic Light labels use the primary text token on an opaque selection pill", () => {
+    const nav = APP_SKINS.current.bottomNav;
+    expect(nav.idle).toBe("#1A0F30");
+    expect(nav.active).toBe("#1A0F30");
+    expect(parseColor(nav.selected).alpha).toBe(1);
+});
+
