@@ -2,7 +2,7 @@ import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Switch, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { APP_APPEARANCE_LABELS } from "@/src/appearance/appearancePreference";
@@ -15,6 +15,7 @@ import {
     PERSONAL_PAIRING_HREF,
     STATION_NAME_HREF,
 } from "@/src/components/settings/settingsRoutes";
+import { SwitchControl } from "@/src/components/ui/SwitchControl";
 import { PRIVACY_POLICY_URL } from "@/src/constants";
 import { useConduitName } from "@/src/hooks";
 import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
@@ -77,7 +78,10 @@ export function AppearanceRow() {
     );
 }
 
-/** General › Sound effects; the switch is the control, the row is static. */
+/**
+ * General › Sound effects; the switch is the control, the row is static. On
+ * web the shared `SwitchControl` gives it a 44px target and the accent ring.
+ */
 export function SoundEffectsRow() {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -88,7 +92,7 @@ export function SoundEffectsRow() {
             label={t("SETTINGS_SOUND_EFFECTS_I18N.string")}
             divider
             trailing={
-                <Switch
+                <SwitchControl
                     testID="settings-sound-toggle"
                     accessibilityLabel={t("SETTINGS_SOUND_EFFECTS_I18N.string")}
                     value={soundEnabled}
@@ -97,12 +101,8 @@ export function SoundEffectsRow() {
                         // Audible sample of the new setting.
                         if (enabled) playSound("successConfirm");
                     }}
-                    trackColor={{ true: skin.switchActiveTrack }}
+                    activeTrackColor={skin.switchActiveTrack}
                     thumbColor={skin.home.switchThumb}
-                    // RN Web paints the on-thumb from its own prop (default teal).
-                    {...(Platform.OS === "web"
-                        ? { activeThumbColor: skin.home.switchThumb }
-                        : null)}
                 />
             }
         />
