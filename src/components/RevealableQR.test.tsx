@@ -213,6 +213,8 @@ test("onRevealedChange reports each visibility change (reveal, hide, disabled), 
 test("canEncodeQRData: rejects empty and over-capacity data instead of throwing", () => {
     expect(canEncodeQRData("")).toBe(false);
     expect(canEncodeQRData(`psiphon://pair/${"A".repeat(120)}`)).toBe(true);
-    // The generator stops at version 10 (271 bytes at level L).
-    expect(canEncodeQRData("A".repeat(400))).toBe(false);
+    // The generator stops at version 40 (2953 bytes at level L).
+    expect(canEncodeQRData("A".repeat(400))).toBe(true);
+    expect(canEncodeQRData("A".repeat(2953))).toBe(true);
+    expect(canEncodeQRData("A".repeat(2954))).toBe(false);
 });

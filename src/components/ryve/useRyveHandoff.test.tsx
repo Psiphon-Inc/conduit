@@ -27,6 +27,7 @@ import {
     ModalProvider,
     useModal,
 } from "@/src/components/ModalStore";
+import { QRDisplay } from "@/src/components/QRDisplay";
 import {
     type RyveFirstUseStore,
     createRyveFirstUseStore,
@@ -541,10 +542,35 @@ describe("web (no install detection, no local identity)", () => {
         }
     });
 
-    test("bundles: a link beyond the QR capacity shows the too-long message, Open in Ryve still works", async () => {
+    test("bundles: a multi-station link renders a QR that carries the opened link", async () => {
         const linking = fakeLinking();
         const h = await mount({
             hostedClaims: [fixtureClaim(2), fixtureClaim(3), fixtureClaim(4)],
+            platform: "web",
+            linking,
+            firstUse: memoryFirstUse(true),
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-qr-too-long")).toBe(false);
+            await h.press("ryve-claim-qr-reveal");
+            const qr = h.renderer.root.findAllByType(QRDisplay);
+            expect(qr).toHaveLength(1);
+            await h.press("ryve-claim-open");
+            expect(linking.opened).toEqual([qr[0].props.data]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("bundles: a link with no legible QR shows the too-long message, Open in Ryve still works", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            // 16 stations: beyond QR version 40 at 2 px modules on any panel.
+            hostedClaims: Array.from({ length: 16 }, (_, i) =>
+                fixtureClaim(40 + i),
+            ),
             platform: "web",
             linking,
             firstUse: memoryFirstUse(true),

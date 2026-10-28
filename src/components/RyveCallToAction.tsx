@@ -18,11 +18,11 @@
  */
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View, useWindowDimensions } from "react-native";
+import { Platform, Text, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useModal } from "@/src/components/ModalStore";
-import { canEncodeQRData } from "@/src/components/QRDisplay";
+import { QR_MIN_MODULE_PX, qrModuleCount } from "@/src/components/QRDisplay";
 import { RevealableQR } from "@/src/components/RevealableQR";
 import {
     type ModalSourceRect,
@@ -31,9 +31,46 @@ import {
 import { RyveCloseButton } from "@/src/components/ryve/RyveHandoffModals";
 import { Button } from "@/src/components/ui/Button";
 
-/** Panel content width at 16px screen margins and 24px padding, capped for scanning. */
-function claimQRSize(windowWidth: number): number {
-    return Math.max(160, Math.min(240, Math.floor(windowWidth - 80)));
+/** White margin around the claim QR (px), inside its size. */
+const CLAIM_QR_QUIET_ZONE = 12;
+/** Claim QR size for ordinary codes (px, quiet zone included). */
+const CLAIM_QR_BASE_SIZE = 240;
+/** Module edge a dense code (claim bundle) grows towards, room permitting. */
+const CLAIM_QR_TARGET_MODULE_PX = 3;
+
+/**
+ * Size (px, quiet zone included) of the claim QR for `link` in the claim
+ * panel, or null when no legible code fits — the panel then shows the
+ * too-long message instead.
+ *
+ * Ordinary codes (one station) keep 240 px. A denser code (a claim bundle,
+ * up to QR version 40) grows towards 3 px modules, up to the panel's content
+ * width (`MorphModalPanel`: 16 px screen margins, max width 400 on web / 360
+ * native, 24 px padding). It is drawn only if its modules stay at least
+ * `QR_MIN_MODULE_PX` (2 px) at that size; never smaller. In practice 2–4
+ * stations render on a 320 px phone, about 8 on 390 px, and a full
+ * 16-station bundle never fits (beyond version 40 with names, or under 2 px
+ * modules without).
+ */
+export function ryveClaimQRSize(
+    link: string,
+    windowWidth: number,
+    platform: string = Platform.OS,
+): number | null {
+    const modules = qrModuleCount(link);
+    if (modules === null) return null;
+    const panelWidth = Math.min(
+        windowWidth - 32,
+        platform === "web" ? 400 : 360,
+    );
+    const contentWidth = Math.floor(panelWidth - 48);
+    const wanted = Math.max(
+        CLAIM_QR_BASE_SIZE,
+        modules * CLAIM_QR_TARGET_MODULE_PX + CLAIM_QR_QUIET_ZONE * 2,
+    );
+    const size = Math.max(160, Math.min(wanted, contentWidth));
+    const modulePx = (size - CLAIM_QR_QUIET_ZONE * 2) / modules;
+    return modulePx >= QR_MIN_MODULE_PX ? size : null;
 }
 
 /**
@@ -46,8 +83,9 @@ function claimQRSize(windowWidth: number): number {
  * explainer copy, so the explanation costs no extra step; later taps show
  * “Claim rewards in Ryve”. `link` is built once by the Ryve owner
  * (`planRyveClaim`), so the button and QR never carry different identities;
- * a link beyond the QR generator's capacity (e.g. a multi-station bundle)
- * shows a truthful message instead of a QR.
+ * a link with no legible QR at this width (`ryveClaimQRSize`: beyond QR
+ * version 40, or modules under 2 px, e.g. a large bundle) shows a truthful
+ * message instead of a QR.
  */
 export function RyveClaimModalContent({
     link,
@@ -74,7 +112,11 @@ export function RyveClaimModalContent({
             ? "RYVE_EXPLAINER_TITLE_I18N.string"
             : "CLAIM_REWARDS_IN_RYVE_I18N.string",
     );
-    const encodable = React.useMemo(() => canEncodeQRData(link), [link]);
+    const qrSize = React.useMemo(
+        () => ryveClaimQRSize(link, win.width),
+        [link, win.width],
+    );
+    const encodable = qrSize !== null;
     const bodyStyle = {
         fontFamily: "JuraMedium",
         fontSize: 15,
@@ -162,7 +204,7 @@ export function RyveClaimModalContent({
                         <View style={{ alignItems: "center" }}>
                             <RevealableQR
                                 data={link}
-                                size={claimQRSize(win.width)}
+                                size={qrSize}
                                 testID="ryve-claim-qr"
                                 qrAccessibilityLabel={t(
                                     "RYVE_QR_ACCESSIBILITY_I18N.string",
@@ -173,7 +215,7 @@ export function RyveClaimModalContent({
                                 appearance={{
                                     controlColor: textColor,
                                     focusColor: skin.accent,
-                                    quietZone: 12,
+                                    quietZone: CLAIM_QR_QUIET_ZONE,
                                     placeholder: "compact",
                                 }}
                             />
