@@ -222,14 +222,14 @@ export function DashboardLoadingPanel() {
     );
 }
 
-/** Personal (purple) / Public (peach) station orb, 40pt (Figma “orb”). */
-export function DashboardConduitOrb({
-    scope,
-}: {
-    readonly scope: "personal" | "public";
-}) {
+/**
+ * Station orb, 40pt (Figma “orb”): a row is one Conduit ID with both scopes
+ * merged, so the orb blends the Personal (purple) and Public (peach) orb
+ * colours around the white centre.
+ */
+export function DashboardConduitOrb() {
     const { skin } = useAppAppearance();
-    const id = `dash-orb-${scope}-${skin.id}`;
+    const id = `dash-orb-${skin.id}`;
     return (
         <Svg width={40} height={40} viewBox="0 0 40 40">
             <Defs>
@@ -241,14 +241,8 @@ export function DashboardConduitOrb({
                     gradientUnits="userSpaceOnUse"
                 >
                     <Stop offset="0" stopColor={skin.chart.orbCenter} />
-                    <Stop
-                        offset="1"
-                        stopColor={
-                            scope === "personal"
-                                ? skin.chart.personalOrb
-                                : skin.chart.publicOrb
-                        }
-                    />
+                    <Stop offset="0.6" stopColor={skin.chart.personalOrb} />
+                    <Stop offset="1" stopColor={skin.chart.publicOrb} />
                 </RadialGradient>
             </Defs>
             <Circle cx={20} cy={20} r={20} fill={`url(#${id})`} />
@@ -259,27 +253,24 @@ export function DashboardConduitOrb({
 /**
  * YOUR CONDUITS badge (40pt, Figma `1485:11151` “orb” slot): the generated
  * Identicon of the row's real Conduit ID, as the pre-2.6 Dashboard showed it.
- * Until the ID is known the scope orb holds the slot (never a fixture ID).
- * Decorative: the row's single accessible element names the scope and short
+ * Until the ID is known the station orb holds the slot (never a fixture ID).
+ * Decorative: the row's single accessible element names the station and short
  * ID (the ID is never spelled out). The outer slot keeps the test ID UI
- * tests look for; the drawing inside is hidden from assistive technology
- * (Android `no-hide-descendants`, iOS `accessibilityElementsHidden`, web
+ * tests look for (`{rowTestID}-identicon` / `-orb`); the drawing inside
+ * (`{rowTestID}-badge-art`) is hidden from assistive technology (Android
+ * `no-hide-descendants`, iOS `accessibilityElementsHidden`, web
  * `aria-hidden`).
  */
 export function DashboardConduitBadge({
-    scope,
+    rowTestID,
     conduitId,
 }: {
-    readonly scope: "personal" | "public";
+    readonly rowTestID: string;
     readonly conduitId: string | null;
 }) {
     return (
         <View
-            testID={
-                conduitId
-                    ? `dash-conduit-${scope}-identicon`
-                    : `dash-conduit-${scope}-orb`
-            }
+            testID={conduitId ? `${rowTestID}-identicon` : `${rowTestID}-orb`}
             accessible={false}
             style={{
                 width: 40,
@@ -289,7 +280,7 @@ export function DashboardConduitBadge({
             }}
         >
             <View
-                testID={`dash-conduit-${scope}-badge-art`}
+                testID={`${rowTestID}-badge-art`}
                 importantForAccessibility="no-hide-descendants"
                 accessibilityElementsHidden
                 aria-hidden
@@ -297,7 +288,7 @@ export function DashboardConduitBadge({
                 {conduitId ? (
                     <Identicon value={conduitId} size={40} />
                 ) : (
-                    <DashboardConduitOrb scope={scope} />
+                    <DashboardConduitOrb />
                 )}
             </View>
         </View>

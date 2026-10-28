@@ -34,6 +34,7 @@ import {
     ASYNCSTORAGE_DASHBOARD_STATION_MODE_KEY,
     ASYNCSTORAGE_DASHBOARD_STATUS_MODE_KEY,
 } from "@/src/constants";
+import { useConduitName } from "@/src/hooks";
 import { orderedConduitsForDisplay } from "@/src/hosted/conduitDisplay";
 import {
     DASHBOARD_LIVE_WINDOW,
@@ -46,6 +47,11 @@ import {
 } from "@/src/hosted/dashboard/dashboardChart";
 import { resolveCloudInput } from "@/src/hosted/dashboard/dashboardCloudInput";
 import {
+    type DashboardConduitRow,
+    buildCloudConduitRows,
+    buildThisDeviceConduitRows,
+} from "@/src/hosted/dashboard/dashboardConduitRows";
+import {
     type DashboardStationSeries,
     localLiveBuckets,
     localLiveStationSeries,
@@ -54,7 +60,6 @@ import {
 import {
     DASHBOARD_LIVE_STALE_AFTER_MS,
     DASHBOARD_STALE_AFTER_MS,
-    type DashboardConduitRow,
     type DashboardStation,
     defaultDashboardStation,
     parseStoredDashboardStation,
@@ -178,6 +183,7 @@ export default function HostedDashboardScreen() {
     const localPersonalConnected = useInproxyCurrentPersonalConnectedClients();
     const localCommonConnected = useInproxyCurrentCommonConnectedClients();
     const conduitKeyPair = useConduitKeyPair();
+    const localStationName = useConduitName().data ?? null;
     const localProxyId = React.useMemo(
         () =>
             conduitKeyPair.data?.publicKey
@@ -241,18 +247,27 @@ export default function HostedDashboardScreen() {
     const cloudRunning = conduits.some(
         (conduit) => conduit.status === "active",
     );
-    const { statsEnabled, statsSessionQuery, recentQuery, liveQuery } =
-        useHostedDashboardStatsQueries({
-            enabled: preferences !== null && cloudOwned,
-            isFocused,
-            polling: cloudSelected,
-            window,
-        });
+    const conduitProxyIds = React.useMemo(
+        () => conduits.map((conduit) => conduit.proxy_id),
+        [conduits],
+    );
+    const {
+        statsEnabled,
+        statsSessionQuery,
+        recentQuery,
+        liveByProxyId,
+        refetchLive,
+    } = useHostedDashboardStatsQueries({
+        enabled: preferences !== null && cloudOwned,
+        isFocused,
+        polling: cloudSelected,
+        window,
+        conduitProxyIds,
+    });
 
     // Refresh on open: focusing the page (or switching to Cloud) refetches
     // the Cloud series and counts.
     const refetchRecent = recentQuery.refetch;
-    const refetchLive = liveQuery.refetch;
     const sessionReady = Boolean(statsSessionQuery.data);
     React.useEffect(() => {
         if (!isFocused || !cloudSelected || !statsEnabled || !sessionReady) {
@@ -365,33 +380,18 @@ export default function HostedDashboardScreen() {
                       : DASHBOARD_STALE_AFTER_MS,
               );
 
+    // YOUR CONDUITS: one row per Conduit ID, Personal and Public merged.
     const localRunning = localStatus.data === "RUNNING";
     const conduitRows: DashboardConduitRow[] =
         station === "this-device"
-            ? [
-                  {
-                      scope: "personal",
-                      id: localProxyId,
-                      connected: localRunning ? localPersonalConnected.data : 0,
-                  },
-                  {
-                      scope: "public",
-                      id: localProxyId,
-                      connected: localRunning ? localCommonConnected.data : 0,
-                  },
-              ]
-            : conduits.flatMap((conduit): DashboardConduitRow[] => {
-                  const scope = conduit.traffic_scope;
-                  if (scope !== "personal" && scope !== "public") return [];
-                  const live = liveQuery.data?.segments[scope];
-                  return [
-                      {
-                          scope,
-                          id: conduit.proxy_id,
-                          connected: live ? live.connectedUsers : null,
-                      },
-                  ];
-              });
+            ? buildThisDeviceConduitRows({
+                  id: localProxyId,
+                  name: localStationName,
+                  running: localRunning,
+                  personalConnected: localPersonalConnected.data,
+                  publicConnected: localCommonConnected.data,
+              })
+            : buildCloudConduitRows({ conduits, liveByProxyId });
 
     return (
         <View style={{ flex: 1 }}>

@@ -42,8 +42,8 @@ import {
     seriesHasCoverableGaps,
     seriesStats,
 } from "@/src/hosted/dashboard/dashboardChart";
+import type { DashboardConduitRow } from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
-    type DashboardConduitRow,
     type DashboardEmptyKind,
     type DashboardStation,
     type DashboardStatus,
@@ -153,7 +153,7 @@ export function DashboardContent(props: DashboardContentProps) {
                 />
             ) : null}
             {view.showConduits && props.conduits.length > 0 ? (
-                <YourConduitsSection rows={props.conduits} />
+                <DashboardYourConduits rows={props.conduits} />
             ) : null}
         </View>
     );
@@ -501,7 +501,19 @@ function StandaloneEmptyCard({
     );
 }
 
-function YourConduitsSection({
+function formatConduitCount(count: number | null): string {
+    return count === null
+        ? PLACEHOLDER
+        : String(Math.max(0, Math.round(count)));
+}
+
+/**
+ * YOUR CONDUITS: one row per Conduit ID — This
+ * Device is one row, each Cloud conduit one row — with its Identicon badge,
+ * station name, short ID, the merged “N connected” and, once known, the
+ * Personal/Public split beneath the ID.
+ */
+export function DashboardYourConduits({
     rows,
 }: {
     readonly rows: readonly DashboardConduitRow[];
@@ -517,18 +529,23 @@ function YourConduitsSection({
                 style={{ paddingHorizontal: 10, paddingVertical: 6, gap: 0 }}
             >
                 {rows.map((row, index) => {
-                    const scope = t(
-                        row.scope === "personal"
-                            ? "DASHBOARD_LEGEND_PERSONAL_I18N.string"
-                            : "DASHBOARD_LEGEND_PUBLIC_I18N.string",
-                    );
+                    const name =
+                        row.name ??
+                        t(
+                            row.station === "this-device"
+                                ? "DASHBOARD_THIS_DEVICE_I18N.string"
+                                : "DASHBOARD_CLOUD_I18N.string",
+                        );
                     const id = row.id ? shortConduitId(row.id) : PLACEHOLDER;
-                    const count =
-                        row.connected === null
-                            ? PLACEHOLDER
-                            : String(Math.max(0, Math.round(row.connected)));
+                    const count = formatConduitCount(row.connected);
+                    const scopes = row.scopes
+                        ? {
+                              personal: formatConduitCount(row.scopes.personal),
+                              public: formatConduitCount(row.scopes.public),
+                          }
+                        : null;
                     return (
-                        <View key={row.scope}>
+                        <View key={row.key}>
                             {index > 0 ? (
                                 <View
                                     style={{
@@ -538,12 +555,24 @@ function YourConduitsSection({
                                 />
                             ) : null}
                             <View
-                                testID={`dash-conduit-${row.scope}`}
+                                testID={row.testID}
                                 accessible
-                                accessibilityLabel={t(
-                                    "DASHBOARD_CONDUIT_ROW_ACCESSIBILITY_I18N.string",
-                                    { scope, id, connected: count },
-                                )}
+                                accessibilityLabel={
+                                    scopes
+                                        ? t(
+                                              "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
+                                              {
+                                                  name,
+                                                  id,
+                                                  connected: count,
+                                                  ...scopes,
+                                              },
+                                          )
+                                        : t(
+                                              "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
+                                              { name, id, connected: count },
+                                          )
+                                }
                                 style={{
                                     flexDirection: "row",
                                     alignItems: "center",
@@ -552,12 +581,13 @@ function YourConduitsSection({
                                 }}
                             >
                                 <DashboardConduitBadge
-                                    scope={row.scope}
+                                    rowTestID={row.testID}
                                     conduitId={row.id}
                                 />
                                 <View style={{ flex: 1, gap: 2 }}>
                                     <Text
                                         numberOfLines={1}
+                                        testID={`${row.testID}-name`}
                                         style={{
                                             fontFamily: "JuraMedium",
                                             fontSize: 16,
@@ -565,7 +595,7 @@ function YourConduitsSection({
                                             color: skin.home.text,
                                         }}
                                     >
-                                        {scope}
+                                        {name}
                                     </Text>
                                     <Text
                                         numberOfLines={1}
@@ -580,6 +610,24 @@ function YourConduitsSection({
                                             id,
                                         })}
                                     </Text>
+                                    {scopes ? (
+                                        <Text
+                                            numberOfLines={2}
+                                            testID={`${row.testID}-scopes`}
+                                            style={{
+                                                fontFamily: "JuraMedium",
+                                                fontSize: 12,
+                                                lineHeight: 16,
+                                                color: skin.home.text,
+                                                fontVariant: ["tabular-nums"],
+                                            }}
+                                        >
+                                            {t(
+                                                "DASHBOARD_CONDUIT_SCOPES_I18N.string",
+                                                scopes,
+                                            )}
+                                        </Text>
+                                    ) : null}
                                 </View>
                                 <View
                                     style={{
@@ -589,6 +637,7 @@ function YourConduitsSection({
                                     }}
                                 >
                                     <Text
+                                        testID={`${row.testID}-connected`}
                                         style={{
                                             fontFamily: "JuraBold",
                                             fontSize: 26,

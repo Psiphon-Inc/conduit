@@ -425,8 +425,14 @@
     "DASHBOARD_CONNECTED_SUFFIX_I18N": {
         "string": "‮ɔouuǝɔʇǝp‬"
     },
-    "DASHBOARD_CONDUIT_ROW_ACCESSIBILITY_I18N": {
-        "string": "{{scope}}, ‮Ip‬ {{id}}, {{connected}} ‮ɔouuǝɔʇǝp‬"
+    "DASHBOARD_CONDUIT_SCOPES_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ {{personal}} · ‮Ԁnqʅıɔ‬ {{public}}"
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_I18N": {
+        "string": "{{name}}, ‮Ip‬ {{id}}, {{connected}} ‮ɔouuǝɔʇǝp‬"
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
+        "string": "{{name}}, ‮Ip‬ {{id}}, {{connected}} ‮ɔouuǝɔʇǝp‬: ‮Ԁǝɹsouɐʅ‬ {{personal}}, ‮Ԁnqʅıɔ‬ {{public}}"
     },
     "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
         "string": "‮pɐʇɐ‬ ‮sɥɐɹǝp‬, {{period}}: ‮Ԁǝɹsouɐʅ‬ {{personal}}, ‮Ԁnqʅıɔ‬ {{public}}."

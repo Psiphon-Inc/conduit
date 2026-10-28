@@ -505,9 +505,17 @@
         "string": "connected",
         "developer_comment": "Shown after a number of people connected right now, e.g. '35 connected'."
     },
-    "DASHBOARD_CONDUIT_ROW_ACCESSIBILITY_I18N": {
-        "string": "{{scope}}, ID {{id}}, {{connected}} connected",
-        "developer_comment": "Screen reader label for a Dashboard station row."
+    "DASHBOARD_CONDUIT_SCOPES_I18N": {
+        "string": "Personal {{personal}} · Public {{public}}",
+        "developer_comment": "Dashboard station row: how many of the people connected right now use the Personal and the Public part of the station, e.g. 'Personal 4 · Public 18'."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_I18N": {
+        "string": "{{name}}, ID {{id}}, {{connected}} connected",
+        "developer_comment": "Screen reader label for a Dashboard station row while its connection counts are unknown. {{name}} is the station name, {{id}} the first four characters of its ID."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
+        "string": "{{name}}, ID {{id}}, {{connected}} connected: Personal {{personal}}, Public {{public}}",
+        "developer_comment": "Screen reader label for a Dashboard station row. {{name}} is the station name, {{id}} the first four characters of its ID; {{personal}} and {{public}} split the connected people between the Personal and Public parts of the station."
     },
     "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
         "string": "Data shared, {{period}}: Personal {{personal}}, Public {{public}}.",

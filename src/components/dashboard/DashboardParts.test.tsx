@@ -49,12 +49,12 @@ function render(element: React.ReactElement) {
 }
 
 describe("DashboardConduitBadge (YOUR CONDUITS)", () => {
-    test.each(["personal", "public"] as const)(
-        "%s row shows the Identicon of the row's real Conduit ID in the 40pt orb slot",
-        (scope) => {
+    test.each(["dash-conduit-local", "dash-conduit-hosted-2"])(
+        "%s shows the Identicon of the row's real Conduit ID in the 40pt orb slot",
+        (rowTestID) => {
             const id = "q3ZB2xV8k1lUe0tNwz9cM4oRrS7hYfGj5aPdKiLmTbE";
             const renderer = render(
-                <DashboardConduitBadge scope={scope} conduitId={id} />,
+                <DashboardConduitBadge rowTestID={rowTestID} conduitId={id} />,
             );
             const identicon = renderer.root.findByProps({
                 testID: "identicon",
@@ -62,15 +62,15 @@ describe("DashboardConduitBadge (YOUR CONDUITS)", () => {
             expect(identicon.props.value).toBe(id);
             expect(identicon.props.size).toBe(40);
             const slot = renderer.root.findByProps({
-                testID: `dash-conduit-${scope}-identicon`,
+                testID: `${rowTestID}-identicon`,
             });
             expect(slot.props.style).toMatchObject({ width: 40, height: 40 });
-            // Decorative: the row's label carries scope and short ID; the
+            // Decorative: the row's label carries station and short ID; the
             // slot keeps its test ID and the drawing is hidden from AT.
             expect(slot.props.accessible).toBe(false);
             expect(slot.props.accessibilityLabel).toBeUndefined();
             const art = renderer.root.findByProps({
-                testID: `dash-conduit-${scope}-badge-art`,
+                testID: `${rowTestID}-badge-art`,
             });
             expect(art.props.importantForAccessibility).toBe(
                 "no-hide-descendants",
@@ -83,13 +83,16 @@ describe("DashboardConduitBadge (YOUR CONDUITS)", () => {
         },
     );
 
-    test("without a known ID the scope orb holds the slot (no fixture identity)", () => {
+    test("without a known ID the station orb holds the slot (no fixture identity)", () => {
         const renderer = render(
-            <DashboardConduitBadge scope="public" conduitId={null} />,
+            <DashboardConduitBadge
+                rowTestID="dash-conduit-local"
+                conduitId={null}
+            />,
         );
         expect(renderer.root.findAllByProps({ testID: "identicon" })).toEqual(
             [],
         );
-        renderer.root.findByProps({ testID: "dash-conduit-public-orb" });
+        renderer.root.findByProps({ testID: "dash-conduit-local-orb" });
     });
 });

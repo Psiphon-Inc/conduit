@@ -249,14 +249,6 @@ export function parseStoredDashboardStation(
     return null;
 }
 
-/** One YOUR CONDUITS row: real identity and live count, or `null` when unknown. */
-export interface DashboardConduitRow {
-    readonly scope: "personal" | "public";
-    /** Full Conduit ID; the UI shows only its first four characters. */
-    readonly id: string | null;
-    readonly connected: number | null;
-}
-
 /** First four characters of a Conduit ID, as the existing ProxyID display. */
 export function shortConduitId(id: string): string {
     return id.slice(0, 4);
