@@ -42,10 +42,16 @@ export const STATION_SWITCH_HOLD_MS = 1000;
  * deliberate double-tap) toggles directly, and the hint says so (“Double-tap
  * to turn off”) while a screen reader runs; otherwise “Hold to turn off”.
  */
-/** Live screen-reader state (`AccessibilityInfo`), false until known. */
+/**
+ * Live screen-reader state (`AccessibilityInfo`), false until known. Web is
+ * always false: browsers don't expose screen readers (react-native-web
+ * resolves `true` unconditionally), and web screen-reader users get the
+ * keyboard hold plus the switch semantics.
+ */
 function useScreenReaderEnabled(): boolean {
     const [enabled, setEnabled] = React.useState(false);
     React.useEffect(() => {
+        if (Platform.OS === "web") return;
         let current = true;
         void Promise.resolve(AccessibilityInfo.isScreenReaderEnabled?.())
             .then((value) => {

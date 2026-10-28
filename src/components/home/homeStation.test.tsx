@@ -212,6 +212,42 @@ test("LIVE switch with a screen reader: hint says double-tap, activate turns off
     }
 });
 
+test("LIVE switch on web ignores react-native-web's always-true screen reader report", async () => {
+    const screenReader = jest
+        .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+        .mockResolvedValue(true);
+    const os = Platform.OS;
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    const requests: boolean[] = [];
+    const hints = jest.fn();
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(
+                <StationSwitch
+                    value
+                    onValueChange={(next) => requests.push(next)}
+                    onHoldHint={hints}
+                />,
+            );
+        });
+        const control = pressable(renderer!, "home-station-switch");
+        expect(control.props.accessibilityHint).toBe(
+            translation.HOME_HOLD_TO_TURN_OFF_I18N.string,
+        );
+        await act(async () => control.props.onPress());
+        expect(requests).toEqual([]);
+        expect(hints).toHaveBeenCalledTimes(1);
+    } finally {
+        await act(async () => renderer?.unmount());
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: os,
+        });
+        screenReader.mockRestore();
+    }
+});
+
 test("LIVE switch with a screen reader: a click-path activation turns off instead of hinting", async () => {
     const screenReader = jest
         .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
