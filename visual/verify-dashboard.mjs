@@ -375,35 +375,35 @@ async function assertChartLabels(
  * Personal and Public scopes merged — This Device one row
  * (`dash-conduit-local`), each Cloud conduit one row
  * (`dash-conduit-hosted-{n}`; the lab's purchase has two). Each row shows the
- * generated Identicon badge (40pt, round) in the orb slot, the station name,
- * the merged count and the Personal · Public split; the row's accessible name
- * carries all of it. Lab fixtures: This Device “Lab Device” 4 + 18; Cloud
- * “Lab Cloud Maple” 35 + 0 and “Lab Cloud Birch” 0 + 52.
+ * generated Identicon badge (40pt, round) in the orb slot, a LOCAL / CLOUD
+ * label (no station name), the short ID and the merged count; only the LOCAL
+ * row adds the Personal · Public split. The row's accessible name carries it
+ * all. Lab fixtures: This Device 4 + 18; Cloud 35 + 0 and 0 + 52.
  */
 const EXPECTED_CONDUIT_ROWS = {
     "this-device": [
         {
             testId: "dash-conduit-local",
-            name: "Lab Device",
+            kind: "LOCAL",
             connected: "22",
             scopes: "Personal 4 · Public 18",
-            label: /^Lab Device, ID LABD, 22 connected: Personal 4, Public 18$/,
+            label: /^Local, ID LABD, 22 connected: Personal 4, Public 18$/,
         },
     ],
     cloud: [
         {
             testId: "dash-conduit-hosted-1",
-            name: "Lab Cloud Maple",
+            kind: "CLOUD",
             connected: "35",
-            scopes: "Personal 35 · Public 0",
-            label: /^Lab Cloud Maple, ID OBGE, 35 connected: Personal 35, Public 0$/,
+            scopes: null,
+            label: /^Cloud, ID OBGE, 35 connected$/,
         },
         {
             testId: "dash-conduit-hosted-2",
-            name: "Lab Cloud Birch",
+            kind: "CLOUD",
             connected: "52",
-            scopes: "Personal 0 · Public 52",
-            label: /^Lab Cloud Birch, ID TTAZ, 52 connected: Personal 0, Public 52$/,
+            scopes: null,
+            label: /^Cloud, ID TTAZ, 52 connected$/,
         },
     ],
 };
@@ -462,20 +462,41 @@ async function assertConduitRows(page, label, station) {
             0,
             `${label}: identicon replaces the plain orb`,
         );
-        assert.equal(await text(page, `${row.testId}-name`), row.name);
+        // LOCAL / CLOUD (rendered in capitals), no station name.
+        assert.equal(
+            await page
+                .getByTestId(`${row.testId}-kind`)
+                .evaluate((element) => element.innerText.trim()),
+            row.kind,
+            `${label}: ${row.testId} label`,
+        );
+        assert.equal(
+            await page.getByTestId(`${row.testId}-name`).count(),
+            0,
+            `${label}: ${row.testId} shows no name`,
+        );
         assert.equal(
             await text(page, `${row.testId}-connected`),
             row.connected,
             `${label}: ${row.testId} merged count`,
         );
         const scopes = page.getByTestId(`${row.testId}-scopes`);
-        assert.equal(await text(page, `${row.testId}-scopes`), row.scopes);
-        assert(
-            await scopes.evaluate(
-                (element) => element.scrollWidth <= element.clientWidth + 0.5,
-            ),
-            `${label}: ${row.testId} scope split not cut off`,
-        );
+        if (row.scopes === null) {
+            assert.equal(
+                await scopes.count(),
+                0,
+                `${label}: ${row.testId} has no scope line`,
+            );
+        } else {
+            assert.equal(await text(page, `${row.testId}-scopes`), row.scopes);
+            assert(
+                await scopes.evaluate(
+                    (element) =>
+                        element.scrollWidth <= element.clientWidth + 0.5,
+                ),
+                `${label}: ${row.testId} scope split not cut off`,
+            );
+        }
         const name = await page
             .getByTestId(row.testId)
             .getAttribute("aria-label");
@@ -1004,13 +1025,13 @@ try {
                     await page
                         .getByTestId("dash-conduit-local")
                         .getAttribute("aria-label"),
-                    "Lab Device, ID –, 22 connected: Personal 4, Public 18",
+                    "Local, ID –, 22 connected: Personal 4, Public 18",
                 );
             },
         },
         {
-            // A Cloud conduit without a name or a live response of its own:
-            // fallback name, “–”, no split (never the other ID's numbers).
+            // A Cloud conduit without a live response of its own: “–”, no
+            // split (never the other ID's numbers).
             id: "cloud-rows-unknown",
             params: { dashStation: "cloud", dashRows: "unknown" },
             check: async (page) => {
@@ -1018,7 +1039,7 @@ try {
                     await page
                         .getByTestId("dash-conduit-hosted-1")
                         .getAttribute("aria-label"),
-                    "Lab Cloud Maple, ID OBGE, 35 connected: Personal 35, Public 0",
+                    "Cloud, ID OBGE, 35 connected",
                 );
                 assert.equal(
                     await page
@@ -1027,8 +1048,10 @@ try {
                     "Cloud, ID TTAZ, – connected",
                 );
                 assert.equal(
-                    await text(page, "dash-conduit-hosted-2-name"),
-                    "Cloud",
+                    await page
+                        .getByTestId("dash-conduit-hosted-2-kind")
+                        .evaluate((element) => element.innerText.trim()),
+                    "CLOUD",
                 );
                 assert.equal(
                     await text(page, "dash-conduit-hosted-2-connected"),

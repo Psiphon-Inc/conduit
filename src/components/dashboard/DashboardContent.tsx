@@ -510,8 +510,9 @@ function formatConduitCount(count: number | null): string {
 /**
  * YOUR CONDUITS: one row per Conduit ID — This
  * Device is one row, each Cloud conduit one row — with its Identicon badge,
- * station name, short ID, the merged “N connected” and, once known, the
- * Personal/Public split beneath the ID.
+ * a LOCAL / CLOUD label (no station name), the short ID and the merged
+ * “N connected”. Only the LOCAL row (it runs both scopes) adds the
+ * “Personal p · Public q” line; CLOUD rows have none.
  */
 export function DashboardYourConduits({
     rows,
@@ -529,21 +530,23 @@ export function DashboardYourConduits({
                 style={{ paddingHorizontal: 10, paddingVertical: 6, gap: 0 }}
             >
                 {rows.map((row, index) => {
-                    const name =
-                        row.name ??
-                        t(
-                            row.station === "this-device"
-                                ? "DASHBOARD_THIS_DEVICE_I18N.string"
-                                : "DASHBOARD_CLOUD_I18N.string",
-                        );
+                    const local = row.station === "this-device";
+                    const kind = t(
+                        local
+                            ? "DASHBOARD_CONDUIT_LOCAL_I18N.string"
+                            : "DASHBOARD_CONDUIT_CLOUD_I18N.string",
+                    );
                     const id = row.id ? shortConduitId(row.id) : PLACEHOLDER;
                     const count = formatConduitCount(row.connected);
-                    const scopes = row.scopes
-                        ? {
-                              personal: formatConduitCount(row.scopes.personal),
-                              public: formatConduitCount(row.scopes.public),
-                          }
-                        : null;
+                    const scopes =
+                        local && row.scopes
+                            ? {
+                                  personal: formatConduitCount(
+                                      row.scopes.personal,
+                                  ),
+                                  public: formatConduitCount(row.scopes.public),
+                              }
+                            : null;
                     return (
                         <View key={row.key}>
                             {index > 0 ? (
@@ -562,7 +565,7 @@ export function DashboardYourConduits({
                                         ? t(
                                               "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
                                               {
-                                                  name,
+                                                  name: kind,
                                                   id,
                                                   connected: count,
                                                   ...scopes,
@@ -570,7 +573,11 @@ export function DashboardYourConduits({
                                           )
                                         : t(
                                               "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
-                                              { name, id, connected: count },
+                                              {
+                                                  name: kind,
+                                                  id,
+                                                  connected: count,
+                                              },
                                           )
                                 }
                                 style={{
@@ -587,15 +594,17 @@ export function DashboardYourConduits({
                                 <View style={{ flex: 1, gap: 2 }}>
                                     <Text
                                         numberOfLines={1}
-                                        testID={`${row.testID}-name`}
+                                        testID={`${row.testID}-kind`}
                                         style={{
-                                            fontFamily: "JuraMedium",
-                                            fontSize: 16,
-                                            lineHeight: 20,
+                                            fontFamily: "JuraBold",
+                                            fontSize: 12,
+                                            lineHeight: 16,
+                                            letterSpacing: 0.96,
                                             color: skin.home.text,
+                                            textTransform: "uppercase",
                                         }}
                                     >
-                                        {name}
+                                        {kind}
                                     </Text>
                                     <Text
                                         numberOfLines={1}

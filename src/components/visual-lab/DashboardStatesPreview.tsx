@@ -144,29 +144,18 @@ const LAB_PROXY_IDS = {
 
 /**
  * Cloud conduits of one purchase (two IDs: a Personal and a Public conduit)
- * and their live counts per ID. Names and numbers are lab fixtures.
+ * and their live counts per ID (lab fixtures). Rows show no names, so the fixture carries none.
  */
-function labCloudConduits(rows: string) {
-    const conduit = (
-        proxyId: string,
-        scope: "personal" | "public",
-        name: string | null,
-    ) => ({
+function labCloudConduits() {
+    const conduit = (proxyId: string, scope: "personal" | "public") => ({
         conduit_id: `lab-${scope}`,
         proxy_id: proxyId,
         traffic_scope: scope,
         status: "active" as const,
-        ...(name
-            ? { ryve_claim: { version: 1, key: "lab", default_name: name } }
-            : {}),
     });
     return [
-        conduit(LAB_PROXY_IDS.personal, "personal", "Lab Cloud Maple"),
-        conduit(
-            LAB_PROXY_IDS.public,
-            "public",
-            rows === "unknown" ? null : "Lab Cloud Birch",
-        ),
+        conduit(LAB_PROXY_IDS.personal, "personal"),
+        conduit(LAB_PROXY_IDS.public, "public"),
     ];
 }
 
@@ -480,13 +469,12 @@ export function DashboardStatesPreview() {
                           params.rows === "unknown"
                               ? null
                               : LAB_PROXY_IDS.local,
-                      name: "Lab Device",
                       running: deviceRunning,
                       personalConnected: 4,
                       publicConnected: 18,
                   })
                 : buildCloudConduitRows({
-                      conduits: labCloudConduits(params.rows),
+                      conduits: labCloudConduits(),
                       liveByProxyId: labCloudLive(params.rows, nowMs),
                   }),
         [deviceRunning, nowMs, params.rows, station],

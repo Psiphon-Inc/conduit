@@ -29,7 +29,8 @@ export interface DashboardConduitScopeCounts {
 /**
  * One YOUR CONDUITS row: one Conduit ID (proxy ID) with its Personal and
  * Public scopes merged. This Device is one row;
- * each Cloud conduit is one row.
+ * each Cloud conduit is one row. Rows carry no station name (decision
+ * 2026-10-28): the UI labels them LOCAL / CLOUD by `station`.
  */
 export interface DashboardConduitRow {
     /** React key: the Conduit ID, or a positional key while it is unknown. */
@@ -40,8 +41,6 @@ export interface DashboardConduitRow {
      */
     readonly testID: string;
     readonly station: DashboardStation;
-    /** Station name (local alias / Cloud `default_name`); `null` → fallback. */
-    readonly name: string | null;
     /** Full Conduit ID; the UI shows only its first four characters. */
     readonly id: string | null;
     /** Connected now across both scopes of this ID; `null` while unknown. */
@@ -62,11 +61,6 @@ function nonNegativeCount(value: number): number {
     return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
 }
 
-function trimmedName(name: string | null | undefined): string | null {
-    const trimmed = name?.trim();
-    return trimmed ? trimmed : null;
-}
-
 /**
  * This Device is one Conduit ID (the local key pair's `getProxyId`) serving
  * both scopes, so it is exactly one row. Its count is the sum of the native
@@ -77,7 +71,6 @@ function trimmedName(name: string | null | undefined): string | null {
  */
 export function buildThisDeviceConduitRows(input: {
     readonly id: string | null;
-    readonly name: string | null;
     readonly running: boolean;
     readonly personalConnected: number;
     readonly publicConnected: number;
@@ -93,7 +86,6 @@ export function buildThisDeviceConduitRows(input: {
             key: input.id ?? "this-device",
             testID: DASHBOARD_CONDUIT_LOCAL_TEST_ID,
             station: "this-device",
-            name: trimmedName(input.name),
             id: input.id,
             connected: scopes.personal + scopes.public,
             scopes,
@@ -121,17 +113,8 @@ export function buildCloudConduitRows(input: {
     const indexById = new Map<string, number>();
     for (const conduit of input.conduits) {
         const id = conduit.proxy_id;
-        const name = trimmedName(conduit.ryve_claim?.default_name);
-        const existing = indexById.get(id);
-        if (existing !== undefined) {
-            // A second conduit entry for the same ID: same row; keep the
-            // first name, or take this one if the first had none.
-            const row = rows[existing];
-            if (row.name === null && name !== null) {
-                rows[existing] = { ...row, name };
-            }
-            continue;
-        }
+        // A second conduit entry for the same ID is the same row.
+        if (indexById.has(id)) continue;
         const live = input.liveByProxyId.get(id);
         const measured = live && live.stationId === id ? live : null;
         indexById.set(id, rows.length);
@@ -139,7 +122,6 @@ export function buildCloudConduitRows(input: {
             key: id,
             testID: dashboardHostedConduitTestId(rows.length + 1),
             station: "cloud",
-            name,
             id,
             connected: measured
                 ? nonNegativeCount(measured.segments.total.connectedUsers)

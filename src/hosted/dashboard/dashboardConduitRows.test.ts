@@ -72,7 +72,6 @@ describe("This Device row (local-only)", () => {
         expect(
             buildThisDeviceConduitRows({
                 id: LOCAL_ID,
-                name: "Kitchen phone",
                 running: true,
                 personalConnected: 4,
                 publicConnected: 18,
@@ -82,7 +81,6 @@ describe("This Device row (local-only)", () => {
                 key: LOCAL_ID,
                 testID: "dash-conduit-local",
                 station: "this-device",
-                name: "Kitchen phone",
                 id: LOCAL_ID,
                 connected: 22,
                 scopes: { personal: 4, public: 18 },
@@ -93,7 +91,6 @@ describe("This Device row (local-only)", () => {
     test("not running reads 0 in both scopes, whatever the gauges hold", () => {
         const [row] = buildThisDeviceConduitRows({
             id: LOCAL_ID,
-            name: null,
             running: false,
             personalConnected: 3,
             publicConnected: 9,
@@ -102,10 +99,9 @@ describe("This Device row (local-only)", () => {
         expect(row.scopes).toEqual({ personal: 0, public: 0 });
     });
 
-    test("unknown ID keeps one row with a positional key; blank names fall back", () => {
+    test("unknown ID keeps one row with a positional key", () => {
         const [row] = buildThisDeviceConduitRows({
             id: null,
-            name: "   ",
             running: true,
             personalConnected: -2,
             publicConnected: 2.6,
@@ -113,7 +109,6 @@ describe("This Device row (local-only)", () => {
         expect(row).toMatchObject({
             key: "this-device",
             id: null,
-            name: null,
             connected: 3,
             scopes: { personal: 0, public: 3 },
         });
@@ -140,7 +135,6 @@ describe("Cloud rows", () => {
                 key: "cloud-a",
                 testID: "dash-conduit-hosted-1",
                 station: "cloud",
-                name: "Maple",
                 id: "cloud-a",
                 connected: 35,
                 scopes: { personal: 35, public: 0 },
@@ -149,7 +143,6 @@ describe("Cloud rows", () => {
                 key: "cloud-b",
                 testID: "dash-conduit-hosted-2",
                 station: "cloud",
-                name: null,
                 id: "cloud-b",
                 connected: 52,
                 scopes: { personal: 0, public: 52 },
@@ -171,10 +164,11 @@ describe("Cloud rows", () => {
             liveByProxyId: liveDataByProxyId([live("cloud-a", 3, 5, 7)]),
         });
         expect(rows).toHaveLength(1);
+        // No name lookup: `default_name` unused.
+        expect(rows[0]).not.toHaveProperty("name");
         expect(rows[0]).toMatchObject({
             key: "cloud-a",
             testID: "dash-conduit-hosted-1",
-            name: "Oak",
             connected: 7,
             scopes: { personal: 3, public: 5 },
         });

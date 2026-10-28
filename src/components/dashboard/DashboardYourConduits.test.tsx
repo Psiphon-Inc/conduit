@@ -88,31 +88,38 @@ function rowLabels(renderer: ReactTestRenderer) {
         .map((node) => [node.props.testID, node.props.accessibilityLabel]);
 }
 
-describe("YOUR CONDUITS — one row per Conduit ID", () => {
-    test("This Device: one row with the merged count and the scope split", () => {
+describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () => {
+    test("LOCAL: the label, ID, merged count and the scope split; no name", () => {
         const renderer = render([
             {
                 key: LOCAL_ID,
                 testID: "dash-conduit-local",
                 station: "this-device",
-                name: "Kitchen phone",
                 id: LOCAL_ID,
-                connected: 22,
-                scopes: { personal: 4, public: 18 },
+                connected: 4,
+                scopes: { personal: 1, public: 3 },
             },
         ]);
         expect(rowLabels(renderer)).toEqual([
             [
                 "dash-conduit-local",
-                "Kitchen phone, ID LABD, 22 connected: Personal 4, Public 18",
+                "Local, ID LABD, 4 connected: Personal 1, Public 3",
             ],
         ]);
-        expect(textOf(renderer, "dash-conduit-local-name")).toBe(
-            "Kitchen phone",
+        // Shown in capitals (LOCAL) by the text style.
+        const kind = renderer.root.find(
+            (node) =>
+                node.type === Text &&
+                node.props.testID === "dash-conduit-local-kind",
         );
-        expect(textOf(renderer, "dash-conduit-local-connected")).toBe("22");
+        expect(kind.props.children).toBe("Local");
+        expect(kind.props.style).toMatchObject({ textTransform: "uppercase" });
+        expect(
+            renderer.root.findAllByProps({ testID: "dash-conduit-local-name" }),
+        ).toEqual([]);
+        expect(textOf(renderer, "dash-conduit-local-connected")).toBe("4");
         expect(textOf(renderer, "dash-conduit-local-scopes")).toBe(
-            "Personal 4 · Public 18",
+            "Personal 1 · Public 3",
         );
         renderer.root.findByProps({ testID: "dash-conduit-local-identicon" });
         // No per-scope rows any more.
@@ -124,49 +131,43 @@ describe("YOUR CONDUITS — one row per Conduit ID", () => {
         ).toEqual([]);
     });
 
-    test("two Cloud conduits: two rows; unnamed falls back to Cloud, unknown counts read –", () => {
+    test("CLOUD rows: label, ID and count only (no scope line); unknown counts read –", () => {
         const renderer = render([
             {
                 key: CLOUD_A,
                 testID: "dash-conduit-hosted-1",
                 station: "cloud",
-                name: "Maple",
                 id: CLOUD_A,
-                connected: 35,
-                scopes: { personal: 35, public: 0 },
+                connected: 7,
+                scopes: { personal: 7, public: 0 },
             },
             {
                 key: CLOUD_B,
                 testID: "dash-conduit-hosted-2",
                 station: "cloud",
-                name: null,
                 id: CLOUD_B,
                 connected: null,
                 scopes: null,
             },
         ]);
         expect(rowLabels(renderer)).toEqual([
-            [
-                "dash-conduit-hosted-1",
-                "Maple, ID OBGE, 35 connected: Personal 35, Public 0",
-            ],
+            ["dash-conduit-hosted-1", "Cloud, ID OBGE, 7 connected"],
             ["dash-conduit-hosted-2", "Cloud, ID TTAZ, – connected"],
         ]);
-        expect(textOf(renderer, "dash-conduit-hosted-2-name")).toBe("Cloud");
-        expect(
-            renderer.root.findAllByProps({
-                testID: "dash-conduit-hosted-2-scopes",
-            }),
-        ).toEqual([]);
+        expect(textOf(renderer, "dash-conduit-hosted-1-kind")).toBe("Cloud");
+        expect(textOf(renderer, "dash-conduit-hosted-1-connected")).toBe("7");
+        for (const id of ["dash-conduit-hosted-1", "dash-conduit-hosted-2"])
+            expect(
+                renderer.root.findAllByProps({ testID: `${id}-scopes` }),
+            ).toEqual([]);
     });
 
-    test("an unknown ID keeps the orb and the This Device fallback name", () => {
+    test("an unknown ID keeps the orb and the LOCAL label", () => {
         const renderer = render([
             {
                 key: "this-device",
                 testID: "dash-conduit-local",
                 station: "this-device",
-                name: null,
                 id: null,
                 connected: 0,
                 scopes: { personal: 0, public: 0 },
@@ -176,7 +177,7 @@ describe("YOUR CONDUITS — one row per Conduit ID", () => {
         expect(rowLabels(renderer)).toEqual([
             [
                 "dash-conduit-local",
-                "This Device, ID –, 0 connected: Personal 0, Public 0",
+                "Local, ID –, 0 connected: Personal 0, Public 0",
             ],
         ]);
     });

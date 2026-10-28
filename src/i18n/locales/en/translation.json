@@ -511,11 +511,11 @@
     },
     "DASHBOARD_CONDUIT_ROW_LABEL_I18N": {
         "string": "{{name}}, ID {{id}}, {{connected}} connected",
-        "developer_comment": "Screen reader label for a Dashboard station row while its connection counts are unknown. {{name}} is the station name, {{id}} the first four characters of its ID."
+        "developer_comment": "Screen reader label for a Dashboard station row without the Personal/Public split, e.g. 'Cloud, ID 9C1B, 7 connected'. {{name}} is the row label (Local or Cloud), {{id}} the first four characters of its ID."
     },
     "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
         "string": "{{name}}, ID {{id}}, {{connected}} connected: Personal {{personal}}, Public {{public}}",
-        "developer_comment": "Screen reader label for a Dashboard station row. {{name}} is the station name, {{id}} the first four characters of its ID; {{personal}} and {{public}} split the connected people between the Personal and Public parts of the station."
+        "developer_comment": "Screen reader label for the Dashboard LOCAL station row, e.g. 'Local, ID 3F2A, 4 connected: Personal 1, Public 3'. {{name}} is the row label (Local), {{id}} the first four characters of its ID; {{personal}} and {{public}} split the connected people between the Personal and Public parts of the station."
     },
     "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
         "string": "Data shared, {{period}}: Personal {{personal}}, Public {{public}}.",
@@ -1762,5 +1762,13 @@
     "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
         "string": "Double-tap to turn off",
         "developer_comment": "Screen reader hint on the Home LIVE/OFF switch while the station is on and a screen reader is running: activating the switch turns the station off (sighted users hold it instead)."
+    },
+    "DASHBOARD_CONDUIT_LOCAL_I18N": {
+        "string": "Local",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for the station running on this phone (shown in capitals, e.g. LOCAL; rows show no station name)."
+    },
+    "DASHBOARD_CONDUIT_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for a Conduit Cloud station (shown in capitals, e.g. CLOUD; rows show no station name)."
     }
 }

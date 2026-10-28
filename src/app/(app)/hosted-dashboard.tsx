@@ -28,7 +28,6 @@ import { useConduitKeyPair } from "@/src/auth/hooks";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
-import { useConduitName } from "@/src/hooks";
 import { orderedConduitsForDisplay } from "@/src/hosted/conduitDisplay";
 import {
     DASHBOARD_LIVE_WINDOW,
@@ -114,7 +113,6 @@ export default function HostedDashboardScreen() {
     const localPersonalConnected = useInproxyCurrentPersonalConnectedClients();
     const localCommonConnected = useInproxyCurrentCommonConnectedClients();
     const conduitKeyPair = useConduitKeyPair();
-    const localStationName = useConduitName().data ?? null;
     const localProxyId = React.useMemo(
         () =>
             conduitKeyPair.data?.publicKey
@@ -317,7 +315,6 @@ export default function HostedDashboardScreen() {
         station === "this-device"
             ? buildThisDeviceConduitRows({
                   id: localProxyId,
-                  name: localStationName,
                   running: localRunning,
                   personalConnected: localPersonalConnected.data,
                   publicConnected: localCommonConnected.data,
