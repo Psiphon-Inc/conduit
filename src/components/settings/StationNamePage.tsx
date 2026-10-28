@@ -29,6 +29,7 @@ import {
     useHostedExperienceActions,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
+import { playSound } from "@/src/sound";
 
 /** The field card draws the focus ring; RN types lack CSS `outline-style`. */
 const WEB_INPUT_WITHOUT_OUTLINE =
@@ -122,11 +123,14 @@ export function StationNamePage() {
             updateAccountAlias: current.authenticated
                 ? current.updateAccountAlias
                 : null,
-        }).catch((error: unknown) => {
-            // The name row rolls back to the stored name; nothing to show here.
-            lastWritten.current = null;
-            console.error("Failed to persist station name:", error);
-        });
+        })
+            // Same confirmation as the inline alias editor (EditableConduitAlias).
+            .then(() => playSound("successConfirm", { haptic: false }))
+            .catch((error: unknown) => {
+                // The name row rolls back to the stored name; nothing to show here.
+                lastWritten.current = null;
+                console.error("Failed to persist station name:", error);
+            });
     }, [queryClient]);
     useStationNameLeaveCommit(commit);
 

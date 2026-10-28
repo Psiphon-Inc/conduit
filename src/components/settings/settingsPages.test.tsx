@@ -37,6 +37,7 @@ import {
     SECURESTORE_CONDUIT_NAME_KEY,
 } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
+import { playSound } from "@/src/sound";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
@@ -253,6 +254,49 @@ describe("Station name page", () => {
             [SECURESTORE_CONDUIT_NAME_KEY, "Roof top"],
         ]);
         expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Roof top");
+    });
+
+    it("confirms a saved name with the success sound (no haptic), never an unchanged one", async () => {
+        // Regression: 2.5.0 Settings renamed through EditableConduitAlias,
+        // which plays successConfirm; the page (3a64fa9) saved silently.
+        await SecureStore.setItemAsync(SECURESTORE_CONDUIT_NAME_KEY, "Old");
+        const played = jest.mocked(playSound);
+        played.mockClear();
+        const unchanged = await mount(<StationNamePage />);
+        await type(unchanged.renderer, "Old");
+        await act(async () => unchanged.renderer.unmount());
+        mounted.splice(0);
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(played).not.toHaveBeenCalled();
+
+        const { renderer } = await mount(<StationNamePage />);
+        await type(renderer, "Roof top");
+        await act(async () => renderer.unmount());
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(played.mock.calls).toEqual([
+            ["successConfirm", { haptic: false }],
+        ]);
+    });
+
+    it("plays no success sound when the save fails", async () => {
+        await SecureStore.setItemAsync(SECURESTORE_CONDUIT_NAME_KEY, "Old");
+        jest.spyOn(SecureStore, "setItemAsync").mockRejectedValueOnce(
+            new Error("keystore unavailable"),
+        );
+        jest.spyOn(console, "error").mockImplementation(() => {});
+        const played = jest.mocked(playSound);
+        played.mockClear();
+        const { renderer } = await mount(<StationNamePage />);
+        await type(renderer, "Roof top");
+        await act(async () => renderer.unmount());
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(played).not.toHaveBeenCalled();
     });
 
     it("the whole field card focuses a 44px text field (F6)", async () => {
