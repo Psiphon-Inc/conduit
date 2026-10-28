@@ -208,16 +208,24 @@ export function useHostedStatsLiveQuery(
     });
 }
 
+interface LiveQueryState {
+    readonly data: DashboardLiveData | null;
+    /** Failed with a non-401 4xx: this ID is unknown (“–”) for good. */
+    readonly permanent: boolean;
+}
+
 /** Module-level so `useQueries` keeps the combined array between renders. */
-function liveQueriesData(
+function liveQueriesState(
     results: readonly {
         data: DashboardLiveData | null | undefined;
         isError: boolean;
+        error: unknown;
     }[],
-): (DashboardLiveData | null)[] {
-    return results.map((result) =>
-        result.isError ? null : (result.data ?? null),
-    );
+): LiveQueryState[] {
+    return results.map((result) => ({
+        data: result.data ?? null,
+        permanent: result.isError && isPermanentStatsFailure(result.error),
+    }));
 }
 
 /** A 4xx other than 401 (token recovery handles 401): retrying won't help. */
@@ -239,9 +247,11 @@ function isPermanentStatsFailure(error: unknown): boolean {
  * the token while keeping the selected target. A non-401 4xx is permanent
  * for that ID: no retry and its polling stops (no telemetry noise).
  *
- * `byProxyId` holds only successful responses whose `stationId` is the ID
- * asked for: a failing ID reads as unknown (“–”) and never shows another
- * ID's numbers. `refetch` refetches every one of these keys.
+ * `byProxyId` holds only responses whose `stationId` is the ID asked for, so
+ * a row never shows another ID's numbers. It keeps each ID's last good
+ * response (per ID, not per query position) through a token recovery or a
+ * transient failure (retried once, polling continues); a permanent (non-401
+ * 4xx) failure reads as unknown (“–”). `refetch` refetches every key.
  */
 export function useHostedStatsLiveQueries(
     input: HostedStatsDependencies,
@@ -298,14 +308,26 @@ export function useHostedStatsLiveQueries(
                 );
             },
         })),
-        combine: liveQueriesData,
+        combine: liveQueriesState,
     });
+    // Last good response per ID (not per query position): a new token
+    // (new keys, no data yet) or a transient failure keeps the row's last
+    // value instead of flashing “–”; a permanent failure clears it.
+    const lastGood = React.useRef(new Map<string, DashboardLiveData>());
     const byProxyId = React.useMemo(() => {
         const map = new Map<string, DashboardLiveData>();
-        results.forEach((data, index) => {
-            if (data && data.stationId === ids[index])
-                map.set(ids[index], data);
+        const kept = new Map<string, DashboardLiveData>();
+        results.forEach((state, index) => {
+            const id = ids[index];
+            if (state.permanent) return;
+            const fresh =
+                state.data && state.data.stationId === id ? state.data : null;
+            const shown = fresh ?? lastGood.current.get(id);
+            if (!shown) return;
+            kept.set(id, shown);
+            map.set(id, shown);
         });
+        lastGood.current = kept;
         return map;
     }, [ids, results]);
     const keysRef = React.useRef(keys);
