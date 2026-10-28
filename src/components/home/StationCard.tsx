@@ -162,11 +162,17 @@ export function CountValue({
     );
 }
 
-/** Glass station card with a disclosure header; content is caller-owned. */
+/**
+ * Glass station card with a disclosure header; content is caller-owned.
+ * `action` (e.g. This Device's “Tap to turn on”) replaces `value` with its
+ * own button: the disclosure toggle then fills the header row behind it, so
+ * the two buttons are siblings (never nested) and the row looks the same.
+ */
 export function StationCard({
     id,
     title,
     value,
+    action,
     expanded,
     onToggle,
     accessibilityLabel,
@@ -175,6 +181,7 @@ export function StationCard({
     readonly id: string;
     readonly title: string;
     readonly value: React.ReactNode;
+    readonly action?: React.ReactNode;
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly accessibilityLabel: string;
@@ -198,53 +205,167 @@ export function StationCard({
                 overflow: "hidden",
             }}
         >
-            <Pressable
-                {...interaction}
-                testID={`home-card-${id}-toggle`}
-                accessibilityRole="button"
-                accessibilityLabel={accessibilityLabel}
-                accessibilityState={{ expanded }}
-                aria-expanded={expanded}
-                onPress={onToggle}
-                style={[
-                    {
-                        minHeight: 56,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 8,
-                        borderRadius: 16,
-                        backgroundColor: hovered
-                            ? skin.home.tileSurface
-                            : "transparent",
-                    },
-                    focusStyle,
-                ]}
-            >
-                <Text
-                    style={{
-                        fontFamily: "JuraBold",
-                        fontSize: 12,
-                        letterSpacing: 0.96,
-                        color: skin.home.text,
-                        flexShrink: 1,
-                        textTransform: "uppercase",
-                    }}
-                >
-                    {title}
-                </Text>
-                <View style={{ flex: 1 }} />
-                {value}
-                <View style={{ marginLeft: 16 }}>
-                    <DisclosureChevron
-                        expanded={expanded}
-                        color={skin.home.text}
+            {action ? (
+                <View style={{ minHeight: 56, justifyContent: "center" }}>
+                    <Pressable
+                        {...interaction}
+                        testID={`home-card-${id}-toggle`}
+                        accessibilityRole="button"
+                        accessibilityLabel={accessibilityLabel}
+                        accessibilityState={{ expanded }}
+                        aria-expanded={expanded}
+                        onPress={onToggle}
+                        style={[
+                            {
+                                position: "absolute",
+                                left: 0,
+                                right: 0,
+                                top: 0,
+                                bottom: 0,
+                                borderRadius: 16,
+                                backgroundColor: hovered
+                                    ? skin.home.tileSurface
+                                    : "transparent",
+                            },
+                            focusStyle,
+                        ]}
                     />
+                    <View
+                        pointerEvents="box-none"
+                        style={{
+                            minHeight: 56,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
+                        }}
+                    >
+                        <View pointerEvents="none" style={{ flexShrink: 1 }}>
+                            <StationCardTitle title={title} />
+                        </View>
+                        <View pointerEvents="none" style={{ flex: 1 }} />
+                        {action}
+                        <View pointerEvents="none" style={{ marginLeft: 16 }}>
+                            <DisclosureChevron
+                                expanded={expanded}
+                                color={skin.home.text}
+                            />
+                        </View>
+                    </View>
                 </View>
-            </Pressable>
+            ) : (
+                <Pressable
+                    {...interaction}
+                    testID={`home-card-${id}-toggle`}
+                    accessibilityRole="button"
+                    accessibilityLabel={accessibilityLabel}
+                    accessibilityState={{ expanded }}
+                    aria-expanded={expanded}
+                    onPress={onToggle}
+                    style={[
+                        {
+                            minHeight: 56,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
+                            borderRadius: 16,
+                            backgroundColor: hovered
+                                ? skin.home.tileSurface
+                                : "transparent",
+                        },
+                        focusStyle,
+                    ]}
+                >
+                    <StationCardTitle title={title} />
+                    <View style={{ flex: 1 }} />
+                    {value}
+                    <View style={{ marginLeft: 16 }}>
+                        <DisclosureChevron
+                            expanded={expanded}
+                            color={skin.home.text}
+                        />
+                    </View>
+                </Pressable>
+            )}
             <Disclosure expanded={expanded} testID={`home-card-${id}-body`}>
                 {children}
             </Disclosure>
         </View>
+    );
+}
+
+function StationCardTitle({ title }: { readonly title: string }) {
+    const { skin } = useAppAppearance();
+    return (
+        <Text
+            style={{
+                fontFamily: "JuraBold",
+                fontSize: 12,
+                letterSpacing: 0.96,
+                color: skin.home.text,
+                flexShrink: 1,
+                textTransform: "uppercase",
+            }}
+        >
+            {title}
+        </Text>
+    );
+}
+
+/**
+ * Inline header action in place of a card's count (This Device “Tap to turn
+ * on”): a ≥ 44px button whose accessible name is its visible text.
+ */
+export function StationCardAction({
+    label,
+    hint,
+    onPress,
+    testID,
+}: {
+    readonly label: string;
+    readonly hint: string;
+    readonly onPress: () => void;
+    readonly testID: string;
+}) {
+    const { skin } = useAppAppearance();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
+    return (
+        <Pressable
+            {...interaction}
+            testID={testID}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityHint={hint}
+            onPress={onPress}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={[
+                {
+                    minHeight: 44,
+                    justifyContent: "center",
+                    paddingHorizontal: 10,
+                    marginRight: -10,
+                    borderRadius: 12,
+                    backgroundColor: hovered
+                        ? skin.home.tileSurface
+                        : "transparent",
+                },
+                focusStyle,
+            ]}
+        >
+            <Text
+                style={{
+                    fontFamily: "JuraBold",
+                    fontSize: 14,
+                    lineHeight: 18,
+                    letterSpacing: 0.28,
+                    color: skin.home.text,
+                    textDecorationLine: "underline",
+                }}
+            >
+                {label}
+            </Text>
+        </Pressable>
     );
 }
 

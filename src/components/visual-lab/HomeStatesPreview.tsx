@@ -451,6 +451,7 @@ function HomeStatesContent({
                     stageWidth={Math.min(win.width, APP_MAX_CONTENT_WIDTH)}
                     frozen={frozen}
                     onFocusStation={cardFocus.focus}
+                    onTurnOn={() => station.setOn(true)}
                     scrollRef={scrollRef}
                     onScroll={cardFocus.onScroll}
                     onScrollViewLayout={cardFocus.onScrollViewLayout}
@@ -493,6 +494,11 @@ function HomeStatesContent({
                                     emphasis={cardFocus.emphasisFor(
                                         "this-device",
                                     )}
+                                    onTurnOn={
+                                        station.displayedOn
+                                            ? undefined
+                                            : () => station.setOn(true)
+                                    }
                                 />
                             </View>
                             {params.cloud === "owned" ? (

@@ -130,6 +130,7 @@ export function HomeOrbs({
     onFocusStation,
     layer = "both",
     motion,
+    onTurnOn,
 }: {
     readonly orbs: readonly HomeOrb[];
     /** Stage width (the Home content width). */
@@ -142,6 +143,11 @@ export function HomeOrbs({
     readonly layer?: "both" | "scene" | "targets";
     /** Shared between a separate scene and targets; owned here otherwise. */
     readonly motion?: HomeOrbMotion;
+    /**
+     * This Device decision: while the This Device orb is
+     * off, tapping it turns the station on instead of focusing its card.
+     */
+    readonly onTurnOn?: () => void;
 }) {
     const ownMotion = useHomeOrbMotion();
     const shared = motion ?? ownMotion;
@@ -178,6 +184,7 @@ export function HomeOrbs({
                           float={shared[orb.slot].float}
                           shine={shared[orb.slot].shine}
                           onFocusStation={onFocusStation}
+                          onTurnOn={onTurnOn}
                       />
                   ))
                 : null}
@@ -363,6 +370,7 @@ function HomeOrbTarget({
     float,
     shine,
     onFocusStation,
+    onTurnOn,
 }: {
     readonly orb: HomeOrb;
     readonly placement: OrbPlacement;
@@ -370,6 +378,7 @@ function HomeOrbTarget({
     readonly float: SharedValue<number>;
     readonly shine: SharedValue<number>;
     readonly onFocusStation: (target: HomeOrbFocusTarget) => void;
+    readonly onTurnOn?: () => void;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -383,6 +392,10 @@ function HomeOrbTarget({
     const size = radius * 2;
 
     const focus = orb.focus;
+    // The off This Device orb turns the station on; live, it shines and
+    // focuses its card as before.
+    const turnOn =
+        onTurnOn && orb.role === "this-device" && !orb.live ? onTurnOn : null;
     const onPress = focus
         ? () => {
               shine.value = reducedMotion
@@ -400,7 +413,8 @@ function HomeOrbTarget({
                             easing: Easing.in(Easing.quad),
                         }),
                     );
-              onFocusStation(focus);
+              if (turnOn) turnOn();
+              else onFocusStation(focus);
           }
         : undefined;
 
@@ -415,17 +429,19 @@ function HomeOrbTarget({
         );
     const label = !focus
         ? undefined
-        : orb.role === "personal-pool"
-          ? t("HOME_ORB_POOL_ACCESSIBILITY_I18N.string", {
-                state,
-                connected: orb.connected,
-                station: cardName(focus.card),
-            })
-          : t("HOME_ORB_STATION_ACCESSIBILITY_I18N.string", {
-                station: cardName(focus.card),
-                state,
-                connected: orb.connected,
-            });
+        : turnOn
+          ? t("HOME_ORB_TURN_ON_ACCESSIBILITY_I18N.string")
+          : orb.role === "personal-pool"
+            ? t("HOME_ORB_POOL_ACCESSIBILITY_I18N.string", {
+                  state,
+                  connected: orb.connected,
+                  station: cardName(focus.card),
+              })
+            : t("HOME_ORB_STATION_ACCESSIBILITY_I18N.string", {
+                  station: cardName(focus.card),
+                  state,
+                  connected: orb.connected,
+              });
 
     return (
         <Animated.View
@@ -441,6 +457,11 @@ function HomeOrbTarget({
                     testID={HOME_ORB_TEST_ID[orb.slot]}
                     accessibilityRole="button"
                     accessibilityLabel={label}
+                    accessibilityHint={
+                        turnOn
+                            ? t("HOME_TURN_ON_ACCESSIBILITY_HINT_I18N.string")
+                            : undefined
+                    }
                     onPress={onPress}
                     hitSlop={Math.max(0, (44 - size) / 2)}
                     style={[

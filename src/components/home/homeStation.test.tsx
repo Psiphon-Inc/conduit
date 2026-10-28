@@ -223,6 +223,76 @@ test("This Device shows configured totals collapsed, tiles expanded and releases
     await act(async () => renderer?.unmount());
 });
 
+test("This Device off: “Tap to turn on” replaces the count, turns the station on and is not nested in the toggle", async () => {
+    const turnedOn = jest.fn();
+    const toggled = jest.fn();
+    const card = (off: boolean, expanded = false) => (
+        <ThisDeviceCard
+            expanded={expanded}
+            onToggle={toggled}
+            capacity={resolveThisDeviceCapacity({
+                running: false,
+                publicConnected: 0,
+                personalConnected: 0,
+                configured: baseline,
+            })}
+            metricsPending={false}
+            controls={null}
+            quietHours={null}
+            onOpenQuietHours={() => {}}
+            notice={null}
+            scrollRef={createRef()}
+            onTurnOn={off ? turnedOn : undefined}
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(card(true));
+    });
+    if (!renderer) throw new Error("card did not mount");
+    const action = renderer.root.find(
+        (node) =>
+            node.props.testID === "home-this-device-turn-on" &&
+            node.props.accessibilityRole === "button" &&
+            typeof node.type !== "string",
+    );
+    // The accessible name is the visible text; the hint says what it does.
+    expect(action.props.accessibilityLabel).toBe(
+        translation.HOME_TAP_TO_TURN_ON_I18N.string,
+    );
+    expect(action.props.accessibilityHint).toBe(
+        translation.HOME_TURN_ON_ACCESSIBILITY_HINT_I18N.string,
+    );
+    expect(texts(renderer)).toContain("Tap to turn on");
+    expect(texts(renderer)).not.toContain("/ 7");
+    // Sibling of the disclosure toggle, never inside it.
+    const toggle = pressable(renderer, "home-card-this-device-toggle");
+    expect(
+        toggle.findAll(
+            (node) => node.props.testID === "home-this-device-turn-on",
+        ),
+    ).toHaveLength(0);
+    await act(async () => action.props.onPress());
+    expect(turnedOn).toHaveBeenCalledTimes(1);
+    expect(toggled).not.toHaveBeenCalled();
+    await act(async () => toggle.props.onPress());
+    expect(toggled).toHaveBeenCalledTimes(1);
+    // Expanded and off: still the action, not “n connected”.
+    await act(async () => renderer?.update(card(true, true)));
+    expect(pressable(renderer, "home-this-device-turn-on").props.onPress).toBe(
+        turnedOn,
+    );
+    // Running (no onTurnOn): the count is back.
+    await act(async () => renderer?.update(card(false)));
+    expect(
+        renderer.root.findAll(
+            (node) => node.props.testID === "home-this-device-turn-on",
+        ),
+    ).toHaveLength(0);
+    expect(texts(renderer)).toEqual(expect.arrayContaining(["0", "/ 7"]));
+    await act(async () => renderer?.unmount());
+});
+
 test("This Device notices: next-start hint, load failure and apply failure", () => {
     const state = (patch: Partial<RuntimeSettingsSnapshot>) =>
         ({

@@ -82,6 +82,7 @@ export function HomeLayout({
     stageAccessory,
     feed,
     onFeedLayout,
+    onTurnOn,
     navigationClearance,
 }: {
     readonly testID?: string;
@@ -111,6 +112,8 @@ export function HomeLayout({
     /** Feed cards in order; direct children (card focus measures them). */
     readonly feed: React.ReactNode;
     readonly onFeedLayout?: (event: LayoutChangeEvent) => void;
+    /** Main orb tap while This Device is off (see `HomeOrbs`). */
+    readonly onTurnOn?: () => void;
     readonly navigationClearance: number;
 }) {
     const motion = useHomeOrbMotion();
@@ -210,6 +213,7 @@ export function HomeLayout({
                                     active={orbsActive}
                                     frozen={frozen}
                                     onFocusStation={onFocusStation}
+                                    onTurnOn={onTurnOn}
                                 />
                             </Animated.View>
                         ) : null}

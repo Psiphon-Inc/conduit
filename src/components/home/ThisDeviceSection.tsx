@@ -28,6 +28,7 @@ export function ThisDeviceSection({
     scrollRef,
     initialSettingsOpen = false,
     emphasis = null,
+    onTurnOn,
 }: {
     readonly expanded: boolean;
     readonly onToggle: () => void;
@@ -36,6 +37,8 @@ export function ThisDeviceSection({
     readonly scrollRef: React.RefObject<any>;
     readonly initialSettingsOpen?: boolean;
     readonly emphasis?: "personal" | null;
+    /** Passed only while the displayed station state is off. */
+    readonly onTurnOn?: () => void;
 }) {
     const model = useStationSettingsModel();
     const { data: status } = useInproxyStatus();
@@ -65,6 +68,7 @@ export function ThisDeviceSection({
             scrollRef={scrollRef}
             initialSettingsOpen={initialSettingsOpen}
             emphasis={emphasis}
+            onTurnOn={onTurnOn}
         />
     );
 }

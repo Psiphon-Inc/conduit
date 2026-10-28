@@ -284,6 +284,9 @@ export default function HomeScreen() {
             : null,
     });
 
+    // “Tap to turn on” and the off main orb use the header switch's owner.
+    const turnStationOn = () => stationSwitch.setOn(true);
+
     function openPairingModal(): void {
         // The PP button stays mounted so the modal can morph out of (and back into) it.
         void measureModalSource(pairingButtonRef.current).then((source) =>
@@ -387,6 +390,7 @@ export default function HomeScreen() {
                     stageWidth={totalUsableWidth}
                     orbsActive={isFocused}
                     onFocusStation={cardFocus.focus}
+                    onTurnOn={showLocalExperience ? turnStationOn : undefined}
                     scrollRef={scrollRef}
                     scrollProps={navigationScroll}
                     onScroll={onScroll}
@@ -452,6 +456,11 @@ export default function HomeScreen() {
                                           emphasis={cardFocus.emphasisFor(
                                               "this-device",
                                           )}
+                                          onTurnOn={
+                                              stationSwitch.displayedOn
+                                                  ? undefined
+                                                  : turnStationOn
+                                          }
                                       />,
                                   )
                                 : null}

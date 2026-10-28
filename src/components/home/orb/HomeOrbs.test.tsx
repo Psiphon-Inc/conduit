@@ -20,6 +20,7 @@ async function mount(
     orbs: ReturnType<typeof resolveHomeOrbs>,
     onFocusStation: (target: HomeOrbFocusTarget) => void,
     layer?: "both" | "scene" | "targets",
+    onTurnOn?: () => void,
 ) {
     const client = new QueryClient();
     let renderer: ReactTestRenderer | undefined;
@@ -33,6 +34,7 @@ async function mount(
                         frozen
                         layer={layer}
                         onFocusStation={onFocusStation}
+                        onTurnOn={onTurnOn}
                     />
                 </AppAppearanceProvider>
             </QueryClientProvider>,
@@ -190,4 +192,50 @@ test("the scene layer only paints (no buttons); the targets layer holds the labe
     await act(async () => found[0].press());
     expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
     await act(async () => targets.unmount());
+});
+
+test("while This Device is off the main orb turns the station on; live it focuses its card", async () => {
+    const focused: HomeOrbFocusTarget[] = [];
+    const turnOn = jest.fn();
+    const off = await mount(
+        resolveHomeOrbs({
+            thisDevice: {
+                live: false,
+                publicConnected: 0,
+                personalConnected: 0,
+            },
+            cloud: null,
+        }),
+        (target) => focused.push(target),
+        undefined,
+        turnOn,
+    );
+    const [primary, pool] = buttons(off);
+    expect(primary.testID).toBe("orb-primary");
+    expect(primary.label).toBe("This Device station, off. Tap to turn on.");
+    await act(async () => primary.press());
+    expect(turnOn).toHaveBeenCalledTimes(1);
+    expect(focused).toEqual([]);
+    // The pool orb keeps focusing This Device's card.
+    await act(async () => pool.press());
+    expect(focused).toEqual([{ card: "this-device", emphasis: "personal" }]);
+    await act(async () => off.unmount());
+
+    const live = await mount(
+        resolveHomeOrbs({
+            thisDevice: {
+                live: true,
+                publicConnected: 1,
+                personalConnected: 0,
+            },
+            cloud: null,
+        }),
+        (target) => focused.push(target),
+        undefined,
+        turnOn,
+    );
+    await act(async () => buttons(live)[0].press());
+    expect(turnOn).toHaveBeenCalledTimes(1);
+    expect(focused.at(-1)).toEqual({ card: "this-device", emphasis: null });
+    await act(async () => live.unmount());
 });

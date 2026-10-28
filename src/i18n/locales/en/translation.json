@@ -1714,5 +1714,17 @@
     "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
         "string": "Personal Pairing: {{connected}} of {{cap}} personal connections across your stations. Opens Personal Pairing.",
         "developer_comment": "Screen reader label for the Home Personal Pairing card. {{connected}} paired people are connected across this device and Cloud stations, out of a combined limit of {{cap}}."
+    },
+    "HOME_TAP_TO_TURN_ON_I18N": {
+        "string": "Tap to turn on",
+        "developer_comment": "Shown on the Home This Device card in place of the connected count while the station is off; tapping it turns the station on."
+    },
+    "HOME_TURN_ON_ACCESSIBILITY_HINT_I18N": {
+        "string": "Turns on your station on this device",
+        "developer_comment": "Screen reader hint for the Home “Tap to turn on” button and the main orb while the station is off."
+    },
+    "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
+        "string": "This Device station, off. Tap to turn on.",
+        "developer_comment": "Screen reader label for the main Home orb while the This Device station is off; tapping the orb turns the station on."
     }
 }

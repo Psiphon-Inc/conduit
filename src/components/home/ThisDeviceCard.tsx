@@ -7,6 +7,7 @@ import {
     CountValue,
     SectionLabel,
     StationCard,
+    StationCardAction,
 } from "@/src/components/home/StationCard";
 import {
     type QuietHoursSummary,
@@ -41,6 +42,7 @@ export function ThisDeviceCard({
     scrollRef,
     initialSettingsOpen = false,
     emphasis = null,
+    onTurnOn,
 }: {
     readonly expanded: boolean;
     readonly onToggle: () => void;
@@ -55,6 +57,11 @@ export function ThisDeviceCard({
     readonly initialSettingsOpen?: boolean;
     /** Personal pool orb focus outlines the PERSONAL tile. */
     readonly emphasis?: "personal" | null;
+    /**
+     * While the (displayed) station is off: “Tap to turn on” replaces the
+     * count and turns the station on (same owner as the header switch).
+     */
+    readonly onTurnOn?: () => void;
 }) {
     const { t } = useTranslation();
     const total = capacity.total;
@@ -73,6 +80,16 @@ export function ThisDeviceCard({
                     cap: total.cap,
                 },
             )}
+            action={
+                onTurnOn ? (
+                    <StationCardAction
+                        testID="home-this-device-turn-on"
+                        label={t("HOME_TAP_TO_TURN_ON_I18N.string")}
+                        hint={t("HOME_TURN_ON_ACCESSIBILITY_HINT_I18N.string")}
+                        onPress={onTurnOn}
+                    />
+                ) : undefined
+            }
             value={
                 <CountValue
                     testID="home-this-device-total"

@@ -1336,5 +1336,14 @@
     },
     "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
         "string": "‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬: {{connected}} ‮oɟ‬ {{cap}} ‮dǝɹsouɐʅ‬ ‮ɔouuǝɔʇıous‬ ‮ɐɔɹoss‬ ‮ʎonɹ‬ ‮sʇɐʇıous‬. ‮Odǝus‬ ‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬."
+    },
+    "HOME_TAP_TO_TURN_ON_I18N": {
+        "string": "‮⊥ɐd‬ ‮ʇo‬ ‮ʇnɹu‬ ‮ou‬"
+    },
+    "HOME_TURN_ON_ACCESSIBILITY_HINT_I18N": {
+        "string": "‮⊥nɹus‬ ‮ou‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ou‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬"
+    },
+    "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮sʇɐʇıou‬, ‮oɟɟ‬. ‮⊥ɐd‬ ‮ʇo‬ ‮ʇnɹu‬ ‮ou‬."
     }
 }

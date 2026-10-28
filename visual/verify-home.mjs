@@ -393,39 +393,63 @@ try {
                 cloud: false,
                 label: `lab-off-${tag}`,
             });
-            assert.match(
+            // This Device decision: while off, the main
+            // orb and the card's “Tap to turn on” (in place of the count)
+            // turn the station on; the header switch still toggles.
+            assert.equal(
                 await orbLabel(page, "orb-primary"),
-                /^This Device station, off, 0 connected\. Shows its card\.$/,
+                "This Device station, off. Tap to turn on.",
             );
             assert.match(await orbLabel(page, "home-orb-pool"), /, off, /);
             // The CTA sits above the cards, so This Device keeps its normal
             // default (open; fewest taps).
             await page.getByTestId("home-this-device-public").waitFor();
+            const turnOn = page.getByTestId("home-this-device-turn-on");
+            assert.equal(await turnOn.innerText(), "Tap to turn on");
+            assert.equal(await turnOn.getAttribute("role"), "button");
+            assert.equal(
+                await page.getByTestId("home-this-device-total").count(),
+                0,
+                `${tag}: no count while off`,
+            );
+            await measureApca(page, '[data-testid="home-lab"]', `off-${tag}`);
+            await page.screenshot({ path: join(output, `lab-off-${tag}.png`) });
+            // “Tap to turn on”: optimistic LIVE at once, settles on report.
+            await turnOn.click();
+            assert.equal(await switchChecked(page), "true");
+            await page.getByText("LIVE", { exact: true }).waitFor();
+            await page.getByTestId("home-this-device-total").waitFor();
+            assert.equal(await turnOn.count(), 0, "No turn-on once live");
+            // The header switch still toggles: back OFF.
+            await page.getByTestId("home-station-switch").click();
+            assert.equal(await switchChecked(page), "false");
+            await page.getByText("OFF", { exact: true }).waitFor();
+            await turnOn.waitFor();
+            // The off main orb turns the station on (no modal); its card
+            // stays as it is.
             await page.getByTestId("home-card-this-device-toggle").click();
             await page
                 .getByTestId("home-this-device-public")
                 .waitFor({ state: "detached" });
-            // An orb tap never toggles the station or opens a modal; it
-            // opens the focused card.
             await page.getByTestId("orb-primary").click();
-            await page.waitForTimeout(400);
-            assert.equal(
-                await switchChecked(page),
-                "false",
-                "Orb is no toggle",
-            );
+            assert.equal(await switchChecked(page), "true", "Off orb turns on");
             assert.equal(await openModalCount(page), 0, "Orb opens no modal");
-            await page.getByTestId("home-this-device-public").waitFor();
-            await measureApca(page, '[data-testid="home-lab"]', `off-${tag}`);
-            await page.screenshot({ path: join(output, `lab-off-${tag}.png`) });
-
-            // Optimistic LIVE: thumb flips immediately and settles on report.
-            await page.getByTestId("home-station-switch").click();
-            assert.equal(await switchChecked(page), "true");
             await page.waitForTimeout(500);
             assert.equal(await switchChecked(page), "true");
             await page.getByText("LIVE", { exact: true }).waitFor();
             await page.waitForTimeout(300);
+            // Live, the main orb is no toggle: it shines and focuses its card.
+            assert.match(
+                await orbLabel(page, "orb-primary"),
+                /^This Device station, live, \d+ connected\. Shows its card\.$/,
+            );
+            await page.getByTestId("orb-primary").click();
+            await page.getByTestId("home-this-device-public").waitFor();
+            assert.equal(
+                await switchChecked(page),
+                "true",
+                "Live orb no toggle",
+            );
             // Orbs follow LIVE: centre and pool bright (600ms, reduced 150ms).
             assert.match(await orbLabel(page, "orb-primary"), /, live, /);
             assert.match(await orbLabel(page, "home-orb-pool"), /, live, /);
@@ -1032,7 +1056,7 @@ try {
             path: join(output, "lab-orb-transition-mid-390-current.png"),
         });
         await page.waitForTimeout(800);
-        assert.match(await orbLabel(page, "orb-primary"), /, off, /);
+        assert.match(await orbLabel(page, "orb-primary"), /, off[.,] /);
         // Cloud stays live, so the pool stays bright.
         assert.match(await orbLabel(page, "home-orb-pool"), /, live, /);
         report.states.push({ tag: "orb-motion" });
