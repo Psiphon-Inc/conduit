@@ -30,13 +30,19 @@ import Animated, {
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { formatUpdatedAtTime } from "@/src/common/formatters";
+import { useReducedMotionPreference } from "@/src/hooks";
 import { sharedStyles as ss } from "@/src/styles";
+
+export const STATS_SYNC_ROW_TEST_ID = "home-stats-sync";
 
 /**
  * “Updated …” / “Syncing…” under the Home station cards. It sits on the open
  * sky, where no opaque text colour reaches APCA Lc 75 on the light skin's
  * peach band (even pure black measures Lc 53–60), so the row uses the Home
  * card glass and text pair (`home.cardSurface` / `home.secondaryText`, ).
+ * Text is always solid (no text opacity): while syncing, the activity cue is
+ * a small dot beside “Syncing…” that pulses, or stays still with Reduce
+ * Motion.
  */
 export function StatsSyncStatusRow({
     updatedAt,
@@ -47,31 +53,34 @@ export function StatsSyncStatusRow({
 }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
-    const syncingOpacity = useSharedValue(isSyncing ? 1 : 0);
+    const reducedMotion = useReducedMotionPreference();
+    const dotOpacity = useSharedValue(1);
 
     React.useEffect(() => {
-        if (isSyncing) {
-            syncingOpacity.value = withRepeat(
-                withSequence(
-                    withTiming(1, { duration: 220 }),
-                    withTiming(0.35, { duration: 760 }),
-                ),
-                -1,
-                false,
-            );
+        cancelAnimation(dotOpacity);
+        if (!isSyncing || reducedMotion) {
+            dotOpacity.value = 1;
             return;
         }
+        dotOpacity.value = withRepeat(
+            withSequence(
+                withTiming(1, { duration: 220 }),
+                withTiming(0.35, { duration: 760 }),
+            ),
+            -1,
+            false,
+        );
+        return () => cancelAnimation(dotOpacity);
+    }, [isSyncing, reducedMotion, dotOpacity]);
 
-        cancelAnimation(syncingOpacity);
-        syncingOpacity.value = withTiming(0, { duration: 180 });
-    }, [isSyncing, syncingOpacity]);
-
-    const syncingStyle = useAnimatedStyle(() => ({
-        opacity: syncingOpacity.value,
+    const dotStyle = useAnimatedStyle(() => ({
+        opacity: dotOpacity.value,
     }));
+    const textStyle = [ss.tinyFont, { color: skin.home.secondaryText }];
 
     return (
         <View
+            testID={STATS_SYNC_ROW_TEST_ID}
             style={{
                 flexDirection: "row",
                 alignItems: "center",
@@ -83,21 +92,43 @@ export function StatsSyncStatusRow({
                 backgroundColor: skin.home.cardSurface,
             }}
         >
-            <Text style={[ss.tinyFont, { color: skin.home.secondaryText }]}>
+            <Text
+                testID={`${STATS_SYNC_ROW_TEST_ID}-updated`}
+                style={textStyle}
+            >
                 {t("UPDATED_AT_I18N.string", {
                     time: formatUpdatedAtTime(updatedAt) ?? "--",
                 })}
             </Text>
             {isSyncing ? (
-                <Animated.Text
-                    style={[
-                        ss.tinyFont,
-                        { color: skin.home.secondaryText },
-                        syncingStyle,
-                    ]}
+                <View
+                    style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                    }}
                 >
-                    {t("SYNCING_I18N.string")}
-                </Animated.Text>
+                    <Animated.View
+                        testID={`${STATS_SYNC_ROW_TEST_ID}-dot`}
+                        aria-hidden
+                        importantForAccessibility="no-hide-descendants"
+                        style={[
+                            {
+                                width: 6,
+                                height: 6,
+                                borderRadius: 3,
+                                backgroundColor: skin.home.secondaryText,
+                            },
+                            dotStyle,
+                        ]}
+                    />
+                    <Text
+                        testID={`${STATS_SYNC_ROW_TEST_ID}-syncing`}
+                        style={textStyle}
+                    >
+                        {t("SYNCING_I18N.string")}
+                    </Text>
+                </View>
             ) : null}
         </View>
     );
