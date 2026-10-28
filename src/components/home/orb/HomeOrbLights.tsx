@@ -1,5 +1,6 @@
 import React from "react";
 import Animated, {
+    type FrameInfo,
     type SharedValue,
     useAnimatedStyle,
     useDerivedValue,
@@ -94,11 +95,18 @@ export function HomeOrbLights({
     const elapsed = useSharedValue(
         frozen ? HOME_ORB_FROZEN_LIGHT_ELAPSED_MS : 0,
     );
-    const clock = useFrameCallback((frame) => {
-        if (frame.timeSincePreviousFrame != null) {
-            elapsed.value += frame.timeSincePreviousFrame;
-        }
-    }, false);
+    // Stable worklet: `useFrameCallback` re-registers whenever its callback
+    // identity changes, and Home re-renders often.
+    const onFrame = React.useCallback(
+        (frame: FrameInfo) => {
+            "worklet";
+            if (frame.timeSincePreviousFrame != null) {
+                elapsed.value += frame.timeSincePreviousFrame;
+            }
+        },
+        [elapsed],
+    );
+    const clock = useFrameCallback(onFrame, false);
     const runs = homeOrbLightClockRuns({
         motion: motion && !frozen,
         reducedMotion,
