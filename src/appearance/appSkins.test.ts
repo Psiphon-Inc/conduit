@@ -130,7 +130,8 @@ test("Classic Light selected nav item is the accent purple; unselected a dark gr
     expect(Math.hypot(a, b)).toBeLessThan(6);
 });
 
-// The OAT seed is tinted `idle`: non-text contrast ≥ 3:1 on the OAT glass.
+// The OAT seed has its own `seed` token (an action, not a selection state;
+// the pre-review glyph colour): non-text contrast ≥ 3:1 on the OAT glass.
 test.each([
     {
         id: "current" as const,
@@ -146,8 +147,18 @@ test.each([
         parseColor(nav.opaqueSurface).rgb,
     ]) {
         expect(
-            contrastRatio(parseColor(nav.idle).rgb, surface),
+            contrastRatio(parseColor(nav.seed).rgb, surface),
         ).toBeGreaterThanOrEqual(3);
+    }
+});
+
+test("OAT seed keeps its pre-review colour, independent of tab selection", () => {
+    expect(APP_SKINS.current.bottomNav.seed).toBe("#1A0F30");
+    expect(APP_SKINS["classic-dark"].bottomNav.seed).toBe("#C4D7DF");
+    for (const id of ["current", "classic-dark"] as const) {
+        const nav = APP_SKINS[id].bottomNav;
+        expect(nav.seed).not.toBe(nav.idle);
+        expect(nav.seed).not.toBe(nav.active);
     }
 });
 

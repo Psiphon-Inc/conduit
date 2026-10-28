@@ -101,7 +101,7 @@ export interface AppSkinTokens {
         readonly surface: string;
         readonly oatSurface: string;
         readonly opaqueSurface: string;
-        /** Unselected tab icon + label (and the OAT seed). */
+        /** Unselected tab icon + label. */
         readonly idle: string;
         /**
          * Selected tab icon + label. There is no selection pill (2.6 device
@@ -109,6 +109,11 @@ export interface AppSkinTokens {
          * plus `aria-selected`/`accessibilityState.selected`.
          */
         readonly active: string;
+        /**
+         * OAT seed tint. The OAT button is an action, not a tab, so it keeps
+         * the pre-review glyph colour instead of the unselected-tab grey.
+         */
+        readonly seed: string;
         readonly hover: string;
         readonly pressed: string;
         readonly focusGap: string;
@@ -297,6 +302,7 @@ export const APP_SKINS: {
             opaqueSurface: "#F0E9F7",
             idle: "#45434A",
             active: "#4E3677",
+            seed: "#1A0F30",
             hover: "rgba(126,92,184,0.08)",
             pressed: "rgba(126,92,184,0.12)",
             focusGap: palette.white,
@@ -504,6 +510,7 @@ export const APP_SKINS: {
             // unselected tabs a muted light grey (ΔE 18; both Lc ≥ 75).
             idle: "#D4D4D4",
             active: "#C0E9FF",
+            seed: "#C4D7DF",
             hover: "rgba(157,188,202,0.08)",
             pressed: "rgba(157,188,202,0.12)",
             focusGap: palette.white,

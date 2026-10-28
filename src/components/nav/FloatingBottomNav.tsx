@@ -296,7 +296,7 @@ export function FloatingBottomNav({
                     >
                         <Image
                             source={require("@/assets/images/oat-seed.svg")}
-                            tintColor={skin.bottomNav.idle}
+                            tintColor={skin.bottomNav.seed}
                             contentFit="contain"
                             style={{ width: 15, height: 28 }}
                             accessible={false}
