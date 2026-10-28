@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { Icon } from "@/src/components/Icon";
+import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 
@@ -46,7 +46,7 @@ export function HostedPromotionCloseButton() {
                 focusStyle,
             ]}
         >
-            <Icon name="close" color={skin.home.text} size={16} />
+            <CloseGlyph testID="dismiss-hosted-promotion-glyph" size={16} />
         </Pressable>
     );
 }

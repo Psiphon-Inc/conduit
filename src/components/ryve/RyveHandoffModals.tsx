@@ -21,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
 import { RyveClaimQR } from "@/src/components/RyveCallToAction";
 import {
@@ -29,6 +28,7 @@ import {
     MorphModalPanel,
 } from "@/src/components/home/MorphModalPanel";
 import { Button } from "@/src/components/ui/Button";
+import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 
 /** Why nothing can be handed to Ryve from this tap (`planRyveClaim`). */
@@ -347,7 +347,7 @@ export function RyveCloseButton({
                 focusStyle,
             ]}
         >
-            <Icon name="close" color={color} size={24} />
+            <CloseGlyph testID={`${testID}-glyph`} color={color} />
         </Pressable>
     );
 }

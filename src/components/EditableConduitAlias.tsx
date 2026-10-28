@@ -42,6 +42,7 @@ import {
 } from "@/src/common/precis";
 import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
+import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useConduitName } from "@/src/hooks";
 import {
@@ -289,7 +290,7 @@ function ConduitNameEditorModal({
                             onPress={dismiss}
                             hitSlop={12}
                         >
-                            <Icon name="close" color={skin.text} size={20} />
+                            <CloseGlyph color={skin.text} size={20} />
                         </Pressable>
                         <Text
                             style={[

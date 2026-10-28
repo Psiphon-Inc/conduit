@@ -31,6 +31,7 @@ import {
 import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
 import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
 import { usePairingShare } from "@/src/components/pairing/usePairingShare";
+import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 
 /**
@@ -151,11 +152,7 @@ export function PersonalPairingShareModal({
                                 justifyContent: "center",
                             }}
                         >
-                            <Icon
-                                name="close"
-                                color={skin.home.text}
-                                size={24}
-                            />
+                            <CloseGlyph testID="pairing-modal-close-glyph" />
                         </Pressable>
                     </View>
                     <Text

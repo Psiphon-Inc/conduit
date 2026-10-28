@@ -189,3 +189,21 @@ test.each(["current", "classic-dark"] as const)(
         }
     },
 );
+
+// Device walkthrough: the modal × must read on its panel in both skins —
+// the glyph is the primary text token (icon target Lc ≥ 60, ≥ 3:1).
+test.each(["current", "classic-dark"] as const)(
+    "%s close glyph colour reads on the modal panel",
+    (id) => {
+        const home = APP_SKINS[id].home;
+        for (const beneath of ["#FFFFFF", "#000000"]) {
+            const panel = over(home.modalSurface, parseColor(beneath).rgb);
+            expect(
+                apcaLc(parseColor(home.text).rgb, panel),
+            ).toBeGreaterThanOrEqual(60);
+            expect(
+                contrastRatio(parseColor(home.text).rgb, panel),
+            ).toBeGreaterThanOrEqual(3);
+        }
+    },
+);

@@ -320,7 +320,11 @@ test("the dismiss × paints hover 8% and press 12% like every 2.6 control", asyn
     expect(close().props.accessibilityRole).toBe("button");
     // F8: the × glyph is the primary text token, as in the setup design.
     expect(
-        mounted.root.find((node) => node.props.name === "close").props.color,
+        mounted.root.find(
+            (node) =>
+                node.props.d === "M18 6 6 18M6 6l12 12" &&
+                typeof node.props.stroke === "string",
+        ).props.stroke,
     ).toBe(APP_SKINS.current.home.text);
     expect(paint(false)).toBe("transparent");
     expect(paint(true)).toBe(nav.pressed);
