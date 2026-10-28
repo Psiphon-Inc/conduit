@@ -87,6 +87,14 @@ onFlowComplete:
       notVisible:
           id: "diagnostics-dialog"
       timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+- extendedWaitUntil:
+      visible:
+          text: "Diagnostic info.*"
+      timeout: 3000
+      optional: true
+      label: "Watch 3 s for an unexpected diagnostics toast"
 - assertNotVisible:
       text: "Diagnostic info.*"
 - runFlow: ../../subflows/p7-open-settings-root.yaml

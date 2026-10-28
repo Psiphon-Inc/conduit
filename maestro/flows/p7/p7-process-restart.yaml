@@ -1,22 +1,36 @@
 # Flow: p7/p7-process-restart
 # Android, both E2E builds, signed out (cross-feature rows “process
-# restart/resume”). Sets user state, starts the station, then checks what
-# survives three lifecycle events:
-#   0. resume (Home key, back with `launchApp: stopApp: false`): same route
-#      (Settings › Appearance stays open), station still RUNNING;
-#   A. process death of the UI process (p7-process-death.yaml: Home key,
-#      killApp = `am kill`, relaunch without force-stop): a new process
-#      opens Home (proving the kill), the station is still RUNNING (it runs
-#      in the `:ConduitService` foreground-service process; the mock build
-#      restores its running flag from AsyncStorage), and the Appearance
-#      preference (Classic Dark), station name and Quiet hours schedule are
-#      unchanged;
-#   B. force stop + cold start (`stopApp`, which also kills the station
-#      service): the same preferences and schedule are restored from storage.
-#      The station's status after a force stop is NOT asserted: Android
-#      force-stop kills the real build's service (expected OFF), while the
-#      mock keeps its AsyncStorage running flag (LIVE); a screenshot records
-#      it.
+# restart/resume”). Sets user state (Appearance Classic Dark, a station
+# name, Quiet hours on), then checks what survives each lifecycle event:
+#   A0. process death of the UI process with the station OFF
+#       (p7-process-death.yaml: Home key, killApp = `am kill`, relaunch
+#       without force-stop). Left on Settings › Appearance, so only a new
+#       process opens Home: asserted strictly on both builds, then the
+#       preference, name and Quiet hours row text are unchanged;
+#   0.  station LIVE; resume (Home key, back with `launchApp: stopApp:
+#       false`): same route (Appearance stays open), still RUNNING;
+#   A1. process death attempted with the station RUNNING. Recorded in
+#       `output.runningDeath`, exactly one of:
+#       - "killed": a new process opened Home; the station is still RUNNING
+#         and the preferences are unchanged (mock build: its running flag
+#         is restored from AsyncStorage);
+#       - "not-killed": Android declined to kill the UI process and the
+#         relaunch resumed the Appearance page (real build, device run at
+#         adb581a). While the real station runs, its `:ConduitService`
+#         process logs through `LoggingContentProvider`
+#         (`AppLogStore` → `contentResolver.insert`), which lives in the UI
+#         process, so the UI process inherits the foreground service's
+#         importance and `am kill` skips it (the OS would not reclaim it
+#         either). This branch makes NO process-death claim: it only
+#         asserts the resumed state (route kept, still RUNNING). Killing the
+#         UI process under a running real station needs adb (`kill <pid>`),
+#         which flows must not use;
+#   B.  force stop + cold start (`stopApp`, which also kills the station
+#       service): preferences and schedule restored from storage. The
+#       station's status after a force stop is NOT asserted (no documented
+#       contract; Android force-stop kills the real service, expected OFF,
+#       while the mock keeps its AsyncStorage flag, LIVE); a screenshot
+#       records it.
 # Quiet hours is switched on with the station stopped (no restart consent)
 # and keeps its default schedule; the Home row's text is read before and
 # compared after (device 12/24-hour clock independent).
@@ -29,7 +43,7 @@ tags:
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
-# --- Set up: Classic Dark, station name, Quiet hours on, station LIVE ----------
+# --- Set up: Classic Dark, station name, Quiet hours on (station OFF) ----------
 - runFlow: ../../subflows/p7-open-settings-root.yaml
 - evalScript: ${output.appearanceId = "classic-dark"; output.appearanceLabel = "Classic Dark"}
 - runFlow: ../../subflows/p7-select-appearance.yaml
@@ -87,13 +101,52 @@ tags:
       id: "home-quiet-hours-value"
 - evalScript: ${output.quietHours = String(maestro.copiedText)}
 - assertTrue: ${output.quietHours.length > 0 && output.quietHours.indexOf("Off") < 0}
+# --- A0. Process death with the station OFF (strict) ---------------------------
+# Left on the Appearance page: only a new process opens Home instead.
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- tapOn:
+      id: "skin-picker"
+- extendedWaitUntil:
+      visible:
+          id: "appearance-options"
+      timeout: 30000
+- runFlow: ../../subflows/p7-process-death.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+- assertNotVisible:
+      id: "appearance-options"
+- assertNotVisible:
+      id: "conduit-running"
+- runFlow: ../../subflows/p7-open-home-station-settings.yaml
+- copyTextFrom:
+      id: "home-quiet-hours-value"
+- assertTrue: ${String(maestro.copiedText) == output.quietHours}
+- runFlow: ../../subflows/p7-open-settings-root.yaml
+- assertVisible:
+      id: "skin-picker"
+      text: ".*Classic Dark.*"
+- assertVisible:
+      id: "settings-station-name"
+      text: ".*Restart Station.*"
+- takeScreenshot: p7-process-death-stopped
+# --- Station LIVE ----------------------------------------------------------------
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 30000
 - tapOn:
       id: "home-station-switch"
 - extendedWaitUntil:
       visible:
           id: "conduit-running"
       timeout: 180000
-# --- 0. Resume: route and station kept -----------------------------------------
+# --- 0. Resume: route and station kept -------------------------------------------
 - runFlow: ../../subflows/p7-open-settings-root.yaml
 - tapOn:
       id: "skin-picker"
@@ -111,32 +164,51 @@ tags:
       timeout: 30000
 - assertVisible:
       id: "conduit-running"
-# --- A. Process death of the UI process ----------------------------------------
-# Left on the Appearance page: a new process opens Home instead.
+# --- A1. Process death attempted with the station RUNNING ------------------------
+- evalScript: ${output.runningDeath = ""}
 - runFlow: ../../subflows/p7-process-death.yaml
 - extendedWaitUntil:
       visible:
-          id: "home-screen"
+          id: "(home-screen|appearance-options)"
       timeout: 60000
-- assertNotVisible:
-      id: "appearance-options"
-- extendedWaitUntil:
-      visible:
-          id: "conduit-running"
-      timeout: 60000
-- runFlow: ../../subflows/p7-open-home-station-settings.yaml
-- copyTextFrom:
-      id: "home-quiet-hours-value"
-- assertTrue: ${String(maestro.copiedText) == output.quietHours}
-- runFlow: ../../subflows/p7-open-settings-root.yaml
-- assertVisible:
-      id: "skin-picker"
-      text: ".*Classic Dark.*"
-- assertVisible:
-      id: "settings-station-name"
-      text: ".*Restart Station.*"
-- takeScreenshot: p7-process-death-settings
-# --- B. Force stop and cold start ----------------------------------------------
+- runFlow:
+      when:
+          visible:
+              id: "home-screen"
+      commands:
+          - evalScript: ${output.runningDeath = "killed"}
+          - assertNotVisible:
+                id: "appearance-options"
+          - extendedWaitUntil:
+                visible:
+                    id: "conduit-running"
+                timeout: 60000
+          - runFlow: ../../subflows/p7-open-home-station-settings.yaml
+          - copyTextFrom:
+                id: "home-quiet-hours-value"
+          - assertTrue: ${String(maestro.copiedText) == output.quietHours}
+          - runFlow: ../../subflows/p7-open-settings-root.yaml
+          - assertVisible:
+                id: "skin-picker"
+                text: ".*Classic Dark.*"
+          - assertVisible:
+                id: "settings-station-name"
+                text: ".*Restart Station.*"
+          - takeScreenshot: p7-process-death-running
+- runFlow:
+      when:
+          true: ${output.runningDeath != "killed"}
+      commands:
+          - evalScript: ${output.runningDeath = "not-killed"}
+          - assertVisible:
+                id: "appearance-options"
+          - assertVisible:
+                id: "conduit-running"
+          - takeScreenshot: p7-process-death-running-not-killed
+- assertTrue:
+      condition: ${output.runningDeath == "killed" || output.runningDeath == "not-killed"}
+      label: "Running-station process death recorded as killed or not-killed"
+# --- B. Force stop and cold start --------------------------------------------------
 - stopApp
 - runFlow: ../../subflows/launch.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml

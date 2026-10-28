@@ -5,25 +5,34 @@
 # passes or fails; if Maestro itself dies mid-flow, run
 # p7-restore-connectivity.yaml (or check the phone) before the next job.
 #
+# The E2E marker `hosted-api-offline` (same offline state) is NOT used: it is
+# drawn 8 dp high at top 32 dp (src/app/(app)/_layout.tsx), inside the
+# Pixel 7 status-bar band, where Maestro reports it not visible although
+# the app is offline (device run at adb581a; same as `local-pairing-ready`
+# at top 40, see wait-for-local-pairing-ready.yaml).
+#
 # Preconditions (documented in docs/acceptance/conduit-2.6-device.md):
 #   - the phone is reached over USB adb (airplane mode does not cut USB; it
 #     would cut adb over Wi-Fi);
 #   - Wi-Fi is not set to stay on in airplane mode (Android remembers a
 #     user's choice to re-enable Wi-Fi in airplane mode). If it is, the app
-#     never goes offline and the flow fails at the offline marker — a rig
-#     precondition, not an app finding.
+#     never goes offline and the flow fails waiting for “No internet
+#     connection” — a rig precondition, not an app finding.
 #
 # Steps:
 #   1. online: Home loaded, hosted setup opens to sign-in
 #      (`hosted-setup-ready`); nothing is submitted;
-#   2. airplane mode ON while on hosted setup: the E2E offline marker
-#      `hosted-api-offline` appears (expo-network state) and the setup
-#      screen switches live to “No internet connection”; Try again while
-#      offline keeps the offline screen (it only retries once online);
+#   2. airplane mode ON while on hosted setup: the setup screen switches
+#      live to its offline state (`onboarding.primaryAction === "offline"`
+#      in src/app/(app)/hosted-setup.tsx: “No internet connection”, “We
+#      can't reach the server right now…”, Try again, Manage setup details;
+#      that screen has no test ID, so its text is matched, and
+#      `hosted-setup-ready` is absent); Try again while offline keeps the
+#      offline screen (it only retries once online);
 #   3. still offline: Back to Home, which stays usable; a local-only edit
 #      (Settings › Station name, SecureStore when signed out) saves offline;
 #      Home's Cloud entry reopens the offline screen;
-#   4. airplane mode OFF: the marker goes away and the open setup screen
+#   4. airplane mode OFF: the open setup screen
 #      recovers by itself to sign-in (Sign in with Google enabled once Clerk
 #      has loaded) without another tap; Back returns Home.
 # The local station is not started: offline start behaviour differs between
@@ -48,8 +57,6 @@ onFlowComplete:
           id: "hosted-cta"
           enabled: true
       timeout: 120000
-- assertNotVisible:
-      id: "hosted-api-offline"
 - tapOn:
       id: "hosted-cta"
 - extendedWaitUntil:
@@ -60,12 +67,8 @@ onFlowComplete:
 - setAirplaneMode: enabled
 - extendedWaitUntil:
       visible:
-          id: "hosted-api-offline"
-      timeout: 60000
-- extendedWaitUntil:
-      visible:
           text: "No internet connection"
-      timeout: 30000
+      timeout: 60000
 - assertVisible:
       text: "We can.t reach the server right now.*"
 - assertNotVisible:
@@ -85,8 +88,6 @@ onFlowComplete:
       timeout: 30000
 - assertVisible:
       id: "home-card-this-device"
-- assertVisible:
-      id: "hosted-api-offline"
 - runFlow: ../../subflows/p7-open-settings-root.yaml
 - tapOn:
       id: "settings-station-name"
@@ -124,10 +125,6 @@ onFlowComplete:
 # --- 4. Back online: the open setup screen recovers by itself --------------------
 - setAirplaneMode: disabled
 - extendedWaitUntil:
-      notVisible:
-          id: "hosted-api-offline"
-      timeout: 120000
-- extendedWaitUntil:
       visible:
           id: "hosted-setup-ready"
       timeout: 120000
@@ -144,5 +141,3 @@ onFlowComplete:
       visible:
           id: "home-screen"
       timeout: 30000
-- assertNotVisible:
-      id: "hosted-api-offline"

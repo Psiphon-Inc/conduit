@@ -4,9 +4,9 @@
 #   1. Home “Set up Conduit Cloud” → hosted setup (navigation hidden,
 #      sign-in offered) → Android Back → Home with navigation and the same
 #      card;
-#   2. hosted setup → an email typed into the E2E sign-in field but never
+#   2. hosted setup → an address typed into the E2E sign-in field but never
 #      submitted → Back (the first Back may only close the keyboard) → Home;
-#      reopening shows an empty field (nothing was half-submitted) and
+#      reopening shows sign-in again (nothing was half-submitted) and
 #      Account is still signed out;
 #   3. hosted setup → the promotion's X (60-day suppression,
 #      `hosted-promotion.md`) → Back → Home without the promotion card and
@@ -67,7 +67,14 @@ tags:
       timeout: 60000
 - tapOn:
       id: "e2e-email-input"
-- inputText: "qap7cancel+clerk_test@example.com"
+# Not a `+clerk_test` address: the field's placeholder is
+# “qa+clerk_test@example.com” (src/components/HostedSetupSections.tsx) and
+# Android reports an empty field's placeholder as its text, so only a
+# distinct draft makes the text check below meaningful. Never submitted.
+- inputText: "p7-cancel-draft@example.invalid"
+- assertVisible:
+      id: "e2e-email-input"
+      text: "p7-cancel-draft@example.invalid"
 - repeat:
       times: 2
       while:
@@ -87,9 +94,10 @@ tags:
       visible:
           id: "e2e-email-input"
       timeout: 60000
-- assertNotVisible:
-      id: "e2e-email-input"
-      text: ".*clerk_test.*"
+# No contract says the E2E draft must clear, so it is not asserted (the
+# device run at adb581a showed the field empty: its placeholder had matched).
+- assertVisible:
+      id: "e2e-signin-submit"
 - pressKey: back
 - extendedWaitUntil:
       visible:
@@ -120,8 +128,11 @@ tags:
       visible:
           id: "hosted-setup-promotion"
       timeout: 60000
+# Home's promotion card uses the same test ID; scope the tap to setup's hero.
 - tapOn:
       id: "dismiss-hosted-promotion"
+      childOf:
+          id: "hosted-setup-promotion"
 - extendedWaitUntil:
       notVisible:
           id: "hosted-setup-promotion"

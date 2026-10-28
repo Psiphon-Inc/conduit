@@ -245,9 +245,10 @@ expected assertions and the unsupported/gated items are in
 - `p7-restart-confirm` (both builds) — release on a running station: consent
   with Cancel/Confirm or direct apply with 0 peers (`output.restartBranch`);
   stopped edits never ask; persisted.
-- `p7-process-restart` (both builds) — resume, `killApp` process death (the
-  station service survives in `:ConduitService`), force stop; preferences
-  and Quiet hours restored.
+- `p7-process-restart` (both builds) — `killApp` process death with the
+  station off (strict), resume, a running-station kill attempt recorded as
+  `output.runningDeath` (`killed` on mock, `not-killed` on real), force
+  stop; preferences and Quiet hours restored.
 - `p7-name-leave-background` — Station name saved on leave, never on
   background (process death after background loses the draft).
 - `p7-theme-overlay` — Appearance changes with the app's control, overlays
@@ -260,7 +261,8 @@ expected assertions and the unsupported/gated items are in
   Clerk test account) — leaves the plan step without purchasing; Account
   confirms Cancel; sign-out.
 - `p7-diagnostics` (mock only: on the real APK Send uploads real logs) —
-  confirm, Back/Cancel, Send → result toast.
+  confirm, Back/Cancel, Send → result toast. Hard-gated: run with
+  `-e ALLOW_DIAGNOSTICS_SEND=1` (the app has no mock-only marker to check).
 
 ## Cross-platform handling (Android <-> iOS)
 
@@ -292,6 +294,11 @@ Branch with `when: { platform: Android|iOS }`.
 - **State markers need visible bounds on Android.** E2E-only shell-root markers
   such as `local-pairing-ready`, `conduit-running`, and `hosted-api-offline` are
   intentionally nonzero so Maestro's Android visibility checks can resolve them.
+  On the Pixel 7, though, `hosted-api-offline` (top 32 dp) and
+  `local-pairing-ready` (top 40 dp) fall inside the status-bar band and
+  Maestro reports them not visible; only `conduit-running` (top 48 dp) is
+  reliable. Assert the offline screen's text or the pairing modal's Copy
+  instead (`p7-offline-retry.yaml`, `wait-for-local-pairing-ready.yaml`).
 - **Do not gate mock local toggle on personal pairing.** `app-ready` only proves
   the shell mounted. `local/toggle` then taps the LIVE/OFF switch
   (`home-station-switch`) and waits for `conduit-running` in the mock APK.
@@ -324,18 +331,24 @@ Branch with `when: { platform: Android|iOS }`.
   `alias-commit`) before waiting for Copy.
 - **Reaching a tab root.** Every route other than Home and Dashboard
   (Personal Pairing, Account, Station name, …) belongs to the Settings tab.
-  Since the active tab pops a sub-page to its root (`router.dismissTo`)
-  and scrolls a root to top (`src/components/AppBottomNav.tsx`), but flows
-  still go through another tab — `nav-home` then `nav-settings`
-  (`sign-out.yaml`, `p7-open-settings-root.yaml`) — because selecting a
-  different tab always replaces the entry with that tab's root, whatever the
-  history. A sub-page's back row is `router.back()`, which after a deep link
+  Selecting a different tab replaces the entry with that tab's root
+  (`router.replace`); since tapping the ACTIVE tab pops a sub-page to its
+  root (`router.dismissTo`) and scrolls a root to top
+  (`src/components/AppBottomNav.tsx`). A root restores the scroll offset it
+  had when last left (`src/layout/NavigationScroll.tsx`), so after a swipe to
+  the end, `nav-home` then `nav-settings` brings Settings back scrolled down:
+  tap the active tab until the title shows (`p7-open-settings-root.yaml`).
+  A sub-page's back row is `router.back()`, which after a deep link
   returns to the previous screen, not Settings. Hosted setup hides the
   navigation entirely (unmounted, so `nav-home` is not visible there).
 - **Process death vs force stop.** `killApp` on Android is `am kill`: a
   system-initiated death of the backgrounded UI process (send it Home first)
-  that leaves the station's `:ConduitService` foreground service running;
-  relaunch with `launchApp: stopApp: false` (`p7-process-death.yaml`). The
+  that leaves the station's `:ConduitService` foreground service running.
+  With the REAL station running it does not kill the UI process at all (the
+  station process logs through `LoggingContentProvider`, hosted in the UI
+  process, which then shares the service's importance): the relaunch resumes
+  the previous route, so branch on the outcome (`p7-process-restart.yaml`).
+  Relaunch with `launchApp: stopApp: false` (`p7-process-death.yaml`). The
   default `launchApp` and `stopApp` force-stop the package, which also kills
   the real station service (the mock keeps its running flag in
   AsyncStorage, so the builds differ after a force stop). A new process

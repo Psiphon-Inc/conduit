@@ -1,11 +1,17 @@
-# Reusable subflow: land on the Settings tab ROOT from any screen that
-# shows the bottom navigation (Home, Dashboard or any Settings sub-page).
+# Reusable subflow: land on the Settings tab ROOT, scrolled to the top,
+# from any screen that shows the bottom navigation (Home, Dashboard or any
+# Settings sub-page).
 #
 # Selecting a different tab replaces the current entry with that tab's root
-# (src/components/nav/FloatingBottomNav.tsx), so going through Home always
-# lands on the Settings root with its scroll at the top, whatever sub-page
-# (Station name, Appearance, Personal Pairing, Quiet hours) was open.
-# Not from hosted setup or onboarding, which hide the navigation
+# (`router.replace`, src/components/AppBottomNav.tsx), but the root then
+# restores the scroll offset it had when it was last left
+# (`useNavigationScroll`, src/layout/NavigationScroll.tsx keeps offsets per
+# path), so after a swipe to the end Settings comes back scrolled down with
+# its title off screen (device run p7-theme-live-os at adb581a). Tapping the
+# ACTIVE tab then does what a familiar tab bar does: on a sub-page it pops to
+# the root (`router.dismissTo`), at the root it scrolls to the top. The
+# bounded loop below taps it until the title shows (at most: pop, then
+# scroll). Not from hosted setup or onboarding, which hide the navigation
 # (src/components/nav/navigationPolicy.ts).
 appId: ca.psiphon.conduit
 ---
@@ -21,6 +27,18 @@ appId: ca.psiphon.conduit
       file: go-to.yaml
       env:
           DEST: settings
+- waitForAnimationToEnd:
+      timeout: 3000
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "settings-title"
+      commands:
+          - tapOn:
+                id: "nav-settings"
+          - waitForAnimationToEnd:
+                timeout: 3000
 - extendedWaitUntil:
       visible:
           id: "settings-title"

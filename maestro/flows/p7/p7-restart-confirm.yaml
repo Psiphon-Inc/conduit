@@ -8,7 +8,8 @@
 #   2. reads Home › This Device › Station settings › Public peers (“Up to N”)
 #      and drags the slider right (bounded) until it shows a higher value;
 #   3. whichever path the owner takes is asserted and recorded in
-#      `output.restartBranch`:
+#      `output.restartBranch` (and, in the prompt branch, the second
+#      release's path in `output.secondRelease`):
 #      - “prompt” (peers connected or not yet counted): the centred consent
 #        “Confirm Changes and Restart Now?” opens; Cancel closes it, the
 #        slider returns to the value read in step 2 and the station keeps
@@ -67,7 +68,7 @@ tags:
       id: "home-public-peers-value"
 - evalScript: ${output.peersStart = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
 - assertTrue: ${output.peersStart.length > 0}
-- evalScript: ${output.restartBranch = ""}
+- evalScript: ${output.restartBranch = ""; output.secondRelease = ""}
 - repeat:
       times: 4
       while:
@@ -143,8 +144,14 @@ tags:
                     visible:
                         id: "runtime-settings-confirm"
                 commands:
+                    - evalScript: ${output.secondRelease = "prompt"}
                     - tapOn:
                           id: "runtime-settings-confirm"
+          - runFlow:
+                when:
+                    true: ${output.secondRelease != "prompt"}
+                commands:
+                    - evalScript: ${output.secondRelease = "direct"}
 # --- 3b. No consent: applied directly ------------------------------------------
 - runFlow:
       when:
@@ -155,6 +162,9 @@ tags:
                 id: "home-restart-confirmation"
 # --- 3c. Either way: applied and running again ---------------------------------
 - assertTrue: ${output.restartBranch == "prompt" || output.restartBranch == "direct"}
+# The prompt branch's second release was recorded too (direct = peers had
+# dropped to 0 by then); the direct branch has no second release.
+- assertTrue: ${(output.restartBranch == "prompt") == (output.secondRelease == "prompt" || output.secondRelease == "direct")}
 - extendedWaitUntil:
       notVisible:
           id: "home-restart-confirmation"

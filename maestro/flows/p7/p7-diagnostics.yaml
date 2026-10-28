@@ -4,7 +4,13 @@
 # Send schedules the real FeedbackWorker, which uploads this phone's
 # diagnostic logs to Psiphon — queue it on e2e-real-smoke only with explicit
 # approval (it would then also be the first device proof of an actual
-# upload result). On the mock build nothing is uploaded: the mock observes
+# upload result).
+#
+# HARD GATE: the flow refuses to run unless `-e ALLOW_DIAGNOSTICS_SEND=1` is
+# passed. The app shows no mock-only marker (the E2E markers are the same in
+# both builds; `src/app/(app)/_layout.tsx`), so the build cannot be detected
+# from the UI: whoever passes the variable attests that the build is the
+# mock APK (or that a real upload is approved). On the mock build nothing is uploaded: the mock observes
 # `pending` after 1.2 s by default (`EXPO_PUBLIC_MOCK_FEEDBACK_RESULT` unset),
 # so the toast is “Diagnostic info will be sent automatically”; a build with
 # `succeeded` shows “Diagnostic info sent”. Either passes; the failure toast
@@ -25,6 +31,9 @@ tags:
     - android
     - p7
 ---
+- assertTrue:
+      condition: ${typeof ALLOW_DIAGNOSTICS_SEND !== "undefined" && ALLOW_DIAGNOSTICS_SEND == "1"}
+      label: "ALLOW_DIAGNOSTICS_SEND=1 (mock build, or a real upload approved)"
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
@@ -71,6 +80,14 @@ tags:
       notVisible:
           id: "diagnostics-dialog"
       timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+- extendedWaitUntil:
+      visible:
+          text: "Diagnostic info.*"
+      timeout: 3000
+      optional: true
+      label: "Watch 3 s for an unexpected diagnostics toast"
 - assertNotVisible:
       text: "Diagnostic info.*"
 # --- 3. Send → result toast -------------------------------------------------------

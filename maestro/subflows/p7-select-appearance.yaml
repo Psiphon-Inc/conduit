@@ -29,6 +29,13 @@ appId: ca.psiphon.conduit
       id: "appearance-${output.appearanceId}"
 - tapOn:
       id: "appearance-back"
+# The page must really be gone: the Stack keeps the Settings root mounted
+# beneath a pushed page, so `skin-picker` alone could be matched under it.
+- extendedWaitUntil:
+      notVisible:
+          id: "appearance-options"
+      timeout: 10000
+      label: "The back row tapped during the appearance fade left the page"
 - extendedWaitUntil:
       visible:
           id: "skin-picker"
