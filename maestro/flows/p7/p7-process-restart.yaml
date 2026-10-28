@@ -16,12 +16,13 @@
 #         is restored from AsyncStorage);
 #       - "not-killed": Android declined to kill the UI process and the
 #         relaunch resumed the Appearance page (real build, device run at
-#         adb581a). While the real station runs, its `:ConduitService`
-#         process logs through `LoggingContentProvider`
-#         (`AppLogStore` → `contentResolver.insert`), which lives in the UI
-#         process, so the UI process inherits the foreground service's
-#         importance and `am kill` skips it (the OS would not reclaim it
-#         either). This branch makes NO process-death claim: it only
+#         adb581a). Likely cause, consistent with the source but not
+#         verified with dumpsys: the UI process hosts
+#         `LoggingContentProvider` (which `:ConduitService` writes to via
+#         `AppLogStore` → `contentResolver.insert`) and
+#         `ConduitStateService`, and a client connection from the running
+#         `:ConduitService` keeps it important, so `am kill` skips it.
+#         This branch makes NO process-death claim: it only
 #         asserts the resumed state (route kept, still RUNNING). Killing the
 #         UI process under a running real station needs adb (`kill <pid>`),
 #         which flows must not use;

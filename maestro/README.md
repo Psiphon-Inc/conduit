@@ -337,16 +337,19 @@ Branch with `when: { platform: Android|iOS }`.
   (`src/components/AppBottomNav.tsx`). A root restores the scroll offset it
   had when last left (`src/layout/NavigationScroll.tsx`), so after a swipe to
   the end, `nav-home` then `nav-settings` brings Settings back scrolled down:
-  tap the active tab until the title shows (`p7-open-settings-root.yaml`).
+  tap the active tab until the title shows (`p7-open-settings-root.yaml`,
+  which first asserts that no Settings sub-page opened; it is a navigation
+  helper, not evidence of tab-root behaviour).
   A sub-page's back row is `router.back()`, which after a deep link
   returns to the previous screen, not Settings. Hosted setup hides the
   navigation entirely (unmounted, so `nav-home` is not visible there).
 - **Process death vs force stop.** `killApp` on Android is `am kill`: a
   system-initiated death of the backgrounded UI process (send it Home first)
   that leaves the station's `:ConduitService` foreground service running.
-  With the REAL station running it does not kill the UI process at all (the
-  station process logs through `LoggingContentProvider`, hosted in the UI
-  process, which then shares the service's importance): the relaunch resumes
+  With the REAL station running it did not kill the UI process (consistent
+  with the UI process hosting `LoggingContentProvider` and
+  `ConduitStateService`, which a client connection from `:ConduitService`
+  keeps important; not verified with dumpsys): the relaunch resumes
   the previous route, so branch on the outcome (`p7-process-restart.yaml`).
   Relaunch with `launchApp: stopApp: false` (`p7-process-death.yaml`). The
   default `launchApp` and `stopApp` force-stop the package, which also kills

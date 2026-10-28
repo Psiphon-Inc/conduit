@@ -11,7 +11,9 @@
 # ACTIVE tab then does what a familiar tab bar does: on a sub-page it pops to
 # the root (`router.dismissTo`), at the root it scrolls to the top. The
 # bounded loop below taps it until the title shows (at most: pop, then
-# scroll). Not from hosted setup or onboarding, which hide the navigation
+# scroll). This is a navigation HELPER for other checks, not evidence of
+# tab-root behaviour; it only asserts that the tab did not open a
+# sub-page. Not from hosted setup or onboarding, which hide the navigation
 # (src/components/nav/navigationPolicy.ts).
 appId: ca.psiphon.conduit
 ---
@@ -29,6 +31,15 @@ appId: ca.psiphon.conduit
           DEST: settings
 - waitForAnimationToEnd:
       timeout: 3000
+# Selecting the Settings tab from Home must land on the Settings ROOT
+# (`router.replace`), never on a remembered sub-page; the active-tab loop
+# below would otherwise hide a broken replace by popping that sub-page.
+# Markers of every Settings sub-page (Appearance, Station name, Quiet hours,
+# Account, Personal Pairing; test IDs in src/components/settings/,
+# quietHours/QuietHoursPage.tsx, account/AccountView.tsx,
+# pairing/PersonalPairingScreen.tsx).
+- assertNotVisible:
+      id: "(appearance-options|station-name-input|quiet-hours-page|account-signed-(in|out)|pairing-page-(intro|reset-notice))"
 - repeat:
       times: 3
       while:

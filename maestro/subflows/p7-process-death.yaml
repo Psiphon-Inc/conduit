@@ -15,8 +15,9 @@
 #
 # Real build with the station RUNNING: `am kill` does not kill the UI
 # process (device run at adb581a: the relaunch resumed the previous route).
-# The station process logs through `LoggingContentProvider`, hosted in the UI
-# process, so the UI process takes the foreground service's importance.
+# Consistent with the UI process hosting `LoggingContentProvider` (and
+# `ConduitStateService`), which a client connection from `:ConduitService`
+# keeps important; not verified with dumpsys.
 # Callers must branch on the outcome and make no process-death claim when
 # the route was resumed (p7-process-restart.yaml step A1).
 appId: ca.psiphon.conduit
