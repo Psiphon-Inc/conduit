@@ -27,7 +27,7 @@ import {
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "home"));
 const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [], orbs: [] };
+const report = { apca: [], geometry: [], states: [], orbs: [], syncRow: [] };
 
 function hexToRgb(value) {
     const match = /rgba?\(([^)]+)\)/.exec(value);
@@ -472,6 +472,80 @@ try {
                 .getByTestId("home-cloud-personal-emphasis")
                 .waitFor({ state: "detached", timeout: 4000 });
             await cloud.context.close();
+
+            // : the real StatsSyncStatusRow under the cards (Cloud owned,
+            // as on Home) on the composited sky. Text is solid in both states
+            // (APCA ≥ 75, no text opacity); while syncing only the dot pulses.
+            for (const sync of ["updated", "syncing"]) {
+                const row = await labPage(browser, {
+                    width,
+                    skin,
+                    reduced: false,
+                    params: {
+                        homeStation: "on",
+                        homeCloud: "owned",
+                        homeExpanded: "none",
+                        homeSync: sync,
+                    },
+                });
+                const label = `sync-row-${sync}-${tag}`;
+                const rowLocator = row.page.getByTestId("home-stats-sync");
+                await rowLocator.scrollIntoViewIfNeeded();
+                const rowBox = await rowLocator.boundingBox();
+                const navBox = await row.page
+                    .getByTestId("floating-bottom-nav")
+                    .boundingBox();
+                assert(
+                    rowBox.y + rowBox.height <= navBox.y,
+                    `${label}: row clear of the bottom nav`,
+                );
+                assert.match(
+                    await row.page
+                        .getByTestId("home-stats-sync-updated")
+                        .innerText(),
+                    /^Updated /,
+                    `${label}: Updated text`,
+                );
+                assert.equal(
+                    await row.page
+                        .getByTestId("home-stats-sync-syncing")
+                        .count(),
+                    sync === "syncing" ? 1 : 0,
+                    `${label}: Syncing text only while syncing`,
+                );
+                assert.equal(
+                    await row.page.getByTestId("home-stats-sync-dot").count(),
+                    sync === "syncing" ? 1 : 0,
+                    `${label}: activity dot only while syncing`,
+                );
+                // Sample across the pulse period: the text never fades.
+                for (const delay of [0, 300, 600]) {
+                    await row.page.waitForTimeout(delay ? 300 : 0);
+                    const entries = await measureApca(
+                        row.page,
+                        '[data-testid="home-stats-sync"]',
+                        `${label}-${delay}ms`,
+                    );
+                    assert.equal(
+                        entries.length,
+                        sync === "syncing" ? 2 : 1,
+                        `${label}: every row text measured`,
+                    );
+                    report.syncRow.push(
+                        ...entries.map((entry) => ({
+                            sync,
+                            width,
+                            skin,
+                            ...entry,
+                        })),
+                    );
+                }
+                await row.page.screenshot({
+                    path: join(output, `lab-${label}.png`),
+                });
+                assert.deepEqual(row.errors, [], `${label}: no page errors`);
+                await row.context.close();
+            }
 
             // Signed out with Cloud history: Primary Sign in card, no X, no Cloud card.
             const signedOut = await labPage(browser, {
@@ -962,12 +1036,25 @@ try {
             entry.required === 75 && entry.lc < lowest.lc ? entry : lowest,
         { lc: Infinity },
     );
+    const syncRowMinimum = report.syncRow.reduce(
+        (lowest, entry) => (entry.lc < lowest.lc ? entry : lowest),
+        { lc: Infinity },
+    );
     writeFileSync(
         join(output, "home-report.json"),
         JSON.stringify(report, null, 2),
     );
     console.log(
-        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
+        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow ${report.syncRow.length} samples (Updated/Syncing), Lc ${SKINS.map(
+            (skin) => {
+                const values = report.syncRow
+                    .filter((entry) => entry.skin === skin)
+                    .map((entry) => entry.lc);
+                return `${skin} ${Math.min(...values)}–${Math.max(...values)}`;
+            },
+        ).join(
+            ", ",
+        )} (lowest “${syncRowMinimum.text}”, ${syncRowMinimum.state}). Evidence: ${output}`,
     );
 } finally {
     await browser.close();

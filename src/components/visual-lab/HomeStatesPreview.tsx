@@ -23,6 +23,7 @@ import {
     useModal,
 } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
+import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
 import { CloudCard } from "@/src/components/home/CloudCard";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeSky } from "@/src/components/home/HomeSky";
@@ -82,6 +83,8 @@ import {
  * default 22 = 18 Public + 4 Personal; `0` releases restart without a prompt).
  * The orbs use the real `HomeOrbs`/`resolveHomeOrbs` with the fixture
  * counts (Cloud owned: 52 Public + 35 Personal); orb taps focus the cards.
+ * With Cloud owned, the real `StatsSyncStatusRow` sits under the cards as on
+ * Home (fixed fixture time); `homeSync=updated|syncing` (default `updated`).
  */
 export function HomeStatesPreview({
     initialSkin,
@@ -220,6 +223,7 @@ interface HomeLabParams {
     readonly runningHint: boolean;
     readonly loadFailed: boolean;
     readonly peers: number;
+    readonly sync: "updated" | "syncing";
 }
 
 function readParams(): HomeLabParams {
@@ -262,6 +266,7 @@ function readParams(): HomeLabParams {
                 ? Math.floor(value)
                 : 22;
         })(),
+        sync: pick("homeSync", ["updated", "syncing"] as const, "updated"),
     };
 }
 
@@ -483,6 +488,12 @@ function HomeStatesContent({
                                         )}
                                     />
                                 </View>
+                            ) : null}
+                            {params.cloud === "owned" ? (
+                                <StatsSyncStatusRow
+                                    updatedAt="2026-10-27T13:28:00Z"
+                                    isSyncing={params.sync === "syncing"}
+                                />
                             ) : null}
                         </View>
                     </ScrollView>
