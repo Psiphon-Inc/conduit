@@ -279,7 +279,8 @@ export default function HomeScreen() {
         obscuredBottom: navigationClearance,
     });
 
-    // Real live counts only (peer marks are capped, never fabricated).
+    // Real live counts only (connection lights are capped by `clampLights`,
+    // never fabricated).
     const homeOrbs = resolveHomeOrbs({
         thisDevice: showLocalExperience
             ? {

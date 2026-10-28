@@ -207,3 +207,22 @@ test.each(["current", "classic-dark"] as const)(
         }
     },
 );
+
+// Connection lights (skin.orb.light) replaced the orbiting peer marks; the
+// orb paint carries no peer-mark tokens any more.
+test.each(["current", "classic-dark"] as const)(
+    "%s Home orb paint has no peer-mark tokens",
+    (id) => {
+        const orb = APP_SKINS[id].home.orb as unknown as Record<
+            string,
+            unknown
+        >;
+        for (const key of [
+            "peerPublic",
+            "peerPublicStroke",
+            "peerPersonal",
+            "peerPersonalStroke",
+        ])
+            expect(orb).not.toHaveProperty(key);
+    },
+);

@@ -38,10 +38,6 @@ export interface HomeOrbPaint {
     /** Web hover wash (8%). */
     readonly hover: string;
     readonly focusRing: string;
-    readonly peerPublic: string;
-    readonly peerPublicStroke: string;
-    readonly peerPersonal: string;
-    readonly peerPersonalStroke: string;
 }
 
 /** Paint shared by app surfaces and the native/SVG renderer. */
@@ -355,10 +351,6 @@ export const APP_SKINS: {
                 shine: "#FFFFFF",
                 hover: "rgba(255,255,255,0.08)",
                 focusRing: "#FFFFFF",
-                peerPublic: "#FFFFFF",
-                peerPublicStroke: "#F59F86",
-                peerPersonal: "#4E3677",
-                peerPersonalStroke: "#FFFFFF",
             },
         },
         switchActiveTrack: palette.purple,
@@ -567,10 +559,6 @@ export const APP_SKINS: {
                 shine: "#F1F8FC",
                 hover: "rgba(241,248,252,0.08)",
                 focusRing: "#F1F8FC",
-                peerPublic: "#F1F8FC",
-                peerPublicStroke: "#3B7A96",
-                peerPersonal: "#B9A3E3",
-                peerPersonalStroke: "#10161C",
             },
         },
         switchActiveTrack: "#9dbcca",
