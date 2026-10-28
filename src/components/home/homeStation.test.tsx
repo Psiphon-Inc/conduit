@@ -8,7 +8,12 @@ import {
     Text,
     View,
 } from "react-native";
-import { type ReactTestRenderer, act, create } from "react-test-renderer";
+import {
+    type ReactTestInstance,
+    type ReactTestRenderer,
+    act,
+    create,
+} from "react-test-renderer";
 
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
@@ -173,6 +178,118 @@ test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release 
         expect(hints).toHaveBeenCalledTimes(1);
     } finally {
         await act(async () => renderer?.unmount());
+        jest.useRealTimers();
+    }
+});
+
+test("LIVE switch: a completed hold is never bounced back ON by Pressable's own long press", async () => {
+    jest.useFakeTimers();
+    const requests: boolean[] = [];
+    const view = (value: boolean) => (
+        <StationSwitch
+            value={value}
+            onValueChange={(next) => requests.push(next)}
+            onHoldHint={() => {}}
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(view(true));
+        });
+        const control = () => pressable(renderer!, "home-station-switch");
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false]);
+        // The optimistic OFF re-renders, then Pressable's same-delay long
+        // press arrives: it must not turn the station back on.
+        await act(async () => renderer?.update(view(false)));
+        await act(async () => control().props.onLongPress());
+        await act(async () => control().props.onPressOut());
+        expect(requests).toEqual([false]);
+        // A long press that starts while OFF still turns on.
+        await act(async () => {
+            control().props.onPressIn();
+            control().props.onLongPress();
+            control().props.onPressOut();
+        });
+        expect(requests).toEqual([false, true]);
+        // The hold reads the latest props: disabled mid-hold → nothing.
+        await act(async () => renderer?.update(view(true)));
+        await act(async () => control().props.onPressIn());
+        await act(async () =>
+            renderer?.update(
+                <StationSwitch
+                    value
+                    disabled
+                    onValueChange={(next) => requests.push(next)}
+                />,
+            ),
+        );
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false, true]);
+    } finally {
+        await act(async () => renderer?.unmount());
+        jest.useRealTimers();
+    }
+});
+
+test("LIVE switch with Reduce Motion: the bar is full at once, off only after the full hold, early release cancels", async () => {
+    jest.useFakeTimers();
+    const reduce = jest
+        .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+        .mockResolvedValue(true);
+    const requests: boolean[] = [];
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(
+                <StationSwitch
+                    value
+                    onValueChange={(next) => requests.push(next)}
+                    onHoldHint={() => {}}
+                />,
+            );
+        });
+        const control = () => pressable(renderer!, "home-station-switch");
+        const fill = () => {
+            const bar = renderer!.root.findAll(
+                (node) =>
+                    node.props.testID === "home-station-switch-hold" &&
+                    typeof node.type === "string",
+            )[0];
+            const inner = bar.children[0] as ReactTestInstance;
+            const style = [inner.props.style].flat() as {
+                transform?: { scaleX?: number }[];
+            }[];
+            return style.find((entry) => entry?.transform)?.transform?.[0]
+                ?.scaleX;
+        };
+        await act(async () => control().props.onPressIn());
+        // Full at once (no animation), but nothing turns off yet.
+        expect(JSON.parse(JSON.stringify(fill()))).toBe(1);
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS - 1);
+        });
+        expect(requests).toEqual([]);
+        await act(async () => control().props.onPressOut());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([]);
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false]);
+    } finally {
+        await act(async () => renderer?.unmount());
+        // Not mockRestore: the jest-expo mock would lose its promise.
+        reduce.mockResolvedValue(false);
         jest.useRealTimers();
     }
 });

@@ -112,10 +112,22 @@ export function StationSwitch({
         setHolding(false);
     }, [hold]);
     React.useEffect(() => stopHold, [stopHold]);
+    // The hold timer reads the latest props (a re-render during the hold
+    // may change them).
+    const latest = React.useRef({ onValueChange, disabled });
+    latest.current = { onValueChange, disabled };
+    /**
+     * The current pointer press: the value it started on, and whether its
+     * hold already turned the station off. Pressable's own long-press timer
+     * (same delay) may fire after that, on the re-rendered OFF switch; it must
+     * not turn the station back on.
+     */
+    const press = React.useRef({ startedOn: false, completed: false });
     const turnOff = () => {
         stopHold();
+        press.current.completed = true;
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        onValueChange(false);
+        latest.current.onValueChange(false);
     };
     const showHold = () => {
         setHolding(true);
@@ -134,11 +146,16 @@ export function StationSwitch({
     // Pointer/touch hold: bar and timer start together on every press-in
     // (including re-entering the press area) and stop together on press-out.
     const startHold = () => {
+        press.current = { startedOn: value, completed: false };
         if (!value || disabled || screenReader) return;
         stopHold();
         showHold();
         holdTimer.current = setTimeout(() => {
             holdTimer.current = null;
+            if (latest.current.disabled) {
+                stopHold();
+                return;
+            }
             turnOff();
         }, STATION_SWITCH_HOLD_MS);
     };
@@ -210,7 +227,10 @@ export function StationSwitch({
             onPressIn={startHold}
             onPressOut={stopHold}
             onLongPress={() => {
-                if (disabled || value) return;
+                // Only a long press that began while OFF turns on; one whose
+                // hold already turned the station off is done.
+                if (disabled || press.current.completed) return;
+                if (press.current.startedOn || value) return;
                 onValueChange(true);
             }}
             onPress={() => {
