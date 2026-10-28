@@ -9,14 +9,16 @@
 #   both entries; closed with Not now / X. Get Ryve ↗ is never tapped, so no
 #   store is opened. The explainer is never shown (it is kept for the first
 #   tap once Ryve is installed).
-# - Ryve installed: the first tap shows the “Earn OAT rewards in Ryve”
-#   explainer; Not now closes and consumes it; the second tap hands over to
-#   Ryve's Conduits screen directly, so Conduit leaves the foreground.
-#   Opening that screen never claims (Ryve asks for confirmation). The flow
-#   never interacts with Ryve's UI: it force-stops Ryve (`stopApp`, never
-#   `clearState`) and brings Conduit's existing task back with
-#   `launchApp: stopApp: false` (no restart, no state cleared). System Back
-#   is not used: on a Pixel 7 it left Ryve (or its black splash) in front.
+# - Ryve installed: the first tap (OAT button) shows the “Earn OAT rewards
+#   in Ryve” explainer; Not now closes and consumes it; the second tap, from
+#   Settings › Rewards, hands over to Ryve's Conduits screen directly, so
+#   Conduit leaves the foreground. Opening that screen never claims (Ryve
+#   asks for confirmation). The flow never interacts with Ryve's UI: it
+#   force-stops Ryve (`stopApp`, never `clearState`) and brings Conduit's
+#   existing task back with `launchApp: stopApp: false`, then asserts the
+#   Settings route survived (a crash or cold start would land on Home).
+#   System Back is not used: on a Pixel 7 it left Ryve (or its black
+#   splash) in front.
 # Open Ryve in the explainer is never tapped. No rewards claim is made.
 #
 # Branch choice: the first tap must show exactly one of the two modals
@@ -143,26 +145,53 @@ tags:
                 visible:
                     id: "nav-ryve"
                 timeout: 10000
-          # Second tap: straight to Ryve (no explainer, Get Ryve or
-          # failure modal), so Conduit's nav leaves the screen.
+          # Second tap, from Settings › Rewards (same owner and first-use
+          # flag, so this also covers the second entry): straight to Ryve,
+          # no modal. Handing off from a non-default route proves the round
+          # trip resumes Conduit's task: a crash or cold start lands on
+          # Home, where settings-title is absent.
           - tapOn:
-                id: "nav-ryve"
+                id: "nav-settings"
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-title"
+                timeout: 30000
+          # Small screens: scroll along the left margin (README: never from
+          # the centre, where station sliders capture the swipe).
+          - runFlow:
+                when:
+                    notVisible:
+                        id: "settings-rewards"
+                commands:
+                    - swipe:
+                          start: "7%, 70%"
+                          end: "7%, 40%"
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-rewards"
+                timeout: 10000
+          - tapOn:
+                id: "settings-rewards"
+          # Conduit leaves the foreground: Ryve opened its Conduits screen
+          # (a modal would keep Conduit's nav on screen and time out here).
           - extendedWaitUntil:
                 notVisible:
                     id: "nav-ryve"
                 timeout: 15000
-          - assertNotVisible:
-                id: "ryve-(explainer|get|failure)"
-          # Ryve opened its Conduits screen; leave it without touching its
-          # UI and bring Conduit's existing task back.
+          # Leave Ryve without touching its UI and bring Conduit's existing
+          # task back (no restart, no state cleared).
           - stopApp: network.ryve.app
           - launchApp:
                 appId: ca.psiphon.conduit
                 stopApp: false
           - extendedWaitUntil:
                 visible:
-                    id: "nav-ryve"
+                    id: "settings-title"
                 timeout: 30000
+          - assertVisible:
+                id: "settings-rewards"
+          - assertVisible:
+                id: "nav-ryve"
 # Exactly one branch ran (a tap with no modal fails here).
 - assertTrue: ${output.ryveBranch == "get" || output.ryveBranch == "explainer"}
 # Whichever branch ran, Conduit is in front with no Ryve modal open.
