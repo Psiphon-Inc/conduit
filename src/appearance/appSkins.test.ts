@@ -42,9 +42,42 @@ test("Current keeps original native control and navigation paint roles", () => {
     expect(skin.background).toBe(palette.white);
 });
 
-// F1: nav labels (12px, Lc ≥ 75) over content scrolling beneath the
-// glass. Light worst cases are the darkest filled controls/text that can sit
-// under the nav (unblurred, i.e. stricter than the browser composite).
+/** CIE L*a*b* (D65) of an opaque sRGB colour. */
+function lab(rgb: Rgb): readonly [number, number, number] {
+    const linear = (channel: number) => {
+        const value = channel / 255;
+        return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const [r, g, b] = rgb.map(linear);
+    const f = (t: number) =>
+        t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116;
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+    const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/** CIE76 colour difference ΔE*ab. */
+function deltaE(a: Rgb, b: Rgb): number {
+    const [l1, a1, b1] = lab(a);
+    const [l2, a2, b2] = lab(b);
+    return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
+function contrastRatio(a: Rgb, b: Rgb): number {
+    const y = (rgb: Rgb) => ((lab(rgb)[0] + 16) / 116) ** 3;
+    const [high, low] = [y(a), y(b)].sort((x, z) => z - x);
+    return (high + 0.05) / (low + 0.05);
+}
+
+// 2.6 device review: the nav has no selection pill. The selected tab's icon
+// and label are `active`, the others `idle`. Both labels (12px) keep APCA
+// Lc ≥ 75 on the glass over the darkest content that can scroll beneath it
+// (unblurred, i.e. stricter than the composited blur) and on the opaque
+// surface used with Reduce Transparency / Android < 31 / no blur target.
+// Selected and unselected must read clearly differently: ΔE*ab (CIE76) ≥ 15.
 test.each([
     {
         id: "current" as const,
@@ -52,91 +85,71 @@ test.each([
     },
     { id: "classic-dark" as const, beneath: ["#000000", "#23495A"] },
 ])(
-    "$id bottom-nav labels keep APCA Lc 75 over content beneath",
+    "$id bottom-nav labels keep APCA Lc 75 on glass and opaque surfaces",
     ({ id, beneath }) => {
         const nav = APP_SKINS[id].bottomNav;
         expect(parseColor(nav.idle).alpha).toBe(1);
         expect(parseColor(nav.active).alpha).toBe(1);
-        for (const content of beneath) {
-            const glass = over(nav.surface, parseColor(content).rgb);
-            const pill = over(nav.selected, glass);
-            expect(
-                apcaLc(parseColor(nav.idle).rgb, glass),
-            ).toBeGreaterThanOrEqual(75);
-            expect(
-                apcaLc(parseColor(nav.active).rgb, pill),
-            ).toBeGreaterThanOrEqual(75);
+        const surfaces = [
+            ...beneath.map((content) => ({
+                name: `glass over ${content}`,
+                rgb: over(nav.surface, parseColor(content).rgb),
+            })),
+            { name: "opaque", rgb: parseColor(nav.opaqueSurface).rgb },
+        ];
+        for (const surface of surfaces) {
+            for (const role of ["idle", "active"] as const) {
+                const lc = apcaLc(parseColor(nav[role]).rgb, surface.rgb);
+                expect({ surface: surface.name, role, pass: lc >= 75 }).toEqual(
+                    { surface: surface.name, role, pass: true },
+                );
+            }
         }
     },
 );
 
-test("Classic Light labels use the primary text token; the selected icon is the accent", () => {
-    const nav = APP_SKINS.current.bottomNav;
-    expect(nav.idle).toBe("#1A0F30");
-    expect(nav.active).toBe("#1A0F30");
-    expect(nav.activeIcon).toBe(APP_SKINS.current.accent);
-    expect(parseColor(nav.selected).alpha).toBe(1);
+test.each(["current", "classic-dark"] as const)(
+    "%s selected and unselected nav items are distinguishable without a pill",
+    (id) => {
+        const nav = APP_SKINS[id].bottomNav;
+        expect(nav).not.toHaveProperty("selected");
+        expect(
+            deltaE(parseColor(nav.active).rgb, parseColor(nav.idle).rgb),
+        ).toBeGreaterThanOrEqual(15);
+        // Hover/press stay visible as translucent accent washes on the item.
+        expect(parseColor(nav.hover).alpha).toBe(0.08);
+        expect(parseColor(nav.pressed).alpha).toBe(0.12);
+    },
+);
+
+test("Classic Light selected nav item is the accent purple; unselected a dark grey", () => {
+    const skin = APP_SKINS.current;
+    expect(skin.bottomNav.active).toBe(skin.accent);
+    const [, a, b] = lab(parseColor(skin.bottomNav.idle).rgb);
+    // Grey: near-neutral chroma, unlike the purple.
+    expect(Math.hypot(a, b)).toBeLessThan(6);
 });
 
-/** CIE L* (0–100) of an opaque sRGB colour. */
-function lightness(rgb: Rgb): number {
-    const linear = (channel: number) => {
-        const value = channel / 255;
-        return value <= 0.04045
-            ? value / 12.92
-            : ((value + 0.055) / 1.055) ** 2.4;
-    };
-    const y =
-        0.2126 * linear(rgb[0]) +
-        0.7152 * linear(rgb[1]) +
-        0.0722 * linear(rgb[2]);
-    return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y;
-}
-
-function contrastRatio(a: Rgb, b: Rgb): number {
-    const y = (rgb: Rgb) => ((lightness(rgb) + 16) / 116) ** 3;
-    const [high, low] = [y(a), y(b)].sort((x, z) => z - x);
-    return (high + 0.05) / (low + 0.05);
-}
-
-// F1 review: the selection must stay visible on the translucent glass AND
-// on the opaque path (Android < 31 / no blur target / Reduce Transparency /
-// `prefers-reduced-transparency`). Threshold: the selected pill differs from
-// the surface beneath it by ΔL* ≥ 6, more than the 8% hover wash does; labels
-// keep APCA Lc 75 on both; the selected icon is ≥ 3:1 (non-text) on the pill.
+// The OAT seed is tinted `idle`: non-text contrast ≥ 3:1 on the OAT glass.
 test.each([
-    { id: "current" as const, content: "#FFFFFF" },
-    { id: "classic-dark" as const, content: "#000000" },
-])(
-    "$id selection is visible on glass and opaque nav surfaces",
-    ({ id, content }) => {
-        const nav = APP_SKINS[id].bottomNav;
-        const surfaces = {
-            glass: over(nav.surface, parseColor(content).rgb),
-            opaque: parseColor(nav.opaqueSurface).rgb,
-        };
-        for (const [name, surface] of Object.entries(surfaces)) {
-            const pill = over(nav.selected, surface);
-            const hover = over(nav.hover, surface);
-            const selectionGap = Math.abs(lightness(pill) - lightness(surface));
-            const hoverGap = Math.abs(lightness(hover) - lightness(surface));
-            expect({ name, selectionGap: selectionGap >= 6 }).toEqual({
-                name,
-                selectionGap: true,
-            });
-            expect(hoverGap).toBeLessThan(selectionGap);
-            expect(
-                apcaLc(parseColor(nav.active).rgb, pill),
-            ).toBeGreaterThanOrEqual(75);
-            expect(
-                apcaLc(parseColor(nav.idle).rgb, surface),
-            ).toBeGreaterThanOrEqual(75);
-            expect(
-                contrastRatio(parseColor(nav.activeIcon).rgb, pill),
-            ).toBeGreaterThanOrEqual(3);
-        }
+    {
+        id: "current" as const,
+        beneath: ["#4E3677", "#1A0F30", "#9C81C9", "#F59F86", "#FFFFFF"],
     },
-);
+    { id: "classic-dark" as const, beneath: ["#000000", "#23495A"] },
+])("$id OAT seed keeps 3:1 on its glass", ({ id, beneath }) => {
+    const nav = APP_SKINS[id].bottomNav;
+    for (const surface of [
+        ...beneath.map((content) =>
+            over(nav.oatSurface, parseColor(content).rgb),
+        ),
+        parseColor(nav.opaqueSurface).rgb,
+    ]) {
+        expect(
+            contrastRatio(parseColor(nav.idle).rgb, surface),
+        ).toBeGreaterThanOrEqual(3);
+    }
+});
 
 // F5: the unnamed-station placeholder on the Personal Pairing glass card.
 test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass", () => {

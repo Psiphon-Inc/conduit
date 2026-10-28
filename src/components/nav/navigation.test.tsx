@@ -1,6 +1,7 @@
-import { Animated, Text } from "react-native";
+import { Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
+import { APP_SKINS } from "@/src/appearance/appSkins";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import {
     isNavigationTabRoot,
@@ -54,10 +55,10 @@ test.each([
     expect(isNavigationTabRoot(path)).toBe(root),
 );
 
-test("navigation exposes selected tabs and real OAT action, 48px targets, 200ms selection and instant reduced motion", async () => {
+test("navigation exposes selected tabs and real OAT action, 48px targets, and colour-only selection without a pill", async () => {
     const onSelectTab = jest.fn();
     const onOpenRyve = jest.fn();
-    const timing = jest.spyOn(Animated, "timing");
+    const nav = APP_SKINS.current.bottomNav;
     let renderer!: ReactTestRenderer;
     await act(async () => {
         renderer = create(
@@ -75,6 +76,20 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, 200ms 
                 typeof node.props.onPress === "function",
             { deep: false },
         );
+    const labelColours = () =>
+        renderer.root
+            .findAllByType(Text)
+            .slice(0, 3)
+            .map((text) => text.props.style.color);
+    const iconColours = () =>
+        renderer.root
+            .findAll(
+                (node) =>
+                    node.props.size === 24 &&
+                    typeof node.props.name === "string",
+                { deep: false },
+            )
+            .map((icon) => icon.props.color);
     expect(buttons()).toHaveLength(4);
     expect(buttons()[0].props.accessibilityState.selected).toBe(true);
     expect(buttons()[0].props.style({ pressed: false })[0]).toMatchObject({
@@ -85,25 +100,18 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, 200ms 
         fontFamily: "JuraBold",
         fontSize: 12,
     });
+    // No selection pill: only the selected icon + label take the accent.
+    expect(renderer.root.findAllByProps({ testID: "nav-selection" })).toEqual(
+        [],
+    );
+    expect(labelColours()).toEqual([nav.active, nav.idle, nav.idle]);
+    expect(iconColours()).toEqual([nav.active, nav.idle, nav.idle]);
     await act(async () => {
         buttons()[1].props.onPress();
         buttons()[3].props.onPress();
     });
     expect(onSelectTab).toHaveBeenCalledWith("dashboard");
     expect(onOpenRyve).toHaveBeenCalledTimes(1);
-    const measured = ["nav-home", "nav-dashboard"].map((testID) =>
-        renderer.root.findByProps({ testID }),
-    );
-    await act(async () =>
-        measured[0].props.onLayout({
-            nativeEvent: { layout: { x: 0, y: 0, width: 48, height: 48 } },
-        }),
-    );
-    await act(async () =>
-        measured[1].props.onLayout({
-            nativeEvent: { layout: { x: 63, y: 0, width: 72, height: 48 } },
-        }),
-    );
     await act(async () =>
         renderer.update(
             <FloatingBottomNav
@@ -113,25 +121,14 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, 200ms 
             />,
         ),
     );
-    expect(timing).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ duration: 200, toValue: 55 }),
-    );
-    mockReduced = true;
-    await act(async () =>
-        renderer.update(
-            <FloatingBottomNav
-                activeTab="home"
-                onSelectTab={onSelectTab}
-                onOpenRyve={onOpenRyve}
-            />,
-        ),
-    );
-    expect(timing).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ duration: 0, toValue: -8 }),
-    );
+    expect(buttons()[0].props.accessibilityState.selected).toBe(false);
+    expect(buttons()[1].props.accessibilityState.selected).toBe(true);
+    expect(buttons()[1].props["aria-selected"]).toBe(true);
+    expect(labelColours()).toEqual([nav.idle, nav.active, nav.idle]);
+    expect(iconColours()).toEqual([nav.idle, nav.active, nav.idle]);
+    // Hover/press keep the 8%/12% wash on the item itself.
+    expect(buttons()[1].props.style({ pressed: true })[0]).toMatchObject({
+        backgroundColor: nav.pressed,
+    });
     await act(async () => renderer.unmount());
-    timing.mockRestore();
-    mockReduced = false;
 });

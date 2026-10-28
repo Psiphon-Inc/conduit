@@ -101,11 +101,14 @@ export interface AppSkinTokens {
         readonly surface: string;
         readonly oatSurface: string;
         readonly opaqueSurface: string;
+        /** Unselected tab icon + label (and the OAT seed). */
         readonly idle: string;
+        /**
+         * Selected tab icon + label. There is no selection pill (2.6 device
+         * review): selection is this colour, distinct from `idle` by ΔE ≥ 15,
+         * plus `aria-selected`/`accessibilityState.selected`.
+         */
         readonly active: string;
-        /** Selected tab icon: a second, non-fill selection cue (non-text ≥ 3:1). */
-        readonly activeIcon: string;
-        readonly selected: string;
         readonly hover: string;
         readonly pressed: string;
         readonly focusGap: string;
@@ -283,19 +286,17 @@ export const APP_SKINS: {
         navigationDivider: palette.thinPurple,
         disabledPrimarySurface: "#C8BAE1",
         bottomNav: {
-            // F1: labels are the #1A0F30 primary text token on a glass
-            // dense enough (as Classic Dark's 0.8) that whatever scrolls
-            // beneath keeps them at APCA Lc ≥ 75. The opaque selection pill
-            // keeps the selected label at Lc 78 whatever is beneath and
-            // stands ΔL* ≥ 6 off both the glass and the opaque (reduced
-            // transparency) surface; the selected icon is the accent purple.
-            surface: "rgba(255,255,255,0.8)",
+            // 2.6 device review: no selection pill. The selected tab is the
+            // accent purple, unselected tabs a dark grey (ΔE 38 apart). The
+            // glass is 0.88 white (was 0.8) so the purple label keeps APCA
+            // Lc ≥ 75 whatever scrolls beneath (76.2 over #1A0F30; grey
+            // 76.0); both stay ≥ 75 on the opaque (reduced transparency)
+            // surface.
+            surface: "rgba(255,255,255,0.88)",
             oatSurface: "rgba(255,255,255,0.7)",
             opaqueSurface: "#F0E9F7",
-            idle: "#1A0F30",
-            active: "#1A0F30",
-            activeIcon: "#4E3677",
-            selected: "#D9CCEA",
+            idle: "#45434A",
+            active: "#4E3677",
             hover: "rgba(126,92,184,0.08)",
             pressed: "rgba(126,92,184,0.12)",
             focusGap: palette.white,
@@ -499,10 +500,10 @@ export const APP_SKINS: {
             surface: "rgba(16,22,28,0.8)",
             oatSurface: "rgba(16,22,28,0.7)",
             opaqueSurface: "#182630",
-            idle: "#C4D7DF",
-            active: "#F1F8FC",
-            activeIcon: "#F1F8FC",
-            selected: "rgba(157,188,202,0.16)",
+            // No selection pill: the selected tab is a light accent tint,
+            // unselected tabs a muted light grey (ΔE 18; both Lc ≥ 75).
+            idle: "#D4D4D4",
+            active: "#C0E9FF",
             hover: "rgba(157,188,202,0.08)",
             pressed: "rgba(157,188,202,0.12)",
             focusGap: palette.white,

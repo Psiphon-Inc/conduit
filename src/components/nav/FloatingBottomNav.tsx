@@ -152,14 +152,9 @@ export function FloatingBottomNav({
     const oatRef = React.useRef<View>(null);
     const { t } = useTranslation();
     const { width: viewportWidth } = useWindowDimensions();
-    const reduced = useReducedMotionPreference();
     const [layouts, setLayouts] = React.useState<
         Partial<Record<NavigationTab, LayoutRectangle>>
     >({});
-    const x = React.useRef(new Animated.Value(0)).current;
-    const width = React.useRef(new Animated.Value(0)).current;
-    const measured = React.useRef(false);
-    const selected = layouts[activeTab];
     // Shrink whitespace, never labels or targets. Long translations may wrap
     // and increase the measured footprint rather than overflow a narrow screen.
     const maxItemWidth = Math.max(48, (viewportWidth - 16 - 64 - 16 - 8) / 3);
@@ -175,25 +170,6 @@ export function FloatingBottomNav({
         8,
         Math.min(17, (viewportWidth - 16 - 64 - itemsWidth - 2 * gap) / 2),
     );
-    React.useEffect(() => {
-        if (!selected) return;
-        const duration = reduced || !measured.current ? 0 : 200;
-        measured.current = true;
-        const animation = Animated.parallel([
-            Animated.timing(x, {
-                toValue: selected.x - 8,
-                duration,
-                useNativeDriver: false,
-            }),
-            Animated.timing(width, {
-                toValue: selected.width + 16,
-                duration,
-                useNativeDriver: false,
-            }),
-        ]);
-        animation.start();
-        return () => animation.stop();
-    }, [selected, reduced, x, width]);
     const items = [
         {
             tab: "home",
@@ -246,36 +222,20 @@ export function FloatingBottomNav({
                         alignItems: "center",
                     }}
                 >
-                    {selected && (
-                        <Animated.View
-                            testID="nav-selection"
-                            pointerEvents="none"
-                            style={{
-                                position: "absolute",
-                                left: x,
-                                top: selected.y,
-                                width,
-                                height: selected.height,
-                                borderRadius: 24,
-                                backgroundColor: skin.bottomNav.selected,
-                            }}
-                        />
-                    )}
                     {items.map((item) => {
                         const active = item.tab === activeTab;
+                        // No selection pill (2.6 device review): the selected
+                        // icon and label take the accent colour, the others
+                        // the idle grey; both keep APCA Lc ≥ 75 on the glass.
                         const color = active
                             ? skin.bottomNav.active
-                            : skin.bottomNav.idle;
-                        // Selection never relies on the pill fill alone.
-                        const iconColor = active
-                            ? skin.bottomNav.activeIcon
                             : skin.bottomNav.idle;
                         return (
                             <NavPressable
                                 key={item.tab}
                                 testID={item.testID}
                                 label={item.label}
-                                selected={item.tab === activeTab}
+                                selected={active}
                                 maxWidth={maxItemWidth}
                                 onPress={() => onSelectTab(item.tab)}
                                 onLayout={(event) => {
@@ -298,7 +258,7 @@ export function FloatingBottomNav({
                                 <Icon
                                     name={item.icon}
                                     size={24}
-                                    color={iconColor}
+                                    color={color}
                                 />
                                 <Text
                                     style={{

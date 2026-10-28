@@ -56,6 +56,15 @@ const PRIMARY_TEXT = {
     current: "rgb(26, 15, 48)", // #1A0F30
     "classic-dark": "rgb(241, 248, 252)", // #F1F8FC
 };
+// Nav item paint (`appSkins.ts` `bottomNav.active` / `idle`); no pill.
+const NAV_ACTIVE = {
+    current: "rgb(78, 54, 119)", // #4E3677
+    "classic-dark": "rgb(192, 233, 255)", // #C0E9FF
+};
+const NAV_IDLE = {
+    current: "rgb(69, 67, 74)", // #45434A
+    "classic-dark": "rgb(212, 212, 212)", // #D4D4D4
+};
 // Skin accent (`appSkins.ts` `accent`): the 2px web focus ring colour.
 const SKIN_ACCENT = {
     current: "rgb(78, 54, 119)", // palette.purple #4E3677
@@ -854,8 +863,8 @@ async function audit(browser, screen, width, skin) {
             },
         );
         if (nav) {
-            // Nav labels (selected label on its pill) over the content
-            // beneath the glass, lowest over every scroll position.
+            // Nav labels (selected accent, unselected grey; no pill) over the
+            // content beneath the glass, lowest over every scroll position.
             const navSummary = summarizeApca(navEntries);
             const navFailures = navEntries.filter(
                 (entry) => entry.lc < entry.required,
@@ -1387,7 +1396,7 @@ async function auditModals(browser, width, skin) {
     }
 }
 
-/** Reduce Motion: crossfade without morph; nav selection moves instantly. */
+/** Reduce Motion: crossfade without morph; nav selection is colour only (no pill). */
 async function auditMotion(browser, skin) {
     for (const reduced of [true, false]) {
         const width = 390;
@@ -1435,26 +1444,48 @@ async function auditMotion(browser, skin) {
             );
             await page.keyboard.press("Escape");
             await panel.waitFor({ state: "detached" });
-            // Nav selection: instant with Reduce Motion, slides otherwise.
-            const selection = page
-                .locator('[data-testid="nav-selection"]:visible')
-                .first();
-            const start = await selection.boundingBox();
+            // Nav selection (2.6 device review): no selection pill; the
+            // selected icon + label switch to the accent at once, with or
+            // without Reduce Motion (nothing slides any more).
             await page
                 .locator('[data-testid="nav-dashboard"]:visible')
                 .first()
                 .click();
-            await page.waitForTimeout(40);
-            const mid = await selection.boundingBox();
-            await page.waitForTimeout(500);
-            const end = await selection.boundingBox();
-            const moved = Math.abs(end.x - start.x) > 4;
-            const instant = Math.abs(mid.x - end.x) < 1;
+            await page.waitForFunction(
+                () =>
+                    document
+                        .querySelector('[data-testid="nav-dashboard"]')
+                        ?.getAttribute("aria-selected") === "true",
+                undefined,
+                { timeout: 10000 },
+            );
+            const selection = await page.evaluate(() => {
+                const tab = (id) =>
+                    document.querySelector(`[data-testid="${id}"]`);
+                const label = (id) =>
+                    [...tab(id).querySelectorAll('[dir="auto"]')].at(-1);
+                return {
+                    pills: document.querySelectorAll(
+                        '[data-testid="nav-selection"]',
+                    ).length,
+                    selected: tab("nav-dashboard").getAttribute(
+                        "aria-selected",
+                    ),
+                    active: getComputedStyle(label("nav-dashboard")).color,
+                    idle: getComputedStyle(label("nav-settings")).color,
+                    transition: getComputedStyle(label("nav-dashboard"))
+                        .transitionDuration,
+                };
+            });
             check(
                 { ...base, screen: "nav selection" },
-                reduced ? "nav selection instant" : "nav selection slides",
-                moved && (reduced ? instant : !instant),
-                `start ${start.x} mid ${mid.x} end ${end.x}`,
+                "nav selection: accent label, no pill, instant",
+                selection.pills === 0 &&
+                    selection.selected === "true" &&
+                    selection.active === NAV_ACTIVE[skin] &&
+                    selection.idle === NAV_IDLE[skin] &&
+                    /^0s(, 0s)*$/.test(selection.transition),
+                `pills ${selection.pills}, aria-selected ${selection.selected}, selected ${selection.active}, unselected ${selection.idle}, transition ${selection.transition}`,
             );
         } catch (error) {
             check(base, "motion run", false, error.message.split("\n")[0]);
