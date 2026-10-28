@@ -77,7 +77,14 @@ const PERIODS = {
     "7d": "last 7 days",
     "30d": "last 30 days",
 };
-const report = { matrix: [], labels: [], apca: [], states: [], route: [] };
+const report = {
+    matrix: [],
+    labels: [],
+    apca: [],
+    states: [],
+    route: [],
+    crossfade: null,
+};
 const GATED_TEXT = [
     /who you.?re helping/i,
     /see all countries/i,
@@ -192,6 +199,7 @@ async function open(
         height = 1000,
         skin = "current",
         reduced = true,
+        fakeClock = false,
         params = {},
     },
 ) {
@@ -201,6 +209,9 @@ async function open(
         serviceWorkers: "block",
     });
     const page = await context.newPage();
+    // Installed before load so the app's timers and frames use it; it runs in
+    // real time until a check pauses it.
+    if (fakeClock) await page.clock.install();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(
@@ -582,21 +593,64 @@ try {
     }
 
     // --- Motion: thumb slide + chart crossfade 200ms; Reduce Motion instant --
+    // The crossfade runs on the Playwright fake clock (Animated reads
+    // `Date.now` and steps on `requestAnimationFrame`, both faked), paused
+    // before the tap: frames advance only when the verifier says so, so the
+    // 200ms window cannot be missed under load (: was a wall-clock sample).
     {
-        const { page, context } = await open(browser, { reduced: false });
+        const { page, context } = await open(browser, {
+            reduced: false,
+            fakeClock: true,
+        });
         const transition = await page
             .getByTestId("dash-window-thumb")
             .evaluate((el) => el.style.transition);
         assert.match(transition, /200ms/, "Thumb slides 200ms");
-        await page.getByTestId("dash-window-7d").click();
-        const during = await page.locator('[data-testid="dash-chart"]').count();
-        assert.equal(during, 2, "Outgoing chart crossfades over the new one");
-        await page.waitForTimeout(450);
-        assert.equal(
-            await page.locator('[data-testid="dash-chart"]').count(),
-            1,
-            "Crossfade finishes",
+        const charts = page.locator('[data-testid="dash-chart"]');
+        // React commits on a real-time MessageChannel task, so poll the DOM
+        // in real time; the paused clock keeps the animation where it is.
+        const chartCount = async (expected) => {
+            const deadline = Date.now() + 5000;
+            let count = await charts.count();
+            while (count !== expected && Date.now() < deadline) {
+                await new Promise((resolve) => setTimeout(resolve, 25));
+                count = await charts.count();
+            }
+            return count;
+        };
+        // Opacity of the outgoing layer (the chart under `aria-hidden`).
+        const outgoingOpacity = () =>
+            page.evaluate(() => {
+                const chart = document.querySelector(
+                    '[aria-hidden="true"] [data-testid="dash-chart"]',
+                );
+                if (!chart) return null;
+                let opacity = 1;
+                for (let node = chart; node; node = node.parentElement)
+                    opacity *= Number(getComputedStyle(node).opacity);
+                return opacity;
+            });
+        await page.clock.pauseAt(
+            (await page.evaluate(() => Date.now())) + 1000,
         );
+        await page.getByTestId("dash-window-7d").click();
+        assert.equal(
+            await chartCount(2),
+            2,
+            "Outgoing chart crossfades over the new one",
+        );
+        const start = await outgoingOpacity();
+        assert(start > 0.95, `Outgoing chart starts opaque (${start})`);
+        await page.clock.runFor(100);
+        assert.equal(await chartCount(2), 2, "Both charts mid-crossfade");
+        const middle = await outgoingOpacity();
+        assert(
+            middle > 0.2 && middle < 0.8,
+            `Outgoing chart half faded at 100ms (${middle})`,
+        );
+        await page.clock.runFor(150);
+        assert.equal(await chartCount(1), 1, "Crossfade finishes by 250ms");
+        report.crossfade = { outgoingOpacityAt0ms: start, at100ms: middle };
         await context.close();
         const reduced = await open(browser, { reduced: true });
         assert.equal(
@@ -1066,5 +1120,5 @@ try {
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
 }
 console.log(
-    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks → ${output}`,
+    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,
 );
