@@ -93,6 +93,52 @@ test("Ryve default: hidden behind Reveal QR, revealed on press, hidden again by 
     act(() => renderer.unmount());
 });
 
+test("Reveal QR shows a decorative QR glyph beside the label, in the label colour", () => {
+    const renderer = mount(
+        <RevealableQR
+            data="psiphon://pair/x"
+            size={200}
+            testID="t-qr"
+            appearance={{ controlColor: "#123456", placeholder: "compact" }}
+        />,
+    );
+    const control = reveal(renderer);
+    expect(control.props.testID).toBe("t-qr-reveal");
+    const icon = control.findAll(
+        (node) =>
+            node.props.testID === "t-qr-reveal-icon" &&
+            node.props.accessible === false,
+    )[0];
+    // Hidden from assistive technology on every platform.
+    expect(icon.props).toMatchObject({
+        accessible: false,
+        importantForAccessibility: "no-hide-descendants",
+        accessibilityElementsHidden: true,
+        "aria-hidden": true,
+    });
+    const svg = icon.findAll((node) => node.props.viewBox === "0 0 24 24")[0];
+    expect(svg.props).toMatchObject({ width: 16, height: 16 });
+    const strokes = icon
+        .findAll((node) => typeof node.props.stroke === "string")
+        .map((node) => node.props.stroke);
+    expect(strokes.length).toBeGreaterThan(0);
+    expect(new Set(strokes)).toEqual(new Set(["#123456"]));
+    const label = control
+        .findAllByType(Text)
+        .map((text) => [text.props.children].flat().join(""));
+    expect(label).toEqual([en.REVEAL_QR_I18N.string]);
+    // The glyph sits before the label in one centred row.
+    const row = control.findAll(
+        (node) =>
+            node.props.style?.flexDirection === "row" &&
+            node.findAllByType(Text).length > 0 &&
+            node.findAll((child) => child.props.testID === "t-qr-reveal-icon")
+                .length > 0,
+    )[0];
+    expect(row.props.style).toMatchObject({ alignItems: "center", gap: 8 });
+    act(() => renderer.unmount());
+});
+
 test("initiallyRevealed opens on the code (Ryve openToQr)", () => {
     const renderer = mount(
         <RevealableQR data="ryve://claim" size={180} initiallyRevealed />,

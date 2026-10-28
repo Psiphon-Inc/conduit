@@ -19,6 +19,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import Svg, { Path, Rect } from "react-native-svg";
 
 import {
     useAppAppearance,
@@ -241,18 +242,77 @@ function HiddenCode({
                     focusColor ? focusStyle : null,
                 ]}
             >
-                <Text
-                    style={[
-                        ss.bodyFont,
-                        {
-                            color: controlColor,
-                            fontSize: 14,
-                        },
-                    ]}
+                <View
+                    style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                    }}
                 >
-                    {t("REVEAL_QR_I18N.string")}
-                </Text>
+                    <RevealQRGlyph
+                        color={controlColor}
+                        testID={testID ? `${testID}-reveal-icon` : undefined}
+                    />
+                    <Text
+                        style={[
+                            ss.bodyFont,
+                            {
+                                color: controlColor,
+                                fontSize: 14,
+                            },
+                        ]}
+                    >
+                        {t("REVEAL_QR_I18N.string")}
+                    </Text>
+                </View>
             </Pressable>
+        </View>
+    );
+}
+
+/**
+ * Decorative QR glyph beside the “Reveal QR” label: Lucide `qr-code` on a
+ * 24 viewBox (the Settings icon convention, `settingsIcons.tsx`), drawn at
+ * 16px for the 14px label in the label's colour. Hidden from assistive
+ * technology; the control's name stays the label text.
+ */
+function RevealQRGlyph({
+    color,
+    testID,
+}: {
+    readonly color: string;
+    readonly testID?: string;
+}) {
+    const stroke = {
+        stroke: color,
+        strokeWidth: 2,
+        strokeLinecap: "round" as const,
+        strokeLinejoin: "round" as const,
+        fill: "none",
+    };
+    return (
+        <View
+            testID={testID}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            aria-hidden
+        >
+            <Svg width={16} height={16} viewBox="0 0 24 24" aria-hidden>
+                <Rect {...stroke} x={3} y={3} width={5} height={5} rx={1} />
+                <Rect {...stroke} x={16} y={3} width={5} height={5} rx={1} />
+                <Rect {...stroke} x={3} y={16} width={5} height={5} rx={1} />
+                <Path {...stroke} d="M21 16h-3a2 2 0 0 0-2 2v3" />
+                <Path {...stroke} d="M21 21v.01" />
+                <Path {...stroke} d="M12 7v3a2 2 0 0 1-2 2H7" />
+                <Path {...stroke} d="M3 12h.01" />
+                <Path {...stroke} d="M12 3h.01" />
+                <Path {...stroke} d="M12 16v.01" />
+                <Path {...stroke} d="M16 12h1" />
+                <Path {...stroke} d="M21 12v.01" />
+                <Path {...stroke} d="M12 21v-1" />
+            </Svg>
         </View>
     );
 }
