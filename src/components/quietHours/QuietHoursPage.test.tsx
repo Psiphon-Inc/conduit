@@ -292,8 +292,9 @@ test("turning on (stopped) applies all five fields; On shows SCHEDULE and DURING
         expect(h.native.dispatched).toHaveLength(h.hydration + 1);
         const on = h.native.dispatched.at(-1);
         expect(on).toMatchObject({
-            reducedStartTime: localTimeToUtc("22:00"),
-            reducedEndTime: localTimeToUtc("07:00"),
+            // Default daytime schedule 09:00–17:00 local, stored as UTC.
+            reducedStartTime: localTimeToUtc("09:00"),
+            reducedEndTime: localTimeToUtc("17:00"),
             // Defaults: about half the normal Public peers (2) and speed (2 MB/s).
             reducedMaxClients: 1,
             reducedLimitUpstreamBytesPerSecond: 1_000_000,
@@ -305,7 +306,9 @@ test("turning on (stopped) applies all five fields; On shows SCHEDULE and DURING
             "From",
             "To",
             "During quiet hours",
-            "Personal peers keep their normal limit.",
+            // Truthful to tunnel-core: the Personal peer count is not
+            // reduced, the reduced speed applies to Personal peers too.
+            "Personal peers keep their normal number. The lower speed applies to all peers.",
         ])
             expect(all).toContain(text);
         expect(all).not.toContain(
@@ -314,11 +317,11 @@ test("turning on (stopped) applies all five fields; On shows SCHEDULE and DURING
         // Time rows: buttons announcing label and local value, with a hint.
         const from = timeRow(h.renderer.root, "quiet-hours-from");
         expect(from.props.accessibilityRole).toBe("button");
-        expect(from.props.accessibilityLabel).toBe("From, 22:00");
+        expect(from.props.accessibilityLabel).toBe("From, 09:00");
         expect(from.props.accessibilityHint).toBe("Opens the time picker");
         expect(
             timeRow(h.renderer.root, "quiet-hours-to").props.accessibilityLabel,
-        ).toBe("To, 07:00");
+        ).toBe("To, 17:00");
         expect(slider(h.renderer, "quiet-hours-peers")?.props).toMatchObject({
             layout: "stacked",
             min: 1,
@@ -410,7 +413,7 @@ test("From/To open the picker with the local value and apply the pick as UTC (mi
         );
         await h.settle();
         expect(picker.requests.at(-1)).toEqual({
-            initial: { hours: 22, minutes: 0 },
+            initial: { hours: 9, minutes: 0 },
             is24Hour: true,
         });
         expect(h.native.dispatched).toHaveLength(afterOn + 1);
@@ -422,7 +425,8 @@ test("From/To open the picker with the local value and apply the pick as UTC (mi
                 .accessibilityLabel,
         ).toBe("From, 23:17");
 
-        // Daytime range (start before end) is just as valid.
+        // 23:17–17:00 is overnight; 23:17–23:59 (start before end) is
+        // daytime. Both are valid.
         picker.answers.push({ hours: 23, minutes: 59 });
         await act(async () =>
             pressables(h.renderer.root, "quiet-hours-to")[0].props.onPress(),
@@ -486,9 +490,9 @@ test("a time pick on a running station with peers prompts; Cancel reverts the Fr
         expect(
             timeRow(h.renderer.root, "quiet-hours-from").props
                 .accessibilityLabel,
-        ).toBe("From, 22:00");
+        ).toBe("From, 09:00");
         expect(runtime?.state.desired.reducedStartTime).toBe(
-            localTimeToUtc("22:00"),
+            localTimeToUtc("09:00"),
         );
     } finally {
         await h.dispose();
@@ -574,7 +578,7 @@ test("equal From and To is refused with an inline error and no release", async (
         await act(async () => h.native.status("STOPPED"));
         await turnOn(h);
         const before = h.native.dispatched.length;
-        picker.answers.push({ hours: 7, minutes: 0 });
+        picker.answers.push({ hours: 17, minutes: 0 });
         await act(async () =>
             pressables(h.renderer.root, "quiet-hours-from")[0].props.onPress(),
         );

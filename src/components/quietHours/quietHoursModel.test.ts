@@ -1,4 +1,5 @@
 import {
+    QUIET_HOURS_DEFAULT_LOCAL,
     QUIET_HOURS_OFF,
     quietHoursOnPatch,
     quietHoursPeersPatch,
@@ -60,7 +61,7 @@ describe("time picks", () => {
 
     test("equal local times are refused", () => {
         expect(
-            quietHoursTimePatch(on, "start", "07:00", summer, NEW_YORK_2026),
+            quietHoursTimePatch(on, "start", "17:00", summer, NEW_YORK_2026),
         ).toBe("equal");
     });
 
@@ -139,6 +140,27 @@ describe("speed", () => {
 });
 
 describe("turning on", () => {
+    test("defaults to daytime 09:00–17:00 local, stored as UTC", () => {
+        // Overnight is when bandwidth and power are most available (user
+        // decision 2026-10-27), so the default window is the working day.
+        expect(QUIET_HOURS_DEFAULT_LOCAL).toEqual({
+            start: "09:00",
+            end: "17:00",
+        });
+        const summer = new Date("2026-07-01T16:00:00Z"); // 12:00 EDT
+        const patch = quietHoursOnPatch(base, summer, NEW_YORK_2026);
+        expect(patch.reducedStartTime).toBe("13:00");
+        expect(patch.reducedEndTime).toBe("21:00");
+        expect(utcTimeToLocal("13:00", summer, NEW_YORK_2026)).toBe("09:00");
+        expect(utcTimeToLocal("21:00", summer, NEW_YORK_2026)).toBe("17:00");
+        const berlinWinter: TimeZoneRule = { offsetMinutes: () => 60 };
+        const winter = new Date("2026-01-15T11:00:00Z");
+        expect(quietHoursOnPatch(base, winter, berlinWinter)).toMatchObject({
+            reducedStartTime: "08:00",
+            reducedEndTime: "16:00",
+        });
+    });
+
     test("maxClients 1: one reduced Public peer, schema-valid", () => {
         const single = { ...base, maxClients: 1 };
         expect(quietHoursPeersRange(single)).toEqual({ min: 1, max: 1 });

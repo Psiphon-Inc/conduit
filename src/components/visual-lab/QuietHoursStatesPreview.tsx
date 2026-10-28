@@ -10,7 +10,10 @@ import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { QuietHoursPage } from "@/src/components/quietHours/QuietHoursPage";
-import type { QuietHoursOrigin } from "@/src/components/quietHours/quietHoursModel";
+import {
+    QUIET_HOURS_DEFAULT_LOCAL,
+    type QuietHoursOrigin,
+} from "@/src/components/quietHours/quietHoursModel";
 import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import { useLabTimePicker } from "@/src/components/visual-lab/LabTimePicker";
@@ -33,7 +36,10 @@ import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
 export const QUIET_HOURS_STATES_SCENARIO_ID = "quiet-hours-states";
 
 interface QuietHoursLabParams {
-    /** Stored schedule: none, overnight 22:00–07:00 local, or 09:00–17:00 local. */
+    /**
+     * Stored schedule: none, overnight 22:00–07:00 local, or the default
+     * daytime 09:00–17:00 local (`QUIET_HOURS_DEFAULT_LOCAL`).
+     */
     readonly schedule: "off" | "overnight" | "daytime";
     readonly running: boolean;
     readonly peers: number;
@@ -44,7 +50,7 @@ interface QuietHoursLabParams {
 }
 
 /**
- * `qhState=off|on|overnight|daytime` (on = overnight), `qhStation=on|off`
+ * `qhState=off|on|overnight|daytime` (on = the default daytime schedule), `qhStation=on|off`
  * (default on), `qhPeers=<n>` (default 0), `qhFail=1` (every dispatch fails),
  * `qhInvalid=1` (opens with an invalid draft), `qhFrom=home|settings`,
  * `qhClock=24|12`.
@@ -57,9 +63,9 @@ function readParams(): QuietHoursLabParams {
     const peers = Number(params.get("qhPeers") ?? "0");
     return {
         schedule:
-            state === "on" || state === "overnight"
+            state === "overnight"
                 ? "overnight"
-                : state === "daytime"
+                : state === "on" || state === "daytime"
                   ? "daytime"
                   : "off",
         running: params.get("qhStation") !== "off",
@@ -77,7 +83,7 @@ function createFixtureOwner(params: QuietHoursLabParams) {
         params.schedule === "overnight"
             ? { start: "22:00", end: "07:00" }
             : params.schedule === "daytime"
-              ? { start: "09:00", end: "17:00" }
+              ? QUIET_HOURS_DEFAULT_LOCAL
               : null;
     const base = {
         ...getDefaultInproxyParameters(),

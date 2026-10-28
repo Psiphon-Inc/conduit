@@ -13,6 +13,7 @@ import {
     useQuietHoursClock,
 } from "@/src/components/quietHours/quietHoursClock";
 import {
+    QUIET_HOURS_DEFAULT_LOCAL,
     QUIET_HOURS_OFF,
     type QuietHoursOrigin,
     type QuietHoursTimeField,
@@ -39,7 +40,6 @@ import {
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import {
-    DEFAULT_QUIET_HOURS_LOCAL,
     formatTimeOfDay,
     parseTimeOfDay,
     timeZoneObservesDaylightSaving,
@@ -55,7 +55,9 @@ const HOME_HREF = "/(app)" as Href;
  * helper paragraph. On: SCHEDULE From/To rows opening the system time picker
  * (local time, minute precision, stored as fixed UTC), and DURING QUIET HOURS
  * Public peers / Speed per peer sliders (“Personal peers keep their normal
- * limit.”). Daily only: no Days row. No Save: every restarting edit (switch,
+ * number. The lower speed applies to everyone.”: tunnel-core reduces the
+ * Public peer count only, but the reduced speed applies to Personal peers
+ * too). Daily only: no Days row. No Save: every restarting edit (switch,
  * picked time, slider release) goes through the shared owner, which asks
  * before a restart only when peers are connected; Cancel reverts.
  */
@@ -142,7 +144,7 @@ export function QuietHoursPage({
         const current = field === "start" ? startLocal : endLocal;
         const minutes =
             parseTimeOfDay(current ?? "") ??
-            parseTimeOfDay(DEFAULT_QUIET_HOURS_LOCAL[field]) ??
+            parseTimeOfDay(QUIET_HOURS_DEFAULT_LOCAL[field]) ??
             0;
         pickerOpen.current = true;
         const request = ++pickerRequest.current;

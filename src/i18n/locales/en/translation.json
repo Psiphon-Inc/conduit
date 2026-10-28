@@ -1304,8 +1304,8 @@
         "developer_comment": "Heading above the reduced Public peers and speed sliders (shown in capitals)."
     },
     "QUIET_HOURS_PERSONAL_NOTE_I18N": {
-        "string": "Personal peers keep their normal limit.",
-        "developer_comment": "Note under the Quiet hours sliders: the number of Personal peers is not reduced."
+        "string": "Personal peers keep their normal number. The lower speed applies to all peers.",
+        "developer_comment": "Note under the Quiet hours sliders (Public peers, Speed per peer). During Quiet hours the station keeps allowing its usual number of Personal peers (only the number of Public peers is reduced), but the reduced speed per peer applies to every connected peer, Public and Personal alike. Keep both facts: do not say Personal peers are unaffected."
     },
     "QUIET_HOURS_EQUAL_TIMES_I18N": {
         "string": "From and To can’t be the same time.",

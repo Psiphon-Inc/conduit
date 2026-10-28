@@ -3,13 +3,14 @@
 # station off (stopped edits persist without a restart or consent):
 #   1. Home › This Device › Station settings › Quiet hours row → the Quiet
 #      hours page (“‹ Home”), Off helper shown;
-#   2. switch on → SCHEDULE (default 22:00–07:00 local) and DURING QUIET HOURS;
-#   3. From → system time picker → 21:30 (9:30 PM); To → 06:45 (6:45 AM), via
+#   2. switch on → SCHEDULE (default daytime 09:00–17:00 local) and DURING
+#      QUIET HOURS;
+#   3. From → system time picker → 08:30 (8:30 AM); To → 18:45 (6:45 PM), via
 #      the dialog's keyboard mode (`pick-system-time.yaml`);
 #   4. drags the Public peers slider (reduced range 1–2 at the default
 #      normal cap) and checks its value changed;
 #   5. back to Home: the Quiet hours row shows the local schedule
-#      (“21:30–06:45” or “9:30 PM–6:45 AM”, device 12/24-hour clock);
+#      (“08:30–18:45” or “8:30 AM–6:45 PM”, device 12/24-hour clock);
 #   6. reopens the page, turns Quiet hours off, and Home shows “Off”.
 # The picks stay in the half of the day of the dialog's initial value, so the
 # AM/PM spinner keeps its setting on 12-hour devices.
@@ -79,30 +80,30 @@ tags:
       timeout: 15000
 - assertVisible:
       id: "quiet-hours-from"
-      text: ".*(22:00|10:00.PM).*"
+      text: ".*(09:00|9:00.AM).*"
 - assertVisible:
       id: "quiet-hours-to"
-      text: ".*(07:00|7:00.AM).*"
+      text: ".*(17:00|5:00.PM).*"
 - assertNotVisible:
       text: "Days"
 # --- 3. From/To through the system time picker -------------------------------
-- evalScript: ${output.pickHour24 = "21"; output.pickHour12 = "9"; output.pickAmPm = "PM"; output.pickMinute = "30"}
+- evalScript: ${output.pickHour24 = "8"; output.pickHour12 = "8"; output.pickAmPm = "AM"; output.pickMinute = "30"}
 - tapOn:
       id: "quiet-hours-from"
 - runFlow: ../../subflows/pick-system-time.yaml
 - extendedWaitUntil:
       visible:
           id: "quiet-hours-from"
-          text: ".*(21:30|9:30.PM).*"
+          text: ".*(08:30|8:30.AM).*"
       timeout: 15000
-- evalScript: ${output.pickHour24 = "6"; output.pickHour12 = "6"; output.pickAmPm = "AM"; output.pickMinute = "45"}
+- evalScript: ${output.pickHour24 = "18"; output.pickHour12 = "6"; output.pickAmPm = "PM"; output.pickMinute = "45"}
 - tapOn:
       id: "quiet-hours-to"
 - runFlow: ../../subflows/pick-system-time.yaml
 - extendedWaitUntil:
       visible:
           id: "quiet-hours-to"
-          text: ".*(06:45|6:45.AM).*"
+          text: ".*(18:45|6:45.PM).*"
       timeout: 15000
 # --- 4. Reduced Public peers slider ------------------------------------------
 # Left-margin swipes only: a swipe starting on a slider drags it instead.
@@ -139,7 +140,7 @@ tags:
 - runFlow: ../../subflows/swipe-to-end.yaml
 - assertVisible:
       id: "home-quiet-hours"
-      text: ".*(21:30–06:45|9:30.PM–6:45.AM).*"
+      text: ".*(08:30–18:45|8:30.AM–6:45.PM).*"
 # --- 6. Turn off --------------------------------------------------------------
 - tapOn:
       id: "home-quiet-hours"

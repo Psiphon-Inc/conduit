@@ -16,8 +16,9 @@ import {
 // (`/orb-lab?scenario=quiet-hours-states`) renders the real Android
 // `QuietHoursPage` against an in-memory station (the browser route redirects
 // to Settings: no local station, no fake scheduling). A labelled lab panel
-// stands in for Android's system time dialog. Matrix: off / on (overnight) /
-// daytime / pick / equal / prompt+cancel / failure+retry / invalid, both
+// stands in for Android's system time dialog. Matrix: off / switch on
+// (default daytime 09:00–17:00 local) / stored overnight / daytime / pick /
+// equal / prompt+cancel / failure+retry / invalid, both
 // skins at 320 and 390, plus 12-hour clock and DST-note zones. APCA covers
 // every text element of the page (Lc ≥ 75 below 24px, ≥ 45 at 24+, opaque).
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p5/web)/quiet-hours.
@@ -28,7 +29,10 @@ const report = { apca: [], states: [], geometry: [] };
 
 const TEXT = {
     helper: "At times you choose, your station shares less: fewer peers and a lower speed. It keeps running, so people stay connected.",
-    personal: "Personal peers keep their normal limit.",
+    // Truthful to tunnel-core: Personal peer count unchanged, reduced speed
+    // applies to Personal peers too.
+    personal:
+        "Personal peers keep their normal number. The lower speed applies to all peers.",
     equal: "From and To can’t be the same time.",
     dst: "Your station keeps these times in UTC, so they move by an hour when clocks change for daylight saving.",
     failed: "The change couldn’t be confirmed. Check your station and try again.",
@@ -157,17 +161,43 @@ try {
                 await noOverflow(page, `off-${tag}`, width);
                 await apca(page, `off-${tag}`);
                 await page.screenshot({ path: join(output, `off-${tag}.png`) });
+                // Switch on (zero peers, no prompt): the default daytime
+                // window 09:00–17:00 local and the truthful Personal note.
+                await page.getByRole("switch").click();
+                await page.getByTestId("quiet-hours-schedule").waitFor();
+                await page.waitForTimeout(700);
+                assert.equal(await page.getByRole("switch").isChecked(), true);
+                assert.equal(
+                    await valueOf(page, "from"),
+                    "09:00",
+                    `${tag}: default From`,
+                );
+                assert.equal(
+                    await valueOf(page, "to"),
+                    "17:00",
+                    `${tag}: default To`,
+                );
+                assert(
+                    await visible(page, TEXT.personal),
+                    `${tag}: Personal note`,
+                );
+                await noOverflow(page, `on-default-${tag}`, width);
+                await apca(page, `on-default-${tag}`);
+                await page.screenshot({
+                    path: join(output, `on-default-${tag}.png`),
+                    fullPage: true,
+                });
                 assert.deepEqual(errors, []);
-                report.states.push({ tag, state: "off" });
+                report.states.push({ tag, state: "off/switch-on-default" });
                 await context.close();
             }
 
-            // --- On (overnight 22:00–07:00 local), DST zone ----------------
+            // --- Stored overnight 22:00–07:00 local, DST zone --------------
             {
                 const { context, page, errors } = await open(browser, {
                     skin,
                     width,
-                    qhState: "on",
+                    qhState: "overnight",
                 });
                 assert.equal(await page.getByRole("switch").isChecked(), true);
                 assert.equal(await valueOf(page, "from"), "22:00");
@@ -286,6 +316,8 @@ try {
                 await confirm.click();
                 await confirm.waitFor({ state: "detached" });
                 await page.getByTestId("quiet-hours-schedule").waitFor();
+                assert.equal(await valueOf(page, "from"), "09:00");
+                assert.equal(await valueOf(page, "to"), "17:00");
                 assert.deepEqual(errors, []);
                 report.states.push({ tag, state: "prompt-cancel-confirm" });
                 await context.close();
@@ -380,7 +412,7 @@ try {
     );
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
     console.log(
-        `Quiet hours verified: off/on/overnight/daytime/pick/equal/dismiss/slider/prompt-cancel-confirm/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, DST note only in DST zones, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
+        `Quiet hours verified: off/switch-on default 09:00–17:00/overnight/daytime/pick/equal/dismiss/slider/prompt-cancel-confirm/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, DST note only in DST zones, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
     );
 } finally {
     await browser.close();

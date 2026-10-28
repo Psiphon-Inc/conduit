@@ -187,8 +187,14 @@ Decided before the Quiet hours UI was built; implemented in
   refuses an equal pick inline before releasing, comparing both the local
   times and the UTC values.
 - **Turning Quiet hours off clears all five reduced fields together**
-  (`QUIET_HOURS_OFF`); turning it on sets all five together (default local
-  22:00–07:00, about half the normal Public peers and speed).
+  (`QUIET_HOURS_OFF`); turning it on sets all five together: the default
+  **daytime** schedule 09:00–17:00 local (`QUIET_HOURS_DEFAULT_LOCAL`,
+  `src/components/quietHours/quietHoursModel.ts`; decision:
+  overnight is when bandwidth and power are most available, so the default
+  reduces sharing during the working day) and about half the normal Public
+  peers and speed. `DEFAULT_QUIET_HOURS_LOCAL` in `reducedUsageTime.ts`
+  (22:00–07:00) is no longer the page's default; only its own DST test uses
+  it.
 - **DST / time-zone changes: the stored UTC schedule stays fixed and the app
   shows the shifted local times truthfully.** Nothing re-stores the schedule
   when the zone or daylight saving changes. Every conversion uses the offset
@@ -239,8 +245,8 @@ Pinned AAR tunnel-core `96f782c6f6` (`psiphon-tunnel-core`,
   (`proxyLimits.go:428-464`) substitutes the reduced cap only for common;
   `getPersonalLimitsLocked` (`:466-492`) never reduces personal max clients;
   `tryAcquireClient` (`:510-527`) checks personal slots against
-  `maxPersonalClients` only. So “Personal peers keep their normal limit” is
-  true for the peer count.
+  `maxPersonalClients` only. So the Personal peer **count** is unchanged
+  during Quiet hours.
 - **Reduced up/down rates apply to Public AND Personal peers.**
   `proxyLimits.go:37-39` (“the reduced rates apply to both common and
   personal pairing”); `getPersonalLimitsLocked` (`:480-489`) substitutes the
@@ -248,8 +254,9 @@ Pinned AAR tunnel-core `96f782c6f6` (`psiphon-tunnel-core`,
   (`:577-596`) rethrottles registered common and personal connections at each
   transition. `proxy.go:297-317` gives personal pairing the same normal rates
   as common (`LimitUpstream/DownstreamBytesPerSecond`). The UI's “Speed per
-  peer” under DURING QUIET HOURS therefore slows Personal peers too; the
-  copy “Personal peers keep their normal limit.” refers to their number.
+  peer” under DURING QUIET HOURS therefore slows Personal peers too. The page
+  says both (`QUIET_HOURS_PERSONAL_NOTE_I18N`): “Personal peers keep their
+  normal number. The lower speed applies to all peers.”
 - The window is UTC: `isReducedLocked` (`:494-508`, start inclusive, end
   exclusive, overnight when start > end) on `time.Now().UTC()`, and
   `nextReducedTransitionLocked` (`:646-664`) schedules transitions in UTC.

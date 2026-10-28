@@ -1,6 +1,5 @@
 import { MBToBytes, bytesToMB } from "@/src/common/utils";
 import {
-    DEFAULT_QUIET_HOURS_LOCAL,
     type TimeZoneRule,
     deviceTimeZone,
     localTimeToUtc,
@@ -13,6 +12,17 @@ import type {
 
 /** Where the page was opened from; decides the back row label and fallback. */
 export type QuietHoursOrigin = "home" | "settings";
+
+/**
+ * Local schedule set when Quiet hours is turned on: daytime, 09:00–17:00
+ *. Overnight is when bandwidth and power are most
+ * available, so the default reduces sharing during the working day instead.
+ * Stored as UTC like any picked time (`quietHoursOnPatch`).
+ */
+export const QUIET_HOURS_DEFAULT_LOCAL = {
+    start: "09:00",
+    end: "17:00",
+} as const;
 
 /** Lowest reduced speed offered (decimal MB/s, integer steps). */
 export const QUIET_HOURS_SPEED_MIN_MBPS = 1;
@@ -100,9 +110,10 @@ export function quietHoursPeersPatch(
 }
 
 /**
- * Turning Quiet hours on: the default local schedule (22:00–07:00) stored as
- * UTC, about half the normal Public peers and speed (Figma's values are
- * samples). All five reduced fields are set together.
+ * Turning Quiet hours on: the default daytime local schedule
+ * (`QUIET_HOURS_DEFAULT_LOCAL`, 09:00–17:00) stored as UTC, about half the
+ * normal Public peers and speed (Figma's values are samples). All five
+ * reduced fields are set together.
  */
 export function quietHoursOnPatch(
     values: RuntimeSettingsValues,
@@ -111,10 +122,10 @@ export function quietHoursOnPatch(
 ): Partial<RuntimeSettingsValues> {
     return {
         reducedStartTime:
-            localTimeToUtc(DEFAULT_QUIET_HOURS_LOCAL.start, now, zone) ??
+            localTimeToUtc(QUIET_HOURS_DEFAULT_LOCAL.start, now, zone) ??
             undefined,
         reducedEndTime:
-            localTimeToUtc(DEFAULT_QUIET_HOURS_LOCAL.end, now, zone) ??
+            localTimeToUtc(QUIET_HOURS_DEFAULT_LOCAL.end, now, zone) ??
             undefined,
         ...quietHoursPeersPatch(values, Math.ceil(values.maxClients / 2)),
         ...quietHoursSpeedPatch(
