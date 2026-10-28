@@ -315,6 +315,21 @@ function HomeStatesContent({
         const running = next === "RUNNING";
         client.setQueryData([QUERYKEY_INPROXY_STATUS], next);
         client.setQueryData([QUERYKEY_INPROXY_ACTIVITY_STATS_READY], running);
+        // The fixture's live counts follow the reported state, so the
+        // This Device tiles, the orbs and the Personal Pairing card agree.
+        const personal = running ? Math.min(4, params.peers) : 0;
+        client.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS],
+            running ? params.peers - personal : 0,
+        );
+        client.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS],
+            personal,
+        );
+        client.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_CONNECTED_CLIENTS],
+            running ? params.peers : 0,
+        );
         owner.observe(next);
         owner.observeConnectedPeers(running ? params.peers : null);
         setStatus(next);
