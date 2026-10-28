@@ -301,6 +301,20 @@ Branch with `when: { platform: Android|iOS }`.
   `pickAmPm`, `pickMinute` with `evalScript`. Assert times with regexes that
   accept both clocks and the narrow no-break space, e.g.
   `.*(21:30|9:30.PM).*`.
+- **Slider values: read, then move until they change.** A
+  `swipe: { from: { id: <slider>-track }, direction: RIGHT }` starts at the
+  track's centre, so it moves the thumb by about half a track and may stop
+  short of the next step (a 1–2 range needs more than half). Released thumbs
+  keep their position, so read the value with `copyTextFrom` first, repeat
+  the swipe (bounded) while the value is unchanged, then compare numbers
+  with `assertTrue` (`local/quiet-hours.yaml`).
+- **Leaving another app (Ryve handoff).** After Conduit hands a link to
+  another app, do not rely on system Back to return: the other app may keep
+  the foreground (splash, own back stack). Use `stopApp: <other appId>`
+  (never `clearState` it, never touch its UI), then
+  `launchApp: { appId: ca.psiphon.conduit, stopApp: false }`, which brings
+  Conduit's existing task back without restarting it
+  (`local/ryve-handoff.yaml`).
 - **Reset isolation:** destructive/account flows start from `reset-app`
   (`clearState` + iOS `clearKeychain`).
 
