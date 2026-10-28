@@ -38,12 +38,6 @@ export const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export const MINUTES_PER_DAY = 24 * 60;
 
-/** Local schedule offered when Quiet hours is first turned on. */
-export const DEFAULT_QUIET_HOURS_LOCAL = {
-    start: "22:00",
-    end: "07:00",
-} as const;
-
 /** `HH:MM` → minutes since midnight, or `null` when malformed. */
 export function parseTimeOfDay(value: string): number | null {
     const match = TIME_OF_DAY_PATTERN.exec(value);

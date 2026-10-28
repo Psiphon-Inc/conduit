@@ -192,9 +192,8 @@ Decided before the Quiet hours UI was built; implemented in
   `src/components/quietHours/quietHoursModel.ts`; decision:
   overnight is when bandwidth and power are most available, so the default
   reduces sharing during the working day) and about half the normal Public
-  peers and speed. `DEFAULT_QUIET_HOURS_LOCAL` in `reducedUsageTime.ts`
-  (22:00–07:00) is no longer the page's default; only its own DST test uses
-  it.
+  peers and speed. The default lives only there; `reducedUsageTime.ts` holds
+  no schedule default.
 - **DST / time-zone changes: the stored UTC schedule stays fixed and the app
   shows the shifted local times truthfully.** Nothing re-stores the schedule
   when the zone or daylight saving changes. Every conversion uses the offset

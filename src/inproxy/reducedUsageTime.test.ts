@@ -1,5 +1,4 @@
 import {
-    DEFAULT_QUIET_HOURS_LOCAL,
     type TimeZoneRule,
     deviceTimeZone,
     formatTimeOfDay,
@@ -86,17 +85,15 @@ describe("local ↔ UTC under fixed UTC storage", () => {
     });
 
     test("DST: a stored UTC schedule stays fixed and its local reading moves by an hour", () => {
+        // A user-picked overnight schedule (test fixture, not a default).
+        const OVERNIGHT_LOCAL = { start: "22:00", end: "07:00" } as const;
         const summer = new Date("2026-07-01T16:00:00Z");
         const start = localTimeToUtc(
-            DEFAULT_QUIET_HOURS_LOCAL.start,
+            OVERNIGHT_LOCAL.start,
             summer,
             NEW_YORK_2026,
         );
-        const end = localTimeToUtc(
-            DEFAULT_QUIET_HOURS_LOCAL.end,
-            summer,
-            NEW_YORK_2026,
-        );
+        const end = localTimeToUtc(OVERNIGHT_LOCAL.end, summer, NEW_YORK_2026);
         expect([start, end]).toEqual(["02:00", "11:00"]);
         // Same stored values, read in winter (EST, UTC−5): an hour earlier.
         const winter = new Date("2026-12-01T17:00:00Z");

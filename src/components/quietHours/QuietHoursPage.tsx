@@ -55,7 +55,7 @@ const HOME_HREF = "/(app)" as Href;
  * helper paragraph. On: SCHEDULE From/To rows opening the system time picker
  * (local time, minute precision, stored as fixed UTC), and DURING QUIET HOURS
  * Public peers / Speed per peer sliders (“Personal peers keep their normal
- * number. The lower speed applies to everyone.”: tunnel-core reduces the
+ * number. The lower speed applies to all peers.”: tunnel-core reduces the
  * Public peer count only, but the reduced speed applies to Personal peers
  * too). Daily only: no Days row. No Save: every restarting edit (switch,
  * picked time, slider release) goes through the shared owner, which asks

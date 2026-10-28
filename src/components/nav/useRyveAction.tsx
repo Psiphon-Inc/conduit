@@ -6,8 +6,9 @@ import { useRyveHandoff } from "@/src/components/ryve/useRyveHandoff";
 /**
  * The OAT button and Settings › Rewards share this one action (,
  * option C): first-tap explainer, then a direct handoff to Ryve's
- * Conduits screen with the claim `planRyveClaim` builds (one station, or
- * every eligible station once claim bundles are enabled).
+ * Conduits screen with the claim `planRyveClaim` builds (every eligible
+ * station as a claim bundle by default; one station when the build sets
+ * `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`).
  * Pass the tapped control so the modal morphs out of it.
  */
 export function useRyveAction(): {
