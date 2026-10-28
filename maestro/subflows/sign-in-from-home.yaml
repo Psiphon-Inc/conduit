@@ -9,6 +9,10 @@
 # or the “Sign in to Conduit Cloud” card after a sign-out. `hosted-cta` is
 # disabled while the hosted status loads, so wait for it to enable.
 #
+# Call it from Home or a Settings sub-page (e.g. Personal Pairing): `nav-home`
+# replaces either with the Home root. Not from hosted-setup, which hides the
+# bottom navigation (src/components/nav/navigationPolicy.ts).
+#
 # Done when the E2E fields are gone (the setup screen moved past sign-in;
 # for an account without a subscription it now offers `hosted-purchase`,
 # which flows must NOT tap: dev HCB creates real hosts on purchase).

@@ -2,10 +2,23 @@
 # confirm. Sign-out keeps the device's link record and local
 # pairing ID; only the session ends.
 #
-# Tab roots replace their stack, so the Settings tab always shows the
-# Settings root with the Account row.
+# Callers are usually on a Settings sub-page (Personal Pairing, opened by
+# deep link). Every path other than Home/Dashboard belongs to the Settings
+# tab (src/components/nav/navigationPolicy.ts), and tapping the ACTIVE tab
+# only scrolls to top (src/components/AppBottomNav.tsx); `pairing-back` is
+# `router.back()` to whatever screen preceded the deep link. So go through
+# Home: selecting a different tab replaces the entry with that tab's root,
+# and tapping Home while on Home is a harmless scroll to top.
 appId: ca.psiphon.conduit
 ---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
 - runFlow:
       file: go-to.yaml
       env:

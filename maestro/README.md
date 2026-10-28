@@ -277,6 +277,13 @@ Branch with `when: { platform: Android|iOS }`.
   name."). `wait-for-local-pairing-ready.yaml` names it "E2E Station" through
   the pairing modal's inline field (`alias-trigger` › `alias-input` ›
   `alias-commit`) before waiting for Copy.
+- **Tapping the active tab does not pop to its root.** Every route other than
+  Home and Dashboard (Personal Pairing, Account, Station name, …) belongs to
+  the Settings tab, and tapping the active tab only scrolls to top. From a
+  Settings sub-page, tap `nav-home` then `nav-settings` to reach the Settings
+  root (`sign-out.yaml`); a sub-page's back row is `router.back()`, which after
+  a deep link returns to the previous screen, not Settings. Hosted setup hides
+  the navigation entirely.
 - **Reset isolation:** destructive/account flows start from `reset-app`
   (`clearState` + iOS `clearKeychain`).
 
