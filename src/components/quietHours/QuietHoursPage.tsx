@@ -15,16 +15,21 @@ import {
 import {
     QUIET_HOURS_DEFAULT_LOCAL,
     QUIET_HOURS_OFF,
+    type QuietHoursDraft,
     type QuietHoursOrigin,
     type QuietHoursTimeField,
+    isQuietHoursDraftValid,
     isQuietHoursOn,
-    quietHoursOnPatch,
+    quietHoursDraftOf,
     quietHoursPeersPatch,
     quietHoursPeersRange,
     quietHoursSpeedAdjustable,
     quietHoursSpeedPatch,
     quietHoursSpeedRange,
+    quietHoursSwitchOnDraft,
     quietHoursTimePatch,
+    quietHoursTimesEqual,
+    sameQuietHoursDraft,
     shouldDiscardOnLeave,
 } from "@/src/components/quietHours/quietHoursModel";
 import {
@@ -38,6 +43,7 @@ import {
     SettingsRow,
 } from "@/src/components/settings/SettingsRows";
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
+import { Button } from "@/src/components/ui/Button";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import {
     formatTimeOfDay,
@@ -45,6 +51,7 @@ import {
     timeZoneObservesDaylightSaving,
     utcTimeToLocal,
 } from "@/src/inproxy/reducedUsageTime";
+import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
 import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 
 const HOME_HREF = "/(app)" as Href;
@@ -57,9 +64,18 @@ const HOME_HREF = "/(app)" as Href;
  * Public peers / Speed per peer sliders (“Personal peers keep their normal
  * number. The lower speed applies to all peers.”: tunnel-core reduces the
  * Public peer count only, but the reduced speed applies to Personal peers
- * too). Daily only: no Days row. No Save: every restarting edit (switch,
- * picked time, slider release) goes through the shared owner, which asks
- * before a restart only when peers are connected; Cancel reverts.
+ * too). Daily only: no Days row.
+ *
+ * Stage, then Done: the switch, pickers and
+ * sliders only change a page-local draft of the five reduced fields, shown
+ * at once; nothing reaches the shared owner and no restart prompt appears
+ * while editing. Done (shown while the draft differs from the applied
+ * baseline; enabled while it is valid) releases the whole draft as one owner
+ * patch: the owner asks before a restart only when peers are connected;
+ * Cancel there keeps the draft staged, Confirm applies. Once the baseline
+ * matches the draft, Done hides. Leaving with a staged draft asks “Discard
+ * changes?” (`useQuietHoursLeaveGuard`, wired by the route screen via
+ * `onStagedChange`).
  */
 export function QuietHoursPage({
     from,
@@ -67,6 +83,7 @@ export function QuietHoursPage({
     scrollRef,
     pickTime = openSystemTimePicker,
     clock: clockOverride,
+    onStagedChange,
 }: {
     readonly from: QuietHoursOrigin;
     readonly focused: boolean;
@@ -75,6 +92,11 @@ export function QuietHoursPage({
     readonly pickTime?: QuietHoursTimePicker;
     /** Locale/12-24h override for deterministic lab captures. */
     readonly clock?: QuietHoursClock;
+    /**
+     * Whether leaving would lose staged changes (draft ≠ applied baseline and
+     * no apply in flight); the route screen guards navigation with it.
+     */
+    readonly onStagedChange?: (staged: boolean) => void;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -82,7 +104,6 @@ export function QuietHoursPage({
     const clock = clockOverride ?? deviceClock;
     const { owner, state } = useInproxyRuntimeSettings();
     useRestartConsentPrompt(focused);
-    const [timeError, setTimeError] = React.useState<"equal" | null>(null);
     const pickerOpen = React.useRef(false);
     /** Latest picker request; an older (lost) dialog's late answer is ignored. */
     const pickerRequest = React.useRef(0);
@@ -110,31 +131,57 @@ export function QuietHoursPage({
         };
     }, [owner]);
 
-    const desired = state.desired;
     const baseline = state.baseline;
-    const on = isQuietHoursOn(desired);
+    const applied = quietHoursDraftOf(baseline);
+    // `null`: nothing staged, the page shows the applied baseline.
+    const [draft, setDraft] = React.useState<QuietHoursDraft | null>(null);
+    const shown = draft ?? applied;
+    /** Applied normal limits with the staged Quiet hours on top. */
+    const values: RuntimeSettingsValues = { ...baseline, ...shown };
+    const latest = React.useRef({ baseline, values });
+    latest.current = { baseline, values };
+    const changed = draft !== null && !sameQuietHoursDraft(draft, applied);
+    const on = isQuietHoursOn(values);
     const disabled =
         !state.ready ||
         state.phase === "applying" ||
         state.error === "load-failed";
+    const valid = isQuietHoursDraftValid(shown, baseline);
+    // Inline, as soon as an equal pick is staged (also keeps Done unavailable).
+    const timesEqual = quietHoursTimesEqual(values);
+    const applying = state.phase === "applying";
 
-    // Cancelled/turned-off schedules drop a stale equal-times message.
+    // Applied (or staged back to the baseline): drop the draft, so later
+    // baseline changes show through and Done hides.
     React.useEffect(() => {
-        if (!on) setTimeError(null);
-    }, [on]);
+        if (draft !== null && sameQuietHoursDraft(draft, applied))
+            setDraft(null);
+    });
 
-    const startLocal = desired.reducedStartTime
-        ? utcTimeToLocal(desired.reducedStartTime)
+    const staged = changed && !applying;
+    React.useEffect(() => {
+        onStagedChange?.(staged);
+    }, [onStagedChange, staged]);
+
+    /** Stage on top of the current draft (or the applied baseline). */
+    function stage(patch: QuietHoursDraft) {
+        setDraft((current) => ({
+            ...(current ?? quietHoursDraftOf(latest.current.baseline)),
+            ...patch,
+        }));
+    }
+
+    const startLocal = values.reducedStartTime
+        ? utcTimeToLocal(values.reducedStartTime)
         : null;
-    const endLocal = desired.reducedEndTime
-        ? utcTimeToLocal(desired.reducedEndTime)
+    const endLocal = values.reducedEndTime
+        ? utcTimeToLocal(values.reducedEndTime)
         : null;
 
     function setOn(next: boolean) {
-        setTimeError(null);
-        owner.release(
+        stage(
             next
-                ? quietHoursOnPatch(owner.getSnapshot().desired)
+                ? quietHoursSwitchOnDraft(latest.current.baseline)
                 : QUIET_HOURS_OFF,
         );
     }
@@ -162,28 +209,26 @@ export function QuietHoursPage({
         }
         if (!picked || !mounted.current || request !== pickerRequest.current)
             return;
-        const values = owner.getSnapshot().desired;
-        if (!isQuietHoursOn(values)) return;
+        if (!isQuietHoursOn(latest.current.values)) return;
         const patch = quietHoursTimePatch(
-            values,
             field,
             formatTimeOfDay(picked.hours * 60 + picked.minutes),
         );
-        if (patch === null) return;
-        if (patch === "equal") {
-            setTimeError("equal");
-            return;
-        }
-        setTimeError(null);
-        owner.release(patch);
+        if (patch !== null) stage(patch);
+    }
+
+    /** One owner patch for the whole draft; the owner decides on consent. */
+    function done() {
+        if (!changed || !valid || disabled) return;
+        owner.release(shown);
     }
 
     const fromHome = from === "home";
-    const peersRange = quietHoursPeersRange(desired);
-    const speedRange = quietHoursSpeedRange(desired);
-    const reducedPeers = desired.reducedMaxClients ?? peersRange.max;
+    const peersRange = quietHoursPeersRange(values);
+    const speedRange = quietHoursSpeedRange(values);
+    const reducedPeers = values.reducedMaxClients ?? peersRange.max;
     const reducedSpeed = bytesToMB(
-        desired.reducedLimitUpstreamBytesPerSecond ?? 0,
+        values.reducedLimitUpstreamBytesPerSecond ?? 0,
     );
     const helperStyle = {
         fontFamily: "JuraMedium",
@@ -270,7 +315,7 @@ export function QuietHoursPage({
                                 onPress={() => void chooseTime("end")}
                             />
                         </SettingsGroup>
-                        {timeError ? (
+                        {timesEqual ? (
                             <SettingsCaption
                                 testID="quiet-hours-time-error"
                                 error
@@ -305,14 +350,17 @@ export function QuietHoursPage({
                                 disabled={disabled || peersRange.max <= 1}
                                 scrollRef={scrollRef}
                                 onChange={async (value) => {
-                                    owner.stage(
-                                        quietHoursPeersPatch(desired, value),
+                                    stage(
+                                        quietHoursPeersPatch(
+                                            latest.current.values,
+                                            value,
+                                        ),
                                     );
                                 }}
                                 onCommit={(value) => {
-                                    owner.release(
+                                    stage(
                                         quietHoursPeersPatch(
-                                            owner.getSnapshot().desired,
+                                            latest.current.values,
                                             value,
                                         ),
                                     );
@@ -334,18 +382,21 @@ export function QuietHoursPage({
                                 max={speedRange.max}
                                 disabled={
                                     disabled ||
-                                    !quietHoursSpeedAdjustable(desired)
+                                    !quietHoursSpeedAdjustable(values)
                                 }
                                 scrollRef={scrollRef}
                                 onChange={async (value) => {
-                                    owner.stage(
-                                        quietHoursSpeedPatch(desired, value),
+                                    stage(
+                                        quietHoursSpeedPatch(
+                                            latest.current.values,
+                                            value,
+                                        ),
                                     );
                                 }}
                                 onCommit={(value) => {
-                                    owner.release(
+                                    stage(
                                         quietHoursSpeedPatch(
-                                            owner.getSnapshot().desired,
+                                            latest.current.values,
                                             value,
                                         ),
                                     );
@@ -361,6 +412,15 @@ export function QuietHoursPage({
                     </SettingsGroup>
                 </>
             )}
+            {changed ? (
+                <Button
+                    testID="quiet-hours-done"
+                    label={t("QUIET_HOURS_DONE_I18N.string")}
+                    disabled={!valid || (disabled && !applying)}
+                    loading={applying}
+                    onPress={done}
+                />
+            ) : null}
         </View>
     );
 }

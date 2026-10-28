@@ -28,7 +28,7 @@ export const QUIET_HOURS_DEFAULT_LOCAL = {
 export const QUIET_HOURS_SPEED_MIN_MBPS = 1;
 
 /** All five reduced fields cleared together: Quiet hours off. */
-export const QUIET_HOURS_OFF: Partial<RuntimeSettingsValues> = {
+export const QUIET_HOURS_OFF: QuietHoursDraft = {
     reducedStartTime: undefined,
     reducedEndTime: undefined,
     reducedMaxClients: undefined,
@@ -143,23 +143,128 @@ const FIELD_KEY = {
 } as const;
 
 /**
- * A picked local time for one end of the schedule → the release patch, or
- * `"equal"` when it would equal the other end (locally or once stored as
- * UTC), which the station cannot represent.
+ * A picked local time for one end of the schedule → its UTC patch, or `null`
+ * for an unparsable time. The pick is staged even when it makes both ends
+ * equal; `quietHoursTimesEqual` then shows the inline error and keeps Done
+ * unavailable.
  */
 export function quietHoursTimePatch(
-    values: RuntimeSettingsValues,
     field: QuietHoursTimeField,
     local: string,
     now: Date = new Date(),
     zone: TimeZoneRule = deviceTimeZone,
-): Partial<RuntimeSettingsValues> | "equal" | null {
+): QuietHoursDraft | null {
     const utc = localTimeToUtc(local, now, zone);
     if (utc === null) return null;
-    const otherUtc = values[FIELD_KEY[field === "start" ? "end" : "start"]];
-    const otherLocal = otherUtc ? utcTimeToLocal(otherUtc, now, zone) : null;
-    if (utc === otherUtc || local === otherLocal) return "equal";
     return { [FIELD_KEY[field]]: utc };
+}
+
+/**
+ * Whether an on schedule has equal From and To, either as stored (UTC: the
+ * station cannot represent it) or as shown (local: e.g. a fall-back overlap
+ * where different UTC values read the same).
+ */
+export function quietHoursTimesEqual(
+    values: RuntimeSettingsValues,
+    now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
+): boolean {
+    const { reducedStartTime: start, reducedEndTime: end } = values;
+    if (start === undefined || end === undefined) return false;
+    if (start === end) return true;
+    const startLocal = utcTimeToLocal(start, now, zone);
+    return startLocal !== null && startLocal === utcTimeToLocal(end, now, zone);
+}
+
+/** The five reduced fields: what the Quiet hours page stages and applies. */
+export const QUIET_HOURS_FIELDS = [
+    "reducedStartTime",
+    "reducedEndTime",
+    "reducedMaxClients",
+    "reducedLimitUpstreamBytesPerSecond",
+    "reducedLimitDownstreamBytesPerSecond",
+] as const;
+
+/**
+ * The page's staged Quiet hours: all five reduced fields, applied together
+ * by Done as one owner patch (decision: stage edits, apply
+ * on Done, then the restart prompt).
+ */
+export type QuietHoursDraft = Pick<
+    RuntimeSettingsValues,
+    (typeof QUIET_HOURS_FIELDS)[number]
+>;
+
+/** The Quiet hours part of a settings value (all five keys, maybe undefined). */
+export function quietHoursDraftOf(
+    values: RuntimeSettingsValues,
+): QuietHoursDraft {
+    return {
+        reducedStartTime: values.reducedStartTime,
+        reducedEndTime: values.reducedEndTime,
+        reducedMaxClients: values.reducedMaxClients,
+        reducedLimitUpstreamBytesPerSecond:
+            values.reducedLimitUpstreamBytesPerSecond,
+        reducedLimitDownstreamBytesPerSecond:
+            values.reducedLimitDownstreamBytesPerSecond,
+    };
+}
+
+export function sameQuietHoursDraft(
+    a: QuietHoursDraft,
+    b: QuietHoursDraft,
+): boolean {
+    return QUIET_HOURS_FIELDS.every((key) => a[key] === b[key]);
+}
+
+/**
+ * Whether Done may apply `draft` on top of `values` (the applied normal
+ * limits): all five fields or none, unequal times (`quietHoursTimesEqual`),
+ * reduced Public peers and both reduced rates positive integers within the
+ * normal limits. Mirrors the reduced-usage rules of `InproxyParametersSchema`,
+ * which stays the owner's final check (a rejected release shows the
+ * invalid-draft notice).
+ */
+export function isQuietHoursDraftValid(
+    draft: QuietHoursDraft,
+    values: RuntimeSettingsValues,
+    now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
+): boolean {
+    const set = QUIET_HOURS_FIELDS.filter((key) => draft[key] !== undefined);
+    if (set.length === 0) return true;
+    if (set.length !== QUIET_HOURS_FIELDS.length) return false;
+    const within = (value: number | undefined, max: number) =>
+        value !== undefined &&
+        Number.isInteger(value) &&
+        value >= 1 &&
+        value <= max;
+    return (
+        !quietHoursTimesEqual({ ...values, ...draft }, now, zone) &&
+        within(draft.reducedMaxClients, values.maxClients) &&
+        within(
+            draft.reducedLimitUpstreamBytesPerSecond,
+            values.limitUpstreamBytesPerSecond,
+        ) &&
+        within(
+            draft.reducedLimitDownstreamBytesPerSecond,
+            values.limitDownstreamBytesPerSecond,
+        )
+    );
+}
+
+/**
+ * Turning the switch on in a draft: back to the applied schedule when one is
+ * applied (so off → on is no change), else the defaults (`quietHoursOnPatch`).
+ */
+export function quietHoursSwitchOnDraft(
+    applied: RuntimeSettingsValues,
+    now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
+): QuietHoursDraft {
+    return isQuietHoursOn(applied)
+        ? quietHoursDraftOf(applied)
+        : { ...QUIET_HOURS_OFF, ...quietHoursOnPatch(applied, now, zone) };
 }
 
 /** Leaving the page discards a preview that was never applied (or is invalid). */

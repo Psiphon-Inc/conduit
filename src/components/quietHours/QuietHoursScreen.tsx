@@ -10,6 +10,7 @@ import { useReducedMotion } from "react-native-reanimated";
 
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { QuietHoursPage } from "@/src/components/quietHours/QuietHoursPage";
+import { useQuietHoursLeaveGuard } from "@/src/components/quietHours/quietHoursLeaveGuard";
 import type { QuietHoursOrigin } from "@/src/components/quietHours/quietHoursModel";
 import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
@@ -45,7 +46,8 @@ export function quietHoursScreenOptions(reducedMotion: boolean) {
  * Native `/(app)/quiet-hours` (Android): the Settings sub-page frame with a
  * gesture-handler ScrollView, so the page's sliders can block scrolling while
  * dragging. iOS has no local station, so it returns to Settings rather than
- * offering a schedule it cannot run.
+ * offering a schedule it cannot run. While the page has staged changes,
+ * leaving asks “Discard changes?” (`useQuietHoursLeaveGuard`).
  */
 export function QuietHoursScreen() {
     const { from } = useLocalSearchParams<{ from?: string }>();
@@ -58,6 +60,8 @@ export function QuietHoursScreen() {
     const reducedAtLaunch = useReducedMotion();
     const reducedPreference = useReducedMotionPreference();
     const reducedMotion = reducedAtLaunch || reducedPreference;
+    const [staged, setStaged] = React.useState(false);
+    useQuietHoursLeaveGuard(staged);
     if (Platform.OS === "ios") return <Redirect href={SETTINGS_HREF} />;
     const origin: QuietHoursOrigin = from === "home" ? "home" : "settings";
     return (
@@ -83,6 +87,7 @@ export function QuietHoursScreen() {
                             from={origin}
                             focused={focused}
                             scrollRef={scrollRef}
+                            onStagedChange={setStaged}
                         />
                     </ScrollView>
                 </GestureHandlerRootView>

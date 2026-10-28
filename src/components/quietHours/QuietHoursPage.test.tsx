@@ -243,7 +243,37 @@ async function turnOn(h: Awaited<ReturnType<typeof mountAndroid>>) {
     await h.settle();
 }
 
-test("Off: back row, title, switch and the helper verbatim; no schedule, sliders or Days row", async () => {
+/** The rendered Done Pressable, or undefined while hidden. */
+const doneButton = (renderer: ReactTestRenderer) =>
+    renderer.root.findAll(
+        (node) =>
+            node.props.testID === "quiet-hours-done" &&
+            node.props.accessibilityRole === "button" &&
+            typeof node.props.onPress === "function",
+    )[0];
+
+async function pressDone(h: Awaited<ReturnType<typeof mountAndroid>>) {
+    const done = doneButton(h.renderer);
+    if (!done) throw new Error("Done is hidden");
+    expect(done.props.accessibilityState.disabled).toBe(false);
+    await act(async () => done.props.onPress());
+    await h.settle();
+}
+
+/** Off → on and applied through Done on a stopped station (no consent). */
+async function applySchedule(h: Awaited<ReturnType<typeof mountAndroid>>) {
+    await act(async () => h.native.status("STOPPED"));
+    await turnOn(h);
+    await pressDone(h);
+    expect(doneButton(h.renderer)).toBeUndefined();
+}
+
+const releaseSpy = () => {
+    if (!runtime) throw new Error("runtime probe not mounted");
+    return jest.spyOn(runtime.owner, "release");
+};
+
+test("Off: back row, title, switch and the helper verbatim; no schedule, sliders, Days row or Done", async () => {
     const h = await mountAndroid(
         <QuietHoursPage
             from="home"
@@ -272,34 +302,32 @@ test("Off: back row, title, switch and the helper verbatim; no schedule, sliders
         );
         expect(pressables(h.renderer.root, "quiet-hours-from")).toHaveLength(0);
         expect(slider(h.renderer, "quiet-hours-peers")).toBeUndefined();
+        expect(doneButton(h.renderer)).toBeUndefined();
     } finally {
         await h.dispose();
     }
 });
 
-test("turning on (stopped) applies all five fields; On shows SCHEDULE and DURING QUIET HOURS; off clears all five", async () => {
+test("the switch only stages; Done (stopped) applies all five fields as one release; off is applied by Done too", async () => {
+    const staged: boolean[] = [];
     const h = await mountAndroid(
         <QuietHoursPage
             from="settings"
             focused
             scrollRef={createRef()}
             clock={CLOCK_24}
+            onStagedChange={(value) => staged.push(value)}
         />,
     );
     try {
         await act(async () => h.native.status("STOPPED"));
+        const release = releaseSpy();
         await turnOn(h);
-        expect(h.native.dispatched).toHaveLength(h.hydration + 1);
-        const on = h.native.dispatched.at(-1);
-        expect(on).toMatchObject({
-            // Default daytime schedule 09:00–17:00 local, stored as UTC.
-            reducedStartTime: localTimeToUtc("09:00"),
-            reducedEndTime: localTimeToUtc("17:00"),
-            // Defaults: about half the normal Public peers (2) and speed (2 MB/s).
-            reducedMaxClients: 1,
-            reducedLimitUpstreamBytesPerSecond: 1_000_000,
-            reducedLimitDownstreamBytesPerSecond: 1_000_000,
-        });
+        // Staged: shown at once, nothing released, persisted or dispatched.
+        expect(release).not.toHaveBeenCalled();
+        expect(h.native.dispatched).toHaveLength(h.hydration);
+        expect(runtime?.state).toMatchObject({ phase: "idle", dirty: false });
+        expect(staged.at(-1)).toBe(true);
         const all = texts(h.renderer);
         for (const text of [
             "Schedule",
@@ -327,12 +355,35 @@ test("turning on (stopped) applies all five fields; On shows SCHEDULE and DURING
             min: 1,
             max: 2,
         });
+        expect(doneButton(h.renderer)?.props.accessibilityLabel).toBe("Done");
+
+        await pressDone(h);
+        expect(release).toHaveBeenCalledTimes(1);
+        expect(h.native.dispatched).toHaveLength(h.hydration + 1);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            // Default daytime schedule 09:00–17:00 local, stored as UTC.
+            reducedStartTime: localTimeToUtc("09:00"),
+            reducedEndTime: localTimeToUtc("17:00"),
+            // Defaults: about half the normal Public peers (2) and speed (2 MB/s).
+            reducedMaxClients: 1,
+            reducedLimitUpstreamBytesPerSecond: 1_000_000,
+            reducedLimitDownstreamBytesPerSecond: 1_000_000,
+        });
+        // The applied baseline now matches: Done hides, the page stays.
+        expect(doneButton(h.renderer)).toBeUndefined();
+        expect(staged.at(-1)).toBe(false);
+        expect(quietSwitch(h.renderer)?.props.value).toBe(true);
 
         await act(async () =>
             quietSwitch(h.renderer)?.props.onValueChange(false),
         );
-        await h.settle();
+        expect(h.native.dispatched).toHaveLength(h.hydration + 1);
+        expect(texts(h.renderer)).toContain(
+            translation.QUIET_HOURS_OFF_HELPER_I18N.string,
+        );
+        await pressDone(h);
         const off = h.native.dispatched.at(-1);
+        expect(h.native.dispatched).toHaveLength(h.hydration + 2);
         for (const key of [
             "reducedStartTime",
             "reducedEndTime",
@@ -341,15 +392,131 @@ test("turning on (stopped) applies all five fields; On shows SCHEDULE and DURING
             "reducedLimitDownstreamBytesPerSecond",
         ] as const)
             expect(off?.[key]).toBeUndefined();
-        expect(texts(h.renderer)).toContain(
-            translation.QUIET_HOURS_OFF_HELPER_I18N.string,
-        );
+        expect(release).toHaveBeenCalledTimes(2);
     } finally {
         await h.dispose();
     }
 });
 
-test("the switch asks before restarting only with connected peers; Cancel reverts to Off", async () => {
+test("Done is hidden while unchanged: staging back to the applied values hides it", async () => {
+    const h = await mountAndroid(
+        <QuietHoursPage
+            from="settings"
+            focused
+            scrollRef={createRef()}
+            clock={CLOCK_24}
+        />,
+    );
+    try {
+        await applySchedule(h);
+        const release = releaseSpy();
+        await act(async () =>
+            quietSwitch(h.renderer)?.props.onValueChange(false),
+        );
+        expect(doneButton(h.renderer)).toBeDefined();
+        // Back on: the applied schedule returns, so nothing is staged.
+        await act(async () =>
+            quietSwitch(h.renderer)?.props.onValueChange(true),
+        );
+        expect(doneButton(h.renderer)).toBeUndefined();
+        expect(
+            timeRow(h.renderer.root, "quiet-hours-from").props
+                .accessibilityLabel,
+        ).toBe("From, 09:00");
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-peers")?.props.onCommit(2),
+        );
+        expect(doneButton(h.renderer)).toBeDefined();
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-peers")?.props.onCommit(1),
+        );
+        expect(doneButton(h.renderer)).toBeUndefined();
+        expect(release).not.toHaveBeenCalled();
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("with connected peers, several edits prompt once at Done; Cancel keeps the draft; Confirm applies one patch", async () => {
+    const picker = scriptedPicker();
+    const h = await mountAndroid(
+        <QuietHoursPage
+            from="settings"
+            focused
+            scrollRef={createRef()}
+            clock={CLOCK_24}
+            pickTime={picker.pickTime}
+        />,
+    );
+    try {
+        await act(async () => {
+            h.native.status("RUNNING");
+            h.native.peers(3);
+        });
+        const release = releaseSpy();
+        await turnOn(h);
+        picker.answers.push({ hours: 22, minutes: 15 });
+        await act(async () =>
+            timeRow(h.renderer.root, "quiet-hours-from").props.onPress(),
+        );
+        await h.settle();
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-peers")?.props.onCommit(2),
+        );
+        // Three edits: no prompt, no release.
+        expect(consentShown(h.renderer)).toBe(false);
+        expect(release).not.toHaveBeenCalled();
+        expect(runtime?.state.phase).toBe("idle");
+
+        await pressDone(h);
+        expect(release).toHaveBeenCalledTimes(1);
+        expect(runtime?.state.phase).toBe("confirming");
+        expect(consentShown(h.renderer)).toBe(true);
+        await act(async () =>
+            pressables(
+                h.renderer.root,
+                "runtime-settings-cancel",
+            )[0].props.onPress(),
+        );
+        await h.settle(400);
+        expect(consentShown(h.renderer)).toBe(false);
+        expect(h.native.dispatched).toHaveLength(h.hydration);
+        // Cancel keeps the staged draft on the page; Done is still offered.
+        expect(runtime?.state).toMatchObject({ phase: "idle", dirty: false });
+        expect(quietSwitch(h.renderer)?.props.value).toBe(true);
+        expect(
+            timeRow(h.renderer.root, "quiet-hours-from").props
+                .accessibilityLabel,
+        ).toBe("From, 22:15");
+        expect(slider(h.renderer, "quiet-hours-peers")?.props.stagedValue).toBe(
+            2,
+        );
+        expect(doneButton(h.renderer)).toBeDefined();
+
+        await pressDone(h);
+        expect(consentShown(h.renderer)).toBe(true);
+        await act(async () =>
+            pressables(
+                h.renderer.root,
+                "runtime-settings-confirm",
+            )[0].props.onPress(),
+        );
+        await h.settle(400);
+        expect(release).toHaveBeenCalledTimes(2);
+        expect(h.native.dispatched).toHaveLength(h.hydration + 1);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            reducedStartTime: localTimeToUtc("22:15"),
+            reducedEndTime: localTimeToUtc("17:00"),
+            reducedMaxClients: 2,
+        });
+        expect(consentShown(h.renderer)).toBe(false);
+        expect(doneButton(h.renderer)).toBeUndefined();
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("a running station with zero connected peers applies at Done without a prompt", async () => {
     const h = await mountAndroid(
         <QuietHoursPage
             from="settings"
@@ -361,37 +528,21 @@ test("the switch asks before restarting only with connected peers; Cancel revert
     try {
         await act(async () => {
             h.native.status("RUNNING");
-            h.native.peers(3);
+            h.native.peers(0);
         });
-        await act(async () =>
-            quietSwitch(h.renderer)?.props.onValueChange(true),
-        );
-        expect(runtime?.state.phase).toBe("confirming");
-        expect(consentShown(h.renderer)).toBe(true);
-        await act(async () =>
-            pressables(
-                h.renderer.root,
-                "runtime-settings-cancel",
-            )[0].props.onPress(),
-        );
-        await h.settle(400);
+        await turnOn(h);
         expect(h.native.dispatched).toHaveLength(h.hydration);
-        expect(quietSwitch(h.renderer)?.props.value).toBe(false);
-
-        await act(async () => h.native.peers(0));
-        await act(async () =>
-            quietSwitch(h.renderer)?.props.onValueChange(true),
-        );
+        await pressDone(h);
         expect(consentShown(h.renderer)).toBe(false);
-        await h.settle();
         expect(h.native.dispatched).toHaveLength(h.hydration + 1);
         expect(quietSwitch(h.renderer)?.props.value).toBe(true);
+        expect(doneButton(h.renderer)).toBeUndefined();
     } finally {
         await h.dispose();
     }
 });
 
-test("From/To open the picker with the local value and apply the pick as UTC (minute precision, overnight)", async () => {
+test("From/To open the picker with the local value and stage the pick as UTC (minute precision, overnight)", async () => {
     const picker = scriptedPicker();
     const h = await mountAndroid(
         <QuietHoursPage
@@ -403,8 +554,7 @@ test("From/To open the picker with the local value and apply the pick as UTC (mi
         />,
     );
     try {
-        await act(async () => h.native.status("STOPPED"));
-        await turnOn(h);
+        await applySchedule(h);
         const afterOn = h.native.dispatched.length;
 
         picker.answers.push({ hours: 23, minutes: 17 });
@@ -416,10 +566,7 @@ test("From/To open the picker with the local value and apply the pick as UTC (mi
             initial: { hours: 9, minutes: 0 },
             is24Hour: true,
         });
-        expect(h.native.dispatched).toHaveLength(afterOn + 1);
-        expect(h.native.dispatched.at(-1)?.reducedStartTime).toBe(
-            localTimeToUtc("23:17"),
-        );
+        expect(h.native.dispatched).toHaveLength(afterOn);
         expect(
             timeRow(h.renderer.root, "quiet-hours-from").props
                 .accessibilityLabel,
@@ -432,68 +579,27 @@ test("From/To open the picker with the local value and apply the pick as UTC (mi
             pressables(h.renderer.root, "quiet-hours-to")[0].props.onPress(),
         );
         await h.settle();
-        expect(h.native.dispatched.at(-1)?.reducedEndTime).toBe(
-            localTimeToUtc("23:59"),
-        );
+        expect(picker.requests.at(-1)?.initial).toEqual({
+            hours: 17,
+            minutes: 0,
+        });
 
         // Dismissed picker: nothing changes.
-        const before = h.native.dispatched.length;
         picker.answers.push(null);
         await act(async () =>
             pressables(h.renderer.root, "quiet-hours-to")[0].props.onPress(),
         );
         await h.settle();
-        expect(h.native.dispatched).toHaveLength(before);
-    } finally {
-        await h.dispose();
-    }
-});
+        expect(
+            timeRow(h.renderer.root, "quiet-hours-to").props.accessibilityLabel,
+        ).toBe("To, 23:59");
 
-test("a time pick on a running station with peers prompts; Cancel reverts the From row", async () => {
-    const picker = scriptedPicker();
-    const h = await mountAndroid(
-        <QuietHoursPage
-            from="home"
-            focused
-            scrollRef={createRef()}
-            clock={CLOCK_24}
-            pickTime={picker.pickTime}
-        />,
-    );
-    try {
-        await act(async () => h.native.status("STOPPED"));
-        await turnOn(h);
-        await act(async () => {
-            h.native.status("RUNNING");
-            h.native.peers(3);
+        await pressDone(h);
+        expect(h.native.dispatched).toHaveLength(afterOn + 1);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            reducedStartTime: localTimeToUtc("23:17"),
+            reducedEndTime: localTimeToUtc("23:59"),
         });
-        const before = h.native.dispatched.length;
-        picker.answers.push({ hours: 23, minutes: 17 });
-        await act(async () =>
-            timeRow(h.renderer.root, "quiet-hours-from").props.onPress(),
-        );
-        await h.settle();
-        expect(runtime?.state.phase).toBe("confirming");
-        expect(consentShown(h.renderer)).toBe(true);
-        expect(
-            timeRow(h.renderer.root, "quiet-hours-from").props
-                .accessibilityLabel,
-        ).toBe("From, 23:17");
-        await act(async () =>
-            pressables(
-                h.renderer.root,
-                "runtime-settings-cancel",
-            )[0].props.onPress(),
-        );
-        await h.settle(400);
-        expect(h.native.dispatched).toHaveLength(before);
-        expect(
-            timeRow(h.renderer.root, "quiet-hours-from").props
-                .accessibilityLabel,
-        ).toBe("From, 09:00");
-        expect(runtime?.state.desired.reducedStartTime).toBe(
-            localTimeToUtc("09:00"),
-        );
     } finally {
         await h.dispose();
     }
@@ -550,20 +656,19 @@ test("a lost system dialog never blocks From/To: focus loss or backgrounding fre
         );
         await press();
         expect(requests).toHaveLength(3);
-        // Only the latest dialog's answer applies.
-        const before = h.native.dispatched.length;
+        // Only the latest dialog's answer is staged.
         await act(async () => answer?.({ hours: 21, minutes: 5 }));
         await h.settle();
-        expect(h.native.dispatched).toHaveLength(before + 1);
-        expect(h.native.dispatched.at(-1)?.reducedStartTime).toBe(
-            localTimeToUtc("21:05"),
-        );
+        expect(
+            timeRow(h.renderer.root, "quiet-hours-from").props
+                .accessibilityLabel,
+        ).toBe("From, 21:05");
     } finally {
         await h.dispose();
     }
 });
 
-test("equal From and To is refused with an inline error and no release", async () => {
+test("equal From and To is shown with an inline error and Done disabled until fixed", async () => {
     const picker = scriptedPicker();
     const h = await mountAndroid(
         <QuietHoursPage
@@ -577,16 +682,24 @@ test("equal From and To is refused with an inline error and no release", async (
     try {
         await act(async () => h.native.status("STOPPED"));
         await turnOn(h);
-        const before = h.native.dispatched.length;
+        const release = releaseSpy();
         picker.answers.push({ hours: 17, minutes: 0 });
         await act(async () =>
             pressables(h.renderer.root, "quiet-hours-from")[0].props.onPress(),
         );
         await h.settle();
-        expect(h.native.dispatched).toHaveLength(before);
         expect(texts(h.renderer)).toContain(
             "From and To can’t be the same time.",
         );
+        expect(
+            timeRow(h.renderer.root, "quiet-hours-from").props
+                .accessibilityLabel,
+        ).toBe("From, 17:00");
+        expect(doneButton(h.renderer)?.props.accessibilityState.disabled).toBe(
+            true,
+        );
+        await act(async () => doneButton(h.renderer)?.props.onPress());
+        expect(release).not.toHaveBeenCalled();
         expect(runtime?.state.error).toBeNull();
         // A valid pick clears it.
         picker.answers.push({ hours: 21, minutes: 30 });
@@ -597,13 +710,17 @@ test("equal From and To is refused with an inline error and no release", async (
         expect(texts(h.renderer)).not.toContain(
             "From and To can’t be the same time.",
         );
-        expect(h.native.dispatched).toHaveLength(before + 1);
+        await pressDone(h);
+        expect(release).toHaveBeenCalledTimes(1);
+        expect(h.native.dispatched.at(-1)?.reducedStartTime).toBe(
+            localTimeToUtc("21:30"),
+        );
     } finally {
         await h.dispose();
     }
 });
 
-test("slider release applies reduced Public peers / one speed for both directions, within normal limits", async () => {
+test("sliders stage reduced Public peers / one speed for both directions, within normal limits; Done applies them", async () => {
     const h = await mountAndroid(
         <QuietHoursPage
             from="home"
@@ -628,16 +745,27 @@ test("slider release applies reduced Public peers / one speed for both direction
             max: 6,
             stagedValue: 3,
         });
+        const before = h.native.dispatched.length;
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-peers")?.props.onChange(4),
+        );
+        expect(slider(h.renderer, "quiet-hours-peers")?.props.stagedValue).toBe(
+            4,
+        );
         await act(async () =>
             slider(h.renderer, "quiet-hours-peers")?.props.onCommit(5),
         );
-        await h.settle();
-        expect(h.native.dispatched.at(-1)?.reducedMaxClients).toBe(5);
         await act(async () =>
             slider(h.renderer, "quiet-hours-speed")?.props.onCommit(99),
         );
-        await h.settle();
+        expect(slider(h.renderer, "quiet-hours-speed")?.props.stagedValue).toBe(
+            6,
+        );
+        expect(h.native.dispatched).toHaveLength(before);
+        await pressDone(h);
+        expect(h.native.dispatched).toHaveLength(before + 1);
         expect(h.native.dispatched.at(-1)).toMatchObject({
+            reducedMaxClients: 5,
             reducedLimitUpstreamBytesPerSecond: 6_000_000,
             reducedLimitDownstreamBytesPerSecond: 6_000_000,
         });
@@ -659,6 +787,7 @@ test("an apply failure is shown with Try again, which re-releases", async () => 
         await act(async () => h.native.status("STOPPED"));
         h.native.failDispatch(true);
         await turnOn(h);
+        await pressDone(h);
         expect(runtime?.state.error).toBe("selection-failed");
         expect(texts(h.renderer)).toContain(
             translation.HOME_SETTINGS_APPLY_FAILED_I18N.string,
@@ -678,7 +807,7 @@ test("an apply failure is shown with Try again, which re-releases", async () => 
     }
 });
 
-test("leaving the page discards an unapplied preview", async () => {
+test("leaving the page discards an unapplied owner preview", async () => {
     let hide: () => void = () => {};
     function Host() {
         const [shown, setShown] = useState(true);
@@ -701,6 +830,44 @@ test("leaving the page discards an unapplied preview", async () => {
         await act(async () => hide());
         expect(runtime?.state).toMatchObject({ dirty: false, phase: "idle" });
         expect(h.native.dispatched).toHaveLength(h.hydration);
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("Home's Quiet hours row shows the applied schedule, never the page's draft", async () => {
+    const h = await mountAndroid(
+        <>
+            <ThisDeviceSection
+                expanded
+                onToggle={() => {}}
+                focused
+                onOpenQuietHours={() => {}}
+                scrollRef={createRef()}
+                initialSettingsOpen
+            />
+            <QuietHoursPage
+                from="home"
+                focused
+                scrollRef={createRef()}
+                clock={CLOCK_24}
+            />
+        </>,
+    );
+    const summary = () =>
+        h.renderer.root.find(
+            (node) =>
+                node.props.testID === "home-quiet-hours-value" &&
+                node.type === Text,
+        ).props.children;
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        expect(summary()).toBe("Off");
+        await turnOn(h);
+        expect(quietSwitch(h.renderer)?.props.value).toBe(true);
+        expect(summary()).toBe("Off");
+        await pressDone(h);
+        expect(summary()).not.toBe("Off");
     } finally {
         await h.dispose();
     }

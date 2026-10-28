@@ -1,13 +1,19 @@
 import {
     QUIET_HOURS_DEFAULT_LOCAL,
+    QUIET_HOURS_FIELDS,
     QUIET_HOURS_OFF,
+    isQuietHoursDraftValid,
+    quietHoursDraftOf,
     quietHoursOnPatch,
     quietHoursPeersPatch,
     quietHoursPeersRange,
     quietHoursSpeedAdjustable,
     quietHoursSpeedPatch,
     quietHoursSpeedRange,
+    quietHoursSwitchOnDraft,
     quietHoursTimePatch,
+    quietHoursTimesEqual,
+    sameQuietHoursDraft,
 } from "@/src/components/quietHours/quietHoursModel";
 import {
     type TimeZoneRule,
@@ -48,36 +54,65 @@ describe("time picks", () => {
         ...base,
         ...quietHoursOnPatch(base, summer, NEW_YORK_2026),
     } as RuntimeSettingsValues;
+    const pick = (
+        values: RuntimeSettingsValues,
+        field: "start" | "end",
+        local: string,
+        now: Date,
+    ) => ({
+        ...values,
+        ...quietHoursTimePatch(field, local, now, NEW_YORK_2026),
+    });
 
-    test("a distinct pick becomes a UTC patch for that end only", () => {
+    test("a pick becomes a UTC patch for that end only", () => {
         expect(
-            quietHoursTimePatch(on, "start", "23:17", summer, NEW_YORK_2026),
+            quietHoursTimePatch("start", "23:17", summer, NEW_YORK_2026),
         ).toEqual({ reducedStartTime: "03:17" });
         expect(
-            quietHoursTimePatch(on, "end", "06:45", summer, NEW_YORK_2026),
+            quietHoursTimePatch("end", "06:45", summer, NEW_YORK_2026),
         ).toEqual({ reducedEndTime: "10:45" });
-        expect(quietHoursTimePatch(on, "end", "bad", summer)).toBeNull();
-    });
-
-    test("equal local times are refused", () => {
+        expect(quietHoursTimePatch("end", "bad", summer)).toBeNull();
         expect(
-            quietHoursTimePatch(on, "start", "17:00", summer, NEW_YORK_2026),
-        ).toBe("equal");
+            quietHoursTimesEqual(
+                pick(on, "start", "23:17", summer),
+                summer,
+                NEW_YORK_2026,
+            ),
+        ).toBe(false);
     });
 
-    test("DST: local-equal but UTC-different (fall-back overlap) is refused", () => {
+    test("equal local times are staged but flagged, and the draft is invalid", () => {
+        const equal = pick(on, "start", "17:00", summer);
+        expect(equal.reducedStartTime).toBe(equal.reducedEndTime);
+        expect(quietHoursTimesEqual(equal, summer, NEW_YORK_2026)).toBe(true);
+        expect(
+            isQuietHoursDraftValid(
+                quietHoursDraftOf(equal),
+                base,
+                summer,
+                NEW_YORK_2026,
+            ),
+        ).toBe(false);
+        expect(quietHoursTimesEqual(base)).toBe(false); // off: never equal
+    });
+
+    test("DST: local-equal but UTC-different (fall-back overlap) is flagged", () => {
         // Sunday 1 Nov 2026 00:00 EDT. 01:30 happens twice: 05:30Z (EDT) and
         // 06:30Z (EST). The stored end 06:30Z reads 01:30; picking 01:30 as
         // the start stores its first occurrence, 05:30Z — different UTC values,
         // but the page would show “01:30–01:30”.
         const now = new Date("2026-11-01T04:00:00Z");
-        const values = { ...on, reducedEndTime: "06:30" };
-        expect(
-            quietHoursTimePatch(values, "start", "01:30", now, NEW_YORK_2026),
-        ).toBe("equal");
+        const values = pick(
+            { ...on, reducedEndTime: "06:30" },
+            "start",
+            "01:30",
+            now,
+        );
+        expect(values.reducedStartTime).toBe("05:30");
+        expect(quietHoursTimesEqual(values, now, NEW_YORK_2026)).toBe(true);
     });
 
-    test("DST: UTC-equal but local-different is refused (the station can't represent it)", () => {
+    test("DST: UTC-equal but local-different is flagged (the station can't represent it)", () => {
         // Saturday 31 Oct 2026 22:30 EDT: the stored start 03:00Z next occurs
         // tonight and reads 23:00 (EDT); the next local 22:00 is Sunday
         // evening (EST), which is also 03:00Z.
@@ -86,8 +121,77 @@ describe("time picks", () => {
         expect(utcTimeToLocal("03:00", now, NEW_YORK_2026)).toBe("23:00");
         expect(localTimeToUtc("22:00", now, NEW_YORK_2026)).toBe("03:00");
         expect(
-            quietHoursTimePatch(values, "end", "22:00", now, NEW_YORK_2026),
-        ).toBe("equal");
+            quietHoursTimesEqual(
+                pick(values, "end", "22:00", now),
+                now,
+                NEW_YORK_2026,
+            ),
+        ).toBe(true);
+    });
+});
+
+describe("staged draft", () => {
+    const summer = new Date("2026-07-01T16:00:00Z");
+    const normal = {
+        ...base,
+        maxClients: 8,
+        limitUpstreamBytesPerSecond: 6_000_000,
+        limitDownstreamBytesPerSecond: 4_000_000,
+    };
+    const on = quietHoursSwitchOnDraft(normal, summer, NEW_YORK_2026);
+
+    test("the draft is exactly the five reduced fields", () => {
+        expect(Object.keys(quietHoursDraftOf(normal)).sort()).toEqual(
+            [...QUIET_HOURS_FIELDS].sort(),
+        );
+        expect(Object.keys(on).sort()).toEqual([...QUIET_HOURS_FIELDS].sort());
+        expect(
+            sameQuietHoursDraft(quietHoursDraftOf(normal), QUIET_HOURS_OFF),
+        ).toBe(true);
+        expect(sameQuietHoursDraft(on, QUIET_HOURS_OFF)).toBe(false);
+    });
+
+    test("switching on restores an applied schedule, else the defaults", () => {
+        expect(on).toEqual({
+            ...QUIET_HOURS_OFF,
+            ...quietHoursOnPatch(normal, summer, NEW_YORK_2026),
+        });
+        const applied = {
+            ...normal,
+            reducedStartTime: "02:00",
+            reducedEndTime: "11:00",
+            reducedMaxClients: 3,
+            reducedLimitUpstreamBytesPerSecond: 2_000_000,
+            reducedLimitDownstreamBytesPerSecond: 2_000_000,
+        };
+        expect(quietHoursSwitchOnDraft(applied)).toEqual(
+            quietHoursDraftOf(applied),
+        );
+    });
+
+    test("validity mirrors the schema's reduced-usage rules", () => {
+        const valid = (draft: Parameters<typeof isQuietHoursDraftValid>[0]) =>
+            isQuietHoursDraftValid(draft, normal, summer, NEW_YORK_2026);
+        expect(valid(QUIET_HOURS_OFF)).toBe(true);
+        expect(valid(on)).toBe(true);
+        expect(schemaValid(normal, on)).toBe(true);
+        // Not all five.
+        expect(valid({ ...on, reducedMaxClients: undefined })).toBe(false);
+        // Above the normal limits (each direction separately).
+        expect(valid({ ...on, reducedMaxClients: 9 })).toBe(false);
+        expect(
+            valid({ ...on, reducedLimitDownstreamBytesPerSecond: 5_000_000 }),
+        ).toBe(false);
+        expect(
+            schemaValid(normal, {
+                ...on,
+                reducedLimitDownstreamBytesPerSecond: 5_000_000,
+            }),
+        ).toBe(false);
+        // Equal times.
+        expect(valid({ ...on, reducedEndTime: on.reducedStartTime })).toBe(
+            false,
+        );
     });
 });
 
