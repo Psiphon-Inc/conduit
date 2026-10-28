@@ -486,6 +486,17 @@ export class InproxyRuntimeSettings {
             }
         } catch {
             // Do not expose raw native/storage errors: they may contain private identity.
+            //
+            // Queued edits behind a failing edit (finding, intended): every
+            // `release()` bumps `version`, so when `current()` holds no newer
+            // edit can be pending and `selectionFailed()` (which clears
+            // `pending`) drops nothing. When a newer edit *is* queued, this
+            // older failure is deliberately not surfaced: the newer edit carries
+            // the cumulative desired values, runs next from `finally`, and its
+            // own outcome is reported. Limitation: if that newer edit is then
+            // cancelled at its confirmation, the older failure stays unreported
+            // and storage/native may already hold the older values (no rollback;
+            // see README "Runtime settings and restart consent").
             if (current()) this.selectionFailed();
         } finally {
             this.active = null;

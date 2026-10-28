@@ -358,6 +358,48 @@ it("surfaces dispatch failure as retryable, preserving persisted vs dispatched d
     expect(h.persisted).toHaveLength(2);
 });
 
+it("drain(): a newer edit queued behind a failing edit is not dropped; it supersedes the older failure", async () => {
+    const h = harness("STOPPED");
+    const dispatch = deferred();
+    h.delayDispatch(dispatch.promise);
+    expect(h.owner.release({ maxClients: 3 })).toBe("queued");
+    await flush();
+    // Edit A is dispatching; edit B queues behind it.
+    expect(h.owner.release({ maxClients: 4 })).toBe("queued");
+    h.delayDispatch(Promise.resolve());
+    dispatch.reject(new Error("native dispatch failed"));
+    await flush();
+    // A failed, but B (cumulative desired values) ran and its outcome is the
+    // one reported: no selection-failed error and the queued edit is kept.
+    expect(h.dispatched.map((p) => p.maxClients)).toEqual([3, 4]);
+    expect(h.owner.getSnapshot()).toMatchObject({
+        phase: "dispatched",
+        error: null,
+        baseline: { maxClients: 4 },
+        dispatched: { maxClients: 4 },
+    });
+});
+
+it("drain(): a failing edit is reported only while it is the latest committed edit", async () => {
+    const h = harness("STOPPED");
+    const dispatch = deferred();
+    h.delayDispatch(dispatch.promise);
+    h.owner.release({ maxClients: 3 });
+    await flush();
+    dispatch.reject(new Error("native dispatch failed"));
+    await flush();
+    // Nothing was queued behind A, so selectionFailed() clears no other edit.
+    expect(h.owner.getSnapshot()).toMatchObject({
+        phase: "failed",
+        error: "selection-failed",
+    });
+    h.delayDispatch(Promise.resolve());
+    expect(h.owner.release()).toBe("queued");
+    await flush();
+    expect(h.dispatched.map((p) => p.maxClients)).toEqual([3, 3]);
+    expect(h.owner.getSnapshot().error).toBeNull();
+});
+
 it("native restart failure wins over late dispatch completion and can be retried", async () => {
     const h = harness();
     const blocked = deferred();

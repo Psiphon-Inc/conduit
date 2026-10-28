@@ -31,6 +31,12 @@ interface PendingRequest {
  * succeeds after the deadline reconciles to LIVE. A pending request may be
  * reversed once (one more toggle). No start/stop confirmation; Cloud is never
  * involved.
+ *
+ * Limitation: native cannot cancel an in-flight stop. `toggleInProxy` is a
+ * plain toggle, so reversing a pending stop sends another stop while the
+ * service still reports running, or a start once it has stopped. The display
+ * converges on the native status or rolls back at the deadline backstop
+ * (`src/inproxy/README.md`, “Start/restart failure signal”).
  */
 export function useOptimisticStationSwitch({
     status,

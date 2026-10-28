@@ -683,6 +683,7 @@ it("shares the runtime owner, gates confirmation, persists before dispatch and s
 async function mountRuntimeProvider(
     module: ConduitModuleAPI,
     platform: "ios" | "android" = "android",
+    seedQueryClient: (queryClient: QueryClient) => void = () => {},
 ) {
     const previousPlatform = Platform.OS;
     Object.defineProperty(Platform, "OS", {
@@ -705,6 +706,7 @@ async function mountRuntimeProvider(
         [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
         "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
     );
+    seedQueryClient(queryClient);
     let context: ReturnType<typeof useInproxyContext> | undefined;
     let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
     let renderer: ReturnType<typeof create> | undefined;
@@ -1199,6 +1201,36 @@ it("publishes native start/restart failures as sequenced reports for optimistic 
             h.queryClient.getQueryData(INPROXY_LAST_FAILURE_QUERY_KEY),
         ).toEqual({ action: "inProxyRestartFailed", sequence: 2 });
         expect(h.owner.getSnapshot().error).toBe("restart-failed");
+    } finally {
+        await h.dispose();
+        await AsyncStorage.clear();
+    }
+});
+
+it("continues the failure sequence from the query cache after a provider remount", async () => {
+    await AsyncStorage.clear();
+    const native = recordingNativeDispatch();
+    // A previous provider instance on the same QueryClient already published
+    // sequence 7; a consumer may hold 7 as its request baseline.
+    const h = await mountRuntimeProvider(
+        native.nativeModule,
+        "android",
+        (queryClient) =>
+            queryClient.setQueryData(INPROXY_LAST_FAILURE_QUERY_KEY, {
+                action: "inProxyRestartFailed",
+                sequence: 7,
+            }),
+    );
+    try {
+        await act(async () => {
+            native.emit({
+                type: "proxyError",
+                data: { action: "inProxyStartFailed" },
+            });
+        });
+        expect(
+            h.queryClient.getQueryData(INPROXY_LAST_FAILURE_QUERY_KEY),
+        ).toEqual({ action: "inProxyStartFailed", sequence: 8 });
     } finally {
         await h.dispose();
         await AsyncStorage.clear();

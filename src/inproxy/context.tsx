@@ -408,12 +408,20 @@ export function InproxyProvider({
             inproxyError.action === "inProxyRestartFailed"
         ) {
             // Typed, sequenced signal so Home can roll back an optimistic start
-            // immediately instead of waiting for its deadline backstop.
+            // immediately instead of waiting for its deadline backstop. The
+            // sequence continues from the cached report, so a remounted
+            // provider (same QueryClient) never publishes a sequence at or
+            // below one a consumer already recorded as its request baseline.
+            const cached = queryClient.getQueryData<InproxyFailureReport>(
+                INPROXY_LAST_FAILURE_QUERY_KEY,
+            );
+            failureSequenceRef.current =
+                Math.max(failureSequenceRef.current, cached?.sequence ?? 0) + 1;
             queryClient.setQueryData<InproxyFailureReport>(
                 INPROXY_LAST_FAILURE_QUERY_KEY,
                 {
                     action: inproxyError.action,
-                    sequence: ++failureSequenceRef.current,
+                    sequence: failureSequenceRef.current,
                 },
             );
         }
