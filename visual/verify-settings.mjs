@@ -47,6 +47,7 @@ async function apca(page, rootSelector, label) {
             `${label}: APCA Lc ${entry.lc} < ${entry.required} for “${entry.text}” ${entry.color} on ${entry.background}`,
         );
     }
+    return entries;
 }
 
 async function newPage(browser, { width, skin, height = 844 }) {
@@ -178,15 +179,34 @@ try {
             await page.screenshot({
                 path: join(output, `settings-${tag}.png`),
             });
-            await page.getByTestId("settings-version").scrollIntoViewIfNeeded();
+            // Scroll the Settings scroll owner to its end so the Legal rows
+            // sit clear of the nav (nav-occluded text is skipped).
+            await page.getByTestId("settings-version").evaluate((element) => {
+                for (let node = element; node; node = node.parentElement) {
+                    const { overflowY } = getComputedStyle(node);
+                    if (
+                        ["auto", "scroll"].includes(overflowY) &&
+                        node.scrollHeight > node.clientHeight
+                    ) {
+                        node.scrollTop = node.scrollHeight;
+                        return;
+                    }
+                }
+            });
+            await page.waitForTimeout(150);
             await page.screenshot({
                 path: join(output, `settings-bottom-${tag}.png`),
             });
-            await apca(
+            const legal = await apca(
                 page,
                 '[data-testid="settings-legal"]',
                 `legal-scrolled-${tag}`,
             );
+            for (const text of ["Privacy Policy", "Terms of Use"])
+                assert(
+                    legal.some((entry) => entry.text === text),
+                    `${tag}: “${text}” measured at the end of Settings`,
+                );
             assert.deepEqual(errors, [], `${tag}: no page errors`);
             await context.close();
         }
