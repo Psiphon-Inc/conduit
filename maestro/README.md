@@ -25,7 +25,8 @@ maestro/
     wait-for-local-pairing-ready, swipe-to-end,
     sign-in-from-home, sign-out, open-personal-pairing,
     read-pairing-preview, reset-pairing-link,
-    fresh-install-local-pairing, assert-no-identity-choice
+    fresh-install-local-pairing, assert-no-identity-choice,
+    reveal-pairing-qr
 ```
 
 Subflows are composed with `runFlow` and never run on their own.
@@ -200,6 +201,11 @@ accounts), `android`.
   characters encoding the first ID characters, stored in `output.*` by
   `read-pairing-preview.yaml` and compared with `assertTrue` or a text
   selector. Never copy, print or assert the full link or ID.
+- **Mark links used by QR reveal, not Copy.** On Android 13+ a Copy shows a
+  clipboard preview chip that can take the next tap and open the system
+  clipboard editor, which fails the flow and puts the full link in screenshots.
+  `reveal-pairing-qr.yaml` reveals the page's QR (which also marks the link
+  used) and hides it again straight away.
 - **What they cover.** `p4s-identity-reset`: fresh account keeps the local link
   (row 1), signed-in reset rolls it, a signed-out reset is pushed with
   `replace` on sign-in to the same account with no Choice (row 2), and a second

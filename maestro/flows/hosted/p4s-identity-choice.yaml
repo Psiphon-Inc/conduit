@@ -35,16 +35,12 @@ tags:
 - assertTrue: ${output.pairingPreview == output.la}
 - runFlow: ../../subflows/sign-out.yaml
 
-# b. Install B: local Lb != La, marked used by Copy on the page.
+# b. Install B: local Lb != La, marked used by revealing its QR on the page
+#    (not Copy: see reveal-pairing-qr.yaml).
 - runFlow: ../../subflows/fresh-install-local-pairing.yaml
 - evalScript: ${output.lb = output.pairingPreview}
 - assertTrue: ${output.lb != output.la}
-- tapOn:
-      id: "pairing-page-copy"
-- extendedWaitUntil:
-      visible:
-          text: "Pairing link copied"
-      timeout: 10000
+- runFlow: ../../subflows/reveal-pairing-qr.yaml
 
 # c. Sign in to E: reserve(Lb) gets 409 with La, nothing links this device to
 #    E and Lb is used → the Choice (row 5). Keep is offered (HCB has
@@ -105,16 +101,11 @@ tags:
 - runFlow: ../../subflows/read-pairing-preview.yaml
 - assertTrue: ${output.pairingPreview == output.lb}
 
-# e. Install D: local Ld, marked used by Copy → sign in to E → Choice.
+# e. Install D: local Ld, marked used by QR reveal → sign in to E → Choice.
 - runFlow: ../../subflows/fresh-install-local-pairing.yaml
 - evalScript: ${output.ld = output.pairingPreview}
 - assertTrue: ${output.ld != output.lb}
-- tapOn:
-      id: "pairing-page-copy"
-- extendedWaitUntil:
-      visible:
-          text: "Pairing link copied"
-      timeout: 10000
+- runFlow: ../../subflows/reveal-pairing-qr.yaml
 - runFlow: ../../subflows/sign-in-from-home.yaml
 - extendedWaitUntil:
       visible:
