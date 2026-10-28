@@ -80,21 +80,34 @@ const DAY_MS = MINUTES_PER_DAY * MINUTE_MS;
 
 /** Instant at which the zone's wall clock reads `wallMs` (wall time as a UTC epoch). */
 function instantForWallClock(wallMs: number, zone: TimeZoneRule): Date {
-    // Try the offsets in force half a day either side. A wall time inside a
-    // spring-forward gap resolves with the earlier offset (one hour later on
-    // the clock), as `Date` does; an ambiguous fall-back time resolves to its
-    // first occurrence.
-    const before = zone.offsetMinutes(new Date(wallMs - DAY_MS / 2));
-    const after = zone.offsetMinutes(new Date(wallMs + DAY_MS / 2));
-    const valid = [before, after]
-        .map((offset) => wallMs - offset * MINUTE_MS)
-        .filter(
-            (instant) =>
-                wallMs - zone.offsetMinutes(new Date(instant)) * MINUTE_MS ===
-                instant,
-        );
+    const instantFor = (offset: number) => wallMs - offset * MINUTE_MS;
+    const offsetAt = (instant: number) => zone.offsetMinutes(new Date(instant));
+    // Iterate I = W − off(W); I = W − off(I); … so the offset is read at the
+    // candidate instant itself (robust for ±13/14 h zones, where W is far
+    // from the instant it names), plus the offsets a day either side so both
+    // sides of a nearby transition are candidates.
+    const offsets = new Set<number>([
+        offsetAt(wallMs - DAY_MS),
+        offsetAt(wallMs + DAY_MS),
+    ]);
+    let offset = offsetAt(wallMs);
+    for (let pass = 0; pass < 3; pass++) {
+        offsets.add(offset);
+        offset = offsetAt(instantFor(offset));
+    }
+    offsets.add(offset);
+    // A candidate is valid when the zone's offset at that instant is the one
+    // it was built from. Several valid (fall-back overlap): the first
+    // occurrence. None (spring-forward gap): the pre-transition (smaller)
+    // offset, i.e. the clock reading one hour later, as `Date` resolves it.
+    const candidates = [...offsets];
+    const valid = candidates
+        .filter((candidate) => offsetAt(instantFor(candidate)) === candidate)
+        .map(instantFor);
     return new Date(
-        valid.length > 0 ? Math.min(...valid) : wallMs - before * MINUTE_MS,
+        valid.length > 0
+            ? Math.min(...valid)
+            : instantFor(Math.min(...candidates)),
     );
 }
 

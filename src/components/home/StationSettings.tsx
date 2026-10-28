@@ -110,6 +110,13 @@ export function useStationSettingsModel(): StationSettingsModel {
                 !isPersonalPairingReady,
             // Lowering a normal limit below a Quiet hours limit lowers that
             // reduced limit too, so the release stays valid (reduced ≤ normal).
+            // Deliberately lossy: the clamp is applied to every staged drag
+            // step, so dragging a normal slider down past the reduced value and
+            // back up within one drag leaves the reduced limit at the lowest
+            // value passed (e.g. Public 10 → 3 → 10 with Quiet hours 6 releases
+            // reduced 3). It never raises a reduced limit; the user restores it
+            // on the Quiet hours page. Cancel at the restart prompt still
+            // restores the whole baseline, including the reduced limit.
             onStage: (patch) =>
                 owner.stage(
                     clampReducedToNormal(owner.getSnapshot().desired, patch),

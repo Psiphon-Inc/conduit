@@ -445,6 +445,120 @@ test("From/To open the picker with the local value and apply the pick as UTC (mi
     }
 });
 
+test("a time pick on a running station with peers prompts; Cancel reverts the From row", async () => {
+    const picker = scriptedPicker();
+    const h = await mountAndroid(
+        <QuietHoursPage
+            from="home"
+            focused
+            scrollRef={createRef()}
+            clock={CLOCK_24}
+            pickTime={picker.pickTime}
+        />,
+    );
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await turnOn(h);
+        await act(async () => {
+            h.native.status("RUNNING");
+            h.native.peers(3);
+        });
+        const before = h.native.dispatched.length;
+        picker.answers.push({ hours: 23, minutes: 17 });
+        await act(async () =>
+            timeRow(h.renderer.root, "quiet-hours-from").props.onPress(),
+        );
+        await h.settle();
+        expect(runtime?.state.phase).toBe("confirming");
+        expect(consentShown(h.renderer)).toBe(true);
+        expect(
+            timeRow(h.renderer.root, "quiet-hours-from").props
+                .accessibilityLabel,
+        ).toBe("From, 23:17");
+        await act(async () =>
+            pressables(
+                h.renderer.root,
+                "runtime-settings-cancel",
+            )[0].props.onPress(),
+        );
+        await h.settle(400);
+        expect(h.native.dispatched).toHaveLength(before);
+        expect(
+            timeRow(h.renderer.root, "quiet-hours-from").props
+                .accessibilityLabel,
+        ).toBe("From, 22:00");
+        expect(runtime?.state.desired.reducedStartTime).toBe(
+            localTimeToUtc("22:00"),
+        );
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("a lost system dialog never blocks From/To: focus loss or backgrounding frees the rows", async () => {
+    const requests: string[] = [];
+    let answer: ((pick: TimeOfDayPick | null) => void) | null = null;
+    // First dialog is lost (never settles); later ones answer on demand.
+    const pickTime: QuietHoursTimePicker = (request) => {
+        requests.push(`${request.initial.hours}:${request.initial.minutes}`);
+        return requests.length === 1
+            ? new Promise(() => {})
+            : new Promise((resolve) => {
+                  answer = resolve;
+              });
+    };
+    let setFocused: (value: boolean) => void = () => {};
+    function Host() {
+        const [focused, update] = useState(true);
+        setFocused = update;
+        return (
+            <QuietHoursPage
+                from="home"
+                focused={focused}
+                scrollRef={createRef()}
+                clock={CLOCK_24}
+                pickTime={pickTime}
+            />
+        );
+    }
+    const h = await mountAndroid(<Host />);
+    const press = async () =>
+        act(async () =>
+            timeRow(h.renderer.root, "quiet-hours-from").props.onPress(),
+        );
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await turnOn(h);
+        await press();
+        await press();
+        expect(requests).toHaveLength(1); // still open: a second tap is ignored
+        await act(async () => setFocused(false));
+        await act(async () => setFocused(true));
+        await press();
+        expect(requests).toHaveLength(2); // focus loss freed the rows
+        // Backgrounding frees them too.
+        const listeners = jest
+            .mocked(AppState.addEventListener)
+            .mock.calls.filter(([event]) => event === "change")
+            .map(([, listener]) => listener);
+        await act(async () =>
+            listeners.forEach((listener) => listener("background")),
+        );
+        await press();
+        expect(requests).toHaveLength(3);
+        // Only the latest dialog's answer applies.
+        const before = h.native.dispatched.length;
+        await act(async () => answer?.({ hours: 21, minutes: 5 }));
+        await h.settle();
+        expect(h.native.dispatched).toHaveLength(before + 1);
+        expect(h.native.dispatched.at(-1)?.reducedStartTime).toBe(
+            localTimeToUtc("21:05"),
+        );
+    } finally {
+        await h.dispose();
+    }
+});
+
 test("equal From and To is refused with an inline error and no release", async () => {
     const picker = scriptedPicker();
     const h = await mountAndroid(

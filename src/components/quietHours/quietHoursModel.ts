@@ -1,6 +1,8 @@
 import { MBToBytes, bytesToMB } from "@/src/common/utils";
 import {
     DEFAULT_QUIET_HOURS_LOCAL,
+    type TimeZoneRule,
+    deviceTimeZone,
     localTimeToUtc,
     utcTimeToLocal,
 } from "@/src/inproxy/reducedUsageTime";
@@ -36,16 +38,23 @@ export function quietHoursPeersRange(values: RuntimeSettingsValues) {
     return { min: 1, max: Math.max(1, values.maxClients) };
 }
 
-/**
- * Reduced speed range in whole MB/s: 1 … the lower of the normal up/down
- * rates (one slider sets both reduced directions; each must stay at or below
- * its normal rate).
- */
-export function quietHoursSpeedRange(values: RuntimeSettingsValues) {
-    const normal = Math.min(
+/** The lower of the normal up/down rates (bytes/s): the reduced ceiling. */
+function normalSpeedCeiling(values: RuntimeSettingsValues): number {
+    return Math.min(
         values.limitUpstreamBytesPerSecond,
         values.limitDownstreamBytesPerSecond,
     );
+}
+
+/**
+ * Reduced speed range in whole MB/s: 1 … the lower of the normal up/down
+ * rates (one slider sets both reduced directions; each must stay at or below
+ * its normal rate). A legacy normal rate below 1 MB/s yields `1 … 1`; the
+ * patch then uses the normal rate itself (`quietHoursSpeedPatch`), and the
+ * page disables the slider (`quietHoursSpeedAdjustable`).
+ */
+export function quietHoursSpeedRange(values: RuntimeSettingsValues) {
+    const normal = normalSpeedCeiling(values);
     return {
         min: QUIET_HOURS_SPEED_MIN_MBPS,
         max: Math.max(
@@ -58,12 +67,25 @@ export function quietHoursSpeedRange(values: RuntimeSettingsValues) {
 const clamp = (value: number, range: { min: number; max: number }) =>
     Math.max(range.min, Math.min(range.max, Math.round(value)));
 
-/** Reduced speed patch: one MB/s value for both directions, clamped. */
+/** Whether the reduced speed has more than one valid whole-MB/s value. */
+export function quietHoursSpeedAdjustable(values: RuntimeSettingsValues) {
+    const range = quietHoursSpeedRange(values);
+    return range.max > range.min;
+}
+
+/**
+ * Reduced speed patch: one MB/s value for both directions, clamped to the
+ * range and never above the normal rate (legacy normal < 1 MB/s → the normal
+ * rate), so the patch is always schema-valid.
+ */
 export function quietHoursSpeedPatch(
     values: RuntimeSettingsValues,
     mbps: number,
 ): Partial<RuntimeSettingsValues> {
-    const bytes = MBToBytes(clamp(mbps, quietHoursSpeedRange(values)));
+    const bytes = Math.min(
+        MBToBytes(clamp(mbps, quietHoursSpeedRange(values))),
+        normalSpeedCeiling(values),
+    );
     return {
         reducedLimitUpstreamBytesPerSecond: bytes,
         reducedLimitDownstreamBytesPerSecond: bytes,
@@ -85,12 +107,15 @@ export function quietHoursPeersPatch(
 export function quietHoursOnPatch(
     values: RuntimeSettingsValues,
     now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
 ): Partial<RuntimeSettingsValues> {
     return {
         reducedStartTime:
-            localTimeToUtc(DEFAULT_QUIET_HOURS_LOCAL.start, now) ?? undefined,
+            localTimeToUtc(DEFAULT_QUIET_HOURS_LOCAL.start, now, zone) ??
+            undefined,
         reducedEndTime:
-            localTimeToUtc(DEFAULT_QUIET_HOURS_LOCAL.end, now) ?? undefined,
+            localTimeToUtc(DEFAULT_QUIET_HOURS_LOCAL.end, now, zone) ??
+            undefined,
         ...quietHoursPeersPatch(values, Math.ceil(values.maxClients / 2)),
         ...quietHoursSpeedPatch(
             values,
@@ -116,11 +141,12 @@ export function quietHoursTimePatch(
     field: QuietHoursTimeField,
     local: string,
     now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
 ): Partial<RuntimeSettingsValues> | "equal" | null {
-    const utc = localTimeToUtc(local, now);
+    const utc = localTimeToUtc(local, now, zone);
     if (utc === null) return null;
     const otherUtc = values[FIELD_KEY[field === "start" ? "end" : "start"]];
-    const otherLocal = otherUtc ? utcTimeToLocal(otherUtc, now) : null;
+    const otherLocal = otherUtc ? utcTimeToLocal(otherUtc, now, zone) : null;
     if (utc === otherUtc || local === otherLocal) return "equal";
     return { [FIELD_KEY[field]]: utc };
 }

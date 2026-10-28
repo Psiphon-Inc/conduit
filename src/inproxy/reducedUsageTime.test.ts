@@ -29,6 +29,19 @@ const NEW_YORK_2026: TimeZoneRule = {
             : -300,
 };
 
+/**
+ * A Samoa-like zone (UTC+13 standard, UTC+14 daylight saving): spring forward
+ * 2026-09-27 03:00 → 04:00 local (2026-09-26T14:00Z), fall back
+ * 2026-04-05 04:00 → 03:00 local (2026-04-04T14:00Z).
+ */
+const SAMOA_LIKE: TimeZoneRule = {
+    offsetMinutes: (at) =>
+        at.getTime() >= Date.UTC(2026, 3, 4, 14) &&
+        at.getTime() < Date.UTC(2026, 8, 26, 14)
+            ? 13 * 60
+            : 14 * 60,
+};
+
 describe("parse/format", () => {
     test("formatTimeOfDay zero pads and wraps", () => {
         expect(formatTimeOfDay(0)).toBe("00:00");
@@ -146,6 +159,74 @@ describe("local ↔ UTC under fixed UTC storage", () => {
     test("malformed values convert to null", () => {
         expect(localTimeToUtc("bad")).toBeNull();
         expect(utcTimeToLocal("25:00")).toBeNull();
+    });
+});
+
+describe("large offsets near a transition (UTC+13/+14)", () => {
+    test("spring-forward gap resolves an hour later; neighbours are exact", () => {
+        // 2026-09-27 00:00 local (+13) = 2026-09-26T11:00Z.
+        const now = new Date("2026-09-26T11:00:00Z");
+        const at = (local: string) =>
+            nextLocalOccurrence(
+                parseTimeOfDay(local) ?? 0,
+                now,
+                SAMOA_LIKE,
+            ).toISOString();
+        expect(at("02:59")).toBe("2026-09-26T13:59:00.000Z"); // +13
+        expect(at("03:30")).toBe("2026-09-26T14:30:00.000Z"); // gap → 04:30 +14
+        expect(at("04:00")).toBe("2026-09-26T14:00:00.000Z"); // +14
+        expect(at("23:00")).toBe("2026-09-27T09:00:00.000Z"); // +14
+    });
+
+    test("fall-back overlap resolves to the first occurrence", () => {
+        // 2026-04-05 00:00 local (+14) = 2026-04-04T10:00Z.
+        const now = new Date("2026-04-04T10:00:00Z");
+        const at = (local: string) =>
+            nextLocalOccurrence(
+                parseTimeOfDay(local) ?? 0,
+                now,
+                SAMOA_LIKE,
+            ).toISOString();
+        expect(at("03:30")).toBe("2026-04-04T13:30:00.000Z"); // first, +14
+        expect(at("04:30")).toBe("2026-04-04T15:30:00.000Z"); // +13
+        expect(at("02:00")).toBe("2026-04-04T12:00:00.000Z"); // +14
+    });
+
+    test("on both transition days the display is the next real switch time", () => {
+        for (const iso of ["2026-09-26T11:00:00Z", "2026-04-04T10:00:00Z"]) {
+            const now = new Date(iso);
+            for (let minute = 0; minute < 24 * 60; minute++) {
+                const local = formatTimeOfDay(minute);
+                const utc = localTimeToUtc(local, now, SAMOA_LIKE) ?? "";
+                const back = utcTimeToLocal(utc, now, SAMOA_LIKE);
+                if (back === local) continue;
+                const picked = nextLocalOccurrence(minute, now, SAMOA_LIKE);
+                const next = nextUtcOccurrence(parseTimeOfDay(utc) ?? 0, now);
+                const gap =
+                    iso.startsWith("2026-09") && minute >= 180 && minute < 240;
+                // A gap pick reads an hour later; otherwise the stored UTC
+                // time recurs before the picked local one (a 23/25-hour local
+                // day) and the page shows that earlier, real switch time.
+                if (gap) expect(back).toBe(formatTimeOfDay(minute + 60));
+                else {
+                    expect(next.getTime()).toBeLessThan(picked.getTime());
+                    const wall = new Date(
+                        next.getTime() +
+                            SAMOA_LIKE.offsetMinutes(next) * 60_000,
+                    );
+                    expect(back).toBe(
+                        formatTimeOfDay(
+                            wall.getUTCHours() * 60 + wall.getUTCMinutes(),
+                        ),
+                    );
+                }
+            }
+        }
+        const winter = new Date("2026-06-01T00:00:00Z");
+        const summer = new Date("2026-12-01T00:00:00Z");
+        expect(localTimeToUtc("22:00", winter, SAMOA_LIKE)).toBe("09:00");
+        expect(localTimeToUtc("22:00", summer, SAMOA_LIKE)).toBe("08:00");
+        expect(utcTimeToLocal("09:00", summer, SAMOA_LIKE)).toBe("23:00");
     });
 });
 

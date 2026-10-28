@@ -1,7 +1,7 @@
 import { type Href } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Switch, Text, View } from "react-native";
+import { AppState, Platform, Switch, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { bytesToMB } from "@/src/common/utils";
@@ -20,6 +20,7 @@ import {
     quietHoursOnPatch,
     quietHoursPeersPatch,
     quietHoursPeersRange,
+    quietHoursSpeedAdjustable,
     quietHoursSpeedPatch,
     quietHoursSpeedRange,
     quietHoursTimePatch,
@@ -81,7 +82,23 @@ export function QuietHoursPage({
     useRestartConsentPrompt(focused);
     const [timeError, setTimeError] = React.useState<"equal" | null>(null);
     const pickerOpen = React.useRef(false);
+    /** Latest picker request; an older (lost) dialog's late answer is ignored. */
+    const pickerRequest = React.useRef(0);
     const mounted = React.useRef(true);
+
+    // If Android loses the system dialog (page left, app backgrounded and the
+    // activity recreated) its promise may never settle; never leave From/To
+    // blocked behind it. A dialog that does survive still answers, unless a
+    // newer request has been opened since.
+    React.useEffect(() => {
+        if (!focused) pickerOpen.current = false;
+    }, [focused]);
+    React.useEffect(() => {
+        const subscription = AppState.addEventListener("change", (status) => {
+            if (status === "background") pickerOpen.current = false;
+        });
+        return () => subscription.remove();
+    }, []);
 
     React.useEffect(() => {
         mounted.current = true;
@@ -128,6 +145,7 @@ export function QuietHoursPage({
             parseTimeOfDay(DEFAULT_QUIET_HOURS_LOCAL[field]) ??
             0;
         pickerOpen.current = true;
+        const request = ++pickerRequest.current;
         let picked;
         try {
             picked = await pickTime({
@@ -138,9 +156,10 @@ export function QuietHoursPage({
                 is24Hour: !clock.hour12,
             });
         } finally {
-            pickerOpen.current = false;
+            if (request === pickerRequest.current) pickerOpen.current = false;
         }
-        if (!picked || !mounted.current) return;
+        if (!picked || !mounted.current || request !== pickerRequest.current)
+            return;
         const values = owner.getSnapshot().desired;
         if (!isQuietHoursOn(values)) return;
         const patch = quietHoursTimePatch(
@@ -311,7 +330,10 @@ export function QuietHoursPage({
                                 stagedValue={reducedSpeed}
                                 min={speedRange.min}
                                 max={speedRange.max}
-                                disabled={disabled}
+                                disabled={
+                                    disabled ||
+                                    !quietHoursSpeedAdjustable(desired)
+                                }
                                 scrollRef={scrollRef}
                                 onChange={async (value) => {
                                     owner.stage(

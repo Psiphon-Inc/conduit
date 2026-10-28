@@ -44,7 +44,8 @@ function localeUsesHour12(locale: string): boolean {
     }
 }
 
-function fallbackFormat(minutes: number, hour12: boolean): string {
+/** Plain-digit format when `Intl` rejects the locale (exported for tests). */
+export function fallbackFormat(minutes: number, hour12: boolean): string {
     const hours = Math.floor(minutes / 60);
     const rest = `${minutes % 60}`.padStart(2, "0");
     if (!hour12) return `${`${hours}`.padStart(2, "0")}:${rest}`;
@@ -65,10 +66,12 @@ export function formatQuietHoursTime(
     const minutes = parseTimeOfDay(localTime);
     if (minutes === null) return localTime;
     try {
+        // `hourCycle`, not `hour12`: `hour12: false` lets some engines pick
+        // `h24` (“24:00”) and `hour12: true` may pick `h11` (“0:05 AM”).
         return new Intl.DateTimeFormat(clock.locale, {
             hour: "numeric",
             minute: "2-digit",
-            hour12: clock.hour12,
+            hourCycle: clock.hour12 ? "h12" : "h23",
             timeZone: "UTC",
         }).format(
             new Date(

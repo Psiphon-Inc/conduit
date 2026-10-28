@@ -210,7 +210,13 @@ Decided before the Quiet hours UI was built; implemented in
       explainable in one sentence.
     - A picked local time inside a spring-forward gap (e.g. 02:30 on the
       change day) resolves an hour later, as `Date` does; an ambiguous
-      fall-back time resolves to its first occurrence.
+      fall-back time resolves to its first occurrence. Wall-clock → instant
+      iterates the offset at the candidate instant, so ±13/14-hour zones
+      resolve correctly next to a transition.
+    - Within a day of a transition the stored UTC time can recur before the
+      picked local time (23/25-hour local day); the page then shows that
+      earlier, real switch time. Picks that would read equal to the other
+      end, or store an equal UTC value, are refused.
 - `isReducedWindowAt` mirrors tunnel-core's window rule for explanation and
   tests only; it is never presented as evidence that native applied limits.
 
