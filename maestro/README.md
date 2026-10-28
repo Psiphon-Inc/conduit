@@ -146,6 +146,9 @@ environment to your Maestro Cloud project ID.
   browser/native account state, consent prompts, and provider-side security
   checks.
 - `android` / `ios` — platform-specific entry flows.
+- `slow` — long waits (e.g. `local/quiet-hours-boundary.yaml`, ~4 min across a
+  Quiet hours boundary); never part of the safe suites, which list flows
+  explicitly.
 
 ## Auth (no secret needed)
 
@@ -290,6 +293,14 @@ Branch with `when: { platform: Android|iOS }`.
   root (`sign-out.yaml`); a sub-page's back row is `router.back()`, which after
   a deep link returns to the previous screen, not Settings. Hosted setup hides
   the navigation entirely.
+- **System time picker (Quiet hours, ).** From/To open Android's framework
+  `TimePickerDialog`; `pick-system-time.yaml` switches it to keyboard mode
+  (`android:id/toggle_mode`) and types into `android:id/input_hour` /
+  `input_minute` (AM/PM spinner on 12-hour devices), then OK
+  (`android:id/button1`). Callers set `output.pickHour24`, `pickHour12`,
+  `pickAmPm`, `pickMinute` with `evalScript`. Assert times with regexes that
+  accept both clocks and the narrow no-break space, e.g.
+  `.*(21:30|9:30.PM).*`.
 - **Reset isolation:** destructive/account flows start from `reset-app`
   (`clearState` + iOS `clearKeychain`).
 

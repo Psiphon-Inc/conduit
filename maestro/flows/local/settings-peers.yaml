@@ -1,8 +1,8 @@
 # Flow: local/settings-peers
 # Android, read-only. Since , Home's This Device card and Settings › This
 # Device render the same Station settings component (same test IDs, no Save
-# button), and both Quiet hours rows open the interim Quiet hours page
-# (`/(app)/quiet-hours`). This flow:
+# button), and both Quiet hours rows open the Quiet hours page
+# (`/(app)/quiet-hours`, ; edits are covered by `quiet-hours.yaml`). This flow:
 #   1. opens Home's Station settings and asserts the Public peers, Personal
 #      peers and Speed per peer sliders render with values;
 #   2. follows Home's Quiet hours row to the Quiet hours page and back;
@@ -103,9 +103,14 @@ tags:
 - assertVisible:
       id: "quiet-hours-title"
       text: "Quiet hours"
-# Fresh state: Quiet hours is off, so the editor offers Edit (not tapped).
+# Fresh state: Quiet hours is off (switch not tapped), so the page shows the
+# Off helper and no schedule.
 - assertVisible:
-      id: "quiet-hours-edit"
+      id: "quiet-hours-switch"
+- assertVisible:
+      id: "quiet-hours-off-helper"
+- assertNotVisible:
+      id: "quiet-hours-schedule"
 - assertNotVisible:
       text: "Reduced Usage Window"
 - tapOn:
@@ -209,6 +214,9 @@ tags:
 - assertVisible:
       id: "quiet-hours-title"
       text: "Quiet hours"
+- assertVisible:
+      id: "quiet-hours-back"
+      text: ".*Settings.*"
 - tapOn:
       id: "quiet-hours-back"
 - extendedWaitUntil:

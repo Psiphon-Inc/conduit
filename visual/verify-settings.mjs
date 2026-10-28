@@ -17,7 +17,8 @@ import {
 // tunnel), plus `/orb-lab?scenario=settings-states` for the Android-only
 // Send Diagnostic confirm/Loading/toast against fixture results (nothing is
 // uploaded) and This Device rendering Home's shared Station settings
-// plus the interim Quiet hours page against a fixture station. Evidence:
+// plus the Quiet hours page against a fixture station (full matrix in
+// verify-quiet-hours.mjs). Evidence:
 // CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p4c/web)/settings.
 const output = ensureDir(join(packageEvidenceRoot("p4c"), "settings"));
 const WIDTHS = [320, 390, 1280];
@@ -505,7 +506,7 @@ try {
         "PASS: S12 confirm (Cancel focus, scrim/Escape safe), Loading until result, sent/queued/failed toasts, Try again",
     );
 
-    // --- This Device = Home's Station settings; interim Quiet hours page ----
+    // --- This Device = Home's Station settings; Quiet hours page ------------
     // : Settings › This Device renders the shared `StationSettings`
     // component (same test IDs as Home), auto-applies on release with the
     // restart prompt only when peers are connected, and its Quiet hours row
@@ -644,34 +645,42 @@ try {
             "Back to Settings",
         );
         await noReducedUsageLabel(busy.page, `quiet-hours-${skin}`);
-        // With peers connected, turning Quiet hours on asks first.
-        await busy.page.getByTestId("quiet-hours-edit").click();
+        // With peers connected, turning Quiet hours on asks first; Cancel
+        // reverts to Off (page: switch, no Edit/Clear).
+        const quietSwitch = busy.page
+            .getByTestId("quiet-hours-page")
+            .getByRole("switch");
+        await quietSwitch.click();
         await confirm.waitFor();
         await busy.page.getByTestId("runtime-settings-cancel").click();
         await confirm.waitFor({ state: "detached" });
-        await busy.page.getByTestId("quiet-hours-edit").waitFor();
+        await busy.page.getByTestId("quiet-hours-off-helper").waitFor();
+        assert.equal(await quietSwitch.isChecked(), false, "Cancel reverts");
         await busy.page.screenshot({
             path: join(output, `quiet-hours-page-${skin}.png`),
         });
         assert.deepEqual(busy.errors, []);
         await busy.page.close();
 
-        // Zero peers on the Quiet hours page: Edit applies at once, Clear
-        // turns it off again; no prompt either way.
+        // Zero peers on the Quiet hours page: the switch applies at once and
+        // turns it off again; no prompt either way. The whole page is
+        // APCA-checked (; the interim page sampled only its header).
         const page = await stationLab(skin, {
             settingsStation: "on",
             settingsPeers: "0",
             settingsPage: "quiet-hours",
         });
         await page.page.getByTestId("quiet-hours-page").waitFor();
-        await page.page.getByTestId("quiet-hours-edit").click();
-        await page.page.getByTestId("quiet-hours-clear").waitFor();
+        const pageSwitch = page.page
+            .getByTestId("quiet-hours-page")
+            .getByRole("switch");
+        await pageSwitch.click();
+        await page.page.getByTestId("quiet-hours-schedule").waitFor();
         await page.page.waitForTimeout(700);
-        // One description (the page caption); no “Reduced usage” wording.
         assert.equal(
             await page.page.getByText(/Configure lower usage limits/i).count(),
             0,
-            "legacy editor description hidden",
+            "no legacy editor description",
         );
         assert.equal(
             await page.page.getByText(/Reduced usage/i).count(),
@@ -684,20 +693,18 @@ try {
             "Quiet hours zero peers: no prompt",
         );
         await page.page.screenshot({
-            path: join(output, `quiet-hours-editor-${skin}.png`),
+            path: join(output, `quiet-hours-on-${skin}.png`),
         });
-        // The interim editor is the unchanged legacy component (rebuilds
-        // it, ); only the new page header is APCA-checked here.
         await apca(
             page.page,
-            '[data-testid="quiet-hours-page"] > div:first-child',
-            `quiet-hours-header-${skin}`,
+            '[data-testid="quiet-hours-page"]',
+            `quiet-hours-page-${skin}`,
         );
-        await page.page.getByTestId("quiet-hours-clear").click();
-        await page.page.getByTestId("quiet-hours-edit").waitFor();
+        await pageSwitch.click();
+        await page.page.getByTestId("quiet-hours-off-helper").waitFor();
         assert.deepEqual(page.errors, []);
         await page.page.close();
-        report.states.push({ skin, quietHours: "page-edit-clear" });
+        report.states.push({ skin, quietHours: "page-on-off" });
     }
     // Web has no local station: a direct /quiet-hours visit lands on Settings.
     {

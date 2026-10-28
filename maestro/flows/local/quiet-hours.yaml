@@ -1,0 +1,165 @@
+# Flow: local/quiet-hours
+# Android, mock build (, ). Daily Quiet hours end to end with the
+# station off (stopped edits persist without a restart or consent):
+#   1. Home › This Device › Station settings › Quiet hours row → the Quiet
+#      hours page (“‹ Home”), Off helper shown;
+#   2. switch on → SCHEDULE (default 22:00–07:00 local) and DURING QUIET HOURS;
+#   3. From → system time picker → 21:30 (9:30 PM); To → 06:45 (6:45 AM), via
+#      the dialog's keyboard mode (`pick-system-time.yaml`);
+#   4. drags the Public peers slider (reduced range 1–2 at the default
+#      normal cap) and checks its value changed;
+#   5. back to Home: the Quiet hours row shows the local schedule
+#      (“21:30–06:45” or “9:30 PM–6:45 AM”, device 12/24-hour clock);
+#   6. reopens the page, turns Quiet hours off, and Home shows “Off”.
+# The picks stay in the half of the day of the dialog's initial value, so the
+# AM/PM spinner keeps its setting on 12-hour devices.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - local-mock
+    - android
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 60000
+# --- 1. Home › Station settings › Quiet hours row → page ---------------------
+- runFlow: ../../subflows/swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-card-this-device-body"
+      commands:
+          - tapOn:
+                id: "home-card-this-device-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-card-this-device-body"
+                timeout: 10000
+          - runFlow: ../../subflows/swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-station-settings"
+      commands:
+          - tapOn:
+                id: "home-station-settings-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-station-settings"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 2000
+- runFlow: ../../subflows/swipe-to-end.yaml
+- assertVisible:
+      id: "home-quiet-hours"
+      text: ".*Off.*"
+- tapOn:
+      id: "home-quiet-hours"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-page"
+      timeout: 30000
+- assertVisible:
+      id: "quiet-hours-back"
+      text: ".*Home.*"
+- assertVisible:
+      id: "quiet-hours-off-helper"
+- assertNotVisible:
+      id: "quiet-hours-schedule"
+# --- 2. Turn on -------------------------------------------------------------
+- tapOn:
+      id: "quiet-hours-switch"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-from"
+      timeout: 15000
+- assertVisible:
+      id: "quiet-hours-from"
+      text: ".*(22:00|10:00.PM).*"
+- assertVisible:
+      id: "quiet-hours-to"
+      text: ".*(07:00|7:00.AM).*"
+- assertNotVisible:
+      text: "Days"
+# --- 3. From/To through the system time picker -------------------------------
+- evalScript: ${output.pickHour24 = "21"; output.pickHour12 = "9"; output.pickAmPm = "PM"; output.pickMinute = "30"}
+- tapOn:
+      id: "quiet-hours-from"
+- runFlow: ../../subflows/pick-system-time.yaml
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-from"
+          text: ".*(21:30|9:30.PM).*"
+      timeout: 15000
+- evalScript: ${output.pickHour24 = "6"; output.pickHour12 = "6"; output.pickAmPm = "AM"; output.pickMinute = "45"}
+- tapOn:
+      id: "quiet-hours-to"
+- runFlow: ../../subflows/pick-system-time.yaml
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-to"
+          text: ".*(06:45|6:45.AM).*"
+      timeout: 15000
+# --- 4. Reduced Public peers slider ------------------------------------------
+# Left-margin swipes only: a swipe starting on a slider drags it instead.
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-peers-value"
+      commands:
+          - swipe:
+                start: 7%, 60%
+                end: 7%, 35%
+                duration: 800
+- assertVisible:
+      id: "quiet-hours-peers-value"
+      text: ".*1.*"
+- swipe:
+      from:
+          id: "quiet-hours-peers-track"
+      direction: RIGHT
+      duration: 800
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-peers-value"
+          text: ".*2.*"
+      timeout: 10000
+# --- 5. Home row shows the local schedule ------------------------------------
+- tapOn:
+      id: "quiet-hours-back"
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 30000
+- runFlow: ../../subflows/swipe-to-end.yaml
+- assertVisible:
+      id: "home-quiet-hours"
+      text: ".*(21:30–06:45|9:30.PM–6:45.AM).*"
+# --- 6. Turn off --------------------------------------------------------------
+- tapOn:
+      id: "home-quiet-hours"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-page"
+      timeout: 30000
+- tapOn:
+      id: "quiet-hours-switch"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-off-helper"
+      timeout: 15000
+- tapOn:
+      id: "quiet-hours-back"
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 30000
+- runFlow: ../../subflows/swipe-to-end.yaml
+- assertVisible:
+      id: "home-quiet-hours"
+      text: ".*Off.*"

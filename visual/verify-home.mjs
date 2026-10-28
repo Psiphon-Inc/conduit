@@ -323,6 +323,19 @@ try {
             assert.match(await orbLabel(page, "home-orb-pool"), /, live, /);
             await measureApca(page, '[data-testid="home-lab"]', `on-${tag}`);
             await page.screenshot({ path: join(output, `lab-on-${tag}.png`) });
+            // Without Cloud the pool orb focuses This Device's PERSONAL tile.
+            assert.match(
+                await orbLabel(page, "home-orb-pool"),
+                /Shows the This Device card\.$/,
+            );
+            await page.getByTestId("home-card-this-device-toggle").click();
+            await page
+                .getByTestId("home-this-device-public")
+                .waitFor({ state: "detached" });
+            await page.getByTestId("home-orb-pool").click();
+            await page
+                .getByTestId("home-this-device-personal-emphasis")
+                .waitFor();
             await off.context.close();
 
             // Native start failure report: immediate rollback + explanatory toast,
@@ -374,9 +387,11 @@ try {
                 await orbLabel(cloud.page, "orb-primary"),
                 "This Device station, live, 22 connected. Shows its card.",
             );
+            // Pool → the station with the most personal peers (decision
+            // 2026-10-27): Cloud 35 vs This Device 4.
             assert.equal(
                 await orbLabel(cloud.page, "home-orb-pool"),
-                "Personal sharing, live, 39 personal connected. Shows the This Device card.",
+                "Personal sharing, live, 39 personal connected. Shows the Cloud card.",
             );
             // Personal peers mark the pool and their station; capped marks.
             await cloud.page.getByTestId("home-orb-pool-marks").waitFor();
@@ -436,27 +451,25 @@ try {
             await cloud.page.screenshot({
                 path: join(output, `lab-cloud-expanded-${tag}.png`),
             });
-            // Centre orb → This Device again; pool orb → PERSONAL emphasis.
+            // Centre orb → This Device again; pool orb → the Cloud card (more
+            // personal peers) with its PERSONAL tile emphasised.
             await cloud.page.getByTestId("orb-primary").click();
             await cloud.page.getByTestId("home-this-device-public").waitFor();
             await cloud.page
                 .getByTestId("home-cloud-public")
                 .waitFor({ state: "detached" });
+            await cloud.page.getByTestId("home-orb-pool").click();
             await cloud.page
-                .getByTestId("home-card-this-device-toggle")
-                .click();
+                .getByTestId("home-cloud-personal-emphasis")
+                .waitFor();
             await cloud.page
                 .getByTestId("home-this-device-public")
                 .waitFor({ state: "detached" });
-            await cloud.page.getByTestId("home-orb-pool").click();
-            await cloud.page
-                .getByTestId("home-this-device-personal-emphasis")
-                .waitFor();
             await cloud.page.screenshot({
                 path: join(output, `lab-pool-focus-${tag}.png`),
             });
             await cloud.page
-                .getByTestId("home-this-device-personal-emphasis")
+                .getByTestId("home-cloud-personal-emphasis")
                 .waitFor({ state: "detached", timeout: 4000 });
             await cloud.context.close();
 
@@ -708,7 +721,11 @@ try {
             .getByTestId("home-quiet-hours-value")
             .innerText();
         assert.notEqual(quiet, "Off", "Quiet hours shows the actual schedule");
-        assert.match(quiet, /\d{2}:\d{2}–\d{2}:\d{2}/);
+        // Device locale/12-24h clock: “22:00–06:30” or “10:00 PM–6:30 AM”.
+        assert.match(
+            quiet,
+            /^(\d{2}:\d{2}–\d{2}:\d{2}|\d{1,2}:\d{2}\s[AP]M–\d{1,2}:\d{2}\s[AP]M)$/,
+        );
         await page.screenshot({
             path: join(output, "lab-quiet-hours-390.png"),
         });
