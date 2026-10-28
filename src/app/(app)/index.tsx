@@ -87,7 +87,7 @@ import {
     useInproxyStatus,
 } from "@/src/inproxy/hooks";
 import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
-import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
 import { useNavigationClearance } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 
@@ -97,6 +97,23 @@ const SWITCH_FAILURE_MESSAGE: Record<StationSwitchFailure, string> = {
     "upgrade-required": "UPGRADE_REQUIRED_LOCAL_CONDUIT_I18N.string",
     preparing: "HOME_STATION_PREPARING_I18N.string",
 };
+
+const noSubscription = () => () => {};
+const noSnapshot = () => null;
+
+/**
+ * This device's configured personal cap. Web has no local station and no
+ * runtime settings owner (`context.web.tsx`), so it reads `null` there.
+ */
+function useLocalPersonalCap(): number | null {
+    const owner = React.useContext(RuntimeSettingsContext);
+    const snapshot = React.useSyncExternalStore(
+        owner?.subscribe ?? noSubscription,
+        owner?.getSnapshot ?? noSnapshot,
+        owner?.getSnapshot ?? noSnapshot,
+    );
+    return snapshot?.baseline.maxPersonalClients ?? null;
+}
 
 export default function HomeScreen() {
     const router = useRouter();
@@ -110,7 +127,7 @@ export default function HomeScreen() {
         useHostedExperienceSnapshotBootstrapPending();
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
     const { isPersonalPairingReady, toggleInproxy } = useInproxyContext();
-    const { state: runtimeSettings } = useInproxyRuntimeSettings();
+    const localPersonalCap = useLocalPersonalCap();
     const { data: inproxyStatus } = useInproxyStatus();
     const { data: inproxyMustUpgrade } = useInproxyMustUpgrade();
     const lastInproxyFailure = useInproxyLastFailure();
@@ -331,8 +348,14 @@ export default function HomeScreen() {
             ...(showLocalExperience
                 ? [
                       {
-                          connected: localRunning ? localPersonalConnected : 0,
-                          cap: runtimeSettings.baseline.maxPersonalClients,
+                          // Without a configured cap the source is unknown.
+                          connected:
+                              localPersonalCap == null
+                                  ? null
+                                  : localRunning
+                                    ? localPersonalConnected
+                                    : 0,
+                          cap: localPersonalCap ?? 0,
                       },
                   ]
                 : []),

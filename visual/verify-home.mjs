@@ -245,10 +245,12 @@ async function assertOrbComposition(page, { width, cloud, label }) {
         Math.abs(centre.y - (header.y + header.height + 34 + 26.975)) <= 2,
         `${label}: centre orb sits below the header as in Figma`,
     );
+    // The retired orb hint stays gone (exact, case-sensitive: the This
+    // Device card's “Tap to turn on” is its 2026-10-28 replacement).
     assert.equal(
-        await page.getByText("Tap to Turn On").count(),
+        await page.getByText("Tap to Turn On", { exact: true }).count(),
         0,
-        `${label}: no “Tap to Turn On” label`,
+        `${label}: no “Tap to Turn On” orb hint`,
     );
     // 2.6 device review: the orb scene is a fixed layer outside the cards'
     // scroll view, and the only containers that clip it span the whole
