@@ -26,7 +26,6 @@ import React from "react";
 import { BackHandler, InteractionManager, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { isE2E } from "@/src/common/e2e";
 import { useModal } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import {
@@ -148,10 +147,8 @@ export function AppBottomNav() {
                         else router.dismissTo(tabRoutes[tab]);
                         return;
                     }
-                    if (!isE2E())
-                        void Haptics.impactAsync(
-                            Haptics.ImpactFeedbackStyle.Light,
-                        );
+                    // E2E builds behave like any build.
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     // Clear the history beneath: [Home] or [Home, tab root].
                     switchTab(tab);
                 }}

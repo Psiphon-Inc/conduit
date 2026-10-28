@@ -50,7 +50,11 @@ jest.mock("expo-router", () => ({
         ],
     }),
 }));
-jest.mock("@/src/common/e2e", () => ({ isE2E: () => true }));
+const mockImpact = jest.fn(async (_style: string) => {});
+jest.mock("expo-haptics", () => ({
+    impactAsync: (style: string) => mockImpact(style),
+    ImpactFeedbackStyle: { Light: "light" },
+}));
 jest.mock("@/src/components/nav/useRyveAction", () => ({
     useRyveAction: () => ({ onOpenRyve: () => {} }),
 }));
@@ -111,6 +115,8 @@ test("shell switches tabs onto [Home, tab root], wires active scroll, modal hidi
         await select("settings");
         // Tab switches leave [Home, tab root]: Back returns to Home.
         expect(mockStack).toEqual(["/", "/settings"]);
+        // A light haptic on every tab switch, E2E builds included.
+        expect(mockImpact).toHaveBeenCalledWith("light");
         mockRouter.push("/account");
         await act(async () => renderer.update(tree()));
         await select("home");
