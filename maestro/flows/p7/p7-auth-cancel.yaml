@@ -4,8 +4,8 @@
 #   1. Home “Set up Conduit Cloud” → hosted setup (navigation hidden,
 #      sign-in offered) → Android Back → Home with navigation and the same
 #      card;
-#   2. hosted setup → an address typed into the E2E sign-in field but never
-#      submitted → Back (the first Back may only close the keyboard) → Home;
+#   2. hosted setup → an address typed into the E2E sign-in field (keyboard
+#      closed, draft read back) but never submitted → Back → Home;
 #      reopening shows sign-in again (nothing was half-submitted) and
 #      Account is still signed out;
 #   3. hosted setup → the promotion's X (60-day suppression,
@@ -72,9 +72,28 @@ tags:
 # Android reports an empty field's placeholder as its text, so only a
 # distinct draft makes the text check below meaningful. Never submitted.
 - inputText: "p7-cancel-draft@example.invalid"
-- assertVisible:
-      id: "e2e-email-input"
-      text: "p7-cancel-draft@example.invalid"
+# The email keyboard covers the lower half of the screen and the field with
+# it (device run at c4838b1), so Maestro cannot see the field until the
+# keyboard is closed. `hideKeyboard` is safe here: the keyboard is up after
+# inputText (sign-in-e2e.yaml does the same on this screen), and leaving
+# this screen saves nothing. The field was visible before the tap, so it is
+# again once the keyboard is gone; the bounded swipe is only a fallback.
+- hideKeyboard
+- repeat:
+      times: 2
+      while:
+          notVisible:
+              id: "e2e-email-input"
+      commands:
+          - swipe:
+                start: 7%, 70%
+                end: 7%, 40%
+                duration: 800
+- extendedWaitUntil:
+      visible:
+          id: "e2e-email-input"
+          text: "p7-cancel-draft@example.invalid"
+      timeout: 10000
 - repeat:
       times: 2
       while:

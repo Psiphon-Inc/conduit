@@ -358,6 +358,10 @@ Branch with `when: { platform: Android|iOS }`.
   Back when no keyboard is up, leaving (and saving) the page early. Press
   `back` in a bounded `repeat` that stops once a page-only element is gone
   (`p7-name-leave-background.yaml`, `p7-auth-cancel.yaml`).
+- **Fields under the keyboard are not visible.** On hosted setup the email
+  keyboard covers the E2E fields, so assert a typed value only after
+  `hideKeyboard` (safe there: the keyboard is up after `inputText`, and
+  leaving saves nothing) — `p7-auth-cancel.yaml`, `sign-in-e2e.yaml`.
 - **Device settings need `onFlowComplete`.** Flows that change airplane mode
   (`setAirplaneMode`) or the OS theme (`setDarkMode`, Maestro ≥ 2.9) restore
   them in the `onFlowComplete` hook, which runs on pass and on failure (not
