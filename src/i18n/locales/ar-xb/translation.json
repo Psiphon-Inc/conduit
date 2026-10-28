@@ -1339,5 +1339,8 @@
     },
     "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
         "string": "‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮sʇɐʇıou‬, ‮oɟɟ‬. ‮⊥ɐd‬ ‮ʇo‬ ‮ʇnɹu‬ ‮ou‬."
+    },
+    "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ɔʅɐıɯ‬ ‮ıs‬ ‮ʇoo‬ ‮ʅouƃ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮Òᴚ‬ ‮ɔopǝ‬. ‮Iusʇɐʅʅ‬ ‮ᴚʎʌǝ‬ ‮ou‬ ‮ʇɥıs‬ ‮dɥouǝ‬ ‮ʇo‬ ‮ɔʅɐıɯ‬ ‮ıʇ‬."
     }
 }

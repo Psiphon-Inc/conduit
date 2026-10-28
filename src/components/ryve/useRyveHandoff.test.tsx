@@ -311,6 +311,52 @@ describe("Android: every tap opens the Ryve claim modal", () => {
         }
     });
 
+    test("Ryve not installed and a claim too long for a QR: the copy says to install Ryve here, never points at a hidden Open in Ryve", async () => {
+        const linking = fakeLinking({ installed: false });
+        const h = await mount({
+            // This phone + 16 hosted: well beyond a legible QR.
+            hostedClaims: Array.from({ length: 15 }, (_, i) =>
+                fixtureClaim(40 + i),
+            ),
+            platform: "android",
+            linking,
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-qr-too-long")).toBe(true);
+            expect(h.exists("ryve-claim-open")).toBe(false);
+            expect(h.texts()).toContain(
+                en.RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N.string,
+            );
+            expect(h.texts()).not.toContain(en.RYVE_QR_TOO_LONG_I18N.string);
+            expect(en.RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N.string).toBe(
+                "This claim is too long for a QR code. Install Ryve on this phone to claim it.",
+            );
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("Ryve installed and a claim too long for a QR: Use Open in Ryve instead", async () => {
+        const h = await mount({
+            hostedClaims: Array.from({ length: 15 }, (_, i) =>
+                fixtureClaim(40 + i),
+            ),
+            platform: "android",
+            linking: fakeLinking(),
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-open")).toBe(true);
+            expect(h.texts()).toContain(en.RYVE_QR_TOO_LONG_I18N.string);
+        } finally {
+            await h.dispose();
+        }
+    });
+
     test("a store that cannot be opened stays open with an inline notice", async () => {
         const linking = fakeLinking({ installed: false, storeFails: true });
         const h = await mount({

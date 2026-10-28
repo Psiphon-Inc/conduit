@@ -1697,7 +1697,7 @@
     },
     "RYVE_QR_TOO_LONG_I18N": {
         "string": "This claim is too long for a QR code. Use Open in Ryve instead.",
-        "developer_comment": "Shown instead of the Ryve claim QR code when the claim (for example several stations) does not fit in a QR code."
+        "developer_comment": "Shown instead of the Ryve claim QR code when the claim (for example several stations) does not fit in a QR code; the Open in Ryve button is shown with it."
     },
     "HOME_PERSONAL_PAIRING_CARD_TITLE_I18N": {
         "string": "Personal Pairing",
@@ -1718,5 +1718,9 @@
     "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
         "string": "This Device station, off. Tap to turn on.",
         "developer_comment": "Screen reader label for the main Home orb while the This Device station is off; tapping the orb turns the station on."
+    },
+    "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
+        "string": "This claim is too long for a QR code. Install Ryve on this phone to claim it.",
+        "developer_comment": "Shown instead of the Ryve claim QR code on an Android phone without the Ryve app when the claim (for example several stations) does not fit in a QR code. The person needs to install Ryve on this phone to claim."
     }
 }

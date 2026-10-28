@@ -282,6 +282,7 @@ export function RyveClaimModal({
                     {state.kind === "claim" ? (
                         <RyveClaimQR
                             link={state.link}
+                            openInRyveOffered={state.installed !== false}
                             textStyle={{
                                 ...textStyle,
                                 fontFamily: "JuraMedium",

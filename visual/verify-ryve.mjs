@@ -48,6 +48,8 @@ const COPY = {
 };
 const QR_TOO_LONG =
     "This claim is too long for a QR code. Use Open in Ryve instead.";
+const QR_TOO_LONG_NOT_INSTALLED =
+    "This claim is too long for a QR code. Install Ryve on this phone to claim it.";
 const SCRIM = "rgba(26, 15, 48, 0.24)";
 const MODAL = "ryve-claim";
 
@@ -591,6 +593,33 @@ try {
                 await opened(),
                 /^Store https:\/\/play\.google\.com\/store\/apps\/details\?id=network\.ryve\.app/,
             );
+
+            // Absent + a claim too long for a QR: install-here copy, never a
+            // pointer at the hidden Open in Ryve.
+            await open({
+                ryvePlatform: "android",
+                ryveInstalled: "0",
+                ryveClaims: "16",
+            });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            assert.equal(
+                (
+                    await page.getByTestId("ryve-claim-qr-too-long").innerText()
+                ).trim(),
+                QR_TOO_LONG_NOT_INSTALLED,
+            );
+            assert.deepEqual(await offered(page), ["ryve-claim-get"]);
+            await apca(
+                page,
+                `[data-testid="${MODAL}"]`,
+                `too-long-absent-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `too-long-absent-${tag}.png`),
+            });
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
 
             // Store failure and refused open stay open with a notice.
             await open({

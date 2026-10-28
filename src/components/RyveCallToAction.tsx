@@ -81,14 +81,19 @@ export function ryveClaimQRSize(
  * (`planRyveClaim`), so the button and QR never carry different identities;
  * a link with no legible QR at this width (`ryveClaimQRSize`: beyond QR
  * version 40, or modules under 2 px, e.g. a large bundle) shows a truthful
- * message instead of a QR.
+ * message instead of a QR: “Use Open in Ryve instead” when that button is
+ * offered, otherwise (Android without Ryve) “Install Ryve on this phone to
+ * claim it”, never pointing at a hidden control.
  */
 export function RyveClaimQR({
     link,
     textStyle,
+    openInRyveOffered,
 }: {
     readonly link: string;
     readonly textStyle: TextStyle;
+    /** Whether the modal offers Open in Ryve next to this QR. */
+    readonly openInRyveOffered: boolean;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -107,7 +112,9 @@ export function RyveClaimQR({
                 {t(
                     encodable
                         ? "SCAN_THIS_FROM_RYVE_APP_I18N.string"
-                        : "RYVE_QR_TOO_LONG_I18N.string",
+                        : openInRyveOffered
+                          ? "RYVE_QR_TOO_LONG_I18N.string"
+                          : "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N.string",
                 )}
             </Text>
             {encodable ? (
