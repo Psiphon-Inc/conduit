@@ -3,6 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Animated, Platform, Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import {
+    HOME_HEADER_WEB_HIT_INSET,
+    homeHeaderFocusRing,
+} from "@/src/components/home/HomeHeader";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -73,6 +77,15 @@ export function StationSwitch({
             }}
             style={[
                 {
+                    padding: HOME_HEADER_WEB_HIT_INSET,
+                    margin: -HOME_HEADER_WEB_HIT_INSET,
+                    borderRadius: 999,
+                },
+                homeHeaderFocusRing(focusStyle),
+            ]}
+        >
+            <View
+                style={{
                     height: 36,
                     minWidth: 48,
                     borderRadius: 999,
@@ -86,54 +99,53 @@ export function StationSwitch({
                     gap: 8,
                     paddingLeft: 12,
                     paddingRight: 5,
-                },
-                focusStyle,
-            ]}
-        >
-            <Text
-                // The visible label repeats state already exposed by the switch role.
-                accessible={false}
-                importantForAccessibility="no"
-                style={{
-                    fontFamily: "JuraBold",
-                    fontSize: 12,
-                    letterSpacing: 1.5,
-                    color: skin.home.text,
-                    minWidth: 30,
                 }}
             >
-                {label}
-            </Text>
-            <View
-                testID={`${testID}-track`}
-                style={{
-                    width: 46,
-                    height: 28,
-                    borderRadius: 14,
-                    backgroundColor: value
-                        ? skin.home.switchTrackOn
-                        : skin.home.switchTrackOff,
-                    justifyContent: "center",
-                }}
-            >
-                <Animated.View
+                <Text
+                    // The visible label repeats state already exposed by the switch role.
+                    accessible={false}
+                    importantForAccessibility="no"
                     style={{
-                        position: "absolute",
-                        left: 3,
-                        width: 22,
-                        height: 22,
-                        borderRadius: 11,
-                        backgroundColor: skin.home.switchThumb,
-                        transform: [
-                            {
-                                translateX: position.interpolate({
-                                    inputRange: [0, 1],
-                                    outputRange: [0, THUMB_TRAVEL],
-                                }),
-                            },
-                        ],
+                        fontFamily: "JuraBold",
+                        fontSize: 12,
+                        letterSpacing: 1.5,
+                        color: skin.home.text,
+                        minWidth: 30,
                     }}
-                />
+                >
+                    {label}
+                </Text>
+                <View
+                    testID={`${testID}-track`}
+                    style={{
+                        width: 46,
+                        height: 28,
+                        borderRadius: 14,
+                        backgroundColor: value
+                            ? skin.home.switchTrackOn
+                            : skin.home.switchTrackOff,
+                        justifyContent: "center",
+                    }}
+                >
+                    <Animated.View
+                        style={{
+                            position: "absolute",
+                            left: 3,
+                            width: 22,
+                            height: 22,
+                            borderRadius: 11,
+                            backgroundColor: skin.home.switchThumb,
+                            transform: [
+                                {
+                                    translateX: position.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: [0, THUMB_TRAVEL],
+                                    }),
+                                },
+                            ],
+                        }}
+                    />
+                </View>
             </View>
         </Pressable>
     );

@@ -1,11 +1,17 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
-import { AppState, Platform, Text } from "react-native";
+import { AppState, Platform, Text, View } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import {
+    HOME_HEADER_WEB_HIT_INSET,
+    PairingButton,
+    homeHeaderFocusRing,
+    homeHeaderHitInset,
+} from "@/src/components/home/HomeHeader";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
@@ -74,6 +80,41 @@ test("the LIVE/OFF switch exposes switch semantics and requests the opposite val
     expect(texts(renderer)).toContain(
         translation.HOME_STATION_LIVE_I18N.string,
     );
+    await act(async () => renderer?.unmount());
+});
+
+test("header switch and PP button keep their 36px visuals inside a 44px web target", async () => {
+    // react-native-web ignores hitSlop: web pads the visual and cancels it.
+    expect(36 + 2 * homeHeaderHitInset("web")).toBeGreaterThanOrEqual(44);
+    expect(homeHeaderHitInset("android")).toBe(0);
+    expect(
+        homeHeaderFocusRing({ outlineWidth: 2, outlineOffset: 2 }),
+    ).toMatchObject({ outlineOffset: 2 - HOME_HEADER_WEB_HIT_INSET });
+    expect(homeHeaderFocusRing({})).toEqual({});
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(
+            <View>
+                <StationSwitch value={false} onValueChange={() => {}} />
+                <PairingButton onPress={() => {}} />
+            </View>,
+        );
+    });
+    if (!renderer) throw new Error("header controls did not mount");
+    for (const testID of ["home-station-switch", "home-pairing-button"]) {
+        const control = pressable(renderer, testID);
+        const [target] = [control?.props.style].flat();
+        expect(target).toMatchObject({
+            padding: HOME_HEADER_WEB_HIT_INSET,
+            margin: -HOME_HEADER_WEB_HIT_INSET,
+        });
+        const visual = control?.findAll(
+            (node) =>
+                typeof node.type !== "string" &&
+                [node.props.style].flat().some((style) => style?.height === 36),
+        );
+        expect(visual?.length).toBeGreaterThan(0);
+    }
     await act(async () => renderer?.unmount());
 });
 
