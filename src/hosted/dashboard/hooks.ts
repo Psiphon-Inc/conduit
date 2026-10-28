@@ -16,6 +16,11 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import {
+    keepPreviousData,
+    useQueries,
+    useQueryClient,
+} from "@tanstack/react-query";
 import React from "react";
 
 import { useAppIsActive } from "@/src/hooks";
@@ -25,6 +30,12 @@ import {
     type DashboardWindow,
     isDashboardLiveWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
+import { liveDataByProxyId } from "@/src/hosted/dashboard/dashboardConduitRows";
+import {
+    type DashboardLiveData,
+    toDashboardLiveData,
+} from "@/src/hosted/dashboard/transforms";
+import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import { createHostedSessionClient } from "@/src/hosted/sessionClient";
 import {
     useHostedStatsLiveQuery,
@@ -39,11 +50,26 @@ export const DASHBOARD_LIVE_RECENT_POLL_MS = 10_000;
 /** Live connected counts (YOUR CONDUITS) refresh faster. */
 export const DASHBOARD_LIVE_POLL_MS = 10_000;
 
+/** Module-level so `useQueries` keeps the combined array between renders. */
+function liveResultsData(
+    results: readonly { data: DashboardLiveData | null | undefined }[],
+): (DashboardLiveData | null | undefined)[] {
+    return results.map((result) => result.data);
+}
+
 /**
  * Cloud queries for Dashboard v1: the stats session, the recent series for
  * the selected window (chart and total; every 60 s, Live every 10 s), and
  * live counts (YOUR CONDUITS). Polling runs only while the Dashboard is
  * focused, the app is foregrounded and Cloud is the selected station.
+ *
+ * YOUR CONDUITS shows one row per Cloud Conduit ID, so live counts are read
+ * per ID: the stats session's selected target uses the owner's live query
+ * (with its token recovery); every other Cloud conduit `proxy_id` gets its
+ * own live request with the same token and polling gates
+ * (`liveByProxyId`). Those extra requests do not recover the token
+ * themselves — the owner's live query does (a new token changes their keys);
+ * a failed one leaves its row unknown (“–”).
  * Summary and regional queries are not used: summaries have no 48h window and
  * country sections are gated.
  */
@@ -53,6 +79,8 @@ export function useHostedDashboardStatsQueries(input: {
     /** Poll only while Cloud is the selected station. */
     polling: boolean;
     window: DashboardWindow;
+    /** Cloud conduit `proxy_id`s shown in YOUR CONDUITS. */
+    conduitProxyIds?: readonly string[];
 }) {
     const config = React.useMemo(readHostedRuntimeConfig, []);
     const hostedClient = React.useMemo(
@@ -97,11 +125,72 @@ export function useHostedDashboardStatsQueries(input: {
         shouldPoll ? DASHBOARD_LIVE_POLL_MS : false,
     );
 
+    const statsToken = statsSessionQuery.data?.statsToken ?? null;
+    const selectedProxyId = statsSessionQuery.data?.proxyId ?? null;
+    // Keyed on the IDs' text so a re-polled conduits snapshot with the same
+    // IDs keeps the query list (and `refetchLive`) stable.
+    const proxyIdsKey = (input.conduitProxyIds ?? []).join("\n");
+    const otherProxyIds = React.useMemo(
+        () =>
+            proxyIdsKey === ""
+                ? []
+                : [...new Set(proxyIdsKey.split("\n"))].filter(
+                      (id) => id !== selectedProxyId,
+                  ),
+        [proxyIdsKey, selectedProxyId],
+    );
+    const livePollMs = shouldPoll ? DASHBOARD_LIVE_POLL_MS : false;
+    const otherLiveData = useQueries({
+        queries: otherProxyIds.map((proxyId) => ({
+            queryKey: hostedQueryKeys.statsLive(statsToken, proxyId),
+            enabled: Boolean(statsEnabled && statsToken),
+            staleTime: 10_000,
+            placeholderData: keepPreviousData,
+            retry: 1,
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: true,
+            refetchInterval: livePollMs,
+            queryFn: async (): Promise<DashboardLiveData | null> => {
+                if (!statsToken) return null;
+                return toDashboardLiveData(
+                    await hostedClient.getLive(statsToken, proxyId),
+                );
+            },
+        })),
+        combine: liveResultsData,
+    });
+    // Refresh on open: the route refetches every Cloud row's live count.
+    // Stable identity (latest IDs/token read from a ref), so a token refresh
+    // or a re-polled snapshot does not re-trigger the route's refresh.
+    const queryClient = useQueryClient();
+    const refetchSelectedLive = liveQuery.refetch;
+    const otherLiveKeysRef = React.useRef<readonly (readonly unknown[])[]>([]);
+    React.useEffect(() => {
+        otherLiveKeysRef.current = otherProxyIds.map((proxyId) =>
+            hostedQueryKeys.statsLive(statsToken, proxyId),
+        );
+    }, [otherProxyIds, statsToken]);
+    const refetchLive = React.useCallback(async () => {
+        await Promise.all([
+            refetchSelectedLive(),
+            ...otherLiveKeysRef.current.map((queryKey) =>
+                queryClient.refetchQueries({ queryKey, exact: true }),
+            ),
+        ]);
+    }, [queryClient, refetchSelectedLive]);
+    const selectedLiveData = liveQuery.data;
+    const liveByProxyId = React.useMemo(
+        () => liveDataByProxyId([selectedLiveData, ...otherLiveData]),
+        [otherLiveData, selectedLiveData],
+    );
+
     return {
         statsEnabled,
         shouldPoll,
         statsSessionQuery,
         recentQuery,
         liveQuery,
+        liveByProxyId,
+        refetchLive,
     };
 }

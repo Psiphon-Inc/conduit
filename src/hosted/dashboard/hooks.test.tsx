@@ -16,6 +16,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import React from "react";
 import { act, create } from "react-test-renderer";
 
 import { useAppIsActive } from "@/src/hooks";
@@ -48,8 +50,44 @@ jest.mock("@/src/hosted/statsQueries", () => ({
     useHostedStatsSessionQuery: jest.fn(),
 }));
 
+let queryClient: QueryClient;
+
+/** The per-ID live queries need a query client; the owner hooks are mocked. */
+function withClient(element: React.ReactElement) {
+    return (
+        <QueryClientProvider client={queryClient}>
+            {element}
+        </QueryClientProvider>
+    );
+}
+
+function liveResponse(proxyId: string, personal: number, publicUsers: number) {
+    const segment = (users: number) => ({
+        connected_users: users,
+        connecting_users: 0,
+        bytes_up_total: 0,
+        bytes_down_total: 0,
+    });
+    return {
+        generated_at: "2026-10-28T12:00:00Z",
+        proxy_id: proxyId,
+        announcing: 0,
+        segments: {
+            personal: segment(personal),
+            public: segment(publicUsers),
+            total: segment(personal + publicUsers),
+        },
+        personal_region_activity: [],
+        public_region_activity: [],
+    };
+}
+
 describe("useHostedDashboardStatsQueries", () => {
+    afterEach(() => queryClient.clear());
     beforeEach(() => {
+        queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        });
         jest.clearAllMocks();
         (useAppIsActive as jest.Mock).mockReturnValue(true);
         (createHostedApiClient as jest.Mock).mockReturnValue({
@@ -88,7 +126,7 @@ describe("useHostedDashboardStatsQueries", () => {
 
             let renderer: ReturnType<typeof create>;
             act(() => {
-                renderer = create(<Probe />);
+                renderer = create(withClient(<Probe />));
             });
 
             const deps = expect.objectContaining({
@@ -135,7 +173,7 @@ describe("useHostedDashboardStatsQueries", () => {
             }
             let renderer: ReturnType<typeof create>;
             act(() => {
-                renderer = create(<Probe />);
+                renderer = create(withClient(<Probe />));
             });
             expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
                 expect.any(Object),
@@ -168,7 +206,7 @@ describe("useHostedDashboardStatsQueries", () => {
 
         let renderer: ReturnType<typeof create>;
         act(() => {
-            renderer = create(<Probe />);
+            renderer = create(withClient(<Probe />));
         });
 
         expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
@@ -185,6 +223,81 @@ describe("useHostedDashboardStatsQueries", () => {
             false,
         );
 
+        act(() => renderer!.unmount());
+    });
+
+    it("reads live counts per Cloud Conduit ID: the selected target via the owner, others directly", async () => {
+        const getLive = jest.fn(async (_token: string, proxyId: string) =>
+            liveResponse(proxyId, 0, 52),
+        );
+        (createHostedApiClient as jest.Mock).mockReturnValue({ getLive });
+        (useHostedStatsLiveQuery as jest.Mock).mockReturnValue({
+            data: {
+                generatedAt: "2026-10-28T12:00:00Z",
+                stationId: "proxy-1",
+                announcing: 0,
+                segments: {
+                    personal: { connectedUsers: 35 },
+                    public: { connectedUsers: 0 },
+                    total: { connectedUsers: 35 },
+                },
+            },
+            refetch: jest.fn(),
+        });
+        let result: ReturnType<typeof useHostedDashboardStatsQueries> | null =
+            null;
+        function Probe() {
+            result = useHostedDashboardStatsQueries({
+                enabled: true,
+                isFocused: true,
+                polling: true,
+                window: "48h",
+                conduitProxyIds: ["proxy-1", "proxy-2", "proxy-2"],
+            });
+            return null;
+        }
+        let renderer: ReturnType<typeof create>;
+        await act(async () => {
+            renderer = create(withClient(<Probe />));
+        });
+        // React Query notifies observers on a timer; wait for the re-render.
+        for (let tries = 0; tries < 50; tries++) {
+            if (result!.liveByProxyId.has("proxy-2")) break;
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 10));
+            });
+        }
+        // Only the non-selected ID is fetched here (once, de-duplicated).
+        expect(getLive).toHaveBeenCalledTimes(1);
+        expect(getLive).toHaveBeenCalledWith("stats-token", "proxy-2");
+        const byId = result!.liveByProxyId;
+        expect([...byId.keys()].sort()).toEqual(["proxy-1", "proxy-2"]);
+        expect(byId.get("proxy-1")?.segments.total.connectedUsers).toBe(35);
+        expect(byId.get("proxy-2")?.segments.public.connectedUsers).toBe(52);
+        act(() => renderer!.unmount());
+    });
+
+    it("does not fetch per-ID live counts without a stats token", () => {
+        const getLive = jest.fn();
+        (createHostedApiClient as jest.Mock).mockReturnValue({ getLive });
+        (useHostedStatsSessionQuery as jest.Mock).mockReturnValue({
+            data: undefined,
+        });
+        function Probe() {
+            useHostedDashboardStatsQueries({
+                enabled: true,
+                isFocused: true,
+                polling: true,
+                window: "48h",
+                conduitProxyIds: ["proxy-1", "proxy-2"],
+            });
+            return null;
+        }
+        let renderer: ReturnType<typeof create>;
+        act(() => {
+            renderer = create(withClient(<Probe />));
+        });
+        expect(getLive).not.toHaveBeenCalled();
         act(() => renderer!.unmount());
     });
 });
