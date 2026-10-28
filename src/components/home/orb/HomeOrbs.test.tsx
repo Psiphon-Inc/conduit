@@ -19,6 +19,7 @@ const storage = {
 async function mount(
     orbs: ReturnType<typeof resolveHomeOrbs>,
     onFocusStation: (target: HomeOrbFocusTarget) => void,
+    layer?: "both" | "scene" | "targets",
 ) {
     const client = new QueryClient();
     let renderer: ReactTestRenderer | undefined;
@@ -30,6 +31,7 @@ async function mount(
                         orbs={orbs}
                         width={360}
                         frozen
+                        layer={layer}
                         onFocusStation={onFocusStation}
                     />
                 </AppAppearanceProvider>
@@ -146,4 +148,46 @@ test("decorative orbs (no station on this platform) are not buttons", async () =
         ).length,
     ).toBeGreaterThan(0);
     await act(async () => renderer.unmount());
+});
+
+test("the scene layer only paints (no buttons); the targets layer holds the labelled orb buttons", async () => {
+    const orbs = resolveHomeOrbs({
+        thisDevice: { live: true, publicConnected: 2, personalConnected: 1 },
+        cloud: null,
+    });
+    const scene = await mount(orbs, () => {}, "scene");
+    expect(buttons(scene)).toHaveLength(0);
+    const sceneStage = scene.root.findAll(
+        (node) =>
+            node.props.testID === "home-orbs" && typeof node.type === "string",
+    )[0];
+    expect(sceneStage.props.pointerEvents).toBe("none");
+    expect(
+        scene.root.findAll((node) => node.props.testID === "orb-primary"),
+    ).toHaveLength(0);
+    await act(async () => scene.unmount());
+
+    const focused: HomeOrbFocusTarget[] = [];
+    const targets = await mount(
+        orbs,
+        (target) => focused.push(target),
+        "targets",
+    );
+    const found = buttons(targets);
+    expect(found.map((button) => button.testID)).toEqual([
+        "orb-primary",
+        "home-orb-pool",
+    ]);
+    // Targets carry no orb paint (the fixed scene draws it).
+    expect(
+        targets.root.findAll(
+            (node) =>
+                node.props.testID === "home-orbs" ||
+                (typeof node.props.testID === "string" &&
+                    node.props.testID.endsWith("-marks")),
+        ),
+    ).toHaveLength(0);
+    await act(async () => found[0].press());
+    expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
+    await act(async () => targets.unmount());
 });

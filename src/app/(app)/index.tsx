@@ -21,38 +21,36 @@ import { useIsFocused } from "expo-router/react-navigation";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
-    ActivityIndicator,
     InteractionManager,
     type NativeScrollEvent,
     type NativeSyntheticEvent,
     View,
     useWindowDimensions,
 } from "react-native";
-// Gesture-handler ScrollView so station sliders can block its scroll while dragging.
 import {
     GestureHandlerRootView,
-    ScrollView,
+    type ScrollView,
 } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatExpiresAt } from "@/src/common/formatters";
-import { ActionsArea } from "@/src/components/ActionsArea";
+import {
+    ActionsArea,
+    isFullHomeActionCard,
+    resolveHomeActionCard,
+} from "@/src/components/ActionsArea";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
 import { CloudCard } from "@/src/components/home/CloudCard";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
+import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
 import { resolveCloudCapacity } from "@/src/components/home/homeStationModel";
-import { HomeOrbs } from "@/src/components/home/orb/HomeOrbs";
-import {
-    homeOrbScale,
-    homeOrbStageHeight,
-} from "@/src/components/home/orb/homeOrbGeometry";
 import {
     type HomeStationCardId,
     isCloudStationLive,
@@ -66,6 +64,7 @@ import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
+import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import {
     HostedCallToActionMode,
     resolveHostedCallToActionMode,
@@ -89,10 +88,6 @@ import {
 import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
 import { useNavigationClearance } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
-
-/** Home cards sit 12 above the floating nav (clearance includes a 16 gap). */
-const HOME_CARDS_NAV_GAP = 12;
-const NAVIGATION_CONTENT_GAP = 16;
 
 const SWITCH_FAILURE_MESSAGE: Record<StationSwitchFailure, string> = {
     "start-failed": "HOME_STATION_START_FAILED_I18N.string",
@@ -130,14 +125,12 @@ export default function HomeScreen() {
     const scrollRef = React.useRef<ScrollView>(null);
     const navigationScroll = useNavigationScroll(scrollRef);
     const pairingButtonRef = React.useRef<View>(null);
-    const [homeCardsHeight, setHomeCardsHeight] = React.useState(0);
     const [heavyContentReady, setHeavyContentReady] = React.useState(false);
 
     const totalUsableWidth = Math.min(
         win.width - (insets.left + insets.right),
         APP_MAX_CONTENT_WIDTH,
     );
-    const orbStageHeight = homeOrbStageHeight(homeOrbScale(totalUsableWidth));
 
     React.useEffect(() => {
         if (!isFocused) {
@@ -249,22 +242,33 @@ export default function HomeScreen() {
         ],
         [showCloudCard, showLocalExperience],
     );
-    const stationCards = useSingleOpenStationCard(stationCardIds);
+    const promotion = useHostedPromotion();
+    const hasRecentHostedSignIn = !hasHostedSession && lastAuthProvider != null;
+    const showRenew = state.entitlementSnapshot === "canceled_not_expired";
+    const homeActionCard = resolveHomeActionCard({
+        mode: hostedCallToActionMode,
+        hasRecentHostedSignIn,
+        showProvisioning: showHostedProvisioningAction,
+        showRenew,
+        canRenew: true,
+        promotionVisible: promotion.visible,
+    });
+    // Beside a full Home card (e.g. “Keep your station on 24/7”) station
+    // cards start collapsed; the user can still open one (the Home card is
+    // in flow, so an open card pushes it down rather than sitting under it).
+    const stationCards = useSingleOpenStationCard(stationCardIds, {
+        collapsedByDefault: isFullHomeActionCard(homeActionCard),
+    });
     const showPairingButton =
         showLocalExperience ||
         isPersonalPairingShareReady ||
         isPersonalPairingPreparing;
 
-    const homeCardsBottom =
-        navigationClearance - NAVIGATION_CONTENT_GAP + HOME_CARDS_NAV_GAP;
-    const scrollPaddingBottom =
-        homeCardsHeight > 0
-            ? homeCardsBottom + homeCardsHeight + NAVIGATION_CONTENT_GAP
-            : navigationClearance;
+    // Only the nav floats over the cards now (Home cards are in flow).
     const cardFocus = useStationCardFocus({
         open: stationCards.open,
         scrollRef,
-        obscuredBottom: scrollPaddingBottom,
+        obscuredBottom: navigationClearance,
     });
 
     // Real live counts only (peer marks are capped, never fabricated).
@@ -320,7 +324,6 @@ export default function HomeScreen() {
     }
 
     function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
-        navigationScroll.onScroll?.(event);
         cardFocus.onScroll(event);
     }
 
@@ -330,91 +333,59 @@ export default function HomeScreen() {
         </View>
     );
 
+    const homeLoading =
+        (!showLocalExperience &&
+            (!initialSessionResolved || isHostedEntitlementResolving)) ||
+        !heavyContentReady;
+
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
             <HomeSky />
             <SafeAreaView includeBottomInset={false}>
-                <View
+                <HomeLayout
                     testID="home-screen"
-                    style={{
-                        flex: 1,
-                        width: "100%",
-                        maxWidth: APP_MAX_CONTENT_WIDTH,
-                        alignSelf: "center",
-                    }}
-                >
-                    <HomeHeader
-                        stationSwitch={
-                            showLocalExperience ? (
-                                <StationSwitch
-                                    value={stationSwitch.displayedOn}
-                                    busy={stationSwitch.pending}
-                                    onValueChange={stationSwitch.setOn}
-                                />
-                            ) : null
-                        }
-                        pairingButton={
-                            showPairingButton ? (
-                                <PairingButton
-                                    ref={pairingButtonRef}
-                                    onPress={openPairingModal}
-                                />
-                            ) : null
-                        }
-                    />
-                    <ScrollView
-                        ref={scrollRef}
-                        {...navigationScroll}
-                        onScroll={onScroll}
-                        onLayout={cardFocus.onScrollViewLayout}
-                        contentContainerStyle={{
-                            paddingBottom: scrollPaddingBottom,
-                        }}
-                        showsVerticalScrollIndicator={false}
-                    >
-                        {(!showLocalExperience &&
-                            (!initialSessionResolved ||
-                                isHostedEntitlementResolving)) ||
-                        !heavyContentReady ? (
-                            <View
-                                style={{
-                                    width: totalUsableWidth,
-                                    height: orbStageHeight,
-                                    justifyContent: "center",
-                                    alignItems: "center",
-                                }}
-                            >
-                                <ActivityIndicator
-                                    size="small"
-                                    color={
-                                        showLocalExperience
-                                            ? "#6B7280"
-                                            : "#8B5CF6"
-                                    }
-                                />
-                            </View>
-                        ) : (
-                            <>
-                                {hasActiveHostedConduit ? (
-                                    <View
-                                        testID="hosted-active"
-                                        style={{ width: 1, height: 1 }}
-                                        pointerEvents="none"
+                    header={
+                        <HomeHeader
+                            stationSwitch={
+                                showLocalExperience ? (
+                                    <StationSwitch
+                                        value={stationSwitch.displayedOn}
+                                        busy={stationSwitch.pending}
+                                        onValueChange={stationSwitch.setOn}
                                     />
-                                ) : null}
-                                <HomeOrbs
-                                    orbs={homeOrbs}
-                                    width={totalUsableWidth}
-                                    active={isFocused}
-                                    onFocusStation={cardFocus.focus}
-                                />
-                            </>
-                        )}
-                        <View
-                            testID="home-station-cards"
-                            onLayout={cardFocus.onCardsLayout}
-                            style={{ paddingHorizontal: 16, gap: 12 }}
-                        >
+                                ) : null
+                            }
+                            pairingButton={
+                                showPairingButton ? (
+                                    <PairingButton
+                                        ref={pairingButtonRef}
+                                        onPress={openPairingModal}
+                                    />
+                                ) : null
+                            }
+                        />
+                    }
+                    orbs={homeLoading ? null : homeOrbs}
+                    loadingColor={showLocalExperience ? "#6B7280" : "#8B5CF6"}
+                    stageWidth={totalUsableWidth}
+                    orbsActive={isFocused}
+                    onFocusStation={cardFocus.focus}
+                    scrollRef={scrollRef}
+                    scrollProps={navigationScroll}
+                    onScroll={onScroll}
+                    onScrollViewLayout={cardFocus.onScrollViewLayout}
+                    stageAccessory={
+                        !homeLoading && hasActiveHostedConduit ? (
+                            <View
+                                testID="hosted-active"
+                                style={{ width: 1, height: 1 }}
+                                pointerEvents="none"
+                            />
+                        ) : null
+                    }
+                    onCardsLayout={cardFocus.onCardsLayout}
+                    cards={
+                        <>
                             {showLocalExperience
                                 ? stationCard(
                                       "this-device",
@@ -464,30 +435,14 @@ export default function HomeScreen() {
                                     isSyncing={isHostedStatsSyncing}
                                 />
                             ) : null}
-                        </View>
-                    </ScrollView>
-                    <View
-                        pointerEvents="box-none"
-                        onLayout={(event) =>
-                            setHomeCardsHeight(event.nativeEvent.layout.height)
-                        }
-                        style={{
-                            position: "absolute",
-                            left: 16,
-                            right: 16,
-                            bottom: homeCardsBottom,
-                        }}
-                    >
+                        </>
+                    }
+                    actions={
                         <ActionsArea
                             hostedCallToActionMode={hostedCallToActionMode}
-                            hasRecentHostedSignIn={
-                                !hasHostedSession && lastAuthProvider != null
-                            }
+                            hasRecentHostedSignIn={hasRecentHostedSignIn}
                             showProvisioning={showHostedProvisioningAction}
-                            showRenew={
-                                state.entitlementSnapshot ===
-                                "canceled_not_expired"
-                            }
+                            showRenew={showRenew}
                             renewExpiresAt={formatExpiresAt(
                                 state.conduitsSnapshot?.entitlement?.expires_at,
                                 i18n.language,
@@ -502,8 +457,9 @@ export default function HomeScreen() {
                                 handleHostedPrimaryAction
                             }
                         />
-                    </View>
-                </View>
+                    }
+                    navigationClearance={navigationClearance}
+                />
             </SafeAreaView>
         </GestureHandlerRootView>
     );

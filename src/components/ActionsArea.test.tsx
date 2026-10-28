@@ -5,7 +5,11 @@ import { I18nextProvider } from "react-i18next";
 import { Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
-import { ActionsArea } from "@/src/components/ActionsArea";
+import {
+    ActionsArea,
+    isFullHomeActionCard,
+    resolveHomeActionCard,
+} from "@/src/components/ActionsArea";
 import { ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY } from "@/src/constants";
 import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
 import type { HostedPromotionStorage } from "@/src/hosted-promotion/hostedPromotionPreference";
@@ -296,4 +300,30 @@ test("renew and provisioning retain precedence over the hosted setup action", as
             .findAllByType(Text)
             .map((node) => node.props.children),
     ).toContain(translation.SETTING_UP_INFRASTRUCTURE_I18N.string);
+});
+
+// 2.6 device review: Home reads the same precedence to start its station
+// cards collapsed beside a full Home card (the “Keep your station on 24/7”
+// promotion never sits over an open station card).
+test.each([
+    [{ showProvisioning: true, showRenew: true }, "provisioning", false],
+    [{ showRenew: true, canRenew: true }, "renew", true],
+    [{ showRenew: true }, null, false],
+    [{ mode: "loading" as const }, "loading", false],
+    [{ mode: "preparing" as const }, "loading", false],
+    [{ mode: "restore" as const }, "restore", true],
+    [{ hasRecentHostedSignIn: true, promotionVisible: true }, "sign-in", true],
+    [{ promotionVisible: true }, "promotion", true],
+    [{ platform: "web" }, "host", false],
+    [{ platform: "android" }, null, false],
+    [{ mode: "share" as const, promotionVisible: true }, null, false],
+])("resolveHomeActionCard(%j) → %s (full card: %s)", (input, card, full) => {
+    const resolved = resolveHomeActionCard({
+        mode: "setup",
+        promotionVisible: false,
+        platform: "android",
+        ...input,
+    });
+    expect(resolved).toBe(card);
+    expect(isFullHomeActionCard(resolved)).toBe(full);
 });

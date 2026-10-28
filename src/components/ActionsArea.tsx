@@ -41,8 +41,64 @@ export type HomeHostedCallToActionMode =
     | "preparing"
     | "share";
 
+/** Which Home card `ActionsArea` shows, in precedence order (null: none). */
+export type HomeActionCard =
+    | "provisioning"
+    | "renew"
+    | "loading"
+    | "restore"
+    | "sign-in"
+    | "promotion"
+    | "host";
+
 /**
- * Home cards that sit 12 above the nav (Figma `1458:6589`). Provisioning and
+ * Pure precedence behind `ActionsArea`, so Home can react to the card it
+ * will show (station cards start collapsed beside a full Home card).
+ */
+export function resolveHomeActionCard({
+    mode,
+    hasRecentHostedSignIn = false,
+    showProvisioning = false,
+    showRenew = false,
+    canRenew = false,
+    promotionVisible,
+    platform = Platform.OS,
+}: {
+    readonly mode: HomeHostedCallToActionMode;
+    readonly hasRecentHostedSignIn?: boolean;
+    readonly showProvisioning?: boolean;
+    readonly showRenew?: boolean;
+    readonly canRenew?: boolean;
+    readonly promotionVisible: boolean;
+    readonly platform?: string;
+}): HomeActionCard | null {
+    if (showProvisioning) return "provisioning";
+    if (showRenew) return canRenew ? "renew" : null;
+    if (mode === "loading" || mode === "preparing") return "loading";
+    if (mode === "restore") return "restore";
+    if (mode === "setup" && hasRecentHostedSignIn) return "sign-in";
+    if (mode === "setup" && promotionVisible) return "promotion";
+    if (mode === "setup" && platform === "web") return "host";
+    return null;
+}
+
+/**
+ * Full Home cards (title, body, action) — e.g. “Keep your station on 24/7”.
+ * While one shows, Home's station cards start collapsed (2.6 device review).
+ */
+export function isFullHomeActionCard(card: HomeActionCard | null): boolean {
+    return (
+        card === "renew" ||
+        card === "restore" ||
+        card === "sign-in" ||
+        card === "promotion"
+    );
+}
+
+/**
+ * Home cards at the end of Home's scroll content (Figma `1458:6589`): in
+ * normal flow after the station cards, 12 above the nav when the content is
+ * short, pushed down (never overlaying a station card) when it is long. Provisioning and
  * renewal take precedence over the hosted call to action. Without a Cloud
  * station: dismissable “Set up Conduit Cloud” promotion (60-day suppression;
  * web keeps a plain hosting action). Signed out after a previous hosted sign-in:
@@ -75,10 +131,19 @@ export function ActionsArea({
     const mode = hostedCallToActionMode;
     const press = () => onHostedCallToActionPress?.();
 
+    const card = resolveHomeActionCard({
+        mode,
+        hasRecentHostedSignIn,
+        showProvisioning,
+        showRenew,
+        canRenew: onRenew != null,
+        promotionVisible: promotion.visible,
+    });
+
     let content: React.ReactNode = null;
-    if (showProvisioning) {
+    if (card === "provisioning") {
         content = <ProvisioningStatusCard />;
-    } else if (showRenew && onRenew) {
+    } else if (card === "renew" && onRenew) {
         content = (
             <HomeCard
                 title={t("RENEW_SUBSCRIPTION_I18N.string")}
@@ -93,9 +158,7 @@ export function ActionsArea({
                 />
             </HomeCard>
         );
-    } else if (showRenew) {
-        content = null;
-    } else if (mode === "loading" || mode === "preparing") {
+    } else if (card === "loading") {
         content = (
             <HomeCardOutlineButton
                 testID="hosted-cta"
@@ -108,7 +171,7 @@ export function ActionsArea({
                 onPress={press}
             />
         );
-    } else if (mode === "restore") {
+    } else if (card === "restore") {
         content = (
             <HomeCard
                 title={t("RESTORE_YOUR_CONDUIT_I18N.string")}
@@ -121,7 +184,7 @@ export function ActionsArea({
                 />
             </HomeCard>
         );
-    } else if (mode === "setup" && hasRecentHostedSignIn) {
+    } else if (card === "sign-in") {
         content = (
             <HomeCard
                 testID="home-cloud-sign-in"
@@ -135,7 +198,7 @@ export function ActionsArea({
                 />
             </HomeCard>
         );
-    } else if (mode === "setup" && promotion.visible) {
+    } else if (card === "promotion") {
         content = (
             <HomeCard
                 testID="home-hosted-promotion"
@@ -150,7 +213,7 @@ export function ActionsArea({
                 />
             </HomeCard>
         );
-    } else if (mode === "setup" && Platform.OS === "web") {
+    } else if (card === "host") {
         // Web must never lose its hosting entry point; native may omit it.
         content = (
             <HomeCardOutlineButton
@@ -194,7 +257,7 @@ function HomeCard({
                 borderRadius: 24,
                 padding: 16,
                 gap: 8,
-                // Content scrolls beneath the pinned card; web adds the 14px glass blur.
+                // Web adds the 14px glass blur over the sky/orbs behind it.
                 ...(Platform.OS === "web"
                     ? { backdropFilter: "blur(14px)" }
                     : null),

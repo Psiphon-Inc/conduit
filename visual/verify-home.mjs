@@ -22,6 +22,9 @@ import {
 // in `/orb-lab?scenario=home-states` against a fixture station. APCA measures
 // each Home text element's computed colour against its actual composited
 // background pixels (text hidden), not token presence.
+// 2.6 device review: the orb scene is fixed (never scrolls or clips), only the
+// cards scroll over it, and the Home cards are in flow below the station
+// cards (collapsed by default beside the promotion).
 // : the Figma orb composition (centre 176 / left 73 / pool 53 px, sizes and
 // offsets from `Orbs` 1406:20497), LIVE/OFF orb paint, Cloud orb only when
 // owned, orb tap → station card focus (expand, collapse others, scroll into
@@ -247,6 +250,37 @@ async function assertOrbComposition(page, { width, cloud, label }) {
         0,
         `${label}: no “Tap to Turn On” label`,
     );
+    // 2.6 device review: the orb scene is a fixed layer outside the cards'
+    // scroll view, and no ancestor up to the Home column clips it, so the
+    // glow (52px beyond each rim) continues under the header/status bar.
+    const clip = await page.evaluate(() => {
+        const scene = document.querySelector('[data-testid="home-orbs"]');
+        const layer = document.querySelector('[data-testid="home-orb-layer"]');
+        const out = {
+            inScroll: false,
+            clippedBy: layer?.contains(scene) ? null : "no fixed orb layer",
+        };
+        // Up to the Home column (the layer's parent); above it every
+        // container is full-screen.
+        const column = layer?.parentElement;
+        for (
+            let node = scene?.parentElement;
+            node && column?.parentElement !== node;
+            node = node.parentElement
+        ) {
+            const style = getComputedStyle(node);
+            if (["auto", "scroll"].includes(style.overflowY))
+                out.inScroll = true;
+            if (style.overflowX !== "visible" || style.overflowY !== "visible")
+                out.clippedBy ??= node.dataset.testid ?? node.tagName;
+        }
+        return out;
+    });
+    assert.deepEqual(
+        clip,
+        { inScroll: false, clippedBy: null },
+        `${label}: orb scene is fixed and unclipped`,
+    );
     report.orbs.push({ state: label, boxes });
     return boxes;
 }
@@ -319,7 +353,15 @@ try {
                 /^This Device station, off, 0 connected\. Shows its card\.$/,
             );
             assert.match(await orbLabel(page, "home-orb-pool"), /, off, /);
-            // An orb tap never toggles the station or opens a modal.
+            // The promotion is shown, so This Device starts collapsed (2.6
+            // device review), with the Home card 12 above the nav (above).
+            assert.equal(
+                await page.getByTestId("home-this-device-public").count(),
+                0,
+                `${tag}: station cards start collapsed beside the promotion`,
+            );
+            // An orb tap never toggles the station or opens a modal; it
+            // opens the focused card.
             await page.getByTestId("orb-primary").click();
             await page.waitForTimeout(400);
             assert.equal(
@@ -328,6 +370,7 @@ try {
                 "Orb is no toggle",
             );
             assert.equal(await openModalCount(page), 0, "Orb opens no modal");
+            await page.getByTestId("home-this-device-public").waitFor();
             await measureApca(page, '[data-testid="home-lab"]', `off-${tag}`);
             await page.screenshot({ path: join(output, `lab-off-${tag}.png`) });
 
@@ -348,15 +391,99 @@ try {
                 await orbLabel(page, "home-orb-pool"),
                 /Shows the This Device card\.$/,
             );
-            await page.getByTestId("home-card-this-device-toggle").click();
-            await page
-                .getByTestId("home-this-device-public")
-                .waitFor({ state: "detached" });
+            // This Device is open (the orb tap above opened it); the pool
+            // orb keeps it open, emphasised, and the in-flow Home card sits
+            // below it, never overlapping (2.6 device review).
             await page.getByTestId("home-orb-pool").click();
             await page
                 .getByTestId("home-this-device-personal-emphasis")
                 .waitFor();
+            await page.waitForTimeout(400);
+            const expandedCards = await page
+                .getByTestId("home-station-cards")
+                .boundingBox();
+            const pushedCards = await page
+                .getByTestId("home-cards")
+                .boundingBox();
+            assert(
+                pushedCards.y >= expandedCards.y + expandedCards.height + 15.5,
+                `${tag}: Home card below the open station card (cards end ${expandedCards.y + expandedCards.height}, Home card ${pushedCards.y})`,
+            );
+            report.geometry.push({
+                state: `lab-on-expanded-${tag}`,
+                stationCards: expandedCards,
+                homeCards: pushedCards,
+            });
             await off.context.close();
+
+            // Only the cards scroll: with This Device's settings open the
+            // content overflows; scrolling moves the cards over the fixed
+            // orbs (scene and orb buttons stay put; the buttons stay over
+            // the orbs) and the Home card follows the cards.
+            const tall = await labPage(browser, {
+                width,
+                skin,
+                params: {
+                    homeStation: "on",
+                    homeExpanded: "this-device",
+                    homeSettings: "1",
+                },
+            });
+            const boxes = async () => ({
+                scene: await tall.page.getByTestId("home-orbs").boundingBox(),
+                orb: await tall.page.getByTestId("orb-primary").boundingBox(),
+                cards: await tall.page
+                    .getByTestId("home-station-cards")
+                    .boundingBox(),
+                home: await tall.page.getByTestId("home-cards").boundingBox(),
+            });
+            const top = await boxes();
+            assert(
+                top.home.y >= top.cards.y + top.cards.height + 15.5,
+                `${tag}: tall Home card in flow below the cards`,
+            );
+            await tall.page.mouse.move(width / 2, 600);
+            await tall.page.mouse.wheel(0, 160);
+            await tall.page.waitForTimeout(400);
+            const scrolled = await boxes();
+            const moved = top.cards.y - scrolled.cards.y;
+            assert(moved > 100, `${tag}: cards scroll (moved ${moved})`);
+            assert(
+                Math.abs(scrolled.home.y - (top.home.y - moved)) <= 1,
+                `${tag}: Home card scrolls with the cards`,
+            );
+            for (const key of ["scene", "orb"])
+                assert(
+                    Math.abs(scrolled[key].y - top[key].y) <= 0.5 &&
+                        Math.abs(scrolled[key].x - top[key].x) <= 0.5,
+                    `${tag}: ${key} fixed while the cards scroll (${top[key].y} → ${scrolled[key].y})`,
+                );
+            // Where a card now covers the centre orb, a tap hits the card.
+            const hit = await tall.page.evaluate(
+                ({ x, y }) =>
+                    document
+                        .elementFromPoint(x, y)
+                        ?.closest('[data-testid="home-station-cards"]') != null,
+                {
+                    x: scrolled.orb.x + scrolled.orb.width / 2,
+                    y: Math.max(
+                        scrolled.cards.y + 8,
+                        scrolled.orb.y + scrolled.orb.height - 8,
+                    ),
+                },
+            );
+            assert(hit, `${tag}: a card over an orb takes the tap`);
+            // Card text over the orbs (seen through the card glass).
+            await measureApca(
+                tall.page,
+                '[data-testid="home-station-cards"]',
+                `tall-scrolled-${tag}`,
+            );
+            await tall.page.screenshot({
+                path: join(output, `lab-tall-scrolled-${tag}.png`),
+            });
+            report.geometry.push({ state: `lab-tall-${tag}`, top, scrolled });
+            await tall.context.close();
 
             // Native start failure report: immediate rollback + explanatory toast,
             // well before the 1.5s lab deadline backstop.
@@ -498,7 +625,7 @@ try {
             // (APCA ≥ 75, no text opacity); while syncing only the dot pulses.
             // `tall` is the Cloud-owned Home with This Device's Station
             // settings open at the 844 viewport: the row is the last content
-            // and must still scroll clear of the pinned Home cards and nav.
+            // and must still scroll clear of the Home cards and nav.
             for (const { sync, tall } of [
                 { sync: "updated", tall: false },
                 { sync: "syncing", tall: false },
@@ -520,7 +647,7 @@ try {
                 const label = `sync-row-${sync}${tall ? "-tall" : ""}-${tag}`;
                 const rowLocator = row.page.getByTestId("home-stats-sync");
                 // Scroll Home to its end: the row is the last scroll content,
-                // so this is where it settles nearest the pinned overlays.
+                // so this is where it settles nearest the nav.
                 await rowLocator.evaluate((element) => {
                     for (let node = element; node; node = node.parentElement) {
                         const { overflowY } = getComputedStyle(node);
@@ -546,7 +673,7 @@ try {
                     rowBox.y + rowBox.height <= navBox.y,
                     `${label}: row clear of the bottom nav (row bottom ${rowBox.y + rowBox.height}, nav ${navBox.y})`,
                 );
-                // Home cards (ActionsArea) are pinned above the nav; when
+                // Home cards (ActionsArea) follow the cards in flow; when
                 // present the row must clear them too, so its sampled
                 // background is the row glass over the sky, not a card.
                 const cardsBox =
@@ -718,7 +845,12 @@ try {
             width: 390,
             height: 1100,
             skin: "current",
-            params: { homeStation: "on", homeSettings: "1" },
+            params: {
+                homeStation: "on",
+                homeSettings: "1",
+                // Beside the promotion This Device starts collapsed.
+                homeExpanded: "this-device",
+            },
         });
         const value = page.getByTestId("home-public-peers-value");
         assert.equal(await value.innerText(), "Up to 25");
@@ -763,7 +895,12 @@ try {
             width: 390,
             height: 1100,
             skin: "current",
-            params: { homeStation: "on", homeSettings: "1", homePeers: "0" },
+            params: {
+                homeStation: "on",
+                homeSettings: "1",
+                homePeers: "0",
+                homeExpanded: "this-device",
+            },
         });
         const value = page.getByTestId("home-public-peers-value");
         assert.equal(await value.innerText(), "Up to 25");
@@ -855,6 +992,7 @@ try {
                 homeStation: "on",
                 homeSettings: "1",
                 homeQuietHours: "1",
+                homeExpanded: "this-device",
             },
         });
         const quiet = await page
@@ -916,7 +1054,11 @@ try {
             width: 390,
             height: 1100,
             skin,
-            params: { homeStation: "on", homeRunningHint: "1" },
+            params: {
+                homeStation: "on",
+                homeRunningHint: "1",
+                homeExpanded: "this-device",
+            },
         });
         await hint.page
             .getByTestId("home-this-device-notice-next-start")
@@ -934,7 +1076,11 @@ try {
             width: 390,
             height: 1100,
             skin,
-            params: { homeLoadFailed: "1", homeSettings: "1" },
+            params: {
+                homeLoadFailed: "1",
+                homeSettings: "1",
+                homeExpanded: "this-device",
+            },
         });
         await failed.page
             .getByTestId("home-this-device-notice-load-failed")

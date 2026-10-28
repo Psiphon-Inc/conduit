@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { View, useWindowDimensions } from "react-native";
 import {
     GestureHandlerRootView,
-    ScrollView,
+    type ScrollView,
 } from "react-native-gesture-handler";
 
 import {
@@ -16,7 +16,11 @@ import {
     useAppAppearance,
 } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
-import { ActionsArea } from "@/src/components/ActionsArea";
+import {
+    ActionsArea,
+    isFullHomeActionCard,
+    resolveHomeActionCard,
+} from "@/src/components/ActionsArea";
 import {
     ModalHost,
     ModalProvider,
@@ -26,13 +30,13 @@ import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShare
 import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
 import { CloudCard } from "@/src/components/home/CloudCard";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
+import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
 import { resolveCloudCapacity } from "@/src/components/home/homeStationModel";
-import { HomeOrbs } from "@/src/components/home/orb/HomeOrbs";
 import { resolveHomeOrbs } from "@/src/components/home/orb/homeOrbSemantics";
 import {
     type StationSwitchFailure,
@@ -51,7 +55,10 @@ import {
     QUERYKEY_INPROXY_STATUS,
 } from "@/src/constants";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
-import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
+import {
+    HostedPromotionProvider,
+    useHostedPromotion,
+} from "@/src/hosted-promotion/HostedPromotion";
 import { InproxyProvider } from "@/src/inproxy/context";
 import {
     INPROXY_LAST_FAILURE_QUERY_KEY,
@@ -295,7 +302,6 @@ function HomeStatesContent({
     const clearance = useNavigationClearance();
     const publish = usePublishNavigationClearance();
     const [navHeight, setNavHeight] = React.useState(56);
-    const [cardsHeight, setCardsHeight] = React.useState(0);
     const scrollRef = React.useRef<ScrollView>(null);
     const pairingRef = React.useRef<View>(null);
     React.useEffect(() => publish(navHeight + 24), [navHeight, publish]);
@@ -338,22 +344,32 @@ function HomeStatesContent({
         },
     });
     const ids = ["this-device", ...(params.cloud === "owned" ? ["cloud"] : [])];
-    const cards = useSingleOpenStationCard(ids);
+    const promotion = useHostedPromotion();
+    const actionsMode = params.cloud === "owned" ? "share" : "setup";
+    // Same rule as Home: station cards start collapsed beside a full Home card.
+    const cards = useSingleOpenStationCard(ids, {
+        collapsedByDefault: isFullHomeActionCard(
+            resolveHomeActionCard({
+                mode: actionsMode,
+                hasRecentHostedSignIn: params.cloud === "signed-out",
+                promotionVisible: promotion.visible,
+            }),
+        ),
+    });
     const initialExpansion = React.useRef(false);
     React.useEffect(() => {
         if (initialExpansion.current) return;
         initialExpansion.current = true;
-        if (params.expanded === "cloud" || params.expanded === "none")
-            cards.toggle(params.expanded === "cloud" ? "cloud" : "this-device");
+        if (params.expanded === "cloud" || params.expanded === "this-device")
+            cards.open(params.expanded);
+        else if (params.expanded === "none" && cards.openId)
+            cards.toggle(cards.openId);
     }, [cards, params.expanded]);
     const powered = station.displayedOn;
-    const cardsBottom = clearance - 16 + 12;
-    const scrollPaddingBottom =
-        cardsHeight > 0 ? cardsBottom + cardsHeight + 16 : clearance;
     const cardFocus = useStationCardFocus({
         open: cards.open,
         scrollRef,
-        obscuredBottom: scrollPaddingBottom,
+        obscuredBottom: clearance,
     });
     const running = status === "RUNNING";
     const personalPeers = running ? Math.min(4, params.peers) : 0;
@@ -397,61 +413,46 @@ function HomeStatesContent({
         >
             <BlurGlassScope overlay={navigation}>
                 <HomeSky />
-                <View
-                    style={{
-                        flex: 1,
-                        width: "100%",
-                        maxWidth: APP_MAX_CONTENT_WIDTH,
-                        alignSelf: "center",
-                    }}
-                >
-                    <HomeHeader
-                        stationSwitch={
-                            <StationSwitch
-                                value={station.displayedOn}
-                                busy={station.pending}
-                                onValueChange={station.setOn}
-                            />
-                        }
-                        pairingButton={
-                            <PairingButton
-                                ref={pairingRef}
-                                onPress={() =>
-                                    void measureModalSource(
-                                        pairingRef.current,
-                                    ).then((source) =>
-                                        openModal(
-                                            <PersonalPairingShareModal
-                                                source={source}
-                                                personalCompartmentId="jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g"
-                                                wrapperBaseUrl={null}
-                                            />,
-                                        ),
-                                    )
-                                }
-                            />
-                        }
-                    />
-                    <ScrollView
-                        ref={scrollRef}
-                        onScroll={cardFocus.onScroll}
-                        scrollEventThrottle={16}
-                        onLayout={cardFocus.onScrollViewLayout}
-                        contentContainerStyle={{
-                            paddingBottom: scrollPaddingBottom,
-                        }}
-                    >
-                        <HomeOrbs
-                            orbs={orbs}
-                            width={Math.min(win.width, APP_MAX_CONTENT_WIDTH)}
-                            frozen={frozen}
-                            onFocusStation={cardFocus.focus}
+                <HomeLayout
+                    header={
+                        <HomeHeader
+                            stationSwitch={
+                                <StationSwitch
+                                    value={station.displayedOn}
+                                    busy={station.pending}
+                                    onValueChange={station.setOn}
+                                />
+                            }
+                            pairingButton={
+                                <PairingButton
+                                    ref={pairingRef}
+                                    onPress={() =>
+                                        void measureModalSource(
+                                            pairingRef.current,
+                                        ).then((source) =>
+                                            openModal(
+                                                <PersonalPairingShareModal
+                                                    source={source}
+                                                    personalCompartmentId="jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g"
+                                                    wrapperBaseUrl={null}
+                                                />,
+                                            ),
+                                        )
+                                    }
+                                />
+                            }
                         />
-                        <View
-                            testID="home-station-cards"
-                            onLayout={cardFocus.onCardsLayout}
-                            style={{ paddingHorizontal: 16, gap: 12 }}
-                        >
+                    }
+                    orbs={orbs}
+                    stageWidth={Math.min(win.width, APP_MAX_CONTENT_WIDTH)}
+                    frozen={frozen}
+                    onFocusStation={cardFocus.focus}
+                    scrollRef={scrollRef}
+                    onScroll={cardFocus.onScroll}
+                    onScrollViewLayout={cardFocus.onScrollViewLayout}
+                    onCardsLayout={cardFocus.onCardsLayout}
+                    cards={
+                        <>
                             <View
                                 onLayout={cardFocus.onCardLayout("this-device")}
                             >
@@ -495,24 +496,11 @@ function HomeStatesContent({
                                     isSyncing={params.sync === "syncing"}
                                 />
                             ) : null}
-                        </View>
-                    </ScrollView>
-                    <View
-                        pointerEvents="box-none"
-                        onLayout={(event) =>
-                            setCardsHeight(event.nativeEvent.layout.height)
-                        }
-                        style={{
-                            position: "absolute",
-                            left: 16,
-                            right: 16,
-                            bottom: cardsBottom,
-                        }}
-                    >
+                        </>
+                    }
+                    actions={
                         <ActionsArea
-                            hostedCallToActionMode={
-                                params.cloud === "owned" ? "share" : "setup"
-                            }
+                            hostedCallToActionMode={actionsMode}
                             hasRecentHostedSignIn={
                                 params.cloud === "signed-out"
                             }
@@ -520,8 +508,9 @@ function HomeStatesContent({
                                 showToast("Lab: opens Conduit Cloud setup")
                             }
                         />
-                    </View>
-                </View>
+                    }
+                    navigationClearance={clearance}
+                />
             </BlurGlassScope>
             <View
                 testID="home-lab-skin"

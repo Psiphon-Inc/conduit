@@ -55,6 +55,57 @@ const FLOAT_PERIOD_MS: Readonly<Record<HomeOrbSlot, number>> = {
 const FLOAT_AMPLITUDE = 3;
 const MARK_ORBIT_MS = 60000;
 
+/** Per-orb motion shared by the orb visuals and their tap targets. */
+export interface HomeOrbSlotMotion {
+    /** Idle float, −1…1 (driven by the visual layer). */
+    readonly float: SharedValue<number>;
+    /** Tap shine, 0…1 (driven by the target layer). */
+    readonly shine: SharedValue<number>;
+}
+export type HomeOrbMotion = Readonly<Record<HomeOrbSlot, HomeOrbSlotMotion>>;
+
+/**
+ * Motion shared by `HomeOrbs layer="scene"` (the fixed visuals behind the
+ * scrolling cards) and `layer="targets"` (the tap targets inside the cards'
+ * scroll content), so a target floats with its orb and its tap shines it.
+ */
+export function useHomeOrbMotion(): HomeOrbMotion {
+    const centreFloat = useSharedValue(0);
+    const centreShine = useSharedValue(0);
+    const leftFloat = useSharedValue(0);
+    const leftShine = useSharedValue(0);
+    const poolFloat = useSharedValue(0);
+    const poolShine = useSharedValue(0);
+    return React.useMemo(
+        () => ({
+            centre: { float: centreFloat, shine: centreShine },
+            left: { float: leftFloat, shine: leftShine },
+            pool: { float: poolFloat, shine: poolShine },
+        }),
+        [centreFloat, centreShine, leftFloat, leftShine, poolFloat, poolShine],
+    );
+}
+
+interface OrbPlacement {
+    readonly left: number;
+    readonly top: number;
+    readonly radius: number;
+}
+
+function placeOrb(slot: HomeOrbSlot, width: number): OrbPlacement {
+    const scale = homeOrbScale(width);
+    const originX =
+        width / 2 +
+        HOME_ORB_COMPOSITION.centreOffsetX * scale -
+        (HOME_ORB_COMPOSITION.width * scale) / 2;
+    const circle = HOME_ORB_CIRCLES[slot];
+    return {
+        left: originX + (circle.cx - circle.r) * scale,
+        top: HOME_ORB_COMPOSITION.topGap + (circle.cy - circle.r) * scale,
+        radius: circle.r * scale,
+    };
+}
+
 /**
  * Home orb composition (, Figma `Orbs` `1406:20497`): three peach orbs with
  * a soft white glow; bright when their station is live, dim outlines when off
@@ -62,6 +113,14 @@ const MARK_ORBIT_MS = 60000;
  * station orb shines and asks Home to focus that station's card; nothing
  * toggles and no modal opens. Discrete component so a later highlight target
  * can attach to it; no Orb line here.
+ *
+ * `layer` splits the composition (2.6 device review): Home draws the
+ * `scene` (visuals, no touch) as a fixed layer behind its scrolling cards,
+ * so the glow is never clipped and nothing re-renders on scroll, and the
+ * `targets` (the orb buttons) inside the cards' scroll content, kept over
+ * the fixed orbs, so cards scrolled over an orb also cover its button.
+ * Both layers must share one `useHomeOrbMotion()`. `both` (default) stacks
+ * them in one stage.
  */
 export function HomeOrbs({
     orbs,
@@ -69,6 +128,8 @@ export function HomeOrbs({
     active = true,
     frozen = false,
     onFocusStation,
+    layer = "both",
+    motion,
 }: {
     readonly orbs: readonly HomeOrb[];
     /** Stage width (the Home content width). */
@@ -78,37 +139,48 @@ export function HomeOrbs({
     /** Deterministic stills for the visual lab: no idle motion. */
     readonly frozen?: boolean;
     readonly onFocusStation: (target: HomeOrbFocusTarget) => void;
+    readonly layer?: "both" | "scene" | "targets";
+    /** Shared between a separate scene and targets; owned here otherwise. */
+    readonly motion?: HomeOrbMotion;
 }) {
+    const ownMotion = useHomeOrbMotion();
+    const shared = motion ?? ownMotion;
     const scale = homeOrbScale(width);
     const height = homeOrbStageHeight(scale);
-    const originX =
-        width / 2 +
-        HOME_ORB_COMPOSITION.centreOffsetX * scale -
-        (HOME_ORB_COMPOSITION.width * scale) / 2;
+    const scene = layer !== "targets";
+    const targets = layer !== "scene";
     return (
         <View
-            testID="home-orbs"
-            pointerEvents="box-none"
+            testID={scene ? "home-orbs" : "home-orb-targets"}
+            pointerEvents={scene && !targets ? "none" : "box-none"}
             style={{ width, height }}
         >
-            {orbs.map((orb) => {
-                const circle = HOME_ORB_CIRCLES[orb.slot];
-                return (
-                    <HomeOrbView
-                        key={orb.slot}
-                        orb={orb}
-                        left={originX + (circle.cx - circle.r) * scale}
-                        top={
-                            HOME_ORB_COMPOSITION.topGap +
-                            (circle.cy - circle.r) * scale
-                        }
-                        radius={circle.r * scale}
-                        scale={scale}
-                        motion={active && !frozen}
-                        onFocusStation={onFocusStation}
-                    />
-                );
-            })}
+            {scene
+                ? orbs.map((orb) => (
+                      <HomeOrbVisual
+                          key={orb.slot}
+                          orb={orb}
+                          placement={placeOrb(orb.slot, width)}
+                          scale={scale}
+                          motion={active && !frozen}
+                          float={shared[orb.slot].float}
+                          shine={shared[orb.slot].shine}
+                      />
+                  ))
+                : null}
+            {targets
+                ? orbs.map((orb) => (
+                      <HomeOrbTarget
+                          key={orb.slot}
+                          orb={orb}
+                          placement={placeOrb(orb.slot, width)}
+                          scale={scale}
+                          float={shared[orb.slot].float}
+                          shine={shared[orb.slot].shine}
+                          onFocusStation={onFocusStation}
+                      />
+                  ))
+                : null}
         </View>
     );
 }
@@ -118,36 +190,36 @@ function useSvgId(prefix: string): string {
     return `${prefix}${id}`;
 }
 
-function HomeOrbView({
+function useFloatStyle(float: SharedValue<number>, scale: number) {
+    return useAnimatedStyle(() => ({
+        transform: [{ translateY: float.value * FLOAT_AMPLITUDE * scale }],
+    }));
+}
+
+/** Orb paint, glow, peer marks and shine; never a touch target. */
+function HomeOrbVisual({
     orb,
-    left,
-    top,
-    radius,
+    placement,
     scale,
     motion,
-    onFocusStation,
+    float,
+    shine,
 }: {
     readonly orb: HomeOrb;
-    readonly left: number;
-    readonly top: number;
-    readonly radius: number;
+    readonly placement: OrbPlacement;
     readonly scale: number;
     readonly motion: boolean;
-    readonly onFocusStation: (target: HomeOrbFocusTarget) => void;
+    readonly float: SharedValue<number>;
+    readonly shine: SharedValue<number>;
 }) {
-    const { t } = useTranslation();
     const { skin } = useAppAppearance();
     const paint = skin.home.orb;
     const reducedMotion = useReducedMotionPreference();
-    const { hovered, focusStyle, ...interaction } = useControlInteraction(
-        paint.focusRing,
-    );
     const live = useSharedValue(orb.live ? 1 : 0);
-    const shine = useSharedValue(0);
-    const float = useSharedValue(0);
     const orbit = useSharedValue(0);
     const idle = motion && !reducedMotion && orb.live;
     const hasMarks = orb.marks.public + orb.marks.personal > 0;
+    const { left, top, radius } = placement;
 
     React.useEffect(() => {
         live.value = withTiming(orb.live ? 1 : 0, {
@@ -199,9 +271,7 @@ function HomeOrbView({
         return () => cancelAnimation(orbit);
     }, [hasMarks, idle, orbit]);
 
-    const floatStyle = useAnimatedStyle(() => ({
-        transform: [{ translateY: float.value * FLOAT_AMPLITUDE * scale }],
-    }));
+    const floatStyle = useFloatStyle(float, scale);
     const offRatio = paint.glowOffOpacity / paint.glowLiveOpacity;
     const glowStyle = useAnimatedStyle(() => ({
         opacity: offRatio + (1 - offRatio) * live.value,
@@ -213,6 +283,104 @@ function HomeOrbView({
         opacity: shine.value,
         transform: [{ scale: reducedMotion ? 1 : 0.92 + 0.12 * shine.value }],
     }));
+
+    const size = radius * 2;
+    const glowSize = (radius + HOME_ORB_GLOW_EXTENT * scale) * 2;
+    const glowInset = -HOME_ORB_GLOW_EXTENT * scale;
+
+    return (
+        <Animated.View
+            pointerEvents="none"
+            style={[
+                { position: "absolute", left, top, width: size, height: size },
+                floatStyle,
+            ]}
+        >
+            <Animated.View
+                style={[
+                    {
+                        position: "absolute",
+                        left: glowInset,
+                        top: glowInset,
+                        width: glowSize,
+                        height: glowSize,
+                    },
+                    glowStyle,
+                ]}
+            >
+                <OrbGlow
+                    size={glowSize}
+                    radius={radius}
+                    scale={scale}
+                    paint={paint}
+                />
+            </Animated.View>
+            <Animated.View style={[StyleSheet.absoluteFill, offStyle]}>
+                <OrbBody radius={radius} paint={paint} live={false} />
+            </Animated.View>
+            <Animated.View style={[StyleSheet.absoluteFill, liveStyle]}>
+                <OrbBody radius={radius} paint={paint} live />
+            </Animated.View>
+            <View style={StyleSheet.absoluteFill}>
+                <OrbHighlight radius={radius} paint={paint} />
+            </View>
+            {hasMarks ? (
+                <PeerMarks
+                    orb={orb}
+                    radius={radius}
+                    scale={scale}
+                    paint={paint}
+                    orbit={orbit}
+                />
+            ) : null}
+            <Animated.View
+                style={[
+                    {
+                        position: "absolute",
+                        left: glowInset,
+                        top: glowInset,
+                        width: glowSize,
+                        height: glowSize,
+                        opacity: 0,
+                    },
+                    shineStyle,
+                ]}
+            >
+                <OrbShine size={glowSize} radius={radius} paint={paint} />
+            </Animated.View>
+        </Animated.View>
+    );
+}
+
+/**
+ * The orb's button (station orbs) or inert test anchor (decorative orbs),
+ * floating with its visual. Hover/focus paint is drawn here, over the orb.
+ */
+function HomeOrbTarget({
+    orb,
+    placement,
+    scale,
+    float,
+    shine,
+    onFocusStation,
+}: {
+    readonly orb: HomeOrb;
+    readonly placement: OrbPlacement;
+    readonly scale: number;
+    readonly float: SharedValue<number>;
+    readonly shine: SharedValue<number>;
+    readonly onFocusStation: (target: HomeOrbFocusTarget) => void;
+}) {
+    const { t } = useTranslation();
+    const { skin } = useAppAppearance();
+    const paint = skin.home.orb;
+    const reducedMotion = useReducedMotionPreference();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        paint.focusRing,
+    );
+    const floatStyle = useFloatStyle(float, scale);
+    const { left, top, radius } = placement;
+    const size = radius * 2;
 
     const focus = orb.focus;
     const onPress = focus
@@ -236,9 +404,6 @@ function HomeOrbView({
           }
         : undefined;
 
-    const size = radius * 2;
-    const glowSize = (radius + HOME_ORB_GLOW_EXTENT * scale) * 2;
-    const glowInset = -HOME_ORB_GLOW_EXTENT * scale;
     const state = t(
         orb.live ? "HOME_ORB_LIVE_I18N.string" : "HOME_ORB_OFF_I18N.string",
     );
@@ -270,66 +435,6 @@ function HomeOrbView({
                 floatStyle,
             ]}
         >
-            <Animated.View
-                pointerEvents="none"
-                style={[
-                    {
-                        position: "absolute",
-                        left: glowInset,
-                        top: glowInset,
-                        width: glowSize,
-                        height: glowSize,
-                    },
-                    glowStyle,
-                ]}
-            >
-                <OrbGlow
-                    size={glowSize}
-                    radius={radius}
-                    scale={scale}
-                    paint={paint}
-                />
-            </Animated.View>
-            <Animated.View
-                pointerEvents="none"
-                style={[StyleSheet.absoluteFill, offStyle]}
-            >
-                <OrbBody radius={radius} paint={paint} live={false} />
-            </Animated.View>
-            <Animated.View
-                pointerEvents="none"
-                style={[StyleSheet.absoluteFill, liveStyle]}
-            >
-                <OrbBody radius={radius} paint={paint} live />
-            </Animated.View>
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                <OrbHighlight radius={radius} paint={paint} />
-            </View>
-            {hasMarks ? (
-                <PeerMarks
-                    orb={orb}
-                    radius={radius}
-                    scale={scale}
-                    paint={paint}
-                    orbit={orbit}
-                />
-            ) : null}
-            <Animated.View
-                pointerEvents="none"
-                style={[
-                    {
-                        position: "absolute",
-                        left: glowInset,
-                        top: glowInset,
-                        width: glowSize,
-                        height: glowSize,
-                        opacity: 0,
-                    },
-                    shineStyle,
-                ]}
-            >
-                <OrbShine size={glowSize} radius={radius} paint={paint} />
-            </Animated.View>
             {focus ? (
                 <Pressable
                     {...interaction}

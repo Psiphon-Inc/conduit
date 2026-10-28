@@ -369,7 +369,19 @@ export function ConnectionStat({
  * One station card open at a time; the first card starts expanded. A card that
  * disappears (e.g. Cloud access lost) simply closes.
  */
-export function useSingleOpenStationCard(ids: readonly string[]): {
+export function useSingleOpenStationCard(
+    ids: readonly string[],
+    {
+        collapsedByDefault = false,
+    }: {
+        /**
+         * Until the user opens or closes a card, keep every card collapsed
+         * (Home while a full Home card such as the Cloud promotion shows);
+         * otherwise the first card starts open.
+         */
+        readonly collapsedByDefault?: boolean;
+    } = {},
+): {
     readonly openId: string | null;
     readonly toggle: (id: string) => void;
     /** Opens `id` and closes the others (orb focus); no-op if already open. */
@@ -380,7 +392,9 @@ export function useSingleOpenStationCard(ids: readonly string[]): {
     );
     const openId =
         chosen === undefined
-            ? (ids[0] ?? null)
+            ? collapsedByDefault
+                ? null
+                : (ids[0] ?? null)
             : chosen !== null && ids.includes(chosen)
               ? chosen
               : null;

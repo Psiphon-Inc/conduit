@@ -146,6 +146,32 @@ test("one station card is open at a time and the first starts expanded", async (
     await act(async () => renderer?.unmount());
 });
 
+test("beside a full Home card station cards start collapsed but still open on demand", async () => {
+    let hook: ReturnType<typeof useSingleOpenStationCard> | undefined;
+    function Probe({ collapsed }: { collapsed: boolean }) {
+        hook = useSingleOpenStationCard(["this-device", "cloud"], {
+            collapsedByDefault: collapsed,
+        });
+        return null;
+    }
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(<Probe collapsed />);
+    });
+    expect(hook?.openId).toBeNull();
+    // The promotion goes away before any choice: the default applies again.
+    await act(async () => renderer?.update(<Probe collapsed={false} />));
+    expect(hook?.openId).toBe("this-device");
+    await act(async () => renderer?.update(<Probe collapsed />));
+    expect(hook?.openId).toBeNull();
+    // A user choice (toggle or orb focus) wins over the default.
+    await act(async () => hook?.toggle("this-device"));
+    expect(hook?.openId).toBe("this-device");
+    await act(async () => hook?.open("cloud"));
+    expect(hook?.openId).toBe("cloud");
+    await act(async () => renderer?.unmount());
+});
+
 const baseline = (() => {
     const { privateKey: _key, ...values } = {
         ...getDefaultInproxyParameters(),

@@ -23,7 +23,8 @@ import {
 //
 //   load/deep link · bottom nav (every width, no sidebar) · 600 clamp ·
 //   horizontal overflow · touch targets ≥ 44 · scroll clearance (nothing
-//   stays under the floating nav or pinned Home cards at the end of a page)
+//   stays under the floating nav at the end of a page; Home cards are in
+//   the scroll flow since the 2.6 device review)
 //   · APCA (foreground vs composited background over the whole scroll
 //   height; 75 body / 45 titles 24+ / 30 disabled; no text opacity; primary
 //   text token #1A0F30 light, #F1F8FC dark) · keyboard Tab order, visible
@@ -80,7 +81,9 @@ const ORB_FOCUS_RING = {
 };
 const ORB_RING_IDS = ["orb-primary", "home-orb-left", "home-orb-pool"];
 const NAV = '[data-testid="floating-bottom-nav"]';
-const OCCLUDERS = [NAV, '[data-testid="home-cards"]'];
+// Only the nav floats over content (Home cards scroll in flow since the 2.6
+// device review, so they are measured as content, not skipped as overlays).
+const OCCLUDERS = [NAV];
 const INTERACTIVE = [
     "button",
     "a[href]",
@@ -417,7 +420,7 @@ async function measureTargets(page) {
 
 /**
  * At the end of the scroll range, content that intersects the floating nav
- * or the pinned Home cards (or lies below the viewport) can never be seen.
+ * (or lies below the viewport) can never be seen.
  */
 async function hiddenAtEnd(page) {
     return page.evaluate(
