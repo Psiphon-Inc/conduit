@@ -22,7 +22,6 @@ import React from "react";
 import { Platform, type View } from "react-native";
 
 import { useConduitKeyPair } from "@/src/auth/hooks";
-import { isE2E } from "@/src/common/e2e";
 import { useModal } from "@/src/components/ModalStore";
 import {
     type ModalSourceRect,
@@ -204,7 +203,8 @@ export function useRyveHandoff({
         (sourceNode?: View | null) => {
             if (busy.current) return;
             busy.current = true;
-            if (latest.current.platform !== "web" && !isE2E())
+            // E2E builds included.
+            if (latest.current.platform !== "web")
                 void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             void (async () => {
                 try {

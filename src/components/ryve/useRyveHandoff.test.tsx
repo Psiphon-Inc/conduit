@@ -19,6 +19,7 @@
 import { ed25519 } from "@noble/curves/ed25519";
 import { base64nopad } from "@scure/base";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 import { BackHandler, Platform, Pressable, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
@@ -224,6 +225,28 @@ describe("Android: every tap opens the Ryve claim modal", () => {
             expect(modal?.isOpen).toBe(false);
         } finally {
             await h.dispose();
+        }
+    });
+
+    test("the tap haptic fires in E2E builds too", async () => {
+        const previous = process.env.EXPO_PUBLIC_E2E;
+        process.env.EXPO_PUBLIC_E2E = "true";
+        const impact = jest.mocked(Haptics.impactAsync);
+        impact.mockClear();
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking: fakeLinking(),
+        });
+        try {
+            await h.tap();
+            expect(impact).toHaveBeenCalledWith(
+                Haptics.ImpactFeedbackStyle.Medium,
+            );
+        } finally {
+            await h.dispose();
+            if (previous === undefined) delete process.env.EXPO_PUBLIC_E2E;
+            else process.env.EXPO_PUBLIC_E2E = previous;
         }
     });
 
