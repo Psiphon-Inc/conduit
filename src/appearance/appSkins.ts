@@ -103,6 +103,8 @@ export interface AppSkinTokens {
         readonly opaqueSurface: string;
         readonly idle: string;
         readonly active: string;
+        /** Selected tab icon: a second, non-fill selection cue (non-text ≥ 3:1). */
+        readonly activeIcon: string;
         readonly selected: string;
         readonly hover: string;
         readonly pressed: string;
@@ -283,15 +285,17 @@ export const APP_SKINS: {
         bottomNav: {
             // F1: labels are the #1A0F30 primary text token on a glass
             // dense enough (as Classic Dark's 0.8) that whatever scrolls
-            // beneath keeps them at APCA Lc ≥ 75; the selection pill is
-            // opaque (white + 16% #7E5CB8), so the selected label never
-            // depends on the content under the nav.
+            // beneath keeps them at APCA Lc ≥ 75. The opaque selection pill
+            // keeps the selected label at Lc 78 whatever is beneath and
+            // stands ΔL* ≥ 6 off both the glass and the opaque (reduced
+            // transparency) surface; the selected icon is the accent purple.
             surface: "rgba(255,255,255,0.8)",
             oatSurface: "rgba(255,255,255,0.7)",
             opaqueSurface: "#F0E9F7",
             idle: "#1A0F30",
             active: "#1A0F30",
-            selected: "#EAE5F4",
+            activeIcon: "#4E3677",
+            selected: "#D9CCEA",
             hover: "rgba(126,92,184,0.08)",
             pressed: "rgba(126,92,184,0.12)",
             focusGap: palette.white,
@@ -497,6 +501,7 @@ export const APP_SKINS: {
             opaqueSurface: "#182630",
             idle: "#C4D7DF",
             active: "#F1F8FC",
+            activeIcon: "#F1F8FC",
             selected: "rgba(157,188,202,0.16)",
             hover: "rgba(157,188,202,0.08)",
             pressed: "rgba(157,188,202,0.12)",

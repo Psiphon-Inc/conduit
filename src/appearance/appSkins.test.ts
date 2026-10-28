@@ -106,12 +106,73 @@ test.each([
     },
 );
 
-test("Classic Light labels use the primary text token on an opaque selection pill", () => {
+test("Classic Light labels use the primary text token; the selected icon is the accent", () => {
     const nav = APP_SKINS.current.bottomNav;
     expect(nav.idle).toBe("#1A0F30");
     expect(nav.active).toBe("#1A0F30");
+    expect(nav.activeIcon).toBe(APP_SKINS.current.accent);
     expect(parseColor(nav.selected).alpha).toBe(1);
 });
+
+/** CIE L* (0–100) of an opaque sRGB colour. */
+function lightness(rgb: Rgb): number {
+    const linear = (channel: number) => {
+        const value = channel / 255;
+        return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const y =
+        0.2126 * linear(rgb[0]) +
+        0.7152 * linear(rgb[1]) +
+        0.0722 * linear(rgb[2]);
+    return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y;
+}
+
+function contrastRatio(a: Rgb, b: Rgb): number {
+    const y = (rgb: Rgb) => ((lightness(rgb) + 16) / 116) ** 3;
+    const [high, low] = [y(a), y(b)].sort((x, z) => z - x);
+    return (high + 0.05) / (low + 0.05);
+}
+
+// F1 review: the selection must stay visible on the translucent glass AND
+// on the opaque path (Android < 31 / no blur target / Reduce Transparency /
+// `prefers-reduced-transparency`). Threshold: the selected pill differs from
+// the surface beneath it by ΔL* ≥ 6, more than the 8% hover wash does; labels
+// keep APCA Lc 75 on both; the selected icon is ≥ 3:1 (non-text) on the pill.
+test.each([
+    { id: "current" as const, content: "#FFFFFF" },
+    { id: "classic-dark" as const, content: "#000000" },
+])(
+    "$id selection is visible on glass and opaque nav surfaces",
+    ({ id, content }) => {
+        const nav = APP_SKINS[id].bottomNav;
+        const surfaces = {
+            glass: over(nav.surface, parseColor(content).rgb),
+            opaque: parseColor(nav.opaqueSurface).rgb,
+        };
+        for (const [name, surface] of Object.entries(surfaces)) {
+            const pill = over(nav.selected, surface);
+            const hover = over(nav.hover, surface);
+            const selectionGap = Math.abs(lightness(pill) - lightness(surface));
+            const hoverGap = Math.abs(lightness(hover) - lightness(surface));
+            expect({ name, selectionGap: selectionGap >= 6 }).toEqual({
+                name,
+                selectionGap: true,
+            });
+            expect(hoverGap).toBeLessThan(selectionGap);
+            expect(
+                apcaLc(parseColor(nav.active).rgb, pill),
+            ).toBeGreaterThanOrEqual(75);
+            expect(
+                apcaLc(parseColor(nav.idle).rgb, surface),
+            ).toBeGreaterThanOrEqual(75);
+            expect(
+                contrastRatio(parseColor(nav.activeIcon).rgb, pill),
+            ).toBeGreaterThanOrEqual(3);
+        }
+    },
+);
 
 // F5: the unnamed-station placeholder on the Personal Pairing glass card.
 test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass", () => {

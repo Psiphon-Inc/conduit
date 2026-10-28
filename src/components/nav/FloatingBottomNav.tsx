@@ -262,10 +262,14 @@ export function FloatingBottomNav({
                         />
                     )}
                     {items.map((item) => {
-                        const color =
-                            item.tab === activeTab
-                                ? skin.bottomNav.active
-                                : skin.bottomNav.idle;
+                        const active = item.tab === activeTab;
+                        const color = active
+                            ? skin.bottomNav.active
+                            : skin.bottomNav.idle;
+                        // Selection never relies on the pill fill alone.
+                        const iconColor = active
+                            ? skin.bottomNav.activeIcon
+                            : skin.bottomNav.idle;
                         return (
                             <NavPressable
                                 key={item.tab}
@@ -294,7 +298,7 @@ export function FloatingBottomNav({
                                 <Icon
                                     name={item.icon}
                                     size={24}
-                                    color={color}
+                                    color={iconColor}
                                 />
                                 <Text
                                     style={{
