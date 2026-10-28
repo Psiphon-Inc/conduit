@@ -3,7 +3,9 @@
 # Home start control (This Device decision, user 2026-10-28) — the header
 # LIVE/OFF switch (optimistic, no confirmation), the This Device card's “Tap
 # to turn on” (in place of the count while off) and the off main orb — and
-# stops it with the switch, the only stop control. Then, live, checks that
+# stops it with the switch, the only stop control: a tap while LIVE only
+# shows “Hold to turn off”; a long press (Maestro's ~3 s, the app needs
+# ~1 s) turns it off. Then, live, checks that
 # tapping the main orb focuses its card (collapsed card expands) without
 # stopping the station or opening a modal. Does not require hosted
 # personal-pairing setup.
@@ -21,7 +23,7 @@ tags:
       visible:
           id: "home-station-switch"
       timeout: 60000
-# --- 1. Header switch: on, off ---------------------------------------------------
+# --- 1. Header switch: on; a tap while LIVE only hints; hold → off ---------------
 - tapOn:
       id: "home-station-switch"
 - extendedWaitUntil:
@@ -29,6 +31,14 @@ tags:
           id: "conduit-running"
       timeout: 180000
 - tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          text: "Hold to turn off"
+      timeout: 5000
+- assertVisible:
+      id: "conduit-running"
+- longPressOn:
       id: "home-station-switch"
 - extendedWaitUntil:
       notVisible:
@@ -62,7 +72,7 @@ tags:
       timeout: 180000
 - assertNotVisible:
       id: "home-this-device-turn-on"
-- tapOn:
+- longPressOn:
       id: "home-station-switch"
 - extendedWaitUntil:
       notVisible:

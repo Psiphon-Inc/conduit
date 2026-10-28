@@ -13,7 +13,10 @@ import {
     homeHeaderHitInset,
 } from "@/src/components/home/HomeHeader";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
-import { StationSwitch } from "@/src/components/home/StationSwitch";
+import {
+    STATION_SWITCH_HOLD_MS,
+    StationSwitch,
+} from "@/src/components/home/StationSwitch";
 import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
 import {
     ThisDeviceSection,
@@ -80,6 +83,81 @@ test("the LIVE/OFF switch exposes switch semantics and requests the opposite val
     expect(texts(renderer)).toContain(
         translation.HOME_STATION_LIVE_I18N.string,
     );
+    await act(async () => renderer?.unmount());
+});
+
+test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release cancels, the screen-reader activate turns off directly", async () => {
+    const requests: boolean[] = [];
+    const hints = jest.fn();
+    const view = (value: boolean) => (
+        <StationSwitch
+            value={value}
+            onValueChange={(next) => requests.push(next)}
+            onHoldHint={hints}
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(view(true));
+    });
+    if (!renderer) throw new Error("switch did not mount");
+    const control = () => pressable(renderer!, "home-station-switch");
+    const holdBar = () =>
+        renderer!.root.findAll(
+            (node) => node.props.testID === "home-station-switch-hold",
+        );
+    expect(control().props.accessibilityHint).toBe(
+        translation.HOME_HOLD_TO_TURN_OFF_I18N.string,
+    );
+    expect(control().props.delayLongPress).toBe(STATION_SWITCH_HOLD_MS);
+    // Quick tap while on: the hint, nothing else.
+    await act(async () => {
+        control().props.onPressIn();
+        control().props.onPressOut();
+        control().props.onPress();
+    });
+    expect(hints).toHaveBeenCalledTimes(1);
+    expect(requests).toEqual([]);
+    // Early release: the progress bar shows while held, then cancels.
+    await act(async () => control().props.onPressIn());
+    expect(holdBar().length).toBeGreaterThan(0);
+    await act(async () => control().props.onPressOut());
+    expect(holdBar()).toHaveLength(0);
+    expect(requests).toEqual([]);
+    // Held for the long-press delay: off, through the same owner path.
+    await act(async () => {
+        control().props.onPressIn();
+        control().props.onLongPress();
+        control().props.onPressOut();
+    });
+    expect(requests).toEqual([false]);
+    expect(holdBar()).toHaveLength(0);
+    // Screen readers: activate turns off directly (no hold).
+    expect(control().props.accessibilityActions).toEqual([
+        { name: "activate" },
+    ]);
+    await act(async () =>
+        control().props.onAccessibilityAction({
+            nativeEvent: { actionName: "activate" },
+        }),
+    );
+    expect(requests).toEqual([false, false]);
+    // Off: a single tap (or any press) turns it on; no hint, no hold bar.
+    await act(async () => renderer?.update(view(false)));
+    expect(control().props.accessibilityHint).toBeUndefined();
+    await act(async () => {
+        control().props.onPressIn();
+        control().props.onPress();
+    });
+    expect(holdBar()).toHaveLength(0);
+    expect(requests).toEqual([false, false, true]);
+    await act(async () =>
+        control().props.onAccessibilityAction({
+            nativeEvent: { actionName: "activate" },
+        }),
+    );
+    expect(requests).toEqual([false, false, true, true]);
+    expect(hints).toHaveBeenCalledTimes(1);
     await act(async () => renderer?.unmount());
 });
 

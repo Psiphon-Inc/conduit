@@ -440,6 +440,13 @@ function HomeStatesContent({
                                     value={station.displayedOn}
                                     busy={station.pending}
                                     onValueChange={station.setOn}
+                                    onHoldHint={() =>
+                                        showToast(
+                                            t(
+                                                "HOME_HOLD_TO_TURN_OFF_I18N.string",
+                                            ),
+                                        )
+                                    }
                                 />
                             }
                             pairingButton={

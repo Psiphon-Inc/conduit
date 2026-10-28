@@ -321,6 +321,16 @@ async function assertPersonalPairingCard(page, { label, text, announce }) {
     }
 }
 
+/** Press and hold the LIVE switch with the pointer for `ms`. */
+async function holdSwitch(page, ms) {
+    const box = await page.getByTestId("home-station-switch").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(ms);
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+}
+
 async function openModalCount(page) {
     return page.locator('[aria-modal="true"], [role="dialog"]').count();
 }
@@ -422,14 +432,44 @@ try {
             await page.getByText("LIVE", { exact: true }).waitFor();
             await page.getByTestId("home-this-device-total").waitFor();
             assert.equal(await turnOn.count(), 0, "No turn-on once live");
-            // The header switch still toggles: back OFF.
+            // Hold to turn off (device walkthrough): a tap while LIVE only
+            // hints “Hold to turn off”; a ≥ 1 s hold turns it off.
             await page.getByTestId("home-station-switch").click();
+            await page.getByText("Hold to turn off", { exact: true }).waitFor();
+            await page.waitForTimeout(300);
+            assert.equal(await switchChecked(page), "true", "Tap keeps LIVE");
+            if (width === 390) {
+                // Keyboard: a quick Space hints; holding Space turns off.
+                await page.getByTestId("home-station-switch").focus();
+                await page.keyboard.press("Space");
+                await page.waitForTimeout(300);
+                assert.equal(await switchChecked(page), "true", "Quick Space");
+                await page.keyboard.down("Space");
+                await page.waitForTimeout(1300);
+                await page.keyboard.up("Space");
+                assert.equal(
+                    await switchChecked(page),
+                    "false",
+                    "Held Space turns off",
+                );
+                await page.getByText("OFF", { exact: true }).waitFor();
+                await turnOn.click();
+                await page.getByText("LIVE", { exact: true }).waitFor();
+            }
+            // Early release cancels; the full hold turns off.
+            await holdSwitch(page, 400);
+            assert.equal(await switchChecked(page), "true", "Early release");
+            await holdSwitch(page, 1300);
             assert.equal(await switchChecked(page), "false");
             await page.getByText("OFF", { exact: true }).waitFor();
             await turnOn.waitFor();
             // The off main orb turns the station on (no modal); its card
             // stays as it is.
-            await page.getByTestId("home-card-this-device-toggle").click();
+            // Click the toggle on its title: “Tap to turn on” (a sibling
+            // button over the row) takes the right-hand side while off.
+            await page
+                .getByTestId("home-card-this-device-toggle")
+                .click({ position: { x: 24, y: 28 } });
             await page
                 .getByTestId("home-this-device-public")
                 .waitFor({ state: "detached" });
@@ -1052,7 +1092,7 @@ try {
             path: join(output, "lab-orb-shine-390-current.png"),
         });
         await page.waitForTimeout(800);
-        await page.getByTestId("home-station-switch").click();
+        await holdSwitch(page, 1300);
         await page.waitForTimeout(250);
         await page.screenshot({
             path: join(output, "lab-orb-transition-mid-390-current.png"),

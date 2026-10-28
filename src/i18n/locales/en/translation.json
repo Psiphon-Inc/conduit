@@ -1754,5 +1754,9 @@
     "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
         "string": "{{station}}: off",
         "developer_comment": "Screen reader label for the Home This Device card header (it opens and closes the card) while the station is off. {{station}} is the card name. The separate Tap to turn on button starts the station."
+    },
+    "HOME_HOLD_TO_TURN_OFF_I18N": {
+        "string": "Hold to turn off",
+        "developer_comment": "Hint on the Home LIVE/OFF switch while the station is on: a quick tap does nothing; pressing and holding for about a second turns the station off. Shown as a short message after a tap and read by screen readers as the switch hint."
     }
 }

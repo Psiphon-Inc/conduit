@@ -183,7 +183,8 @@ tags:
       id: "home-this-device-notice-next-start"
 - takeScreenshot: p7-restart-applied
 # --- 4. Stopped edit: no consent, station stays off ---------------------------
-- tapOn:
+# Turning off needs a press-and-hold (a tap while LIVE only hints).
+- longPressOn:
       id: "home-station-switch"
 - extendedWaitUntil:
       notVisible:

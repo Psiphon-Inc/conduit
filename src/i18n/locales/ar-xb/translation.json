@@ -1366,5 +1366,8 @@
     },
     "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
         "string": "{{station}}: ‮oɟɟ‬"
+    },
+    "HOME_HOLD_TO_TURN_OFF_I18N": {
+        "string": "‮Hoʅp‬ ‮ʇo‬ ‮ʇnɹu‬ ‮oɟɟ‬"
     }
 }

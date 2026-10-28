@@ -395,6 +395,13 @@ export default function HomeScreen() {
                                         value={stationSwitch.displayedOn}
                                         busy={stationSwitch.pending}
                                         onValueChange={stationSwitch.setOn}
+                                        onHoldHint={() =>
+                                            showToast(
+                                                t(
+                                                    "HOME_HOLD_TO_TURN_OFF_I18N.string",
+                                                ),
+                                            )
+                                        }
                                     />
                                 ) : null
                             }
