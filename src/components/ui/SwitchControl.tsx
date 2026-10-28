@@ -9,7 +9,6 @@ export function SwitchControl({
     onValueChange,
     activeTrackColor,
     thumbColor,
-    disabled,
     testID,
 }: SwitchControlProps) {
     return (
@@ -17,7 +16,6 @@ export function SwitchControl({
             testID={testID}
             accessibilityLabel={accessibilityLabel}
             value={value}
-            disabled={disabled}
             onValueChange={onValueChange}
             trackColor={{ true: activeTrackColor }}
             thumbColor={thumbColor}

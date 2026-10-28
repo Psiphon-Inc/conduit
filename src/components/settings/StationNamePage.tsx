@@ -170,8 +170,13 @@ export function StationNamePage() {
                 <View
                     testID="station-name-field"
                     // The whole 72px card, label included, focuses the field
-                    // (F6); the clear × claims its own press first.
-                    onStartShouldSetResponder={() => true}
+                    // (F6); the clear × claims its own press first. Presses
+                    // on the input itself are left to it, so caret placement
+                    // and drag selection keep working (jest pins the target
+                    // check; typing tests drive the input directly).
+                    onStartShouldSetResponder={(event) =>
+                        event.nativeEvent.target !== (input.current as unknown)
+                    }
                     onResponderRelease={() => input.current?.focus()}
                     style={[
                         WEB_TEXT_CURSOR,

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import {
-    installNavigationFocusClearance,
+    retainNavigationFocusClearance,
     revealFocusAboveNavigation,
 } from "@/src/layout/navigationFocusClearance";
 
@@ -80,15 +80,45 @@ test("a tall control keeps its top inside the owner", () => {
     expect(scroller.scrollTop).toBe(100);
 });
 
-test("the installed listener reveals on focus and uninstalls", () => {
+test("retained listener reveals keyboard focus, installs once, and releases with the last owner", () => {
     const { scroller, control } = scrollOwner();
     box(control, 790, 54);
-    const uninstall = installNavigationFocusClearance(document);
+    const add = jest.spyOn(document, "addEventListener");
+    const releaseRoot = retainNavigationFocusClearance(document);
+    const releaseLab = retainNavigationFocusClearance(document);
+    expect(add.mock.calls.filter(([type]) => type === "focusin")).toHaveLength(
+        1,
+    );
     control.focus();
     expect(scroller.scrollTop).toBe(80);
     control.blur();
     scroller.scrollTop = 0;
-    uninstall();
+    releaseLab();
+    releaseLab();
+    control.focus();
+    expect(scroller.scrollTop).toBe(80);
+    control.blur();
+    scroller.scrollTop = 0;
+    releaseRoot();
     control.focus();
     expect(scroller.scrollTop).toBe(0);
+    add.mockRestore();
+});
+
+test("pointer focus (not :focus-visible) is never scrolled", () => {
+    const { scroller, control } = scrollOwner();
+    box(control, 790, 54);
+    const original = Element.prototype.matches;
+    const matches = jest
+        .spyOn(Element.prototype, "matches")
+        .mockImplementation(function (this: Element, selector: string) {
+            return selector === ":focus-visible"
+                ? false
+                : original.call(this, selector);
+        });
+    const release = retainNavigationFocusClearance(document);
+    control.focus();
+    expect(scroller.scrollTop).toBe(0);
+    release();
+    matches.mockRestore();
 });

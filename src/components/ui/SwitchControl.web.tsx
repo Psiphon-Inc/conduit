@@ -21,7 +21,6 @@ export function SwitchControl({
     onValueChange,
     activeTrackColor,
     thumbColor,
-    disabled = false,
     testID,
 }: SwitchControlProps) {
     const { skin } = useAppAppearance();
@@ -43,9 +42,8 @@ export function SwitchControl({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                cursor: disabled ? "default" : "pointer",
-                background:
-                    hovered && !disabled ? skin.bottomNav.hover : "transparent",
+                cursor: "pointer",
+                background: hovered ? skin.bottomNav.hover : "transparent",
                 outline: focused ? `2px solid ${skin.accent}` : "none",
                 outlineOffset: 2,
             }}
@@ -56,7 +54,6 @@ export function SwitchControl({
                 data-testid={testID}
                 aria-label={accessibilityLabel}
                 checked={value}
-                disabled={disabled}
                 onChange={(event) => onValueChange(event.target.checked)}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}

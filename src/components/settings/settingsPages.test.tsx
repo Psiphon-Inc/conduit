@@ -249,7 +249,17 @@ describe("Station name page", () => {
                 node.props.testID === "station-name-field" &&
                 typeof node.props.onResponderRelease === "function",
         );
-        expect(card.props.onStartShouldSetResponder()).toBe(true);
+        expect(
+            card.props.onStartShouldSetResponder({
+                nativeEvent: { target: "card" },
+            }),
+        ).toBe(true);
+        // Presses on the input itself stay with it (caret, drag selection).
+        expect(
+            card.props.onStartShouldSetResponder({
+                nativeEvent: { target: field.instance },
+            }),
+        ).toBe(false);
         await act(async () => card.props.onResponderRelease());
         expect(focus).toHaveBeenCalledTimes(1);
     });

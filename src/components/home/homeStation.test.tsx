@@ -108,6 +108,13 @@ test("header switch and PP button keep their 36px visuals inside a 44px web targ
             padding: HOME_HEADER_WEB_HIT_INSET,
             margin: -HOME_HEADER_WEB_HIT_INSET,
         });
+        // Native (jest runs as native) keeps hitSlop to reach 44/48.
+        expect(HOME_HEADER_WEB_HIT_INSET).toBe(0);
+        expect(control?.props.hitSlop).toEqual(
+            testID === "home-station-switch"
+                ? { top: 6, bottom: 6, left: 4, right: 4 }
+                : 4,
+        );
         const visual = control?.findAll(
             (node) =>
                 typeof node.type !== "string" &&

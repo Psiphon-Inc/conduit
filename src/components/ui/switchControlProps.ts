@@ -6,7 +6,6 @@ export interface SwitchControlProps {
     /** Track colour while on (off keeps the platform default). */
     readonly activeTrackColor: string;
     readonly thumbColor: string;
-    readonly disabled?: boolean;
     readonly testID?: string;
 }
 

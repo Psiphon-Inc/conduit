@@ -7,7 +7,8 @@
  * vertical scroll owner so the control ends at least that band above the
  * owner's bottom edge (`scroll-padding-bottom` behaviour, without every
  * scroll owner having to style its container). Modals cover the nav and are
- * skipped. Pure DOM; idempotent, so nested providers may each install it.
+ * skipped. Pure DOM; providers retain one shared listener only while a
+ * floating nav is mounted (`retainNavigationFocusClearance`).
  */
 export function revealFocusAboveNavigation(element: Element): void {
     if (element.closest('[aria-modal="true"]')) return;
@@ -52,13 +53,43 @@ function focusVisible(element: Element): boolean {
     }
 }
 
-/** Installs the focus listener on `doc`; returns the uninstaller. */
-export function installNavigationFocusClearance(doc: Document): () => void {
-    const onFocusIn = (event: FocusEvent) => {
-        const target = event.target;
-        if (target instanceof Element && focusVisible(target))
-            revealFocusAboveNavigation(target);
+const retained = new Map<
+    Document,
+    { readonly count: number; readonly release: () => void }
+>();
+
+/**
+ * Retains the one `focusin` listener on `doc` while any provider with a
+ * mounted floating nav needs it: the first retain installs it, further
+ * retains only count, and the last release removes it. Returns the release.
+ */
+export function retainNavigationFocusClearance(doc: Document): () => void {
+    const current = retained.get(doc);
+    if (current) retained.set(doc, { ...current, count: current.count + 1 });
+    else {
+        const onFocusIn = (event: FocusEvent) => {
+            const target = event.target;
+            // Pointer focus is never scrolled; only keyboard-visible focus.
+            if (target instanceof Element && focusVisible(target))
+                revealFocusAboveNavigation(target);
+        };
+        doc.addEventListener("focusin", onFocusIn);
+        retained.set(doc, {
+            count: 1,
+            release: () => doc.removeEventListener("focusin", onFocusIn),
+        });
+    }
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        const entry = retained.get(doc);
+        if (!entry) return;
+        if (entry.count > 1)
+            retained.set(doc, { ...entry, count: entry.count - 1 });
+        else {
+            retained.delete(doc);
+            entry.release();
+        }
     };
-    doc.addEventListener("focusin", onFocusIn);
-    return () => doc.removeEventListener("focusin", onFocusIn);
 }
