@@ -7,11 +7,13 @@
 #      if the station already reports connected peers);
 #   2. turns Quiet hours on and sets From = now + 2 min, To = From + 30 min in
 #      local time through the system time picker (`pick-system-time.yaml`);
+#      these edits only stage (no prompt), then Done applies them at once and
+#      confirms the restart prompt if the station reports connected peers;
 #   3. records the schedule, waits until ~1 min past the boundary, and checks
 #      what the app can honestly observe: the station is still running
 #      (`conduit-running`, Quiet hours “keeps running”), the Home row still
 #      shows the schedule, and no apply/restart failure notice appeared;
-#   4. turns Quiet hours off again.
+#   4. turns Quiet hours off again (switch, then Done, confirming a prompt).
 #
 # OBSERVABILITY GAP (documented, not faked): neither the app nor the native
 # bridge exposes whether tunnel-core's reduced window is active or the
@@ -69,9 +71,52 @@ tags:
       visible:
           id: "quiet-hours-page"
       timeout: 30000
+# Edits only stage: no restart prompt until Done.
 - tapOn:
       id: "quiet-hours-switch"
-# A running station with connected (or not yet counted) peers asks first.
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-from"
+      timeout: 30000
+# Boundary times on the host clock (see “Clock assumption”).
+# To is set first (From = now + 2 min could otherwise equal the default To,
+# 17:00); To = From + 30 min, or + 31 when that would equal the default From
+# (09:00), so neither pick makes the times equal (inline error, Done
+# disabled).
+- evalScript: "${var d = new Date(Date.now() + 2 * 60000); var m = Math.min(d.getHours() * 60 + d.getMinutes(), 23 * 60 + 27); output.boundaryStart = m; output.boundaryEnd = m + 30 === 9 * 60 ? m + 31 : m + 30}"
+- evalScript: '${var m = Number(output.boundaryStart); var h = Math.floor(m / 60); var n = m % 60; output.savedHour24 = String(h); output.savedHour12 = String(h % 12 === 0 ? 12 : h % 12); output.savedAmPm = h < 12 ? "AM" : "PM"; output.savedMinute = (n < 10 ? "0" : "") + n}'
+- evalScript: '${var m = Number(output.boundaryEnd); var h = Math.floor(m / 60); var n = m % 60; output.pickHour24 = String(h); output.pickHour12 = String(h % 12 === 0 ? 12 : h % 12); output.pickAmPm = h < 12 ? "AM" : "PM"; output.pickMinute = (n < 10 ? "0" : "") + n}'
+- tapOn:
+      id: "quiet-hours-to"
+- runFlow: ../../subflows/pick-system-time.yaml
+- evalScript: "${output.pickHour24 = output.savedHour24; output.pickHour12 = output.savedHour12; output.pickAmPm = output.savedAmPm; output.pickMinute = output.savedMinute}"
+- tapOn:
+      id: "quiet-hours-from"
+- runFlow: ../../subflows/pick-system-time.yaml
+- assertNotVisible:
+      id: "quiet-hours-time-error"
+- assertNotVisible:
+      id: "runtime-settings-confirm"
+# Done applies the whole schedule; a running station with connected (or not
+# yet counted) peers asks first.
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-done"
+      commands:
+          - swipe:
+                start: 7%, 60%
+                end: 7%, 35%
+                duration: 800
+- tapOn:
+      id: "quiet-hours-done"
+# The prompt opens with a short morph; give it a moment before deciding.
+- extendedWaitUntil:
+      visible:
+          id: "runtime-settings-confirm"
+      timeout: 3000
+      optional: true
 - runFlow:
       when:
           visible:
@@ -80,39 +125,19 @@ tags:
           - tapOn:
                 id: "runtime-settings-confirm"
 - extendedWaitUntil:
-      visible:
-          id: "quiet-hours-from"
+      notVisible:
+          id: "quiet-hours-done"
       timeout: 30000
-# Boundary times on the host clock (see “Clock assumption”).
-# To is set first (From = now + 2 min could otherwise equal the default To,
-# 17:00); To = From + 30 min, or + 31 when that would equal the default From
-# (09:00), so neither pick is refused as equal.
-- evalScript: "${var d = new Date(Date.now() + 2 * 60000); var m = Math.min(d.getHours() * 60 + d.getMinutes(), 23 * 60 + 27); output.boundaryStart = m; output.boundaryEnd = m + 30 === 9 * 60 ? m + 31 : m + 30}"
-- evalScript: '${var m = Number(output.boundaryStart); var h = Math.floor(m / 60); var n = m % 60; output.savedHour24 = String(h); output.savedHour12 = String(h % 12 === 0 ? 12 : h % 12); output.savedAmPm = h < 12 ? "AM" : "PM"; output.savedMinute = (n < 10 ? "0" : "") + n}'
-- evalScript: '${var m = Number(output.boundaryEnd); var h = Math.floor(m / 60); var n = m % 60; output.pickHour24 = String(h); output.pickHour12 = String(h % 12 === 0 ? 12 : h % 12); output.pickAmPm = h < 12 ? "AM" : "PM"; output.pickMinute = (n < 10 ? "0" : "") + n}'
-- tapOn:
-      id: "quiet-hours-to"
-- runFlow: ../../subflows/pick-system-time.yaml
-- runFlow:
-      when:
-          visible:
-              id: "runtime-settings-confirm"
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-back"
       commands:
-          - tapOn:
-                id: "runtime-settings-confirm"
-- evalScript: "${output.pickHour24 = output.savedHour24; output.pickHour12 = output.savedHour12; output.pickAmPm = output.savedAmPm; output.pickMinute = output.savedMinute}"
-- tapOn:
-      id: "quiet-hours-from"
-- runFlow: ../../subflows/pick-system-time.yaml
-- runFlow:
-      when:
-          visible:
-              id: "runtime-settings-confirm"
-      commands:
-          - tapOn:
-                id: "runtime-settings-confirm"
-- assertNotVisible:
-      id: "quiet-hours-time-error"
+          - swipe:
+                start: 7%, 35%
+                end: 7%, 60%
+                duration: 800
 - takeScreenshot: quiet-hours-boundary-before
 # --- 3. Across the boundary ---------------------------------------------------
 - tapOn:
@@ -148,6 +173,18 @@ tags:
       timeout: 30000
 - tapOn:
       id: "quiet-hours-switch"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-off-helper"
+      timeout: 30000
+- tapOn:
+      id: "quiet-hours-done"
+# The prompt opens with a short morph; give it a moment before deciding.
+- extendedWaitUntil:
+      visible:
+          id: "runtime-settings-confirm"
+      timeout: 3000
+      optional: true
 - runFlow:
       when:
           visible:
@@ -156,6 +193,6 @@ tags:
           - tapOn:
                 id: "runtime-settings-confirm"
 - extendedWaitUntil:
-      visible:
-          id: "quiet-hours-off-helper"
+      notVisible:
+          id: "quiet-hours-done"
       timeout: 30000

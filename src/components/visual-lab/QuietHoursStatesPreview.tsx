@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
-import { View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
     GestureHandlerRootView,
     ScrollView,
@@ -9,6 +9,7 @@ import {
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import { useQuietHoursDiscardConfirmation } from "@/src/components/quietHours/QuietHoursDiscardConfirm";
 import { QuietHoursPage } from "@/src/components/quietHours/QuietHoursPage";
 import {
     QUIET_HOURS_DEFAULT_LOCAL,
@@ -128,6 +129,16 @@ function QuietHoursLabContent({
 }) {
     const scrollRef = React.useRef<ScrollView>(null);
     const { pickTime, overlay } = useLabTimePicker();
+    const { confirmDiscard } = useQuietHoursDiscardConfirmation();
+    const [staged, setStaged] = React.useState(false);
+    // Each “visit” mounts a fresh page, as leaving and reopening the route does.
+    const [visit, setVisit] = React.useState(0);
+    const leave = () => {
+        const reopen = () => setVisit((count) => count + 1);
+        if (staged)
+            confirmDiscard({ onDiscard: reopen, onKeepEditing: () => {} });
+        else reopen();
+    };
     return (
         <View style={{ flex: 1 }}>
             <SettingsBackdrop />
@@ -144,13 +155,32 @@ function QuietHoursLabContent({
             >
                 <View testID="quiet-hours-lab">
                     <QuietHoursPage
+                        key={visit}
                         from={params.from}
                         focused
                         scrollRef={scrollRef}
                         pickTime={pickTime}
                         clock={{ locale: "en-US", hour12: params.hour12 }}
+                        onStagedChange={setStaged}
                     />
                 </View>
+                <Pressable
+                    testID="lab-quiet-hours-leave"
+                    accessibilityRole="button"
+                    onPress={leave}
+                    style={{
+                        alignSelf: "flex-start",
+                        marginTop: 24,
+                        padding: 8,
+                        borderWidth: 1,
+                        borderColor: "#1A0F30",
+                        backgroundColor: "#FFFFFF",
+                    }}
+                >
+                    <Text style={{ color: "#1A0F30", fontSize: 14 }}>
+                        {`Lab: leave the page (visit ${visit + 1})`}
+                    </Text>
+                </Pressable>
             </ScrollView>
             {overlay}
         </View>
@@ -161,7 +191,10 @@ function QuietHoursLabContent({
  * Visual-lab Quiet hours (`/orb-lab?scenario=quiet-hours-states`): the real
  * Android page (`QuietHoursPage`) against an in-memory station, which the web
  * route never offers. The lab's labelled picker panel stands in for the
- * system time dialog; nothing is scheduled.
+ * system time dialog; nothing is scheduled. “Lab: leave the page” stands in
+ * for the back row / Android Back / tab tap (the route's
+ * `useQuietHoursLeaveGuard`): with staged changes it opens the same
+ * “Discard changes?” confirmation; leaving remounts a fresh page.
  */
 export function QuietHoursStatesLab({
     skinId,
