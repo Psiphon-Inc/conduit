@@ -3,29 +3,47 @@ import { Pressable } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
+import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 
-/** Accessible 44px close target, rendered as a sibling of promotional navigation controls. */
+/**
+ * Accessible 44px close target, rendered as a sibling of promotional
+ * navigation controls. Hover 8% / press 12% and the shared 2px accent focus
+ * ring (F4), like every other 2.6 control.
+ */
 export function HostedPromotionCloseButton() {
     const { dismiss } = useHostedPromotion();
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
     return (
         <Pressable
+            {...interaction}
             testID="dismiss-hosted-promotion"
             accessibilityRole="button"
             accessibilityLabel={t("DISMISS_HOSTED_PROMOTION_I18N.string")}
             onPress={dismiss}
-            style={{
-                position: "absolute",
-                top: 2,
-                right: 2,
-                width: 44,
-                height: 44,
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 1,
-            }}
+            style={({ pressed }) => [
+                {
+                    position: "absolute",
+                    top: 2,
+                    right: 2,
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 1,
+                    backgroundColor: pressed
+                        ? skin.bottomNav.pressed
+                        : hovered
+                          ? skin.bottomNav.hover
+                          : "transparent",
+                },
+                focusStyle,
+            ]}
         >
             <Icon name="close" color={skin.accent} size={16} />
         </Pressable>

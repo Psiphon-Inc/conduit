@@ -2,11 +2,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Pressable, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
+import { APP_SKINS } from "@/src/appearance/appSkins";
 import { ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY } from "@/src/constants";
 import {
     HostedPromotionProvider,
     useHostedPromotion,
 } from "@/src/hosted-promotion/HostedPromotion";
+import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
 import {
     HOSTED_PROMOTION_COOLDOWN_MS,
     type HostedPromotionStorage,
@@ -289,4 +291,37 @@ test("preference diagnostics never log stored values or raw storage error messag
         errorLog.mockRestore();
         eventLog.mockRestore();
     }
+});
+
+test("the dismiss × paints hover 8% and press 12% like every 2.6 control", async () => {
+    const client = new QueryClient();
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(
+            <QueryClientProvider client={client}>
+                <HostedPromotionProvider storage={new MemoryPromotionStorage()}>
+                    <HostedPromotionCloseButton />
+                </HostedPromotionProvider>
+            </QueryClientProvider>,
+        );
+    });
+    if (!renderer) throw new Error("close button did not mount");
+    const mounted = renderer;
+    mounts.push({ renderer: mounted, client });
+    const close = () =>
+        mounted.root.find(
+            (node) =>
+                node.props.testID === "dismiss-hosted-promotion" &&
+                typeof node.props.style === "function",
+        );
+    const paint = (pressed: boolean) =>
+        close().props.style({ pressed })[0].backgroundColor;
+    const nav = APP_SKINS.current.bottomNav;
+    expect(close().props.accessibilityRole).toBe("button");
+    expect(paint(false)).toBe("transparent");
+    expect(paint(true)).toBe(nav.pressed);
+    await act(async () => close().props.onHoverIn());
+    expect(paint(false)).toBe(nav.hover);
+    await act(async () => close().props.onHoverOut());
+    expect(paint(false)).toBe("transparent");
 });
