@@ -53,6 +53,10 @@ import {
     PairingStatesLab,
 } from "@/src/components/visual-lab/PairingStatesPreview";
 import {
+    QUIET_HOURS_STATES_SCENARIO_ID,
+    QuietHoursStatesLab,
+} from "@/src/components/visual-lab/QuietHoursStatesPreview";
+import {
     SETTINGS_STATES_SCENARIO_ID,
     SettingsStatesLab,
 } from "@/src/components/visual-lab/SettingsStatesPreview";
@@ -384,6 +388,8 @@ export function VisualLabScreen() {
     }
     if (scenarioId === PAIRING_STATES_SCENARIO_ID)
         return <PairingStatesLab skinId={skinId} ready={ready} />;
+    if (scenarioId === QUIET_HOURS_STATES_SCENARIO_ID)
+        return <QuietHoursStatesLab skinId={skinId} ready={ready} />;
     if (!scenario) {
         return (
             <div style={{ ...CONTROL_STYLE, padding: 24, color: "#fff" }}>

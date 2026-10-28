@@ -11,8 +11,8 @@ import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
+import { QuietHoursPage } from "@/src/components/quietHours/QuietHoursPage";
 import { useDiagnosticsAction } from "@/src/components/settings/DiagnosticsConfirmModal";
-import { QuietHoursEditor } from "@/src/components/settings/QuietHoursEditor";
 import {
     SettingsGroup,
     SettingsRow,
@@ -21,6 +21,7 @@ import {
 import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
 import { ThisDeviceSettingsGroup } from "@/src/components/settings/ThisDeviceSettingsGroup";
 import { ToastProvider } from "@/src/components/ui/Toast";
+import { useLabTimePicker } from "@/src/components/visual-lab/LabTimePicker";
 import {
     APP_MAX_CONTENT_WIDTH,
     QUERYKEY_INPROXY_ACTIVITY_STATS_READY,
@@ -123,7 +124,7 @@ function readOutcome(): DiagnosticsOutcome {
  * Settings composition the browser route cannot show — Send Diagnostic as an
  * action row and This Device rendering the real shared `StationSettings`
  * (the Home component) against an in-memory fixture station — plus the
- * interim Quiet hours page its row opens. S12 confirm/Loading/toast are
+ * Quiet hours page its row opens (`QuietHoursPage`, lab picker panel). S12 confirm/Loading/toast are
  * driven by a fixture result; nothing is uploaded.
  * `diagnostics=sent|queued|failed|unavailable|hang` picks the result, which
  * arrives after 1.2s (the native observation would take as long as upload).
@@ -146,6 +147,7 @@ function SettingsLabContent({
     // Stands in for the `/(app)/quiet-hours` push the app performs.
     const [page, setPage] = React.useState(initialPage);
     useRestartConsentPrompt(page === "settings");
+    const { pickTime, overlay } = useLabTimePicker();
     return (
         <View style={{ flex: 1 }}>
             <SettingsBackdrop />
@@ -163,10 +165,12 @@ function SettingsLabContent({
             >
                 {page === "quiet-hours" ? (
                     <View testID="settings-lab">
-                        <QuietHoursEditor
+                        <QuietHoursPage
                             from="settings"
                             focused
                             scrollRef={scrollRef}
+                            pickTime={pickTime}
+                            clock={{ locale: "en-US", hour12: false }}
                         />
                     </View>
                 ) : (
@@ -197,6 +201,7 @@ function SettingsLabContent({
                     </View>
                 )}
             </ScrollView>
+            {overlay}
         </View>
     );
 }

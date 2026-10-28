@@ -3,6 +3,7 @@ import {
     CLOUD_PUBLIC_PEER_CAP,
     capacityFraction,
     clampPeerLimit,
+    clampReducedToNormal,
     resolveCloudCapacity,
     resolveFullUseBandwidth,
     resolveQuietHoursSummary,
@@ -102,6 +103,56 @@ test("Quiet hours summary is Off or the actual local schedule", () => {
             (utc) => `local ${utc}`,
         ),
     ).toEqual({ start: "local 21:00", end: "local 05:30" });
+    // Default conversion: the fixed UTC value's next local occurrence.
+    const summary = resolveQuietHoursSummary({
+        reducedStartTime: "21:00",
+        reducedEndTime: "05:30",
+    });
+    expect(summary?.start).toMatch(/^\d{2}:\d{2}$/);
+    expect(summary?.end).toMatch(/^\d{2}:\d{2}$/);
+    expect(
+        resolveQuietHoursSummary(
+            { reducedStartTime: "bad", reducedEndTime: "05:30" },
+            () => null,
+        ),
+    ).toBeNull();
+});
+
+test("lowering a normal limit lowers a Quiet hours limit above it (releases stay valid)", () => {
+    const { privateKey: _key, ...values } = getDefaultInproxyParameters();
+    const quiet = {
+        ...values,
+        maxClients: 10,
+        limitUpstreamBytesPerSecond: 10_000_000,
+        limitDownstreamBytesPerSecond: 10_000_000,
+        reducedStartTime: "22:00",
+        reducedEndTime: "06:00",
+        reducedMaxClients: 6,
+        reducedLimitUpstreamBytesPerSecond: 5_000_000,
+        reducedLimitDownstreamBytesPerSecond: 5_000_000,
+    };
+    expect(clampReducedToNormal(quiet, { maxClients: 4 })).toEqual({
+        maxClients: 4,
+        reducedMaxClients: 4,
+    });
+    expect(
+        clampReducedToNormal(quiet, {
+            limitUpstreamBytesPerSecond: 3_000_000,
+            limitDownstreamBytesPerSecond: 3_000_000,
+        }),
+    ).toEqual({
+        limitUpstreamBytesPerSecond: 3_000_000,
+        limitDownstreamBytesPerSecond: 3_000_000,
+        reducedLimitUpstreamBytesPerSecond: 3_000_000,
+        reducedLimitDownstreamBytesPerSecond: 3_000_000,
+    });
+    // Raising, or Quiet hours off: the patch is unchanged.
+    expect(clampReducedToNormal(quiet, { maxClients: 12 })).toEqual({
+        maxClients: 12,
+    });
+    expect(clampReducedToNormal(values, { maxClients: 1 })).toEqual({
+        maxClients: 1,
+    });
 });
 
 test("runtime configuration equality ignores identity and compares every value", () => {

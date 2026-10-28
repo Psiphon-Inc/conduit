@@ -16,11 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { QuietHoursScreen } from "@/src/components/settings/QuietHoursScreen";
+import { QuietHoursScreen } from "@/src/components/quietHours/QuietHoursScreen";
 
 /**
- * Interim Quiet hours page (pushed from Home's and Settings' Quiet hours
- * rows) hosting the existing editor until rebuilds it.
+ * Daily Quiet hours page (, ), pushed from Home's and Settings'
+ * Quiet hours rows (`?from=home` labels the back row “Home”). Android only;
+ * web and iOS return to Settings.
  */
 export default function QuietHoursRoute() {
     return <QuietHoursScreen />;

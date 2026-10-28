@@ -16,79 +16,199 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-export const TIME_STEP_MINUTES = 30;
-export const TIME_STEPS = 48;
-export const DEFAULT_REDUCED_START_INDEX = 14; // 07:00
-export const DEFAULT_REDUCED_END_INDEX = 38; // 19:00
 
-export function formatTimeLabel(hours: number, minutes: number) {
-    "worklet";
-    const hoursLabel = hours < 10 ? `0${hours}` : `${hours}`;
-    const minutesLabel = minutes < 10 ? `0${minutes}` : `${minutes}`;
-    return `${hoursLabel}:${minutesLabel}`;
+/**
+ * Quiet hours time policy (, ). See `src/inproxy/README.md`
+ * “Quiet hours time policy” for the full rationale.
+ *
+ * - Storage and the native/tunnel-core contract are UTC `HH:MM` with minute
+ *   precision (`InproxyReducedStartTime`/`EndTime`; tunnel-core compares the
+ *   UTC minute of day). Nothing here rounds to 30 minutes.
+ * - The UI shows and edits local wall-clock times. A stored UTC time is kept
+ *   **fixed**; it is never re-stored when the device time zone or daylight
+ *   saving changes. Every conversion therefore uses the offset in force at
+ *   the *next occurrence* of that time, so the local times shown are exactly
+ *   when the station will next switch, and they visibly move by an hour
+ *   across a daylight-saving change.
+ * - Overnight ranges (start after end) are valid; equal start/end is invalid.
+ */
+
+/** UTC or local `HH:MM`, 24-hour, minute precision. */
+export const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export const MINUTES_PER_DAY = 24 * 60;
+
+/** Local schedule offered when Quiet hours is first turned on. */
+export const DEFAULT_QUIET_HOURS_LOCAL = {
+    start: "22:00",
+    end: "07:00",
+} as const;
+
+/** `HH:MM` → minutes since midnight, or `null` when malformed. */
+export function parseTimeOfDay(value: string): number | null {
+    const match = TIME_OF_DAY_PATTERN.exec(value);
+    if (!match) return null;
+    return Number(match[1]) * 60 + Number(match[2]);
 }
 
-/** Fractional half-hour picker indices round-trip every minute, not only :00 and :30. */
-export function formatTimeIndex(index: number) {
-    "worklet";
-    const totalMinutes = Math.round(index * TIME_STEP_MINUTES);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    return formatTimeLabel(hours, minutes);
+/** Minutes since midnight (wrapped into one day) → zero-padded `HH:MM`. */
+export function formatTimeOfDay(minutes: number): string {
+    const wrapped =
+        ((Math.round(minutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
+        MINUTES_PER_DAY;
+    const hours = Math.floor(wrapped / 60);
+    const rest = wrapped % 60;
+    return `${hours < 10 ? "0" : ""}${hours}:${rest < 10 ? "0" : ""}${rest}`;
 }
 
-/** Parse HH:MM into a fractional picker index without rounding stored minute values. */
-export function parseTimeIndex(value: string) {
-    const match = value.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
-    if (!match) {
-        return null;
-    }
-    const hours = Number(match[1]);
-    const minutes = Number(match[2]);
-    // Fractional picker indices preserve stored minute precision on round-trip.
-    return (hours * 60 + minutes) / TIME_STEP_MINUTES;
+/**
+ * A time zone as the UI sees it: the offset (minutes to add to UTC) in force
+ * at an instant. Injected so tests can model daylight-saving rules without
+ * depending on the host's zone.
+ */
+export interface TimeZoneRule {
+    offsetMinutes(at: Date): number;
 }
 
-export function convertLocalTimeToUtc(value: string) {
-    "worklet";
-    const match = value.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
-    if (!match) {
-        return value;
-    }
-    const hours = Number(match[1]);
-    const minutes = Number(match[2]);
-    const now = new Date();
-    const localDate = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        hours,
-        minutes,
-        0,
-        0,
+/** The device's current zone (whatever `Date` reports right now). */
+export const deviceTimeZone: TimeZoneRule = {
+    offsetMinutes: (at) => -at.getTimezoneOffset(),
+};
+
+const MINUTE_MS = 60_000;
+const DAY_MS = MINUTES_PER_DAY * MINUTE_MS;
+
+/** Instant at which the zone's wall clock reads `wallMs` (wall time as a UTC epoch). */
+function instantForWallClock(wallMs: number, zone: TimeZoneRule): Date {
+    // Try the offsets in force half a day either side. A wall time inside a
+    // spring-forward gap resolves with the earlier offset (one hour later on
+    // the clock), as `Date` does; an ambiguous fall-back time resolves to its
+    // first occurrence.
+    const before = zone.offsetMinutes(new Date(wallMs - DAY_MS / 2));
+    const after = zone.offsetMinutes(new Date(wallMs + DAY_MS / 2));
+    const valid = [before, after]
+        .map((offset) => wallMs - offset * MINUTE_MS)
+        .filter(
+            (instant) =>
+                wallMs - zone.offsetMinutes(new Date(instant)) * MINUTE_MS ===
+                instant,
+        );
+    return new Date(
+        valid.length > 0 ? Math.min(...valid) : wallMs - before * MINUTE_MS,
     );
-    return formatTimeLabel(localDate.getUTCHours(), localDate.getUTCMinutes());
 }
 
-export function convertUtcTimeToLocal(value: string) {
-    "worklet";
-    const match = value.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
-    if (!match) {
-        return value;
-    }
-    const hours = Number(match[1]);
-    const minutes = Number(match[2]);
-    const now = new Date();
-    const utcDate = new Date(
-        Date.UTC(
-            now.getUTCFullYear(),
-            now.getUTCMonth(),
-            now.getUTCDate(),
-            hours,
-            minutes,
-            0,
-            0,
-        ),
+/** The zone's wall-clock minutes since midnight at `at`. */
+function wallMinutes(at: Date, zone: TimeZoneRule): number {
+    const wall = new Date(at.getTime() + zone.offsetMinutes(at) * MINUTE_MS);
+    return wall.getUTCHours() * 60 + wall.getUTCMinutes();
+}
+
+/**
+ * The next instant strictly after `now` at which the zone's wall clock reads
+ * `minutes`. Uses the local calendar, so a day across a daylight-saving
+ * change is 23 or 25 hours long.
+ */
+export function nextLocalOccurrence(
+    minutes: number,
+    now: Date,
+    zone: TimeZoneRule = deviceTimeZone,
+): Date {
+    const wallNow = new Date(
+        now.getTime() + zone.offsetMinutes(now) * MINUTE_MS,
     );
-    return formatTimeLabel(utcDate.getHours(), utcDate.getMinutes());
+    const midnight = Date.UTC(
+        wallNow.getUTCFullYear(),
+        wallNow.getUTCMonth(),
+        wallNow.getUTCDate(),
+    );
+    for (let day = 0; day < 3; day++) {
+        const candidate = instantForWallClock(
+            midnight + day * DAY_MS + minutes * MINUTE_MS,
+            zone,
+        );
+        if (candidate.getTime() > now.getTime()) return candidate;
+    }
+    return instantForWallClock(
+        midnight + 3 * DAY_MS + minutes * MINUTE_MS,
+        zone,
+    );
+}
+
+/** The next instant strictly after `now` whose UTC time of day is `minutes`. */
+export function nextUtcOccurrence(minutes: number, now: Date): Date {
+    const today = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        Math.floor(minutes / 60),
+        minutes % 60,
+    );
+    return new Date(today > now.getTime() ? today : today + DAY_MS);
+}
+
+/**
+ * Local `HH:MM` picked by the user → UTC `HH:MM` to store, using the offset at
+ * the next time the local clock shows it. `null` when malformed.
+ */
+export function localTimeToUtc(
+    local: string,
+    now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
+): string | null {
+    const minutes = parseTimeOfDay(local);
+    if (minutes === null) return null;
+    const at = nextLocalOccurrence(minutes, now, zone);
+    return formatTimeOfDay(at.getUTCHours() * 60 + at.getUTCMinutes());
+}
+
+/**
+ * Stored UTC `HH:MM` → the local `HH:MM` at which the station will next reach
+ * it. Truthful across daylight-saving and time-zone changes: the stored value
+ * never moves, the local reading does. `null` when malformed.
+ */
+export function utcTimeToLocal(
+    utc: string,
+    now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
+): string | null {
+    const minutes = parseTimeOfDay(utc);
+    if (minutes === null) return null;
+    return formatTimeOfDay(wallMinutes(nextUtcOccurrence(minutes, now), zone));
+}
+
+/**
+ * Whether the station's UTC schedule is in its reduced window at `at`, using
+ * tunnel-core's rule (`common.ProxyLimits.isReducedLocked`): start inclusive,
+ * end exclusive, overnight when start > end. A JS clock calculation for
+ * explanation and tests only — never evidence that native applied limits.
+ */
+export function isReducedWindowAt(
+    startUtc: string,
+    endUtc: string,
+    at: Date,
+): boolean {
+    const start = parseTimeOfDay(startUtc);
+    const end = parseTimeOfDay(endUtc);
+    if (start === null || end === null || start === end) return false;
+    const minute = at.getUTCHours() * 60 + at.getUTCMinutes();
+    return start < end
+        ? minute >= start && minute < end
+        : minute >= start || minute < end;
+}
+
+/**
+ * Whether the device's current time zone changes its UTC offset during the
+ * year of `now` (daylight saving). Only then can a fixed UTC schedule shift
+ * by an hour on the local clock, so the page explains it only then.
+ */
+export function timeZoneObservesDaylightSaving(
+    now: Date = new Date(),
+    zone: TimeZoneRule = deviceTimeZone,
+): boolean {
+    const year = now.getUTCFullYear();
+    return (
+        zone.offsetMinutes(new Date(Date.UTC(year, 0, 1))) !==
+        zone.offsetMinutes(new Date(Date.UTC(year, 6, 1)))
+    );
 }

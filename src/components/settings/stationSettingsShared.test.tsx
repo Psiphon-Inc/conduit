@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRef, useState } from "react";
+import { createRef } from "react";
 import { AppState, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
@@ -9,7 +9,6 @@ import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { StationSettings } from "@/src/components/home/StationSettings";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
-import { QuietHoursEditor } from "@/src/components/settings/QuietHoursEditor";
 import { ThisDeviceSettingsGroup } from "@/src/components/settings/ThisDeviceSettingsGroup";
 import {
     QUIET_HOURS_FROM_HOME_HREF,
@@ -368,7 +367,7 @@ test("Home's This Device releases a running zero-peer change without opening con
     }
 });
 
-test("Settings' Quiet hours row pushes the interim Quiet hours route; Home's says it came from Home", async () => {
+test("Settings' Quiet hours row pushes the Quiet hours route; Home's says it came from Home", async () => {
     const h = await mountAndroid(<ConduitSettings inline />);
     try {
         expect(h.renderer.root.findAllByType(StationSettings)).toHaveLength(1);
@@ -393,127 +392,6 @@ test("Settings' Quiet hours row pushes the interim Quiet hours route; Home's say
         expect(texts(h.renderer).join(" ")).not.toMatch(
             /Reduced Usage Window/i,
         );
-    } finally {
-        await h.dispose();
-    }
-});
-
-test("the Quiet hours page applies through the owner: Edit turns it on, Clear turns it off", async () => {
-    const h = await mountAndroid(
-        <QuietHoursEditor from="home" focused scrollRef={createRef()} />,
-    );
-    try {
-        const allText = texts(h.renderer).join(" ");
-        expect(allText).toContain(translation.HOME_QUIET_HOURS_I18N.string);
-        expect(allText).toContain(translation.HOME_I18N.string);
-        expect(allText).not.toMatch(/Reduced Usage Window/i);
-        expect(
-            h.renderer.root.find(
-                (node) =>
-                    node.props.testID === "quiet-hours-back" &&
-                    typeof node.props.onPress === "function",
-            ).props.accessibilityLabel,
-        ).toBe(translation.HOME_BACK_ACCESSIBILITY_I18N.string);
-
-        await act(async () => h.native.status("STOPPED"));
-        await act(async () =>
-            byTestID(h.renderer.root, "quiet-hours-edit")[0].props.onPress(),
-        );
-        await h.settle();
-        expect(h.native.dispatched).toHaveLength(h.hydration + 1);
-        expect(h.native.dispatched.at(-1)).toMatchObject({
-            reducedStartTime: expect.stringMatching(/^\d{2}:\d{2}$/),
-            reducedEndTime: expect.stringMatching(/^\d{2}:\d{2}$/),
-        });
-        expect(runtime?.state.baseline.reducedStartTime).toBeDefined();
-        // One description on this page: the legacy editor paragraph is hidden.
-        expect(texts(h.renderer)).not.toContain(
-            translation.REDUCED_WINDOW_DESCRIPTION_I18N.string,
-        );
-
-        // Edit on an existing schedule only reveals the editor; never a release.
-        const afterTurnOn = h.native.dispatched.length;
-        await act(async () =>
-            byTestID(h.renderer.root, "quiet-hours-hide")[0].props.onPress(),
-        );
-        await act(async () =>
-            byTestID(h.renderer.root, "quiet-hours-edit")[0].props.onPress(),
-        );
-        await h.settle();
-        expect(h.native.dispatched).toHaveLength(afterTurnOn);
-        expect(runtime?.state.phase).not.toBe("confirming");
-
-        await act(async () =>
-            byTestID(h.renderer.root, "quiet-hours-clear")[0].props.onPress(),
-        );
-        await h.settle();
-        expect(h.native.dispatched.at(-1)?.reducedStartTime).toBeUndefined();
-        expect(runtime?.state.baseline.reducedStartTime).toBeUndefined();
-        expect(byTestID(h.renderer.root, "quiet-hours-edit")).toHaveLength(1);
-    } finally {
-        await h.dispose();
-    }
-});
-
-test("Quiet hours edits ask before restarting only when peers are connected", async () => {
-    const h = await mountAndroid(
-        <QuietHoursEditor from="settings" focused scrollRef={createRef()} />,
-    );
-    try {
-        expect(texts(h.renderer).join(" ")).toContain(
-            translation.SETTINGS_I18N.string,
-        );
-        await act(async () => {
-            h.native.status("RUNNING");
-            h.native.peers(3);
-        });
-        await act(async () =>
-            byTestID(h.renderer.root, "quiet-hours-edit")[0].props.onPress(),
-        );
-        expect(runtime?.state.phase).toBe("confirming");
-        expect(consentShown(h.renderer)).toBe(true);
-        await act(async () =>
-            byTestID(
-                h.renderer.root,
-                "runtime-settings-cancel",
-            )[0].props.onPress(),
-        );
-        await h.settle(400);
-        expect(h.native.dispatched).toHaveLength(h.hydration);
-        // Declined turn-on collapses back to the Off summary.
-        expect(byTestID(h.renderer.root, "quiet-hours-edit")).toHaveLength(1);
-
-        await act(async () => h.native.peers(0));
-        await act(async () =>
-            byTestID(h.renderer.root, "quiet-hours-edit")[0].props.onPress(),
-        );
-        expect(consentShown(h.renderer)).toBe(false);
-        await h.settle();
-        expect(h.native.dispatched).toHaveLength(h.hydration + 1);
-        expect(h.native.dispatched.at(-1)?.reducedStartTime).toBeDefined();
-    } finally {
-        await h.dispose();
-    }
-});
-
-test("leaving the Quiet hours page discards an unapplied preview", async () => {
-    let hide: () => void = () => {};
-    function Host() {
-        const [shown, setShown] = useState(true);
-        hide = () => setShown(false);
-        return shown ? (
-            <QuietHoursEditor from="settings" focused scrollRef={createRef()} />
-        ) : null;
-    }
-    const h = await mountAndroid(<Host />);
-    try {
-        await act(async () => {
-            runtime?.owner.stage({ maxClients: 9 });
-        });
-        expect(runtime?.state.dirty).toBe(true);
-        await act(async () => hide());
-        expect(runtime?.state).toMatchObject({ dirty: false, phase: "idle" });
-        expect(h.native.dispatched).toHaveLength(h.hydration);
     } finally {
         await h.dispose();
     }

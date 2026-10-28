@@ -8,8 +8,8 @@ export const ACCOUNT_HREF = "/(app)/account" as Href;
 /** Owned by (Personal Pairing page/reset); Settings only links to it. */
 export const PERSONAL_PAIRING_HREF = "/(app)/personal-pairing" as Href;
 /**
- * Interim Quiet hours page (existing editor) until rebuilds it.
- * Home and Settings both push it; `from=home` labels its back row “Home”.
+ * Daily Quiet hours page (, ; `src/components/quietHours/`). Home and
+ * Settings both push it; `from=home` labels its back row “Home”.
  */
 export const QUIET_HOURS_HREF = "/(app)/quiet-hours" as Href;
 export const QUIET_HOURS_FROM_HOME_HREF =

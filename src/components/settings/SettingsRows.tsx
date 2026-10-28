@@ -74,6 +74,8 @@ export interface SettingsRowProps {
     readonly secondary?: string | null;
     /** Current value shown before the chevron (“Classic Light”). */
     readonly value?: string | null;
+    /** Test ID of the value text (e.g. `quiet-hours-from-value`). */
+    readonly valueTestID?: string;
     readonly icon?: SettingsIconName;
     /** Custom leading content in the 24px well (existing platform assets). */
     readonly leading?: React.ReactNode;
@@ -102,6 +104,7 @@ export const SettingsRow = React.forwardRef<View, SettingsRowProps>(
             label,
             secondary,
             value,
+            valueTestID,
             icon,
             leading,
             chevron = false,
@@ -175,6 +178,7 @@ export const SettingsRow = React.forwardRef<View, SettingsRowProps>(
                 </View>
                 {value ? (
                     <Text
+                        testID={valueTestID}
                         numberOfLines={1}
                         style={{
                             flex: 1,

@@ -14,10 +14,15 @@ import {
 } from "@/src/components/home/StationCard";
 import {
     clampPeerLimit,
+    clampReducedToNormal,
     resolveFullUseBandwidth,
     resolveQuietHoursSummary,
     sameRuntimeConfiguration,
 } from "@/src/components/home/homeStationModel";
+import {
+    formatQuietHoursTime,
+    useQuietHoursClock,
+} from "@/src/components/quietHours/quietHoursClock";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import {
     INPROXY_MAX_CLIENTS_MAX,
@@ -103,9 +108,16 @@ export function useStationSettingsModel(): StationSettingsModel {
                 state.phase === "applying" ||
                 state.error === "load-failed" ||
                 !isPersonalPairingReady,
-            onStage: (patch) => owner.stage(patch),
+            // Lowering a normal limit below a Quiet hours limit lowers that
+            // reduced limit too, so the release stays valid (reduced ≤ normal).
+            onStage: (patch) =>
+                owner.stage(
+                    clampReducedToNormal(owner.getSnapshot().desired, patch),
+                ),
             onRelease: (patch) => {
-                owner.release(patch);
+                owner.release(
+                    clampReducedToNormal(owner.getSnapshot().desired, patch),
+                );
             },
         },
         quietHours: resolveQuietHoursSummary(state.baseline),
@@ -356,7 +368,10 @@ export function ThisDeviceSettings({
     );
 }
 
-/** Off or the actual local schedule; opens the Quiet hours page. */
+/**
+ * Off or the actual local schedule in the device's locale and 12/24-hour
+ * format (“22:00–07:00”, “10:00 PM–7:00 AM”); opens the Quiet hours page.
+ */
 function QuietHoursRow({
     summary,
     onPress,
@@ -366,13 +381,14 @@ function QuietHoursRow({
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
+    const clock = useQuietHoursClock();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
     const value = summary
         ? t("HOME_QUIET_HOURS_RANGE_I18N.string", {
-              start: summary.start,
-              end: summary.end,
+              start: formatQuietHoursTime(summary.start, clock),
+              end: formatQuietHoursTime(summary.end, clock),
           })
         : t("HOME_QUIET_HOURS_OFF_I18N.string");
     return (

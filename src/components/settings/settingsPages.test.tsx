@@ -514,6 +514,26 @@ describe("Appearance page", () => {
 });
 
 describe("This Device runtime-settings notice", () => {
+    it("offers Try again for an apply failure only when the page can retry", async () => {
+        const retries: string[] = [];
+        const { renderer } = await mount(
+            <RuntimeSettingsNotice
+                error="restart-failed"
+                onReload={() => {}}
+                onRetry={() => retries.push("retry")}
+            />,
+        );
+        await act(async () =>
+            pressable(renderer, "settings-runtime-retry").props.onPress(),
+        );
+        expect(retries).toEqual(["retry"]);
+        expect(
+            renderer.root.findAll(
+                (node) => node.props.testID === "settings-runtime-reload",
+            ),
+        ).toHaveLength(0);
+    });
+
     it("uses the opaque danger token and offers Try again only for a failed load", async () => {
         const reloads: string[] = [];
         const { renderer } = await mount(

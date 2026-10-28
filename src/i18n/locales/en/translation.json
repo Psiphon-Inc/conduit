@@ -1283,6 +1283,42 @@
         "string": "{{start}}–{{end}}",
         "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
     },
+    "QUIET_HOURS_OFF_HELPER_I18N": {
+        "string": "At times you choose, your station shares less: fewer peers and a lower speed. It keeps running, so people stay connected.",
+        "developer_comment": "Quiet hours page text while Quiet hours is off. 'Peers' are the people connecting through the station."
+    },
+    "QUIET_HOURS_SCHEDULE_I18N": {
+        "string": "Schedule",
+        "developer_comment": "Heading above the From/To times on the Quiet hours page (shown in capitals)."
+    },
+    "QUIET_HOURS_FROM_I18N": {
+        "string": "From",
+        "developer_comment": "Quiet hours start time row; opens the system time picker."
+    },
+    "QUIET_HOURS_TO_I18N": {
+        "string": "To",
+        "developer_comment": "Quiet hours end time row; opens the system time picker."
+    },
+    "QUIET_HOURS_DURING_I18N": {
+        "string": "During quiet hours",
+        "developer_comment": "Heading above the reduced Public peers and speed sliders (shown in capitals)."
+    },
+    "QUIET_HOURS_PERSONAL_NOTE_I18N": {
+        "string": "Personal peers keep their normal limit.",
+        "developer_comment": "Note under the Quiet hours sliders: the number of Personal peers is not reduced."
+    },
+    "QUIET_HOURS_EQUAL_TIMES_I18N": {
+        "string": "From and To can’t be the same time.",
+        "developer_comment": "Error when the picked Quiet hours start and end are the same."
+    },
+    "QUIET_HOURS_DST_NOTE_I18N": {
+        "string": "Your station keeps these times in UTC, so they move by an hour when clocks change for daylight saving.",
+        "developer_comment": "Shown under the Quiet hours times in time zones with daylight saving time."
+    },
+    "QUIET_HOURS_TIME_HINT_I18N": {
+        "string": "Opens the time picker",
+        "developer_comment": "Screen reader hint for the Quiet hours From/To rows."
+    },
     "HOME_NEXT_START_SETTINGS_I18N": {
         "string": "Saved changes will be used the next time your station starts.",
         "developer_comment": "Hint on the This Device card when newer saved limits are waiting for the station's next start."

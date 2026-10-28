@@ -1,6 +1,6 @@
 import { bytesToMB } from "@/src/common/utils";
 import { INPROXY_MAX_CLIENTS_TOTAL_MAX } from "@/src/constants";
-import { convertUtcTimeToLocal } from "@/src/inproxy/reducedUsageTime";
+import { utcTimeToLocal } from "@/src/inproxy/reducedUsageTime";
 import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
 
 /** Conduit Cloud limits are fixed by the hosted service; Home never offers controls. */
@@ -131,16 +131,57 @@ export function clampPeerLimit(
     return Math.max(range.min, Math.min(Math.round(value), ceiling));
 }
 
-/** Quiet hours summary: `null` means Off; otherwise local `HH:MM` start/end. */
+/**
+ * Quiet hours summary: `null` means Off; otherwise the local `HH:MM` at which
+ * the stored (fixed UTC) start/end next occur (time policy,
+ * `reducedUsageTime.ts`). Formatting for the device locale/12-24h clock
+ * happens at render (`formatQuietHoursTime`).
+ */
 export function resolveQuietHoursSummary(
     values: Pick<RuntimeSettingsValues, "reducedStartTime" | "reducedEndTime">,
-    toLocal: (utc: string) => string = convertUtcTimeToLocal,
+    toLocal: (utc: string) => string | null = (utc) => utcTimeToLocal(utc),
 ): { readonly start: string; readonly end: string } | null {
     if (!values.reducedStartTime || !values.reducedEndTime) return null;
-    return {
-        start: toLocal(values.reducedStartTime),
-        end: toLocal(values.reducedEndTime),
-    };
+    const start = toLocal(values.reducedStartTime);
+    const end = toLocal(values.reducedEndTime);
+    if (start === null || end === null) return null;
+    return { start, end };
+}
+
+/**
+ * Applies a normal-limit patch and lowers any Quiet hours limit that would
+ * exceed its new normal value (reduced Public peers ≤ Public peers, reduced
+ * rates ≤ their normal rates), so a Station settings release never becomes
+ * invalid just because Quiet hours is on. Off schedules are untouched.
+ */
+export function clampReducedToNormal(
+    current: RuntimeSettingsValues,
+    patch: Partial<RuntimeSettingsValues>,
+): Partial<RuntimeSettingsValues> {
+    const next = { ...current, ...patch };
+    const clamped: {
+        -readonly [K in keyof RuntimeSettingsValues]?: RuntimeSettingsValues[K];
+    } = { ...patch };
+    if (
+        next.reducedMaxClients !== undefined &&
+        next.reducedMaxClients > next.maxClients
+    )
+        clamped.reducedMaxClients = next.maxClients;
+    if (
+        next.reducedLimitUpstreamBytesPerSecond !== undefined &&
+        next.reducedLimitUpstreamBytesPerSecond >
+            next.limitUpstreamBytesPerSecond
+    )
+        clamped.reducedLimitUpstreamBytesPerSecond =
+            next.limitUpstreamBytesPerSecond;
+    if (
+        next.reducedLimitDownstreamBytesPerSecond !== undefined &&
+        next.reducedLimitDownstreamBytesPerSecond >
+            next.limitDownstreamBytesPerSecond
+    )
+        clamped.reducedLimitDownstreamBytesPerSecond =
+            next.limitDownstreamBytesPerSecond;
+    return clamped;
 }
 
 /** Same JS configuration (identity excluded) — used for the next-start hint. */
