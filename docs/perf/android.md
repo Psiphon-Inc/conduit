@@ -44,8 +44,16 @@ PERF_DEVICE=<serial> npm run perf:run:android -- \
 
 The runner requires exactly one attached ADB device. Every repetition fresh
 installs the perf package, uses Maestro to complete onboarding and start the
-mock, settles for 30 seconds, resets counters, idles for 20 seconds, opens and
-closes the orb with fixed ADB coordinates, then idles for 20 seconds.
+mock, settles for 30 seconds, resolves the measured tap targets, resets
+counters, idles for 20 seconds, runs the measured interaction with ADB taps,
+then idles for 20 seconds.
+
+The measured interaction follows the current Home (since the orb rebuild
+an orb tap shines the orb and focuses its station card; there is no orb
+modal) and mirrors `maestro/flows/performance/mock-interaction.yaml`: tap the
+This Device card header (`home-card-this-device-toggle`) to collapse it, wait
+one second, then tap the centre orb (`orb-primary`) to shine it and expand
+the card again.
 
 Results are written to `artifacts/perf-android/<label>/`: raw `gfxinfo`,
 `meminfo`, and logcat captures; one JSON document per run; setup screenshots;
@@ -53,9 +61,16 @@ and `summary.json` containing three-run medians. The summary also records the
 workload, APK SHA-256 and byte size, device/build metadata, animation scales,
 thermal status, brightness, and battery-saver state.
 
-The fixed coordinates are calibrated for the Pixel 7. Override
-`PERF_ORB_TAP_X`, `PERF_ORB_TAP_Y`, `PERF_MODAL_CLOSE_X`, and
-`PERF_MODAL_CLOSE_Y` if the workload layout changes.
+Tap targets are found by testID, not calibrated coordinates: before counters
+reset (outside the capture window) the runner reads `uiautomator dump`
+(React Native exposes testID as the Android resource-id, which Maestro's `id:`
+selectors also match) and taps the centre of each element's bounds. Each run
+JSON records the points under `interaction` with their source. If the dump is
+unavailable (for example uiautomator cannot reach an idle state while the orbs
+animate), set all of `PERF_CARD_TOGGLE_X`, `PERF_CARD_TOGGLE_Y`,
+`PERF_ORB_TAP_X` and `PERF_ORB_TAP_Y` to device pixels. There are no built-in
+default coordinates, so a changed layout fails loudly instead of tapping the
+sky.
 
 ## Interactive instrumentation
 
