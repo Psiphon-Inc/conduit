@@ -55,6 +55,11 @@ const PRIMARY_TEXT = {
     current: "rgb(26, 15, 48)", // #1A0F30
     "classic-dark": "rgb(241, 248, 252)", // #F1F8FC
 };
+// Skin accent (`appSkins.ts` `accent`): the 2px web focus ring colour.
+const SKIN_ACCENT = {
+    current: "rgb(78, 54, 119)", // palette.purple #4E3677
+    "classic-dark": "rgb(157, 188, 202)", // #9dbcca
+};
 const NAV = '[data-testid="floating-bottom-nav"]';
 const OCCLUDERS = [NAV, '[data-testid="home-cards"]'];
 const INTERACTIVE = [
@@ -401,7 +406,7 @@ async function hiddenAtEnd(page) {
             const scroll =
                 document.querySelector("[data-p7-scroll]") ??
                 document.querySelector("[data-p7-root]");
-            if (!scroll) return [];
+            if (!scroll) return null;
             const overlays = occluders
                 .flatMap((sel) => [...document.querySelectorAll(sel)])
                 .filter(
@@ -455,9 +460,19 @@ async function hiddenAtEnd(page) {
     );
 }
 
-/** APCA over the whole scroll height of the root; lowest Lc per text kept. */
-async function apcaSweep(page) {
+/**
+ * APCA over the whole scroll height of the root, and of the nav labels over
+ * whatever content sits beneath the glass at each scroll position; lowest Lc
+ * per text kept. Returns `{entries, navEntries}`.
+ */
+async function apcaSweep(page, { nav }) {
     const byText = new Map();
+    const navByText = new Map();
+    const keep = (map, entry) => {
+        const key = `${entry.text}|${entry.fontSize}`;
+        const prior = map.get(key);
+        if (!prior || entry.lc < prior.lc) map.set(key, entry);
+    };
     const positions = [];
     const first = await scrollTo(page, 0);
     for (
@@ -477,124 +492,201 @@ async function apcaSweep(page) {
             exclude: [NAV],
             unclippedOnly: true,
         });
-        for (const entry of entries) {
-            const key = `${entry.text}|${entry.fontSize}`;
-            const prior = byText.get(key);
-            if (!prior || entry.lc < prior.lc) byText.set(key, entry);
-        }
+        for (const entry of entries) keep(byText, entry);
+        if (nav)
+            for (const entry of await measureTextApca(page, NAV))
+                keep(navByText, entry);
     }
     await scrollTo(page, 0);
-    return [...byText.values()];
+    return {
+        entries: [...byText.values()],
+        navEntries: [...navByText.values()],
+    };
 }
 
-async function focusInfo(page) {
-    return page.evaluate((nav) => {
-        const element = document.activeElement;
-        if (!element || element === document.body) return null;
-        const ring = (node, own) => {
+/**
+ * Records the ring paint (outline, top border, box-shadow) of every
+ * focusable element and its three nearest ancestors before the Tab cycle, so
+ * a focus ring is only credited when focus actually changes the paint.
+ */
+async function snapshotRingPaint(page) {
+    await page.evaluate((selector) => {
+        const paint = (node) => {
             const style = getComputedStyle(node);
-            const width = Number.parseFloat(style.outlineWidth);
-            if (style.outlineStyle !== "none" && style.outlineStyle !== "auto")
-                if (width >= 2) return "accent";
-            // Text fields paint their 2px accent ring on the field card
-            // border (StationNamePage), not as an outline.
-            if (
-                !own &&
-                Number.parseFloat(style.borderTopWidth) >= 2 &&
-                style.borderTopStyle === "solid" &&
-                !/rgba\(.*, 0\)$/.test(style.borderTopColor)
+            return {
+                outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+                border: `${style.borderTopStyle} ${style.borderTopWidth} ${style.borderTopColor}`,
+                shadow: style.boxShadow,
+            };
+        };
+        const before = new Map();
+        for (const element of document.querySelectorAll(
+            `${selector}, [tabindex]:not([tabindex="-1"])`,
+        ))
+            for (
+                let node = element, depth = 0;
+                node && depth < 4;
+                node = node.parentElement, depth++
             )
-                return "accent";
-            if (own && style.outlineStyle === "auto") return "browser-default";
-            return own && style.boxShadow !== "none" ? "shadow" : "none";
-        };
-        let indicator = ring(element, true);
-        // Composite controls (segmented radios, text fields) paint the
-        // ring on an ancestor with :focus-within or focus state.
-        for (
-            let node = element.parentElement, depth = 0;
-            node && depth < 3 && indicator !== "accent";
-            node = node.parentElement, depth++
-        )
-            if (ring(node, false) === "accent") indicator = "accent";
-        const rect = element.getBoundingClientRect();
-        const navNode = document.querySelector(nav);
-        const navRect = navNode?.checkVisibility()
-            ? navNode.getBoundingClientRect()
-            : null;
-        const inNav = Boolean(navNode?.contains(element));
-        const inDialog = Boolean(
-            element.closest('[aria-modal="true"], [role="dialog"]'),
-        );
-        // Document position: viewport top plus the scroll owner's offset,
-        // so Tab-driven scrolling does not distort reading order.
-        let offset = 0;
-        for (let node = element.parentElement; node; node = node.parentElement)
-            offset += node.scrollTop;
-        const label =
-            element.getAttribute("aria-label") ?? element.textContent ?? "";
-        const obscuredPx =
-            navRect && !inNav && !inDialog
-                ? Math.max(
-                      0,
-                      Math.min(rect.bottom, navRect.bottom) -
-                          Math.max(rect.top, navRect.top),
-                  )
-                : 0;
-        return {
-            id:
-                element.dataset.testid ??
-                element.getAttribute("aria-label") ??
-                element.tagName,
-            indicator,
-            inNav,
-            inDialog,
-            rect: {
-                top: Math.round(rect.top),
-                bottom: Math.round(rect.bottom),
-                left: Math.round(rect.left),
-            },
-            docTop: Math.round(rect.top + offset),
-            height: Math.round(rect.height),
-            inScroll: Boolean(element.closest("[data-p7-scroll]")),
-            // Close/dismiss controls conventionally come last in their card.
-            closeControl: /^(dismiss|close)\b/i.test(label.trim()),
-            obscured:
-                rect.height > 0
-                    ? Math.round(
-                          (Math.min(obscuredPx, rect.height) / rect.height) *
-                              100,
-                      )
-                    : 0,
-            inViewport: rect.bottom > 0 && rect.top < window.innerHeight,
-            underNav:
-                !inNav &&
-                !inDialog &&
-                navRect != null &&
-                rect.bottom > navRect.top + 0.5 &&
-                rect.top < navRect.bottom &&
-                rect.right > navRect.left &&
-                rect.left < navRect.right,
-        };
-    }, NAV);
+                if (!before.has(node)) before.set(node, paint(node));
+        window.__p7RingBefore = before;
+    }, INTERACTIVE);
 }
 
-/** Tab through the page once; returns the focus sequence. */
-async function tabCycle(page, limit = 60) {
+/**
+ * The focused element, where it sits and its focus indicator. With `accent`
+ * (the skin's accent token) the indicator is `accent` only when focus
+ * changed the paint of the element or one of its three nearest ancestors
+ * (`:focus-within` rings, text-field cards) to a ≥ 2px solid outline or
+ * border in exactly that colour; otherwise `wrong-colour <colour>`,
+ * `browser-default`, `unchanged` (a ring that was already painted) or
+ * `none`.
+ */
+async function focusInfo(page, accent = null) {
+    return page.evaluate(
+        ({ nav, accent }) => {
+            const element = document.activeElement;
+            if (!element || element === document.body) return null;
+            const before = window.__p7RingBefore ?? new Map();
+            let indicator = "none";
+            for (
+                let node = element, depth = 0;
+                node && depth < 4 && indicator !== "accent";
+                node = node.parentElement, depth++
+            ) {
+                const style = getComputedStyle(node);
+                const was = before.get(node);
+                const outline = `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`;
+                const border = `${style.borderTopStyle} ${style.borderTopWidth} ${style.borderTopColor}`;
+                let colour = null;
+                let painted = false;
+                if (
+                    !["none", "auto"].includes(style.outlineStyle) &&
+                    Number.parseFloat(style.outlineWidth) >= 2
+                ) {
+                    painted = true;
+                    if (!was || was.outline !== outline)
+                        colour = style.outlineColor;
+                }
+                if (
+                    !colour &&
+                    depth > 0 &&
+                    style.borderTopStyle === "solid" &&
+                    Number.parseFloat(style.borderTopWidth) >= 2
+                ) {
+                    painted = true;
+                    if (!was || was.border !== border)
+                        colour = style.borderTopColor;
+                }
+                if (colour)
+                    indicator =
+                        accent == null || colour === accent
+                            ? "accent"
+                            : `wrong-colour ${colour}`;
+                else if (painted && indicator === "none")
+                    indicator = "unchanged";
+                else if (
+                    depth === 0 &&
+                    style.outlineStyle === "auto" &&
+                    indicator === "none"
+                )
+                    indicator = "browser-default";
+            }
+            const rect = element.getBoundingClientRect();
+            const navNode = document.querySelector(nav);
+            const navRect = navNode?.checkVisibility()
+                ? navNode.getBoundingClientRect()
+                : null;
+            const inNav = Boolean(navNode?.contains(element));
+            const inDialog = Boolean(
+                element.closest('[aria-modal="true"], [role="dialog"]'),
+            );
+            // Document position: viewport top plus the scroll owner's offset,
+            // so Tab-driven scrolling does not distort reading order.
+            let offset = 0;
+            for (
+                let node = element.parentElement;
+                node;
+                node = node.parentElement
+            )
+                offset += node.scrollTop;
+            const label =
+                element.getAttribute("aria-label") ?? element.textContent ?? "";
+            const obscuredPx =
+                navRect && !inNav && !inDialog
+                    ? Math.max(
+                          0,
+                          Math.min(rect.bottom, navRect.bottom) -
+                              Math.max(rect.top, navRect.top),
+                      )
+                    : 0;
+            return {
+                id:
+                    element.dataset.testid ??
+                    element.getAttribute("aria-label") ??
+                    element.tagName,
+                indicator,
+                inNav,
+                inDialog,
+                rect: {
+                    top: Math.round(rect.top),
+                    bottom: Math.round(rect.bottom),
+                    left: Math.round(rect.left),
+                },
+                docTop: Math.round(rect.top + offset),
+                height: Math.round(rect.height),
+                inScroll: Boolean(element.closest("[data-p7-scroll]")),
+                // Close/dismiss controls conventionally come last in their card.
+                closeControl: /^(dismiss|close)\b/i.test(label.trim()),
+                obscured:
+                    rect.height > 0
+                        ? Math.round(
+                              (Math.min(obscuredPx, rect.height) /
+                                  rect.height) *
+                                  100,
+                          )
+                        : 0,
+                inViewport: rect.bottom > 0 && rect.top < window.innerHeight,
+                underNav:
+                    !inNav &&
+                    !inDialog &&
+                    navRect != null &&
+                    rect.bottom > navRect.top + 0.5 &&
+                    rect.top < navRect.bottom &&
+                    rect.right > navRect.left &&
+                    rect.left < navRect.right,
+            };
+        },
+        { nav: NAV, accent },
+    );
+}
+
+/**
+ * Tab through the page once; returns the focus sequence. A stop hidden under
+ * the nav is captured as `acceptance/focus-obscured-<tag>-<id>.png`.
+ */
+async function tabCycle(page, { accent, tag }, limit = 60) {
     await page.evaluate(() => {
         document.activeElement?.blur?.();
         window.scrollTo(0, 0);
     });
     await page.mouse.click(1, 1).catch(() => {});
+    await snapshotRingPaint(page);
     const sequence = [];
     for (let i = 0; i < limit; i++) {
         await page.keyboard.press("Tab");
-        const info = await focusInfo(page);
+        const info = await focusInfo(page, accent);
         if (!info) {
             if (sequence.length) break;
             continue;
         }
         if (sequence.length && info.id === sequence[0].id) break;
+        if (info.underNav) {
+            info.evidence = `acceptance/focus-obscured-${tag}-${String(info.id).replace(/[^\w-]+/g, "_")}.png`;
+            await page.screenshot({
+                path: join(output, info.evidence.slice("acceptance/".length)),
+            });
+        }
         sequence.push(info);
     }
     return sequence;
@@ -692,8 +784,10 @@ async function audit(browser, screen, width, skin) {
         check(
             { ...base, input: "touch geometry" },
             "targets ≥ 44",
-            small.length === 0,
-            small.map((t) => `${t.id} ${t.width}×${t.height}`).join("; "),
+            targets.length > 0 && small.length === 0,
+            targets.length === 0
+                ? "no interactive targets found"
+                : small.map((t) => `${t.id} ${t.width}×${t.height}`).join("; "),
             {
                 minTarget: targets.length
                     ? Math.min(
@@ -706,7 +800,9 @@ async function audit(browser, screen, width, skin) {
         await page.screenshot({ path: join(output, `${tag}-top.png`) });
 
         // APCA over the full scroll height.
-        const entries = await apcaSweep(page);
+        const { entries, navEntries } = await apcaSweep(page, {
+            nav: nav != null,
+        });
         const summary = summarizeApca(entries);
         const failures = entries.filter(
             (entry) =>
@@ -740,9 +836,8 @@ async function audit(browser, screen, width, skin) {
             },
         );
         if (nav) {
-            // Nav labels over whatever content sits beneath the glass at
-            // the top of the page (the selected label on its pill).
-            const navEntries = await measureTextApca(page, NAV);
+            // Nav labels (selected label on its pill) over the content
+            // beneath the glass, lowest over every scroll position.
             const navSummary = summarizeApca(navEntries);
             const navFailures = navEntries.filter(
                 (entry) => entry.lc < entry.required,
@@ -788,8 +883,8 @@ async function audit(browser, screen, width, skin) {
         check(
             { ...base, input: "scroll", evidence: `acceptance/${tag}-end.png` },
             "end-of-page clearance",
-            hidden.length === 0,
-            hidden
+            hidden != null && hidden.length === 0,
+            (hidden ?? [{ label: "no scroll owner or root", under: "–" }])
                 .map(
                     (h) =>
                         `${h.label} under ${h.under}${h.bottom ? ` (bottom ${h.bottom} > ${h.overlayTop})` : ""}`,
@@ -800,7 +895,10 @@ async function audit(browser, screen, width, skin) {
         await scrollTo(page, 0);
 
         // Keyboard: Tab order, visible accent focus ring, focus not hidden.
-        const sequence = await tabCycle(page);
+        const sequence = await tabCycle(page, {
+            accent: SKIN_ACCENT[skin],
+            tag,
+        });
         const kb = { ...base, input: "keyboard" };
         const noRing = sequence.filter((step) => step.indicator !== "accent");
         check(
@@ -811,12 +909,20 @@ async function audit(browser, screen, width, skin) {
                 ? "nothing focusable"
                 : noRing.map((s) => `${s.id} (${s.indicator})`).join("; "),
         );
+        // Stricter than WCAG 2.2 AA 2.4.11 (fails only when ENTIRELY hidden):
+        // any overlap with the nav fails, as 2.4.12 (AAA) does; the detail
+        // records the obscured percentage for severity.
         const obscured = sequence.filter(
             (step) => step.underNav || !step.inViewport,
         );
         check(
-            kb,
-            "focused element not hidden",
+            {
+                ...kb,
+                evidence:
+                    obscured.find((step) => step.evidence)?.evidence ??
+                    base.evidence,
+            },
+            "focused element not under nav (2.4.12-level)",
             obscured.length === 0,
             obscured
                 .map(
