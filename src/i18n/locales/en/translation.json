@@ -1319,6 +1319,26 @@
         "string": "Opens the time picker",
         "developer_comment": "Screen reader hint for the Quiet hours From/To rows."
     },
+    "QUIET_HOURS_DONE_I18N": {
+        "string": "Done",
+        "developer_comment": "Button on the Quiet hours page that applies the changes the user made on the page (schedule switch, From/To times, sliders). Nothing changes on the station until it is tapped."
+    },
+    "QUIET_HOURS_DISCARD_TITLE_I18N": {
+        "string": "Discard changes?",
+        "developer_comment": "Title of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_BODY_I18N": {
+        "string": "Your Quiet hours changes haven’t been applied.",
+        "developer_comment": "Body of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_I18N": {
+        "string": "Discard",
+        "developer_comment": "Button in the leave confirmation: throws away the unapplied Quiet hours changes and leaves the page."
+    },
+    "QUIET_HOURS_KEEP_EDITING_I18N": {
+        "string": "Keep editing",
+        "developer_comment": "Button in the leave confirmation: stays on the Quiet hours page with the changes kept."
+    },
     "HOME_NEXT_START_SETTINGS_I18N": {
         "string": "Saved changes will be used the next time your station starts.",
         "developer_comment": "Hint on the This Device card when newer saved limits are waiting for the station's next start."

@@ -1040,6 +1040,21 @@
     "QUIET_HOURS_TIME_HINT_I18N": {
         "string": "‮Odǝus‬ ‮ʇɥǝ‬ ‮ʇıɯǝ‬ ‮dıɔʞǝɹ‬"
     },
+    "QUIET_HOURS_DONE_I18N": {
+        "string": "‮pouǝ‬"
+    },
+    "QUIET_HOURS_DISCARD_TITLE_I18N": {
+        "string": "‮pısɔɐɹp‬ ‮ɔɥɐuƃǝs‬?"
+    },
+    "QUIET_HOURS_DISCARD_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮Ònıǝʇ‬ ‮ɥonɹs‬ ‮ɔɥɐuƃǝs‬ ‮ɥɐʌǝu‬’‮ʇ‬ ‮qǝǝu‬ ‮ɐddʅıǝp‬."
+    },
+    "QUIET_HOURS_DISCARD_I18N": {
+        "string": "‮pısɔɐɹp‬"
+    },
+    "QUIET_HOURS_KEEP_EDITING_I18N": {
+        "string": "‮Ӽǝǝd‬ ‮ǝpıʇıuƃ‬"
+    },
     "HOME_NEXT_START_SETTINGS_I18N": {
         "string": "‮Sɐʌǝp‬ ‮ɔɥɐuƃǝs‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮nsǝp‬ ‮ʇɥǝ‬ ‮uǝxʇ‬ ‮ʇıɯǝ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮sʇɐɹʇs‬."
     },

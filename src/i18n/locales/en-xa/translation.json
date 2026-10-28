@@ -1040,6 +1040,21 @@
     "QUIET_HOURS_TIME_HINT_I18N": {
         "string": "Oƥḗḗƞş ŧħḗḗ ŧīīḿḗḗ ƥīīƈķḗḗř"
     },
+    "QUIET_HOURS_DONE_I18N": {
+        "string": "Ḓǿǿƞḗḗ"
+    },
+    "QUIET_HOURS_DISCARD_TITLE_I18N": {
+        "string": "Ḓīīşƈȧȧřḓ ƈħȧȧƞɠḗḗş?"
+    },
+    "QUIET_HOURS_DISCARD_BODY_I18N": {
+        "string": "Ẏǿǿŭŭř Ɋŭŭīīḗḗŧ ħǿǿŭŭřş ƈħȧȧƞɠḗḗş ħȧȧṽḗḗƞ’ŧ ƀḗḗḗḗƞ ȧȧƥƥŀīīḗḗḓ."
+    },
+    "QUIET_HOURS_DISCARD_I18N": {
+        "string": "Ḓīīşƈȧȧřḓ"
+    },
+    "QUIET_HOURS_KEEP_EDITING_I18N": {
+        "string": "Ķḗḗḗḗƥ ḗḗḓīīŧīīƞɠ"
+    },
     "HOME_NEXT_START_SETTINGS_I18N": {
         "string": "Şȧȧṽḗḗḓ ƈħȧȧƞɠḗḗş ẇīīŀŀ ƀḗḗ ŭŭşḗḗḓ ŧħḗḗ ƞḗḗẋŧ ŧīīḿḗḗ ẏǿǿŭŭř şŧȧȧŧīīǿǿƞ şŧȧȧřŧş."
     },
