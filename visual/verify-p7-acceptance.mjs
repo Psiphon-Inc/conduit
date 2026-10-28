@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
@@ -40,6 +40,7 @@ import {
 //       otherwise `--cancellation-only` against CONDUIT_WEB_URL.
 //   --only=<screen,...>   limit the per-screen audits to some screen ids
 //   --sections=<list>     subset of screens,hover,motion,modals,resize,history
+//   --from-report         rebuild matrix.md from the saved report.json
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p7a/web);
 // the sweep writes acceptance/{report.json,matrix.md,*.png}. Exit 1 when any
 // check fails or any verifier exits non-zero.
@@ -1541,13 +1542,64 @@ function runVerifiers() {
     return results;
 }
 
+/**
+ * One row per screen × width × skin with a ✓/✗ column per check (plus min
+ * Lc and evidence), for the acceptance document; other rows stay flat.
+ */
+function screenGrid() {
+    const ids = new Set(SCREENS.map((screen) => screen.id));
+    const cells = rows.filter(
+        (row) => ids.has(row.screen) && typeof row.width === "number",
+    );
+    const checks = [...new Set(cells.map((row) => row.check))];
+    const lines = [
+        `| Screen | Width | Skin | ${checks.join(" | ")} | Min Lc body/title/disabled | Evidence |`,
+        `| ${["---", "---", "---", ...checks.map(() => ":-:"), "---", "---"].join(" | ")} |`,
+    ];
+    const keys = [
+        ...new Set(
+            cells.map((row) => `${row.screen}|${row.width}|${row.skin}`),
+        ),
+    ];
+    for (const key of keys) {
+        const [screen, width, skin] = key.split("|");
+        const mine = cells.filter(
+            (row) =>
+                row.screen === screen &&
+                String(row.width) === width &&
+                row.skin === skin,
+        );
+        const marks = checks.map((name) => {
+            const row = mine.find((entry) => entry.check === name);
+            return row ? (row.result === "PASS" ? "✓" : "✗") : "–";
+        });
+        const apca = mine.find((row) => row.check.startsWith("APCA"));
+        lines.push(
+            `| ${screen} | ${width} | ${skin} | ${marks.join(" | ")} | ${apca?.minLc ?? "–"}/${apca?.minTitleLc ?? "–"}/${apca?.minDisabledLc ?? "–"} | ${mine[0]?.evidence ?? ""} |`,
+        );
+    }
+    return { lines, others: rows.filter((row) => !cells.includes(row)) };
+}
+
 function markdownMatrix(verifiers) {
-    const lines = [];
+    const grid = screenGrid();
+    const lines = [...grid.lines, ""];
+    const failedCells = rows.filter(
+        (row) => !grid.others.includes(row) && row.result !== "PASS",
+    );
+    if (failedCells.length) {
+        lines.push("Failed screen checks:", "");
+        for (const row of failedCells)
+            lines.push(
+                `- ${row.screen} ${row.width} ${row.skin} — ${row.check}: ${String(row.detail).slice(0, 300)}`,
+            );
+        lines.push("");
+    }
     lines.push(
         "| Check | Screen | Width | Skin | Input | Result | Min Lc (body/title/disabled) | Evidence | Detail |",
     );
     lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-    for (const row of rows) {
+    for (const row of grid.others) {
         const lc =
             row.minLc != null || row.minTitleLc != null
                 ? `${row.minLc ?? "–"}/${row.minTitleLc ?? "–"}/${row.minDisabledLc ?? "–"}`
@@ -1581,6 +1633,16 @@ function markdownMatrix(verifiers) {
             );
     }
     return `${lines.join("\n")}\n`;
+}
+
+// --from-report: rebuild matrix.md from an existing report.json.
+if (args["from-report"]) {
+    const saved = JSON.parse(readFileSync(join(output, "report.json"), "utf8"));
+    rows.push(...saved.rows);
+    apcaTable.push(...saved.apca);
+    writeFileSync(join(output, "matrix.md"), markdownMatrix(saved.verifiers));
+    console.log(`Rebuilt ${join(output, "matrix.md")} from report.json`);
+    process.exit(0);
 }
 
 const only =
