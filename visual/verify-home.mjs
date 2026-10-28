@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 import { PNG } from "pngjs";
 
 import {
+    APCA_CONTROL_SELECTOR,
     BASE_URL,
     PACKAGE_EVIDENCE_ROOT,
     READY_SELECTOR,
@@ -80,7 +81,7 @@ async function measureApca(page, rootSelector, label) {
     const handles = await page.$$(`${rootSelector} [dir="auto"]`);
     const results = [];
     for (const handle of handles) {
-        const info = await handle.evaluate((element) => {
+        const info = await handle.evaluate((element, controlSelector) => {
             const own = Array.from(element.childNodes)
                 .filter((node) => node.nodeType === Node.TEXT_NODE)
                 .map((node) => node.textContent)
@@ -95,10 +96,12 @@ async function measureApca(page, rootSelector, label) {
             const insideNav = Boolean(
                 element.closest('[data-testid="floating-bottom-nav"]'),
             );
+            // Lc 30 only when the nearest control is disabled (lib.mjs).
+            const control = element.closest(controlSelector);
             const disabled = Boolean(
-                element.closest(
-                    '[aria-disabled="true"], button:disabled, input:disabled',
-                ),
+                control &&
+                    (control.disabled === true ||
+                        control.getAttribute("aria-disabled") === "true"),
             );
             return {
                 text: own,
@@ -120,7 +123,7 @@ async function measureApca(page, rootSelector, label) {
                 insideNav,
                 disabled,
             };
-        });
+        }, APCA_CONTROL_SELECTOR);
         if (!info.text || !info.visible || info.insideNav) continue;
         const foreground = hexToRgb(info.color);
         await handle.evaluate((element) => {

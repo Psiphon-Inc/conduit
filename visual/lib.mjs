@@ -126,9 +126,28 @@ export function apcaLc(text, background) {
 }
 
 /**
+ * Interactive elements whose disabled state puts their own text in the Lc 30
+ * class. Only the NEAREST such ancestor of a text element counts: text in an
+ * enabled control inside a disabled container, or in a disabled-looking
+ * container that is not a control, still needs 75/45.
+ */
+export const APCA_CONTROL_SELECTOR = [
+    "button",
+    "input",
+    "select",
+    "textarea",
+    "a[href]",
+    '[role="button"]',
+    '[role="switch"]',
+    '[role="slider"]',
+    '[role="link"]',
+].join(", ");
+
+/**
  * PRD APCA thresholds (open item 4): Lc 75 for body/small text, 45 for
- * titles 24px and larger, 30 for disabled text (a disabled control or text
- * inside one).
+ * titles 24px and larger, 30 for disabled text — text whose nearest
+ * interactive ancestor (`APCA_CONTROL_SELECTOR`) is disabled (`disabled` or
+ * `aria-disabled="true"`).
  */
 export function apcaRequirement({ fontSize, disabled = false }) {
     if (disabled) return 30;
@@ -156,6 +175,7 @@ export async function measureTextApca(page, rootSelector, options = {}) {
         occluders: options.occluders ?? [],
         exclude: options.exclude ?? [],
         unclippedOnly: options.unclippedOnly ?? false,
+        controlSelector: APCA_CONTROL_SELECTOR,
     };
     const handles = await page.$$(`${rootSelector} [dir="auto"]`);
     const results = [];
@@ -172,10 +192,11 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             let opacity = 1;
             for (let node = element; node; node = node.parentElement)
                 opacity *= Number(getComputedStyle(node).opacity);
+            const control = element.closest(filters.controlSelector);
             const disabled = Boolean(
-                element.closest(
-                    '[aria-disabled="true"], button:disabled, input:disabled',
-                ),
+                control &&
+                    (control.disabled === true ||
+                        control.getAttribute("aria-disabled") === "true"),
             );
             let occluded = false;
             for (const selector of occluderSelectors) {

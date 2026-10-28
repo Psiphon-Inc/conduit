@@ -184,8 +184,11 @@ clearance under the floating nav and pinned Home cards, APCA over the whole
 scroll height (`measureTextApca` with `occluders`/`exclude`/`unclippedOnly`;
 75 body, 45 titles 24px+, 30 disabled via `apcaRequirement`; opaque, no text
 opacity; primary text token `#1A0F30` light / `#F1F8FC` dark), nav labels
-APCA, keyboard Tab order and visible 2px accent focus ring, focus not hidden
-under the nav, hover paint and the OAT tooltip, Escape on dismissible vs
+APCA at every scroll position, keyboard Tab order, a 2px focus ring that
+focus actually paints (compared with a pre-focus snapshot) in the skin
+accent, focused controls not under the nav (2.4.12-level: any overlap fails,
+with the obscured % and a `focus-obscured-*.png` capture), hover paint and
+the OAT tooltip, Escape on dismissible vs
 nondismissible modals with focus restore and trap, toast clearance, Reduce
 Motion, resize and tab/back/forward/reload/deep-link history.
 
@@ -201,6 +204,10 @@ It writes `acceptance/{report.json,matrix.md,*.png}` (and
 `verifier-logs/`) under `CONDUIT_EVIDENCE_ROOT` (default
 `artifacts/conduit-2.6/p7a/web/`) and exits 1 when any check fails or any
 verifier exits non-zero. Each existing verifier still runs standalone;
+every verifier using `measureTextApca` (and `verify-home.mjs`) accepts Lc 30
+only for text inside a disabled control — text whose nearest interactive
+ancestor (`APCA_CONTROL_SELECTOR`: button, input, link, `role` button/switch/
+slider/link) is `disabled`/`aria-disabled`, never any disabled container;
 `verify-home.mjs` and `verify-settings.mjs` now also record `apcaMin` (lowest
 Lc per measured state) in their reports.
 
