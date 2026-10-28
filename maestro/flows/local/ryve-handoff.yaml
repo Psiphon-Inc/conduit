@@ -11,10 +11,19 @@
 #   tap once Ryve is installed).
 # - Ryve installed: the first tap shows the “Earn OAT rewards in Ryve”
 #   explainer; Not now closes and consumes it; the second tap hands over to
-#   Ryve's Conduits screen directly. The flow does not touch Ryve; system
-#   Back returns to Conduit, which must still show the nav (route/state
-#   kept). Opening that screen never claims (Ryve asks for confirmation).
+#   Ryve's Conduits screen directly, so Conduit leaves the foreground.
+#   Opening that screen never claims (Ryve asks for confirmation). The flow
+#   never interacts with Ryve's UI: it force-stops Ryve (`stopApp`, never
+#   `clearState`) and brings Conduit's existing task back with
+#   `launchApp: stopApp: false` (no restart, no state cleared). System Back
+#   is not used: on a Pixel 7 it left Ryve (or its black splash) in front.
 # Open Ryve in the explainer is never tapped. No rewards claim is made.
+#
+# Branch choice: the first tap must show exactly one of the two modals
+# (`ryve-get` or `ryve-explainer`), never the failure modal; each branch
+# records itself in `output.ryveBranch`, and the flow fails unless one ran,
+# so a tap that opens no modal fails instead of passing both `when` guards.
+# The claim link is never read, asserted or printed.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -28,17 +37,25 @@ tags:
       visible:
           id: "nav-ryve"
       timeout: 30000
-# First tap.
+# First tap: exactly one of Get Ryve / the explainer, never a failure.
+- evalScript: ${output.ryveBranch = ""}
 - tapOn:
       id: "nav-ryve"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-(get|explainer)"
+      timeout: 15000
 - waitForAnimationToEnd:
       timeout: 3000
+- assertNotVisible:
+      id: "ryve-failure"
 # Ryve not installed: Get Ryve straight away, every tap, both entries.
 - runFlow:
       when:
           visible:
               id: "ryve-get"
       commands:
+          - evalScript: ${output.ryveBranch = "get"}
           - assertNotVisible:
                 id: "ryve-explainer"
           - assertVisible:
@@ -109,6 +126,9 @@ tags:
           visible:
               id: "ryve-explainer"
       commands:
+          - evalScript: ${output.ryveBranch = "explainer"}
+          - assertNotVisible:
+                id: "ryve-get"
           - assertVisible:
                 text: "Earn OAT rewards in Ryve"
           - assertVisible:
@@ -123,26 +143,32 @@ tags:
                 visible:
                     id: "nav-ryve"
                 timeout: 10000
+          # Second tap: straight to Ryve (no explainer, Get Ryve or
+          # failure modal), so Conduit's nav leaves the screen.
           - tapOn:
                 id: "nav-ryve"
-          - waitForAnimationToEnd:
-                timeout: 3000
+          - extendedWaitUntil:
+                notVisible:
+                    id: "nav-ryve"
+                timeout: 15000
           - assertNotVisible:
-                id: "ryve-explainer"
-          - assertNotVisible:
-                id: "ryve-get"
-          # Ryve opened its Conduits screen; return without touching it.
-          - back
+                id: "ryve-(explainer|get|failure)"
+          # Ryve opened its Conduits screen; leave it without touching its
+          # UI and bring Conduit's existing task back.
+          - stopApp: network.ryve.app
+          - launchApp:
+                appId: ca.psiphon.conduit
+                stopApp: false
           - extendedWaitUntil:
                 visible:
                     id: "nav-ryve"
                 timeout: 30000
-# Whichever branch ran, Conduit is back in front with no Ryve modal open.
+# Exactly one branch ran (a tap with no modal fails here).
+- assertTrue: ${output.ryveBranch == "get" || output.ryveBranch == "explainer"}
+# Whichever branch ran, Conduit is in front with no Ryve modal open.
 - extendedWaitUntil:
       visible:
           id: "nav-ryve"
       timeout: 30000
 - assertNotVisible:
-      id: "ryve-explainer"
-- assertNotVisible:
-      id: "ryve-get"
+      id: "ryve-(explainer|get|failure)"
