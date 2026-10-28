@@ -1253,17 +1253,7 @@ export function OrbSceneNative(props: OrbSceneProps) {
                                 ? `${accessibilityLabel} - ${orbLabel}`
                                 : orbLabel
                         }
-                        testID={
-                            isPrimaryTestOrb
-                                ? testID
-                                : isE2E() &&
-                                    testID &&
-                                    onHostedOrbPress &&
-                                    !isHostedProvisioningOrb
-                                  ? `${testID}-hosted-${orb.index}`
-                                  : undefined
-                        }
-                        testTargetBounds={isPrimaryTestOrb ? "scene" : "orb"}
+                        testID={isPrimaryTestOrb ? testID : undefined}
                         onTapAction={tapAction}
                         onLongPressAction={longPressAction}
                     />
