@@ -80,8 +80,8 @@ export function useQuietHoursLeaveGuard(staged: boolean): void {
     const { key: routeKey } = useRoute();
     const { confirmDiscard } = useQuietHoursDiscardConfirmation();
     const [leaving, setLeaving] = React.useState<NavigationAction | null>(null);
-    const stackState = () =>
-        navigation.getState() as QuietHoursStackState | undefined;
+    const stackState = (): QuietHoursStackState | undefined =>
+        navigation.getState();
     usePreventRemove(staged && leaving === null, ({ data }) => {
         confirmDiscard({
             onDiscard: () => setLeaving(data.action),
