@@ -544,11 +544,37 @@ test.each(["current", "classic-dark"] as const)(
         expect(has("toast-success-glyph")).toBe(true);
         expect(has("toast-error-glyph")).toBe(false);
         expect(message().props.role).toBeUndefined();
+        // A confirmation is announced by the polite status region.
+        expect(
+            renderer.root
+                .findAll((node) => node.props.testID === "toast-region")[0]
+                .findAll((node) => node.props.testID === "toast-message")
+                .length,
+        ).toBeGreaterThan(0);
         await act(async () => controls(renderer)[1].props.onPress());
         expect(has("toast-error-glyph")).toBe(true);
         expect(has("toast-success-glyph")).toBe(false);
         expect(message().props.role).toBe("alert");
         expect(message().props.accessibilityLiveRegion).toBe("assertive");
+        // One live region per tone, never nested (finding): the alert
+        // is outside the polite status region, which is then empty.
+        const region = (testID: string) =>
+            renderer.root.findAll(
+                (node) =>
+                    node.props.testID === testID &&
+                    typeof node.type === "string",
+            )[0] ??
+            renderer.root.findAll((node) => node.props.testID === testID)[0];
+        const holds = (testID: string) =>
+            region(testID).findAll(
+                (node) => node.props.testID === "toast-message",
+            ).length > 0;
+        expect(holds("toast-region")).toBe(false);
+        expect(holds("toast-alert-region")).toBe(true);
+        expect(region("toast-alert-region").props.role).toBeUndefined();
+        expect(
+            region("toast-alert-region").props.accessibilityLiveRegion,
+        ).toBeUndefined();
         const glyph = renderer.root
             .findAllByType(Text)
             .find((node) => node.props.children === "!");

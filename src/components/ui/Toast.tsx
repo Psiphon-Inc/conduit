@@ -142,6 +142,112 @@ export function ToastProvider({
         () => ({ showToast, dismissToast }),
         [showToast, dismissToast],
     );
+    // One live region per tone, never nested (finding): confirmations
+    // sit in the persistent polite status region; an error toast renders in
+    // a sibling container with no live attributes, so only its own
+    // `role="alert"` (assertive) announces it, once.
+    const toastView = toast ? (
+        <Animated.View
+            key={toast.sequence}
+            testID="toast-message"
+            // Errors interrupt; confirmations wait politely.
+            role={toast.tone === "error" ? "alert" : undefined}
+            accessibilityLiveRegion={
+                toast.tone === "error" ? "assertive" : undefined
+            }
+            style={{
+                opacity: progress,
+                transform: reduced
+                    ? []
+                    : [
+                          {
+                              translateY: progress.interpolate({
+                                  inputRange: [0, 1],
+                                  outputRange: [8, 0],
+                              }),
+                          },
+                      ],
+                backgroundColor: skin.sharedSurface,
+                borderColor: skin.subtleBorder,
+                borderWidth: 0.5,
+                borderRadius: 24,
+                paddingVertical: 12,
+                paddingHorizontal: 16,
+                maxWidth: contentMaxWidth - 32,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+            }}
+        >
+            {toast.tone === "error" ? (
+                <View
+                    testID="toast-error-glyph"
+                    accessible={false}
+                    importantForAccessibility="no-hide-descendants"
+                    style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        borderWidth: 2,
+                        borderColor: skin.home.errorText,
+                        alignItems: "center",
+                        justifyContent: "center",
+                    }}
+                >
+                    <Text
+                        accessible={false}
+                        style={{
+                            color: skin.home.errorText,
+                            fontFamily: "JuraBold",
+                            fontSize: 14,
+                            lineHeight: 16,
+                        }}
+                    >
+                        !
+                    </Text>
+                </View>
+            ) : (
+                <Text
+                    testID="toast-success-glyph"
+                    accessible={false}
+                    style={{
+                        color: skin.text,
+                        fontSize: 20,
+                    }}
+                >
+                    ✓
+                </Text>
+            )}
+            <Text
+                style={[
+                    sharedStyles.mediumBodyFont,
+                    { color: skin.text, flexShrink: 1 },
+                ]}
+            >
+                {toast.message}
+            </Text>
+            {toast.action && (
+                <Button
+                    variant="ghost"
+                    label={toast.action.label}
+                    onPress={() => {
+                        dismissToast();
+                        toast.action?.onPress();
+                    }}
+                />
+            )}
+        </Animated.View>
+    ) : null;
+    const isError = toast?.tone === "error";
+    const regionStyle = {
+        position: "absolute",
+        bottom,
+        left: 16,
+        right: 16,
+        alignItems: "center",
+        zIndex: 1001,
+        elevation: 1001,
+    } as const;
     return (
         <ToastContext.Provider value={value}>
             <ToastLayerContext.Provider value={layer}>
@@ -153,120 +259,16 @@ export function ToastProvider({
                             accessibilityLiveRegion="polite"
                             role="status"
                             testID="toast-region"
-                            style={{
-                                position: "absolute",
-                                bottom,
-                                left: 16,
-                                right: 16,
-                                alignItems: "center",
-                                zIndex: 1001,
-                                elevation: 1001,
-                            }}
+                            style={regionStyle}
                         >
-                            {toast && (
-                                <Animated.View
-                                    key={toast.sequence}
-                                    testID="toast-message"
-                                    // Errors interrupt; confirmations wait politely.
-                                    role={
-                                        toast.tone === "error"
-                                            ? "alert"
-                                            : undefined
-                                    }
-                                    accessibilityLiveRegion={
-                                        toast.tone === "error"
-                                            ? "assertive"
-                                            : undefined
-                                    }
-                                    style={{
-                                        opacity: progress,
-                                        transform: reduced
-                                            ? []
-                                            : [
-                                                  {
-                                                      translateY:
-                                                          progress.interpolate({
-                                                              inputRange: [
-                                                                  0, 1,
-                                                              ],
-                                                              outputRange: [
-                                                                  8, 0,
-                                                              ],
-                                                          }),
-                                                  },
-                                              ],
-                                        backgroundColor: skin.sharedSurface,
-                                        borderColor: skin.subtleBorder,
-                                        borderWidth: 0.5,
-                                        borderRadius: 24,
-                                        paddingVertical: 12,
-                                        paddingHorizontal: 16,
-                                        maxWidth: contentMaxWidth - 32,
-                                        flexDirection: "row",
-                                        alignItems: "center",
-                                        gap: 10,
-                                    }}
-                                >
-                                    {toast.tone === "error" ? (
-                                        <View
-                                            testID="toast-error-glyph"
-                                            accessible={false}
-                                            importantForAccessibility="no-hide-descendants"
-                                            style={{
-                                                width: 22,
-                                                height: 22,
-                                                borderRadius: 11,
-                                                borderWidth: 2,
-                                                borderColor:
-                                                    skin.home.errorText,
-                                                alignItems: "center",
-                                                justifyContent: "center",
-                                            }}
-                                        >
-                                            <Text
-                                                accessible={false}
-                                                style={{
-                                                    color: skin.home.errorText,
-                                                    fontFamily: "JuraBold",
-                                                    fontSize: 14,
-                                                    lineHeight: 16,
-                                                }}
-                                            >
-                                                !
-                                            </Text>
-                                        </View>
-                                    ) : (
-                                        <Text
-                                            testID="toast-success-glyph"
-                                            accessible={false}
-                                            style={{
-                                                color: skin.text,
-                                                fontSize: 20,
-                                            }}
-                                        >
-                                            ✓
-                                        </Text>
-                                    )}
-                                    <Text
-                                        style={[
-                                            sharedStyles.mediumBodyFont,
-                                            { color: skin.text, flexShrink: 1 },
-                                        ]}
-                                    >
-                                        {toast.message}
-                                    </Text>
-                                    {toast.action && (
-                                        <Button
-                                            variant="ghost"
-                                            label={toast.action.label}
-                                            onPress={() => {
-                                                dismissToast();
-                                                toast.action?.onPress();
-                                            }}
-                                        />
-                                    )}
-                                </Animated.View>
-                            )}
+                            {isError ? null : toastView}
+                        </View>
+                        <View
+                            pointerEvents="box-none"
+                            testID="toast-alert-region"
+                            style={regionStyle}
+                        >
+                            {isError ? toastView : null}
                         </View>
                     </ToastLayer>
                 )}
