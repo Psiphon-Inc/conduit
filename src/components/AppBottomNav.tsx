@@ -26,6 +26,7 @@ import { useModal } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import {
     type NavigationTab,
+    isNavigationTabRoot,
     isNavigationVisible,
     navigationTabForPath,
 } from "@/src/components/nav/navigationPolicy";
@@ -95,7 +96,11 @@ export function AppBottomNav() {
                 onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
                 onSelectTab={(tab) => {
                     if (tab === activeTab) {
-                        memory?.scrollToTop.get(path)?.();
+                        // Familiar tab bars: on a sub-page pop back to the
+                        // tab's root; at the root scroll to top.
+                        if (isNavigationTabRoot(path))
+                            memory?.scrollToTop.get(path)?.();
+                        else router.dismissTo(tabRoutes[tab]);
                         return;
                     }
                     if (!isE2E())

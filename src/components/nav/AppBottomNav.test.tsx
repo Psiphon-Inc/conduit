@@ -22,6 +22,13 @@ const mockRouter = {
     }),
     push: (path: string) => mockStack.push(path),
     back: () => mockStack.pop(),
+    // POP_TO: back to the nearest matching entry, else replace the current one.
+    dismissTo: jest.fn((path: string) => {
+        const target = path.replace(/^\/\(app\)/, "") || "/";
+        const index = mockStack.lastIndexOf(target);
+        if (index === -1) mockStack[mockStack.length - 1] = target;
+        else mockStack.splice(index + 1);
+    }),
 };
 jest.mock("expo-router", () => ({
     usePathname: () => mockStack[mockStack.length - 1],
@@ -98,8 +105,23 @@ test("shell restores roots with baseline replace semantics, wires active scroll,
         expect(mockStack.at(-1)).toBe("/settings");
         const replacements = mockRouter.replace.mock.calls.length;
         await select("settings");
+        // Active tab at its root: scroll to top, no navigation.
         expect(top).toHaveBeenCalledTimes(1);
         expect(mockRouter.replace).toHaveBeenCalledTimes(replacements);
+        expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+        // Active tab on one of its sub-pages: pop back to the tab's root.
+        mockRouter.push("/account");
+        await act(async () => renderer.update(tree()));
+        await select("settings");
+        expect(mockRouter.dismissTo).toHaveBeenCalledWith("/(app)/settings");
+        expect(mockStack.at(-1)).toBe("/settings");
+        expect(top).toHaveBeenCalledTimes(1);
+        expect(mockRouter.replace).toHaveBeenCalledTimes(replacements);
+        // Direct entry on a sub-page (no parent): replaced by the root.
+        mockStack.splice(0, mockStack.length, "/personal-pairing");
+        await act(async () => renderer.update(tree()));
+        await select("settings");
+        expect(mockStack).toEqual(["/settings"]);
         await act(async () => modal?.openModal(<Text>Pairing</Text>));
         const hidden = renderer.root.findByProps({ testID: "app-bottom-nav" });
         expect(hidden.props.pointerEvents).toBe("none");

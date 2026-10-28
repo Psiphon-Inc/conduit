@@ -3,6 +3,7 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import {
+    isNavigationTabRoot,
     isNavigationVisible,
     navigationTabForPath,
 } from "@/src/components/nav/navigationPolicy";
@@ -37,6 +38,21 @@ test.each([
     expect(isNavigationVisible(path)).toBe(true);
     expect(navigationTabForPath(path)).toBe(tab);
 });
+
+test.each([
+    ["/", true],
+    ["/(app)", true],
+    ["/hosted-dashboard", true],
+    ["/settings", true],
+    ["/(app)/settings/", true],
+    ["/account", false],
+    ["/appearance", false],
+    ["/personal-pairing", false],
+    ["/quiet-hours", false],
+    ["/station-name", false],
+])("%s is a tab root: %s", (path, root) =>
+    expect(isNavigationTabRoot(path)).toBe(root),
+);
 
 test("navigation exposes selected tabs and real OAT action, 48px targets, 200ms selection and instant reduced motion", async () => {
     const onSelectTab = jest.fn();

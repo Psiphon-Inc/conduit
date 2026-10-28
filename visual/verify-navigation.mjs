@@ -190,6 +190,22 @@ try {
             await page.waitForURL("**/account");
             await page.goBack();
             await page.waitForURL("**/settings");
+            // Active tab on a sub-page pops back to the tab's root.
+            await page.getByText("Account", { exact: true }).click();
+            await page.waitForURL("**/account");
+            await page.getByTestId("nav-settings").click();
+            await page.waitForURL("**/settings");
+            await page
+                .locator('[data-testid="settings-title"]:visible')
+                .waitFor();
+            // Direct entry on a sub-page (no parent) lands on the root too.
+            await page.goto(`${BASE_URL}/appearance`);
+            await page.getByTestId("nav-settings").waitFor();
+            await page.getByTestId("nav-settings").click();
+            await page.waitForURL("**/settings");
+            await page
+                .locator('[data-testid="settings-title"]:visible')
+                .waitFor();
             assert.deepEqual(errors, []);
             await context.close();
         }
@@ -312,7 +328,7 @@ try {
         JSON.stringify(measurements, null, 2),
     );
     console.log(
-        `Navigation verified: 320/390/1280/1440, both skins, 600 cap, targets, blur, keyboard, tooltip, toast, retention and scroll-to-top. ${output}`,
+        `Navigation verified: 320/390/1280/1440, both skins, 600 cap, targets, blur, keyboard, tooltip, toast, retention, active-tab pop-to-root and scroll-to-top. ${output}`,
     );
 } finally {
     await browser.close();

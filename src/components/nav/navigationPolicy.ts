@@ -9,6 +9,15 @@ export function navigationTabForPath(path: string): NavigationTab {
     return "settings";
 }
 
+/**
+ * True at a tab's root (`/`, `/hosted-dashboard`, `/settings`); false on a
+ * sub-page the tab owns (Account, Appearance, Personal Pairing, …).
+ */
+export function isNavigationTabRoot(path: string): boolean {
+    const normalized = path.replace(/^\/\(app\)/, "").replace(/\/$/, "");
+    return ["", "/hosted-dashboard", "/settings"].includes(normalized);
+}
+
 /** Onboarding, sign-in callbacks and the entire setup/payment flow hide navigation. */
 export function isNavigationVisible(path: string): boolean {
     const normalized = path.replace(/^\/\(app\)/, "");
