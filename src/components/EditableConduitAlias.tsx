@@ -42,6 +42,7 @@ import {
 } from "@/src/common/precis";
 import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
+import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useConduitName } from "@/src/hooks";
 import {
     useHostedExperienceActions,
@@ -76,6 +77,8 @@ export function EditableConduitAlias({
     const { t } = useTranslation();
     const { data: storedName } = useConduitName();
     const { pushModal, openModal, isOpen } = useModal();
+    // Shared 2px accent focus ring (F5); no hover wash under the notch.
+    const { focusStyle, onFocus, onBlur } = useControlInteraction(skin.accent);
 
     const hasStoredName = !!(storedName && storedName.trim().length > 0);
     const displayName = hasStoredName
@@ -99,16 +102,23 @@ export function EditableConduitAlias({
 
     return (
         <Pressable
+            onFocus={onFocus}
+            onBlur={onBlur}
             testID={testID}
             onPress={handleOpen}
-            style={{
-                position: "relative",
-                borderWidth: 1,
-                borderColor: hasStoredName ? skin.accent : palette.thinPurple,
-                borderRadius: 8,
-                paddingHorizontal: 16,
-                paddingVertical: 14,
-            }}
+            style={[
+                {
+                    position: "relative",
+                    borderWidth: 1,
+                    borderColor: hasStoredName
+                        ? skin.accent
+                        : palette.thinPurple,
+                    borderRadius: 8,
+                    paddingHorizontal: 16,
+                    paddingVertical: 14,
+                },
+                focusStyle,
+            ]}
         >
             {/* M3 notched label */}
             <Text

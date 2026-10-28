@@ -569,7 +569,9 @@ export const APP_SKINS: {
         panelSurface: "#10161c",
         statusSurface: "#10161c",
         metricsText: classicOrbColors.rim,
-        aliasPlaceholder: "#A0A0A0",
+        // F5: the secondary text token (#A0A0A0 measured Lc 50 on the
+        // Personal Pairing card); Lc ≈ 79 on the dark glass.
+        aliasPlaceholder: classicOrbColors.rim,
         setupButtons: {
             selectedPlanSurface: classicOrbColors.deepBlue,
             selectedPlanShadow: classicOrbColors.deepBlue,

@@ -113,3 +113,11 @@ test("Classic Light labels use the primary text token on an opaque selection pil
     expect(parseColor(nav.selected).alpha).toBe(1);
 });
 
+// F5: the unnamed-station placeholder on the Personal Pairing glass card.
+test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass", () => {
+    const skin = APP_SKINS["classic-dark"];
+    const card = over(skin.home.cardSurface, parseColor(skin.background).rgb);
+    expect(
+        apcaLc(parseColor(skin.aliasPlaceholder).rgb, card),
+    ).toBeGreaterThanOrEqual(75);
+});
