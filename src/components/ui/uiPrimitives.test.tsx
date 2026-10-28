@@ -1,16 +1,29 @@
 import { router } from "expo-router";
 import React from "react";
-import { Animated, BackHandler, Modal, Platform, Text } from "react-native";
+import {
+    Animated,
+    BackHandler,
+    Modal,
+    Platform,
+    StyleSheet,
+    Text,
+} from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
+import { apcaLc, over, parseColor } from "@/src/appearance/apcaContrast";
 import { APP_SKINS } from "@/src/appearance/appSkins";
 import {
     ModalHost,
     ModalProvider,
     useModal,
 } from "@/src/components/ModalStore";
-import { Button } from "@/src/components/ui/Button";
+import {
+    BUTTON_HOVER_ALPHA,
+    BUTTON_LABEL_FONT,
+    BUTTON_PRESS_ALPHA,
+    Button,
+} from "@/src/components/ui/Button";
 import { GlassSurface } from "@/src/components/ui/GlassSurface";
 import { ListRow } from "@/src/components/ui/ListRow";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
@@ -325,6 +338,99 @@ test.each(["current", "classic-dark"] as const)(
         expect(renderer.root.findAllByType(Text)[0].props.style[1].color).toBe(
             APP_SKINS[skinId].text,
         );
+    },
+);
+
+test.each(["current", "classic-dark"] as const)(
+    "%s primary is the Figma Button primary with a visible hover/press wash",
+    async (skinId) => {
+        const skin = APP_SKINS[skinId];
+        const renderer = await render(
+            <AppSkinPreview skinId={skinId}>
+                <Button label="Continue" testID="primary" onPress={() => {}} />
+            </AppSkinPreview>,
+        );
+        const button = () => controls(renderer)[0];
+        const style = () =>
+            StyleSheet.flatten(button().props.style({ pressed: false }));
+        const label = () =>
+            StyleSheet.flatten(renderer.root.findByType(Text).props.style);
+        expect(style()).toMatchObject({
+            backgroundColor: skin.home.actionPrimary,
+            borderRadius: 12,
+            borderWidth: 0,
+            minHeight: 48,
+        });
+        expect(label()).toEqual({
+            ...BUTTON_LABEL_FONT,
+            color: skin.home.onActionPrimary,
+        });
+        const fill = parseColor(skin.home.actionPrimary).rgb;
+        const ink = parseColor(skin.home.onActionPrimary).rgb;
+        expect(apcaLc(ink, fill)).toBeGreaterThan(85);
+        // State layer: label colour at 8% (hover) / 12% (press) over the
+        // fill; idle has none. Must change the fill visibly on both skins.
+        const layers = () =>
+            renderer.root
+                .findAll(
+                    (node) =>
+                        node.props.pointerEvents === "none" &&
+                        node.props.style?.position === "absolute",
+                )
+                .map((node) => node.props.style.backgroundColor);
+        expect(layers()).toEqual([]);
+        await act(async () => button().props.onHoverIn());
+        const [hover] = layers();
+        expect(parseColor(hover).alpha).toBe(BUTTON_HOVER_ALPHA);
+        expect(style().borderWidth).toBe(0);
+        await act(async () => button().props.onHoverOut());
+        // Pressed is Pressable-internal: render its children for that state.
+        const pressedRenderer = await render(
+            <AppSkinPreview skinId={skinId}>
+                {button().props.children({ pressed: true, hovered: false })}
+            </AppSkinPreview>,
+        );
+        const pressedLayer = pressedRenderer.root.find(
+            (node) => node.props.pointerEvents === "none",
+        ).props.style.backgroundColor;
+        expect(parseColor(pressedLayer).alpha).toBe(BUTTON_PRESS_ALPHA);
+        for (const wash of [hover, pressedLayer]) {
+            const washed = over(wash, fill);
+            expect(
+                Math.max(...washed.map((channel, i) => channel - fill[i])),
+            ).toBeGreaterThanOrEqual(10);
+            expect(apcaLc(ink, washed)).toBeGreaterThan(75);
+        }
+    },
+);
+
+test.each(["current", "classic-dark"] as const)(
+    "%s disabled and loading primary stay readable (Lc ≥ 30) and distinct from enabled",
+    async (skinId) => {
+        const skin = APP_SKINS[skinId];
+        const renderer = await render(
+            <AppSkinPreview skinId={skinId}>
+                <Button label="Disabled" disabled onPress={() => {}} />
+                <Button label="Loading" loading onPress={() => {}} />
+            </AppSkinPreview>,
+        );
+        for (const [index, button] of controls(renderer).entries()) {
+            const style = StyleSheet.flatten(
+                button.props.style({ pressed: false }),
+            );
+            const text = StyleSheet.flatten(
+                renderer.root.findAllByType(Text)[index].props.style,
+            );
+            expect(style.backgroundColor).toBe(skin.disabledPrimarySurface);
+            expect(style.backgroundColor).not.toBe(skin.home.actionPrimary);
+            expect(style.borderWidth).toBe(1);
+            expect(
+                apcaLc(
+                    parseColor(text.color).rgb,
+                    parseColor(style.backgroundColor).rgb,
+                ),
+            ).toBeGreaterThanOrEqual(30);
+        }
     },
 );
 

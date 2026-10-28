@@ -28,6 +28,7 @@ import {
 } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { BUTTON_LABEL_FONT, Button } from "@/src/components/ui/Button";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
@@ -85,7 +86,7 @@ export function ActionsArea({
                     expiresAt: renewExpiresAt ?? "",
                 })}
             >
-                <HomeCardButton
+                <Button
                     testID="home-renew"
                     label={t("RENEW_SUBSCRIPTION_I18N.string")}
                     onPress={onRenew}
@@ -96,9 +97,8 @@ export function ActionsArea({
         content = null;
     } else if (mode === "loading" || mode === "preparing") {
         content = (
-            <HomeCardButton
+            <HomeCardOutlineButton
                 testID="hosted-cta"
-                variant="outline"
                 loading
                 label={
                     mode === "loading"
@@ -114,7 +114,7 @@ export function ActionsArea({
                 title={t("RESTORE_YOUR_CONDUIT_I18N.string")}
                 body={t("RESTORE_CONDUIT_DESCRIPTION_I18N.string")}
             >
-                <HomeCardButton
+                <Button
                     testID="hosted-cta"
                     label={t("RESTORE_YOUR_CONDUIT_I18N.string")}
                     onPress={press}
@@ -128,7 +128,7 @@ export function ActionsArea({
                 title={t("HOME_SIGN_IN_CLOUD_TITLE_I18N.string")}
                 body={t("HOME_SIGN_IN_CLOUD_BODY_I18N.string")}
             >
-                <HomeCardButton
+                <Button
                     testID="hosted-cta"
                     label={t("SIGN_IN_I18N.string")}
                     onPress={press}
@@ -143,9 +143,8 @@ export function ActionsArea({
                 body={t("HOME_SET_UP_CLOUD_BODY_I18N.string")}
                 dismissible
             >
-                <HomeCardButton
+                <HomeCardOutlineButton
                     testID="hosted-cta"
-                    variant="outline"
                     label={t("HOME_SET_UP_CLOUD_ACTION_I18N.string")}
                     onPress={press}
                 />
@@ -154,9 +153,8 @@ export function ActionsArea({
     } else if (mode === "setup" && Platform.OS === "web") {
         // Web must never lose its hosting entry point; native may omit it.
         content = (
-            <HomeCardButton
+            <HomeCardOutlineButton
                 testID="hosted-cta"
-                variant="outline"
                 label={t("HOST_A_STATION_I18N.string")}
                 onPress={press}
             />
@@ -231,18 +229,20 @@ function HomeCard({
     );
 }
 
-/** 48px full-width Primary/Outline action; disabled keeps readable full-opacity text. */
-function HomeCardButton({
+/**
+ * 48px full-width Home card Outline action; Primary actions are the shared
+ * `Button`. Loading keeps readable full-opacity text
+ * with a dashed outline.
+ */
+function HomeCardOutlineButton({
     label,
     onPress,
     testID,
-    variant = "primary",
     loading = false,
 }: {
     readonly label: string;
     readonly onPress: () => void;
     readonly testID: string;
-    readonly variant?: "primary" | "outline";
     readonly loading?: boolean;
 }) {
     const { skin } = useAppAppearance();
@@ -250,8 +250,6 @@ function HomeCardButton({
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
-    const primary = variant === "primary" && !loading;
-    const foreground = primary ? skin.home.onActionPrimary : skin.home.text;
     return (
         <Pressable
             {...interaction}
@@ -270,12 +268,10 @@ function HomeCardButton({
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
-                    backgroundColor: primary
-                        ? skin.home.actionPrimary
-                        : hovered
-                          ? skin.home.homeCardSurface
-                          : skin.home.outlineSurface,
-                    borderWidth: primary ? (hovered ? 2 : 0) : 1.5,
+                    backgroundColor: hovered
+                        ? skin.home.homeCardSurface
+                        : skin.home.outlineSurface,
+                    borderWidth: 1.5,
                     borderStyle: loading ? "dashed" : "solid",
                     borderColor: skin.home.outlineBorder,
                 },
@@ -287,18 +283,10 @@ function HomeCardButton({
                     accessible={false}
                     animating={!reducedMotion}
                     size="small"
-                    color={foreground}
+                    color={skin.home.text}
                 />
             ) : null}
-            <Text
-                style={{
-                    fontFamily: "JuraMedium",
-                    fontSize: 16,
-                    lineHeight: 22,
-                    letterSpacing: 0.32,
-                    color: foreground,
-                }}
-            >
+            <Text style={[BUTTON_LABEL_FONT, { color: skin.home.text }]}>
                 {label}
             </Text>
         </Pressable>

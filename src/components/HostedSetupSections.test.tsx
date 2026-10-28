@@ -16,7 +16,6 @@ import {
     HostedAuthServiceError,
 } from "@/src/hosted/auth/types";
 import translationEN from "@/src/i18n/locales/en/translation.json";
-import { palette } from "@/src/styles";
 
 it("keeps SDK loading/failure recoverable and enables sign-in only when ready", async () => {
     const i18n = createInstance();
@@ -138,18 +137,18 @@ describe.each(["current", "classic-dark"] as const)(
             );
             const paint = () =>
                 StyleSheet.flatten(pressable.props.style({ pressed: false }));
-            expect(paint().backgroundColor).toBe(skin.action);
+            expect(paint().backgroundColor).toBe(skin.home.actionPrimary);
             expect(paint().borderRadius).toBe(12);
+            expect(paint().borderWidth).toBe(0);
             const label = pressable.findByType(Text);
             expect(label.props.children).toBe("Sign In with Google");
             expect(StyleSheet.flatten(label.props.style).color).toBe(
-                palette.white,
+                skin.home.onActionPrimary,
             );
-            // No pale gradient and no Google mark chip (Figma `1453:6029`).
+            // No pale gradient and no Google mark (Figma `1453:6029` hides
+            // the Button's Leading slot).
             expect(root.root.findAllByType(LinearGradient)).toHaveLength(0);
             expect(pressable.findAllByType(ExpoImage)).toHaveLength(0);
-            await act(async () => pressable.props.onHoverIn());
-            expect(paint().borderWidth).toBe(2);
             await act(async () => root.unmount());
         });
 

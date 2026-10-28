@@ -1,17 +1,40 @@
-import { ActivityIndicator, Pressable, Text } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { rgbFromHexColor, rgbaFromRgb } from "@/src/common/colorUtils";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
-import { palette, sharedStyles } from "@/src/styles";
+
+/** Figma Button label: Conduit/Body, Jura Medium 16/22, tracking 2% (0.32). */
+export const BUTTON_LABEL_FONT = {
+    fontFamily: "JuraMedium",
+    fontSize: 16,
+    lineHeight: 22,
+    letterSpacing: 0.32,
+} as const;
+
+/** Shared state-layer opacities (hover 8%, press 12%). */
+export const BUTTON_HOVER_ALPHA = 0.08;
+export const BUTTON_PRESS_ALPHA = 0.12;
 
 /**
  * Accessible action button; loading prevents duplicate submission without
- * hiding its label. `destructive` is the Figma “Danger” style (`1182:522`):
- * 48px, radius 12, 1.5px danger outline and danger label, no fill, using the
- * opaque APCA-checked `skin.home.errorText` in every state (the earlier
- * filled red variant measured Lc 71). Loading keeps the danger paint;
- * disabled adds a dashed outline like disabled Primary.
+ * hiding its label.
+ *
+ * `primary` is the Figma Button primary (e.g. setup sign-in `1453:6029`):
+ * `home.actionPrimary` fill with the `home.onActionPrimary` label (`#FFFFFF`
+ * on `#4E3677` light, `#F1F8FC` on `#23495A` dark), radius 12, no border.
+ * Hover/press lay an 8% / 12% wash of the label colour over the fill, which
+ * shows on both skins (the old 1→2px border was the fill colour in light, so
+ * hover was invisible there). Disabled/loading primary keep the distinct
+ * `disabledPrimarySurface` with the skin text colour; disabled adds a dashed
+ * outline.
+ *
+ * `destructive` is the Figma “Danger” style (`1182:522`): 48px, radius 12,
+ * 1.5px danger outline and danger label, no fill, using the opaque
+ * APCA-checked `skin.home.errorText` in every state (the earlier filled red
+ * variant measured Lc 71). Loading keeps the danger paint; disabled adds a
+ * dashed outline like disabled Primary.
  */
 export function Button({
     label,
@@ -35,13 +58,12 @@ export function Button({
     const reducedMotion = useReducedMotionPreference();
     const blocked = disabled || loading;
     const danger = variant === "destructive";
+    const filledPrimary = variant === "primary" && !blocked;
     const text = danger
         ? skin.home.errorText
-        : blocked
-          ? skin.text
-          : variant === "primary"
-            ? palette.white
-            : skin.text;
+        : filledPrimary
+          ? skin.home.onActionPrimary
+          : skin.text;
     const background = danger
         ? "transparent"
         : blocked
@@ -49,7 +71,7 @@ export function Button({
               ? skin.disabledPrimarySurface
               : skin.controlSurface
           : variant === "primary"
-            ? skin.action
+            ? skin.home.actionPrimary
             : variant === "secondary"
               ? skin.controlSurface
               : "transparent";
@@ -76,13 +98,18 @@ export function Button({
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
+                    overflow: "hidden",
                     backgroundColor:
                         danger && !blocked && pressed
                             ? skin.bottomNav.pressed
                             : danger && !blocked && hovered
                               ? skin.bottomNav.hover
                               : background,
-                    borderWidth: hovered || pressed ? 2 : danger ? 1.5 : 1,
+                    borderWidth: borderWidthFor({
+                        filledPrimary,
+                        danger,
+                        active: hovered || pressed,
+                    }),
                     borderStyle:
                         disabled &&
                         (variant === "primary" || variant === "destructive")
@@ -93,16 +120,56 @@ export function Button({
                 focusStyle,
             ]}
         >
-            {loading ? (
-                <ActivityIndicator
-                    accessible={false}
-                    animating={!reducedMotion}
-                    color={text}
-                />
-            ) : null}
-            <Text style={[sharedStyles.mediumBodyFont, { color: text }]}>
-                {label}
-            </Text>
+            {({ pressed }) => (
+                <>
+                    {filledPrimary && (hovered || pressed) ? (
+                        <View
+                            pointerEvents="none"
+                            style={{
+                                position: "absolute",
+                                top: 0,
+                                right: 0,
+                                bottom: 0,
+                                left: 0,
+                                backgroundColor: rgbaFromRgb(
+                                    rgbFromHexColor(skin.home.onActionPrimary),
+                                    pressed
+                                        ? BUTTON_PRESS_ALPHA
+                                        : BUTTON_HOVER_ALPHA,
+                                ),
+                            }}
+                        />
+                    ) : null}
+                    {loading ? (
+                        <ActivityIndicator
+                            accessible={false}
+                            animating={!reducedMotion}
+                            color={text}
+                        />
+                    ) : null}
+                    <Text style={[BUTTON_LABEL_FONT, { color: text }]}>
+                        {label}
+                    </Text>
+                </>
+            )}
         </Pressable>
     );
+}
+
+/**
+ * Filled primary has no border (its hover is the wash); Danger keeps 1.5;
+ * the others thicken from 1 to 2 on hover/press.
+ */
+function borderWidthFor({
+    filledPrimary,
+    danger,
+    active,
+}: {
+    readonly filledPrimary: boolean;
+    readonly danger: boolean;
+    readonly active: boolean;
+}): number {
+    if (filledPrimary) return 0;
+    if (danger) return 1.5;
+    return active ? 2 : 1;
 }
