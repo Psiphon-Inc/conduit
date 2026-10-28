@@ -27,8 +27,9 @@ import {
 //   · APCA (foreground vs composited background over the whole scroll
 //   height; 75 body / 45 titles 24+ / 30 disabled; no text opacity; primary
 //   text token #1A0F30 light, #F1F8FC dark) · keyboard Tab order, visible
-//   2px accent focus ring, focus not hidden under the nav · hover paint and
-//   the OAT tooltip · Escape on dismissible vs nondismissible modals and
+//   2px accent focus ring (Home orbs: their `home.orb.focusRing` token, F9
+//   exception), focus not hidden under the nav · hover paint and the OAT
+//   tooltip · Escape on dismissible vs nondismissible modals and
 //   focus restore · Reduce Motion · resize · tab/back/forward/reload history.
 //
 // Usage (server: `npx expo start --port 8117`, CONDUIT_WEB_URL to override):
@@ -60,6 +61,15 @@ const SKIN_ACCENT = {
     current: "rgb(78, 54, 119)", // palette.purple #4E3677
     "classic-dark": "rgb(157, 188, 202)", // #9dbcca
 };
+// Approved exception (F9, user 2026-10-28): the Home orbs draw their ring
+// in `appSkins.ts` `home.orb.focusRing` (white on the sky), not the accent.
+// Accepted only for these focused elements, and still only as a ≥ 2px solid
+// ring that focus changes.
+const ORB_FOCUS_RING = {
+    current: "rgb(255, 255, 255)", // #FFFFFF
+    "classic-dark": "rgb(241, 248, 252)", // #F1F8FC
+};
+const ORB_RING_IDS = ["orb-primary", "home-orb-left", "home-orb-pool"];
 const NAV = '[data-testid="floating-bottom-nav"]';
 const OCCLUDERS = [NAV, '[data-testid="home-cards"]'];
 const INTERACTIVE = [
@@ -538,20 +548,26 @@ async function snapshotRingPaint(page) {
  * (the skin's accent token) the indicator is `accent` only when focus
  * changed the paint of the element or one of its three nearest ancestors
  * (`:focus-within` rings, text-field cards) to a ≥ 2px solid outline or
- * border in exactly that colour; otherwise `wrong-colour <colour>`,
- * `browser-default`, `unchanged` (a ring that was already painted) or
- * `none`.
+ * border in exactly that colour; with `orbRing` a focused Home orb
+ * (`ORB_RING_IDS`) whose changed ring is exactly that colour is `orb-ring`
+ * (F9 exception); otherwise `wrong-colour <colour>`, `browser-default`,
+ * `unchanged` (a ring that was already painted) or `none`.
  */
-async function focusInfo(page, accent = null) {
+async function focusInfo(page, accent = null, orbRing = null) {
     return page.evaluate(
-        ({ nav, accent }) => {
+        ({ nav, accent, orbRing, orbIds }) => {
             const element = document.activeElement;
             if (!element || element === document.body) return null;
             const before = window.__p7RingBefore ?? new Map();
+            const orb =
+                orbRing != null && orbIds.includes(element.dataset.testid);
             let indicator = "none";
             for (
                 let node = element, depth = 0;
-                node && depth < 4 && indicator !== "accent";
+                node &&
+                depth < 4 &&
+                indicator !== "accent" &&
+                indicator !== "orb-ring";
                 node = node.parentElement, depth++
             ) {
                 const style = getComputedStyle(node);
@@ -582,7 +598,9 @@ async function focusInfo(page, accent = null) {
                     indicator =
                         accent == null || colour === accent
                             ? "accent"
-                            : `wrong-colour ${colour}`;
+                            : orb && colour === orbRing
+                              ? "orb-ring"
+                              : `wrong-colour ${colour}`;
                 else if (painted && indicator === "none")
                     indicator = "unchanged";
                 else if (
@@ -657,7 +675,7 @@ async function focusInfo(page, accent = null) {
                     rect.left < navRect.right,
             };
         },
-        { nav: NAV, accent },
+        { nav: NAV, accent, orbRing, orbIds: ORB_RING_IDS },
     );
 }
 
@@ -665,7 +683,7 @@ async function focusInfo(page, accent = null) {
  * Tab through the page once; returns the focus sequence. A stop hidden under
  * the nav is captured as `acceptance/focus-obscured-<tag>-<id>.png`.
  */
-async function tabCycle(page, { accent, tag }, limit = 60) {
+async function tabCycle(page, { accent, orbRing, tag }, limit = 60) {
     await page.evaluate(() => {
         document.activeElement?.blur?.();
         window.scrollTo(0, 0);
@@ -675,7 +693,7 @@ async function tabCycle(page, { accent, tag }, limit = 60) {
     const sequence = [];
     for (let i = 0; i < limit; i++) {
         await page.keyboard.press("Tab");
-        const info = await focusInfo(page, accent);
+        const info = await focusInfo(page, accent, orbRing);
         if (!info) {
             if (sequence.length) break;
             continue;
@@ -897,10 +915,13 @@ async function audit(browser, screen, width, skin) {
         // Keyboard: Tab order, visible accent focus ring, focus not hidden.
         const sequence = await tabCycle(page, {
             accent: SKIN_ACCENT[skin],
+            orbRing: ORB_FOCUS_RING[skin],
             tag,
         });
         const kb = { ...base, input: "keyboard" };
-        const noRing = sequence.filter((step) => step.indicator !== "accent");
+        const noRing = sequence.filter(
+            (step) => !["accent", "orb-ring"].includes(step.indicator),
+        );
         check(
             kb,
             "visible 2px accent focus ring",
