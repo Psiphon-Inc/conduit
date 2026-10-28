@@ -1,0 +1,38 @@
+# Reusable subflow: Reset link on the open Personal Pairing page and
+# read the new excerpt into `output.pairingPreview`.
+#
+# Requires `output.pairingPreview` to hold the page's CURRENT excerpt
+# (read-pairing-preview.yaml just before). Signed in, the reset rolls the
+# account's ID on HCB (`POST …/personal-compartment-id/roll`) and links it;
+# signed out, it is local only and remembered as the pending reset that the
+# next sign-in to the linked account pushes with `replace`.
+#
+# The confirm closes only on success (a failure stays open with its inline
+# `pairing-reset-dialog-error`), and success means native readback
+# acknowledged the new ID. The old excerpt disappearing is the signal that
+# the page shows the new link; the notice alone is not, because a page
+# instance that already reset keeps showing it.
+appId: ca.psiphon.conduit
+---
+- tapOn:
+      id: "pairing-page-reset"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-reset-confirm"
+      timeout: 10000
+- tapOn:
+      id: "pairing-reset-confirm"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-reset-dialog"
+      timeout: 120000
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-reset-notice"
+      timeout: 30000
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-page-link"
+          text: ".*${output.pairingPreview}.*"
+      timeout: 30000
+- runFlow: read-pairing-preview.yaml

@@ -1,0 +1,18 @@
+# Reusable subflow: assert that the Choice (`identity-choice`) does NOT
+# open after a sync trigger (sign-in, foreground, app start).
+#
+# The sync runs asynchronously after the trigger and nothing on screen marks
+# its completion, so this watches a fixed 30 s window: the optional wait
+# returns early (and the assertion then fails) if the Choice opens; otherwise
+# it times out as a warning and the assertion passes. Callers prove what the
+# sync did with a positive check afterwards (the page's link excerpt).
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "identity-choice"
+      timeout: 30000
+      optional: true
+      label: "Watch 30 s for an unexpected Choice"
+- assertNotVisible:
+      id: "identity-choice"

@@ -1,0 +1,21 @@
+# Reusable subflow: open the Personal Pairing page by deep link and
+# wait until it shows a shareable link.
+#
+# `pairing-page-link-ready` renders only while the page has the acknowledged
+# compartment ID AND a valid station name; Copy (`pairing-page-copy`) enables
+# under the same condition (`usePairingShare.canShare`). Callers must have
+# named the station first (see wait-for-local-pairing-ready.yaml).
+#
+# The deep link works from any screen and under an open app modal (the # Choice stays on top of the page).
+appId: ca.psiphon.conduit
+---
+- openLink: "ca.psiphon.conduit://personal-pairing"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-link-ready"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-copy"
+          enabled: true
+      timeout: 60000

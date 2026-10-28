@@ -1,0 +1,88 @@
+# Flow: hosted/p4s-identity-reset
+# acceptance on dev HCB (Android, mock-proxy E2E APK): fresh account
+# keeps the local link (case row 1), a signed-in reset rolls it, a signed-out
+# reset is pushed with `replace` on the next sign-in to the same account
+# without a Choice (row 2), and a second fresh install on that account
+# adopts the pushed link silently (row 4), which proves HCB holds it.
+#
+# One disposable Clerk test account per run (`output.email`, OTP 424242;
+# approved 2026-10-27). Never purchases, never opens Cloud setup
+# beyond the sign-in fields; the account is left in place (no delete step).
+# Link identity is compared by the page's ID-derived excerpt only
+# (read-pairing-preview.yaml); no link or ID is printed.
+appId: ca.psiphon.conduit
+tags:
+    - hosted
+    - requires-dev-hcb
+    - destructive
+    - android
+---
+- evalScript: ${output.email = "qap4sreset" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+
+# a. Fresh install, named station, unused local link L1 (signed out).
+- runFlow: ../../subflows/fresh-install-local-pairing.yaml
+- evalScript: ${output.l1 = output.pairingPreview}
+
+# b. Sign in to a NEW account: reserve succeeds, the device links L1 and
+#    keeps it (row 1). No Choice; the page still shows L1.
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- runFlow: ../../subflows/assert-no-identity-choice.yaml
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.l1}
+
+# c. Signed-in reset rolls the account's ID on HCB (one roll/replace per
+#    account per minute) and links it: L2 != L1.
+- runFlow: ../../subflows/reset-pairing-link.yaml
+- evalScript: ${output.l2 = output.pairingPreview}
+- assertTrue: ${output.l2 != output.l1}
+
+# d. Sign out (the link record {account, L2} is kept), then reset signed
+#    out: local only, remembered as the pending reset. L3 != L2.
+- runFlow: ../../subflows/sign-out.yaml
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.l2}
+- runFlow: ../../subflows/reset-pairing-link.yaml
+- evalScript: ${output.l3 = output.pairingPreview}
+- assertTrue: ${output.l3 != output.l2 && output.l3 != output.l1}
+# Let HCB's roll/replace rate limit (one per account per minute, shared)
+# lapse since step c, so the push below is a plain `replace` rather than a
+# 429 retried after `retry_after_seconds`. Signed out, no Choice can open:
+# this wait always times out (a warning) after 60 s.
+- extendedWaitUntil:
+      visible:
+          id: "identity-choice"
+      timeout: 60000
+      optional: true
+      label: "Pause 60 s for the HCB roll/replace rate limit"
+- assertNotVisible:
+      id: "identity-choice"
+
+# e. Sign back in to the SAME account. Reserve(L3) gets 409 with L2; the
+#    pending reset is the originating event (row 2): replace(L3,
+#    expected=L2), link L3, no prompt. An HCB without `replace` would `roll`
+#    and adopt a new ID instead, so the page must still show L3.
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- runFlow: ../../subflows/assert-no-identity-choice.yaml
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.l3}
+
+# f. Proof that HCB now holds L3: a second fresh install (new unused local
+#    link Lf) signs in to the same account; reserve(Lf) gets 409 with the
+#    account's ID and the unused local adopts it silently (row 4). The page
+#    must reach L3 (it would reach L2 had the push not happened).
+- runFlow: ../../subflows/fresh-install-local-pairing.yaml
+- evalScript: ${output.lf = output.pairingPreview}
+- assertTrue: ${output.lf != output.l3}
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- runFlow: ../../subflows/assert-no-identity-choice.yaml
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-link"
+          text: ".*${output.l3}.*"
+      timeout: 120000
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.l3}

@@ -22,7 +22,10 @@ maestro/
   subflows/            # reusable building blocks invoked via runFlow
     reset-app, launch, wait-for-ready, onboarding-complete, go-to,
     sign-in-e2e, purchase-plan, delete-account, select-text,
-    wait-for-local-pairing-ready, swipe-to-end
+    wait-for-local-pairing-ready, swipe-to-end,
+    sign-in-from-home, sign-out, open-personal-pairing,
+    read-pairing-preview, reset-pairing-link,
+    fresh-install-local-pairing, assert-no-identity-choice
 ```
 
 Subflows are composed with `runFlow` and never run on their own.
@@ -133,6 +136,10 @@ environment to your Maestro Cloud project ID.
   delete-account). Exclude on shared envs unless self-cleaning.
 - `requires-hosted-state` — manual follow-up flows that expect an already signed
   in / active hosted account.
+- `requires-dev-hcb` — flows that depend on dev HCB server behaviour beyond
+  sign-in (e.g. the identity flows below need the
+  `personal-compartment-id/replace` endpoint). Run them explicitly; they are
+  not part of any safe suite.
 - `oauth` — opt-in provider canaries for Google/Apple social sign-in. These are
   excluded from safe/Cloud defaults because they depend on external provider UI,
   browser/native account state, consent prompts, and provider-side security
@@ -169,6 +176,46 @@ connections enabled and the simulator/cloud device has suitable provider test
 accounts. Google is the better first canary; Apple native sign-in is more
 platform-state dependent and may need physical-device coverage before release
 confidence.
+
+### identity sync flows (dev HCB)
+
+`flows/hosted/p4s-identity-reset.yaml` and `flows/hosted/p4s-identity-choice.yaml`
+are the acceptance for device/account pairing identity sync (case table and
+Choice under "" in `docs/plans/conduit-2.6-ux-implementation.md`). Android
+only, on the **mock-proxy** E2E APK pointed at **dev HCB** with `replace`
+deployed. Tags: `hosted`, `requires-dev-hcb`, `destructive` (they create Clerk
+accounts), `android`.
+
+- **Approval:** disposable Clerk test accounts on dev HCB.
+  Each run generates one `qap4sreset<epoch>+clerk_test@example.com` /
+  `qap4schoice<epoch>+clerk_test@example.com` address (OTP `424242`), keeps it
+  in `output.email` and signs in to that SAME account again later. Accounts are
+  left in place (no delete step).
+- **No purchase, ever.** Dev HCB creates real hosts on purchase. The flows only
+  sign in (Home `hosted-cta` → E2E fields; `sign-in-from-home.yaml`), use
+  Account › Sign out, the Personal Pairing page/modal, Reset link, and
+  `reset-app`. Never tap `hosted-purchase`, a plan, or Cloud setup.
+- **No identities in output.** The link is compared only by the page's
+  ID-derived excerpt (`pairing-page-link`, `previewPairingLink`): 8 token
+  characters encoding the first ID characters, stored in `output.*` by
+  `read-pairing-preview.yaml` and compared with `assertTrue` or a text
+  selector. Never copy, print or assert the full link or ID.
+- **What they cover.** `p4s-identity-reset`: fresh account keeps the local link
+  (row 1), signed-in reset rolls it, a signed-out reset is pushed with
+  `replace` on sign-in to the same account with no Choice (row 2), and a second
+  fresh install adopts it silently (row 4), proving HCB holds it.
+  `p4s-identity-choice`: an account holding another link plus a used local link
+  opens the Choice (row 5); Keep (proved by a later unused install adopting it,
+  row 4), Decide later (no re-ask on foreground, asked again on the next app
+  start) and Use your account's link.
+- **Timing.** Sync runs on session start and every foreground with no on-screen
+  completion marker, so "no Choice" is checked over a 30 s window
+  (`assert-no-identity-choice.yaml`, an optional wait that normally times out
+  as a warning) and outcomes by the page excerpt. The reset flow pauses 60 s
+  before the signed-out push so HCB's shared roll/replace limit (one per account
+  per minute) has lapsed.
+- **Mock only.** The station stays off. On the real APK a running station marks
+  the local link used (native readback `applied`), which changes the case.
 
 ## Cross-platform handling (Android <-> iOS)
 

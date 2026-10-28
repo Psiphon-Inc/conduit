@@ -1,0 +1,39 @@
+# Reusable subflow: sign out through Settings › Account › Sign out and its
+# confirm. Sign-out keeps the device's link record and local
+# pairing ID; only the session ends.
+#
+# Tab roots replace their stack, so the Settings tab always shows the
+# Settings root with the Account row.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "settings-account"
+      timeout: 30000
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signout"
+          enabled: true
+      timeout: 30000
+- tapOn:
+      id: "account-signout"
+- extendedWaitUntil:
+      visible:
+          id: "account-signout-confirm"
+      timeout: 10000
+- tapOn:
+      id: "account-signout-confirm"
+- extendedWaitUntil:
+      notVisible:
+          id: "account-signout-dialog"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "account-signed-out"
+      timeout: 30000

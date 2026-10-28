@@ -1,0 +1,36 @@
+# Reusable subflow (Android): sign in through the E2E email-code path from
+# Home, as `output.email` (set by the caller; reuse it to sign in to the
+# SAME account again). Never purchases.
+#
+# On Android, Settings › Account › Sign in (`account-signin`) opens the
+# system Google chooser; the E2E email/code fields render only on the
+# hosted-setup screen (src/components/HostedSetupSections.tsx), reached from
+# Home's `hosted-cta`: the “Set up Conduit Cloud” card on a fresh install,
+# or the “Sign in to Conduit Cloud” card after a sign-out. `hosted-cta` is
+# disabled while the hosted status loads, so wait for it to enable.
+#
+# Done when the E2E fields are gone (the setup screen moved past sign-in;
+# for an account without a subscription it now offers `hosted-purchase`,
+# which flows must NOT tap: dev HCB creates real hosts on purchase).
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 120000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- runFlow: sign-in-e2e.yaml
+- extendedWaitUntil:
+      notVisible:
+          id: "e2e-signin-submit"
+      timeout: 120000
