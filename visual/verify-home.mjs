@@ -30,6 +30,8 @@ import {
 // owned, orb tap → station card focus (expand, collapse others, scroll into
 // view, PERSONAL emphasis from the pool orb), no “Tap to Turn On”, and APCA on
 // the purple → peach sky in both skins.
+// Connection lights restored: 2.5's flying lights, one per
+// connected peer (clamped to 12) at each orb, replace the orbiting marks.
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "home"));
 const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
@@ -40,6 +42,7 @@ const report = {
     geometry: [],
     states: [],
     orbs: [],
+    lights: [],
     syncRow: [],
 };
 
@@ -198,7 +201,8 @@ async function labPage(
             ...params,
         }),
     );
-    await page.waitForSelector(READY_SELECTOR);
+    // `play=1` runs live motion, so the lab never reports a settled frame.
+    if (params.play !== "1") await page.waitForSelector(READY_SELECTOR);
     await page.getByTestId("home-lab").waitFor();
     await page.getByTestId("home-station-switch").waitFor();
     return { page, context, errors };
@@ -289,6 +293,57 @@ async function assertOrbComposition(page, { width, cloud, label }) {
     );
     report.orbs.push({ state: label, boxes });
     return boxes;
+}
+
+/**
+ * Connection lights (decision, “Connection lights
+ * restored”): one 2.5 flying light per connected peer at each orb, clamped
+ * to 12, in place of the orbiting peer marks. Lab stills pin the light
+ * clock, so per-orb counts and which lights are visible are deterministic.
+ */
+async function assertOrbLights(page, expected, label) {
+    const lights = await page.evaluate((ids) => {
+        const result = {};
+        for (const id of ids) {
+            const nodes = Array.from(
+                document.querySelectorAll(`[data-testid^="${id}-light-"]`),
+            );
+            result[id] = {
+                count: nodes.length,
+                visible: nodes.filter(
+                    (node) => Number(getComputedStyle(node).opacity) > 0.5,
+                ).length,
+            };
+        }
+        result.marks = document.querySelectorAll(
+            '[data-testid$="-marks"]',
+        ).length;
+        return result;
+    }, Object.keys(expected));
+    for (const [id, count] of Object.entries(expected)) {
+        assert.equal(
+            lights[id].count,
+            count,
+            `${label}: ${id} draws ${count} connection lights (got ${lights[id].count})`,
+        );
+        if (count > 0)
+            assert(
+                lights[id].visible > 0,
+                `${label}: ${id} shows at least one of its lights`,
+            );
+    }
+    assert.equal(lights.marks, 0, `${label}: no orbiting peer marks`);
+    report.lights.push({ state: label, lights });
+    return lights;
+}
+
+/** Each light's transform, to tell flying lights from still ones. */
+async function lightTransforms(page) {
+    return page.evaluate(() =>
+        Array.from(document.querySelectorAll('[data-testid*="-light-"]')).map(
+            (node) => getComputedStyle(node).transform,
+        ),
+    );
 }
 
 /** Global Personal Pairing card: numbers, label and its feed slot. */
@@ -433,6 +488,11 @@ try {
                 cloud: false,
                 label: `lab-off-${tag}`,
             });
+            await assertOrbLights(
+                page,
+                { "orb-primary": 0, "home-orb-pool": 0 },
+                `lab-off-${tag}`,
+            );
             // This Device decision: while off, the main
             // orb and the card's “Tap to turn on” (in place of the count)
             // turn the station on; the header switch still toggles.
@@ -693,10 +753,17 @@ try {
                 await orbLabel(cloud.page, "home-orb-pool"),
                 "Personal sharing, live, 39 personal connected. Shows the Cloud card.",
             );
-            // Personal peers mark the pool and their station; capped marks.
-            await cloud.page.getByTestId("home-orb-pool-marks").waitFor();
-            await cloud.page.getByTestId("orb-primary-marks").waitFor();
-            await cloud.page.getByTestId("home-orb-left-marks").waitFor();
+            // One light per peer, clamped to 12: This Device 22, Cloud 87,
+            // personal peers of both stations 39 (4 + 35) at the pool.
+            await assertOrbLights(
+                cloud.page,
+                {
+                    "orb-primary": 12,
+                    "home-orb-left": 12,
+                    "home-orb-pool": 12,
+                },
+                `lab-cloud-${tag}`,
+            );
             assert.match(
                 await cloud.page.getByTestId("home-cloud-total").innerText(),
                 /87\s*\/\s*198/,
@@ -1105,6 +1172,67 @@ try {
         await context.close();
     }
 
+    // --- Connection lights: n peers → n lights under the
+    // cap; they fly (2.5 motion) and hold still under Reduce Motion.
+    for (const skin of SKINS) {
+        const { page, context } = await labPage(browser, {
+            width: 390,
+            skin,
+            params: { homeStation: "on", homePeers: "3" },
+        });
+        // 3 peers on This Device (all personal in the fixture): 3 at the
+        // centre, the same 3 at the pool; no Cloud, no left orb.
+        await assertOrbLights(
+            page,
+            { "orb-primary": 3, "home-orb-pool": 3 },
+            `lights-under-cap-${skin}`,
+        );
+        await page.screenshot({
+            path: join(output, `lab-lights-under-cap-390-${skin}.png`),
+            clip: { x: 0, y: 0, width: 390, height: 420 },
+        });
+        await context.close();
+    }
+    for (const reduced of [false, true]) {
+        const tag = reduced ? "reduced" : "flying";
+        const { page, context } = await labPage(browser, {
+            width: 390,
+            skin: "current",
+            reduced,
+            params: { homeStation: "on", homeCloud: "owned", play: "1" },
+        });
+        await page.getByTestId("orb-primary-light-11").waitFor({
+            state: "attached",
+        });
+        await page.waitForTimeout(1200);
+        const before = await lightTransforms(page);
+        await page.waitForTimeout(500);
+        const after = await lightTransforms(page);
+        assert.equal(before.length, 36, `${tag}: 12 lights at each orb`);
+        const moved = before.filter((value, index) => value !== after[index]);
+        if (reduced)
+            assert.equal(
+                moved.length,
+                0,
+                "Reduce Motion: the lights stay (one per peer) but hold still",
+            );
+        else
+            assert(
+                moved.length > before.length / 2,
+                `Lights fly (${moved.length}/${before.length} moved in 500ms)`,
+            );
+        await page.screenshot({
+            path: join(output, `lab-lights-${tag}-390-current.png`),
+            clip: { x: 0, y: 0, width: 390, height: 420 },
+        });
+        report.states.push({
+            tag: `lights-${tag}`,
+            moved: moved.length,
+            total: before.length,
+        });
+        await context.close();
+    }
+
     // --- : orb motion — 600ms off→live transition and a tap shine
     // (not reduced); Reduce Motion is covered by every other state.
     {
@@ -1412,7 +1540,7 @@ try {
         JSON.stringify(report, null, 2),
     );
     console.log(
-        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow ${report.syncRow.length} samples (Updated/Syncing), Lc ${SKINS.map(
+        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”, connection lights 0 / n / 12 per orb, flying, still under Reduce Motion), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow ${report.syncRow.length} samples (Updated/Syncing), Lc ${SKINS.map(
             (skin) => {
                 const values = report.syncRow
                     .filter((entry) => entry.skin === skin)
