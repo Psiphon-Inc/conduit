@@ -35,8 +35,21 @@ tags:
           id: "conduit-running"
       timeout: 60000
 # --- 2. “Tap to turn on” on the This Device card ---------------------------------
-# The card follows the Home card in the feed; on a fresh start it is open and
-# on screen at scroll 0.
+# The card follows the Home card in the feed. From the feed's top, swipe it
+# up (one direction only, so the search ends) until “Tap to turn on” shows —
+# shorter phones may have it below the fold. x = 12%: clear of the edge-back
+# zone; Station settings stay closed in this flow, so no slider lies there.
+- runFlow: ../../subflows/scroll-home-to-top.yaml
+- repeat:
+      times: 4
+      while:
+          notVisible:
+              id: "home-this-device-turn-on"
+      commands:
+          - swipe:
+                start: 12%, 60%
+                end: 12%, 40%
+                duration: 800
 - extendedWaitUntil:
       visible:
           id: "home-this-device-turn-on"
@@ -56,10 +69,14 @@ tags:
           id: "conduit-running"
       timeout: 60000
 # --- 3. The off main orb turns the station on ------------------------------------
+# “Tap to turn on” is back (it was on screen when tapped above, and stopping
+# moves nothing). The orbs are fixed, so `orb-primary` is tappable at any
+# scroll position unless a card covers it: return to the feed's top first.
 - extendedWaitUntil:
       visible:
           id: "home-this-device-turn-on"
       timeout: 30000
+- runFlow: ../../subflows/scroll-home-to-top.yaml
 - tapOn:
       id: "orb-primary"
 - extendedWaitUntil:
