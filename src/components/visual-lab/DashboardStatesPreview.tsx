@@ -38,6 +38,11 @@ import {
     parseDashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
+    buildCloudConduitRows,
+    buildThisDeviceConduitRows,
+    liveDataByProxyId,
+} from "@/src/hosted/dashboard/dashboardConduitRows";
+import {
     type DashboardStationSeries,
     hostedStationSeries,
     localLiveBuckets,
@@ -47,13 +52,15 @@ import {
 import {
     type CloudInput,
     DASHBOARD_LIVE_STALE_AFTER_MS,
-    type DashboardConduitRow,
     type DashboardStation,
     parseStoredDashboardStation,
     resolveCloudView,
     resolveThisDeviceView,
 } from "@/src/hosted/dashboard/dashboardViewState";
-import { toDashboardRecentData } from "@/src/hosted/dashboard/transforms";
+import {
+    toDashboardLiveData,
+    toDashboardRecentData,
+} from "@/src/hosted/dashboard/transforms";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 /** Lab route id: `/orb-lab?scenario=dashboard-states`. */
@@ -69,6 +76,8 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * `dashMetric=connected|data`,
  * `dashDevice=live|partial|gaps|off|off-history|no-data|unsupported|loading`,
  * `dashCloud=live|partial|gaps|no-data|none|signed-out|loading|error|stale`,
+ * `dashRows=live|unknown` (YOUR CONDUITS: `unknown` = This Device ID not yet
+ * known, the second Cloud conduit unnamed and without a live response),
  * `dashNow=YYYY-MM-DDTHH` (local wall clock), `dashTz=<IANA zone>`,
  * `dashLocale=<BCP 47>`.
  *
@@ -101,6 +110,7 @@ interface LabParams {
     readonly metric: DashboardMetric;
     readonly device: string;
     readonly cloud: string;
+    readonly rows: string;
     readonly now: string;
     readonly timeZone: string;
     readonly locale: string | null;
@@ -119,6 +129,7 @@ function readParams(): LabParams {
         metric: search.get("dashMetric") === "connected" ? "connected" : "data",
         device: search.get("dashDevice") ?? "live",
         cloud: search.get("dashCloud") ?? "live",
+        rows: search.get("dashRows") ?? "live",
         now: search.get("dashNow") ?? "2026-10-26T09",
         timeZone: search.get("dashTz") ?? "America/Toronto",
         locale: search.get("dashLocale"),
@@ -130,6 +141,66 @@ const LAB_PROXY_IDS = {
     personal: "OBGEfixture00000000000000000000000000000000",
     public: "TTAZfixture00000000000000000000000000000000",
 };
+
+/**
+ * Cloud conduits of one purchase (two IDs: a Personal and a Public conduit)
+ * and their live counts per ID. Names and numbers are lab fixtures.
+ */
+function labCloudConduits(rows: string) {
+    const conduit = (
+        proxyId: string,
+        scope: "personal" | "public",
+        name: string | null,
+    ) => ({
+        conduit_id: `lab-${scope}`,
+        proxy_id: proxyId,
+        traffic_scope: scope,
+        status: "active" as const,
+        ...(name
+            ? { ryve_claim: { version: 1, key: "lab", default_name: name } }
+            : {}),
+    });
+    return [
+        conduit(LAB_PROXY_IDS.personal, "personal", "Lab Cloud Maple"),
+        conduit(
+            LAB_PROXY_IDS.public,
+            "public",
+            rows === "unknown" ? null : "Lab Cloud Birch",
+        ),
+    ];
+}
+
+function labCloudLive(rows: string, nowMs: number) {
+    const live = (proxyId: string, personal: number, publicUsers: number) =>
+        toDashboardLiveData({
+            generated_at: new Date(nowMs).toISOString(),
+            proxy_id: proxyId,
+            announcing: 0,
+            segments: Object.fromEntries(
+                (
+                    [
+                        ["personal", personal],
+                        ["public", publicUsers],
+                        ["total", personal + publicUsers],
+                    ] as const
+                ).map(([segment, users]) => [
+                    segment,
+                    {
+                        connected_users: users,
+                        connecting_users: 0,
+                        bytes_up_total: 0,
+                        bytes_down_total: 0,
+                    },
+                ]),
+            ),
+            personal_region_activity: [],
+            public_region_activity: [],
+        });
+    return liveDataByProxyId([
+        live(LAB_PROXY_IDS.personal, 35, 0),
+        rows === "unknown" ? null : live(LAB_PROXY_IDS.public, 0, 52),
+    ]);
+}
 
 const LAB_CLOUD_BUCKET_SECONDS: Record<DashboardWindow, number> = {
     "5m": 60,
@@ -400,28 +471,26 @@ export function DashboardStatesPreview() {
                       ? DASHBOARD_LIVE_STALE_AFTER_MS
                       : undefined,
               );
-    const conduits: DashboardConduitRow[] =
-        station === "this-device"
-            ? [
-                  {
-                      scope: "personal",
-                      id: LAB_PROXY_IDS.local,
-                      connected: deviceRunning ? 4 : 0,
-                  },
-                  {
-                      scope: "public",
-                      id: LAB_PROXY_IDS.local,
-                      connected: deviceRunning ? 18 : 0,
-                  },
-              ]
-            : [
-                  {
-                      scope: "personal",
-                      id: LAB_PROXY_IDS.personal,
-                      connected: 35,
-                  },
-                  { scope: "public", id: LAB_PROXY_IDS.public, connected: 52 },
-              ];
+    // YOUR CONDUITS through the route's row builders: one row per ID.
+    const conduits = React.useMemo(
+        () =>
+            station === "this-device"
+                ? buildThisDeviceConduitRows({
+                      id:
+                          params.rows === "unknown"
+                              ? null
+                              : LAB_PROXY_IDS.local,
+                      name: "Lab Device",
+                      running: deviceRunning,
+                      personalConnected: 4,
+                      publicConnected: 18,
+                  })
+                : buildCloudConduitRows({
+                      conduits: labCloudConduits(params.rows),
+                      liveByProxyId: labCloudLive(params.rows, nowMs),
+                  }),
+        [deviceRunning, nowMs, params.rows, station],
+    );
 
     return (
         <View testID="dashboard-lab" style={{ flex: 1, minHeight: "100%" }}>

@@ -371,12 +371,65 @@ async function assertChartLabels(
 }
 
 /**
- * YOUR CONDUITS rows show the generated Identicon badge (40pt, round) in
- * the orb slot; the row's accessible name is unchanged.
+ * YOUR CONDUITS: one row per Conduit ID with its
+ * Personal and Public scopes merged — This Device one row
+ * (`dash-conduit-local`), each Cloud conduit one row
+ * (`dash-conduit-hosted-{n}`; the lab's purchase has two). Each row shows the
+ * generated Identicon badge (40pt, round) in the orb slot, the station name,
+ * the merged count and the Personal · Public split; the row's accessible name
+ * carries all of it. Lab fixtures: This Device “Lab Device” 4 + 18; Cloud
+ * “Lab Cloud Maple” 35 + 0 and “Lab Cloud Birch” 0 + 52.
  */
-async function assertConduitIdenticons(page, label) {
-    for (const scope of ["personal", "public"]) {
-        const badge = page.getByTestId(`dash-conduit-${scope}-identicon`);
+const EXPECTED_CONDUIT_ROWS = {
+    "this-device": [
+        {
+            testId: "dash-conduit-local",
+            name: "Lab Device",
+            connected: "22",
+            scopes: "Personal 4 · Public 18",
+            label: /^Lab Device, ID LABD, 22 connected: Personal 4, Public 18$/,
+        },
+    ],
+    cloud: [
+        {
+            testId: "dash-conduit-hosted-1",
+            name: "Lab Cloud Maple",
+            connected: "35",
+            scopes: "Personal 35 · Public 0",
+            label: /^Lab Cloud Maple, ID OBGE, 35 connected: Personal 35, Public 0$/,
+        },
+        {
+            testId: "dash-conduit-hosted-2",
+            name: "Lab Cloud Birch",
+            connected: "52",
+            scopes: "Personal 0 · Public 52",
+            label: /^Lab Cloud Birch, ID TTAZ, 52 connected: Personal 0, Public 52$/,
+        },
+    ],
+};
+
+async function assertConduitRows(page, label, station) {
+    const expected = EXPECTED_CONDUIT_ROWS[station];
+    const rows = await page
+        .getByTestId("dash-your-conduits")
+        .locator('[data-testid^="dash-conduit-"][aria-label]')
+        .evaluateAll((elements) =>
+            elements.map((element) => element.dataset.testid),
+        );
+    assert.deepEqual(
+        rows,
+        expected.map((row) => row.testId),
+        `${label}: one row per Conduit ID (${rows.join(", ")})`,
+    );
+    for (const legacy of ["dash-conduit-personal", "dash-conduit-public"]) {
+        assert.equal(
+            await page.getByTestId(legacy).count(),
+            0,
+            `${label}: no per-scope ${legacy} row`,
+        );
+    }
+    for (const row of expected) {
+        const badge = page.getByTestId(`${row.testId}-identicon`);
         await badge.waitFor();
         const info = await badge.evaluate((element) => {
             const rect = element.getBoundingClientRect();
@@ -395,28 +448,38 @@ async function assertConduitIdenticons(page, label) {
         assert.equal(Math.round(info.width), 40, `${label}: badge 40 wide`);
         assert.equal(Math.round(info.height), 40, `${label}: badge 40 tall`);
         assert.equal(info.radius, "20px", `${label}: round badge`);
-        assert(info.svgs >= 1, `${label}: ${scope} identicon is drawn`);
+        assert(info.svgs >= 1, `${label}: ${row.testId} identicon is drawn`);
         assert(
             info.hiddenArt,
-            `${label}: ${scope} identicon hidden from assistive technology`,
+            `${label}: ${row.testId} identicon hidden from assistive technology`,
         );
         assert(
             info.shapes >= 2,
-            `${label}: ${scope} identicon has generated shapes (${info.shapes})`,
+            `${label}: ${row.testId} identicon has generated shapes (${info.shapes})`,
         );
         assert.equal(
-            await page.getByTestId(`dash-conduit-${scope}-orb`).count(),
+            await page.getByTestId(`${row.testId}-orb`).count(),
             0,
             `${label}: identicon replaces the plain orb`,
         );
-        const name = await page
-            .getByTestId(`dash-conduit-${scope}`)
-            .getAttribute("aria-label");
-        assert.match(
-            name ?? "",
-            /^(Personal|Public), ID \w{4}, \d+ connected$/,
-            `${label}: row label unchanged (${name})`,
+        assert.equal(await text(page, `${row.testId}-name`), row.name);
+        assert.equal(
+            await text(page, `${row.testId}-connected`),
+            row.connected,
+            `${label}: ${row.testId} merged count`,
         );
+        const scopes = page.getByTestId(`${row.testId}-scopes`);
+        assert.equal(await text(page, `${row.testId}-scopes`), row.scopes);
+        assert(
+            await scopes.evaluate(
+                (element) => element.scrollWidth <= element.clientWidth + 0.5,
+            ),
+            `${label}: ${row.testId} scope split not cut off`,
+        );
+        const name = await page
+            .getByTestId(row.testId)
+            .getAttribute("aria-label");
+        assert.match(name ?? "", row.label, `${label}: row label (${name})`);
     }
 }
 
@@ -575,7 +638,7 @@ try {
                         `${tag}: newest bucket (today) measured (${newestX.toFixed(3)})`,
                     );
                     await page.getByTestId("dash-your-conduits").waitFor();
-                    await assertConduitIdenticons(page, tag);
+                    await assertConduitRows(page, tag, station);
                     report.matrix.push({ tag, total, status });
                     await page.screenshot({
                         path: join(output, `matrix-${tag}.png`),
@@ -923,6 +986,62 @@ try {
                 await page.getByTestId("dash-chart").waitFor();
             },
         },
+        {
+            // YOUR CONDUITS before the local Conduit ID is known: still one
+            // row, the station orb holds the badge slot.
+            id: "device-rows-unknown",
+            params: { dashStation: "this-device", dashRows: "unknown" },
+            check: async (page) => {
+                await page.getByTestId("dash-conduit-local-orb").waitFor();
+                assert.equal(
+                    await page
+                        .getByTestId("dash-conduit-local-identicon")
+                        .count(),
+                    0,
+                    "No fixture identity while the ID is unknown",
+                );
+                assert.equal(
+                    await page
+                        .getByTestId("dash-conduit-local")
+                        .getAttribute("aria-label"),
+                    "Lab Device, ID –, 22 connected: Personal 4, Public 18",
+                );
+            },
+        },
+        {
+            // A Cloud conduit without a name or a live response of its own:
+            // fallback name, “–”, no split (never the other ID's numbers).
+            id: "cloud-rows-unknown",
+            params: { dashStation: "cloud", dashRows: "unknown" },
+            check: async (page) => {
+                assert.equal(
+                    await page
+                        .getByTestId("dash-conduit-hosted-1")
+                        .getAttribute("aria-label"),
+                    "Lab Cloud Maple, ID OBGE, 35 connected: Personal 35, Public 0",
+                );
+                assert.equal(
+                    await page
+                        .getByTestId("dash-conduit-hosted-2")
+                        .getAttribute("aria-label"),
+                    "Cloud, ID TTAZ, – connected",
+                );
+                assert.equal(
+                    await text(page, "dash-conduit-hosted-2-name"),
+                    "Cloud",
+                );
+                assert.equal(
+                    await text(page, "dash-conduit-hosted-2-connected"),
+                    "–",
+                );
+                assert.equal(
+                    await page
+                        .getByTestId("dash-conduit-hosted-2-scopes")
+                        .count(),
+                    0,
+                );
+            },
+        },
     ];
     for (const skin of SKINS) {
         for (const state of states) {
@@ -944,6 +1063,24 @@ try {
             report.states.push({ id: state.id, skin });
             await context.close();
         }
+    }
+
+    // --- YOUR CONDUITS at 320px: rows fit, split readable ------------------
+    for (const station of ["this-device", "cloud"]) {
+        const narrow = await open(browser, {
+            width: 320,
+            height: 1200,
+            params: { dashStation: station },
+        });
+        await assertConduitRows(narrow.page, `rows-320-${station}`, station);
+        const overflow = await narrow.page
+            .getByTestId("dash-your-conduits")
+            .evaluate((root) => root.scrollWidth - root.clientWidth);
+        assert(overflow <= 0.5, `rows-320-${station}: no overflow`);
+        await narrow.page.getByTestId("dash-your-conduits").screenshot({
+            path: join(output, `rows-320-${station}.png`),
+        });
+        await narrow.context.close();
     }
 
     // --- Gaps break lines, lone 4pt dot, partial history mid-axis ------------
