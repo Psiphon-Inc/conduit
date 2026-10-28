@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 /**
@@ -7,8 +8,10 @@ import Svg, { Circle, Path, Rect } from "react-native-svg";
  * Lucide set drawn in a 20px frame inside a 24px well; these are the same
  * Lucide geometries on a 24 viewBox rendered at 20px, so the 1.8 stroke
  * draws 1.5px like the Account icons. Station name (no Figma icon yet) uses
- * Lucide `tag`. Colour comes from opaque skin tokens (the Figma 80% chevron
- * becomes the secondary text token), never opacity.
+ * Lucide `tag`. Rewards uses the OAT seed (the floating nav's Ryve button
+ * asset, `oat-seed.svg`) instead of the Lucide gift.
+ * Colour comes from opaque skin tokens (the Figma 80% chevron becomes the
+ * secondary text token), never opacity.
  */
 export type SettingsIconName =
     | "station-name"
@@ -29,11 +32,14 @@ const STROKE = {
     fill: "none",
 };
 
+/** OAT seed aspect (`oat-seed.svg` viewBox 14.6513 × 27.8586). */
+const OAT_SEED_ASPECT = 14.6513 / 27.8586;
+
 function Glyph({
     name,
     color,
 }: {
-    readonly name: SettingsIconName;
+    readonly name: Exclude<SettingsIconName, "rewards">;
     readonly color: string;
 }) {
     const stroke = { ...STROKE, stroke: color };
@@ -113,28 +119,6 @@ function Glyph({
                     <Path {...stroke} d="M12 18h.01" />
                 </>
             );
-        case "rewards":
-            return (
-                <>
-                    <Rect
-                        {...stroke}
-                        x={3}
-                        y={8}
-                        width={18}
-                        height={4}
-                        rx={1}
-                    />
-                    <Path {...stroke} d="M12 8v13" />
-                    <Path
-                        {...stroke}
-                        d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"
-                    />
-                    <Path
-                        {...stroke}
-                        d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"
-                    />
-                </>
-            );
         case "more-info":
             return (
                 <>
@@ -187,6 +171,17 @@ export function SettingsIcon({
     readonly name: SettingsIconName;
     readonly color: string;
 }) {
+    if (name === "rewards")
+        return (
+            <Image
+                testID="settings-icon-oat"
+                source={require("@/assets/images/oat-seed.svg")}
+                tintColor={color}
+                contentFit="contain"
+                style={{ width: 20 * OAT_SEED_ASPECT, height: 20 }}
+                accessible={false}
+            />
+        );
     return (
         <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
             <Glyph name={name} color={color} />

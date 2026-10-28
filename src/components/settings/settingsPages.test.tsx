@@ -188,6 +188,28 @@ describe("Settings rows", () => {
         expect(mockOpenRyve).toHaveBeenCalledTimes(1);
     });
 
+    it("Rewards shows the nav's OAT seed (not the gift) in the row icon colour", async () => {
+        const { renderer } = await mount(<RewardsRow />);
+        const row = pressable(renderer, "settings-rewards");
+        const oat = row.findAll(
+            (node) =>
+                node.props.testID === "settings-icon-oat" &&
+                node.props.source !== undefined,
+            { deep: true },
+        )[0];
+        expect(oat.props).toMatchObject({
+            source: require("@/assets/images/oat-seed.svg"),
+            tintColor: APP_SKINS.current.home.text,
+            accessible: false,
+        });
+        expect(oat.props.style.height).toBe(20);
+        expect(oat.props.style.width).toBeCloseTo(10.52, 1);
+        // No Lucide gift paths remain in the row.
+        expect(
+            row.findAll((node) => node.props.viewBox === "0 0 24 24"),
+        ).toHaveLength(0);
+    });
+
     it("shows the Conduit Station fallback when no name is saved", async () => {
         const { renderer } = await mount(<StationNameRow />);
         expect(texts(renderer)).toContain("Conduit Station");
