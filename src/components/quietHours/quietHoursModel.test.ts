@@ -2,6 +2,7 @@ import {
     QUIET_HOURS_DEFAULT_LOCAL,
     QUIET_HOURS_FIELDS,
     QUIET_HOURS_OFF,
+    clampQuietHoursDraft,
     isQuietHoursDraftValid,
     quietHoursDraftOf,
     quietHoursOnPatch,
@@ -286,5 +287,47 @@ describe("turning on", () => {
             Object.values(QUIET_HOURS_OFF).every((v) => v === undefined),
         ).toBe(true);
         expect(schemaValid(base, patch)).toBe(true);
+    });
+});
+
+describe("clampQuietHoursDraft", () => {
+    const values = {
+        ...base,
+        maxClients: 3,
+        limitUpstreamBytesPerSecond: 2_000_000,
+        limitDownstreamBytesPerSecond: 4_000_000,
+    };
+    test("caps reduced values to the current normal limits (min 1)", () => {
+        expect(
+            clampQuietHoursDraft(
+                {
+                    reducedStartTime: "22:00",
+                    reducedEndTime: "07:00",
+                    reducedMaxClients: 7,
+                    reducedLimitUpstreamBytesPerSecond: 6_000_000,
+                    reducedLimitDownstreamBytesPerSecond: 0,
+                },
+                values,
+            ),
+        ).toEqual({
+            reducedStartTime: "22:00",
+            reducedEndTime: "07:00",
+            reducedMaxClients: 3,
+            reducedLimitUpstreamBytesPerSecond: 2_000_000,
+            reducedLimitDownstreamBytesPerSecond: 1,
+        });
+    });
+    test("leaves a valid or switched-off draft untouched (same object)", () => {
+        const valid = {
+            reducedStartTime: "22:00",
+            reducedEndTime: "07:00",
+            reducedMaxClients: 2,
+            reducedLimitUpstreamBytesPerSecond: 1_000_000,
+            reducedLimitDownstreamBytesPerSecond: 1_000_000,
+        };
+        expect(clampQuietHoursDraft(valid, values)).toBe(valid);
+        expect(clampQuietHoursDraft(QUIET_HOURS_OFF, values)).toBe(
+            QUIET_HOURS_OFF,
+        );
     });
 });

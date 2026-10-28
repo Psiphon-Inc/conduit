@@ -18,6 +18,7 @@ import {
     type QuietHoursDraft,
     type QuietHoursOrigin,
     type QuietHoursTimeField,
+    clampQuietHoursDraft,
     isQuietHoursDraftValid,
     isQuietHoursOn,
     quietHoursDraftOf,
@@ -134,7 +135,17 @@ export function QuietHoursPage({
     const baseline = state.baseline;
     const applied = quietHoursDraftOf(baseline);
     // `null`: nothing staged, the page shows the applied baseline.
-    const [draft, setDraft] = React.useState<QuietHoursDraft | null>(null);
+    const [stagedDraft, setDraft] = React.useState<QuietHoursDraft | null>(
+        null,
+    );
+    // A baseline change (normal limits lowered elsewhere) can leave a staged
+    // reduced value above its new normal limit: show, compare and apply the
+    // draft clamped to the current limits, so Done never sits disabled
+    // without a reason.
+    const draft =
+        stagedDraft === null
+            ? null
+            : clampQuietHoursDraft(stagedDraft, baseline);
     const shown = draft ?? applied;
     /** Applied normal limits with the staged Quiet hours on top. */
     const values: RuntimeSettingsValues = { ...baseline, ...shown };
@@ -165,10 +176,15 @@ export function QuietHoursPage({
 
     /** Stage on top of the current draft (or the applied baseline). */
     function stage(patch: QuietHoursDraft) {
-        setDraft((current) => ({
-            ...(current ?? quietHoursDraftOf(latest.current.baseline)),
-            ...patch,
-        }));
+        setDraft((current) =>
+            clampQuietHoursDraft(
+                {
+                    ...(current ?? quietHoursDraftOf(latest.current.baseline)),
+                    ...patch,
+                },
+                latest.current.baseline,
+            ),
+        );
     }
 
     const startLocal = values.reducedStartTime

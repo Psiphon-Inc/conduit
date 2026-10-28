@@ -218,6 +218,37 @@ export function sameQuietHoursDraft(
 }
 
 /**
+ * Keeps a staged draft valid when the applied normal limits change under it
+ * (e.g. Public peers or a speed lowered on Home/Settings while this page has
+ * a draft): reduced Public peers to 1 … `maxClients`, each reduced rate to at
+ * most its normal rate (and at least 1 byte/s). Fields left unset (Quiet
+ * hours off) stay unset; the schedule is never touched (equal times keep
+ * their own inline reason). Returns the same object when nothing changes.
+ */
+export function clampQuietHoursDraft(
+    draft: QuietHoursDraft,
+    values: RuntimeSettingsValues,
+): QuietHoursDraft {
+    const cap = (value: number | undefined, max: number) =>
+        value === undefined
+            ? undefined
+            : Math.max(1, Math.min(Math.round(value), Math.max(1, max)));
+    const next: QuietHoursDraft = {
+        ...draft,
+        reducedMaxClients: cap(draft.reducedMaxClients, values.maxClients),
+        reducedLimitUpstreamBytesPerSecond: cap(
+            draft.reducedLimitUpstreamBytesPerSecond,
+            values.limitUpstreamBytesPerSecond,
+        ),
+        reducedLimitDownstreamBytesPerSecond: cap(
+            draft.reducedLimitDownstreamBytesPerSecond,
+            values.limitDownstreamBytesPerSecond,
+        ),
+    };
+    return sameQuietHoursDraft(next, draft) ? draft : next;
+}
+
+/**
  * Whether Done may apply `draft` on top of `values` (the applied normal
  * limits): all five fields or none, unequal times (`quietHoursTimesEqual`),
  * reduced Public peers and both reduced rates positive integers within the

@@ -774,6 +774,65 @@ test("sliders stage reduced Public peers / one speed for both directions, within
     }
 });
 
+test("lowering the normal limits under a staged draft clamps it, so Done stays usable", async () => {
+    const h = await mountAndroid(
+        <QuietHoursPage
+            from="home"
+            focused
+            scrollRef={createRef()}
+            clock={CLOCK_24}
+        />,
+    );
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await act(async () => {
+            runtime?.owner.release({
+                maxClients: 8,
+                limitUpstreamBytesPerSecond: 6_000_000,
+                limitDownstreamBytesPerSecond: 6_000_000,
+            });
+        });
+        await h.settle();
+        await turnOn(h);
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-peers")?.props.onCommit(7),
+        );
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-speed")?.props.onCommit(6),
+        );
+        // Elsewhere (Home/Settings) the normal limits drop below the draft.
+        await act(async () => {
+            runtime?.owner.release({
+                maxClients: 3,
+                limitUpstreamBytesPerSecond: 2_000_000,
+                limitDownstreamBytesPerSecond: 4_000_000,
+            });
+        });
+        await h.settle();
+        expect(slider(h.renderer, "quiet-hours-peers")?.props).toMatchObject({
+            max: 3,
+            stagedValue: 3,
+        });
+        expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
+            max: 2,
+            stagedValue: 2,
+        });
+        // Done is shown and enabled (never silently disabled); it applies
+        // the clamped, schema-valid draft.
+        const before = h.native.dispatched.length;
+        await pressDone(h);
+        expect(h.native.dispatched).toHaveLength(before + 1);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            maxClients: 3,
+            reducedMaxClients: 3,
+            reducedLimitUpstreamBytesPerSecond: 2_000_000,
+            reducedLimitDownstreamBytesPerSecond: 4_000_000,
+        });
+    } finally {
+        await h.dispose();
+    }
+});
+
 test("an apply failure is shown with Try again, which re-releases", async () => {
     const h = await mountAndroid(
         <QuietHoursPage
