@@ -58,6 +58,13 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   moves away from the echo present at release (no stale snap-back).
 
 The owner serializes selections and coalesces queued releases to the latest.
+A failure of an edit that already has a newer edit queued behind it is
+deliberately not surfaced: the newer edit carries the cumulative values, runs
+next and reports its own outcome; `selectionFailed()` in `drain()` only runs
+for the latest committed edit, so it never drops a queued one (comment and
+tests in `runtimeSettings.ts` / `runtimeSettings.test.ts`). If that newer edit
+is then cancelled at its prompt, the older failure stays unreported and
+storage/native may hold the older values (no rollback).
 **Restart prompt only with connected peers:** a committed edit on a
 running station needs its own consent only when local connected peers
 (`state.connectedPeers`, Public + Personal gauges fed by the provider's
@@ -157,10 +164,103 @@ On load, `parseStoredRuntimeParameters` clamps legacy reduced clients/rates to
 their normal limits. If the old schedule is incomplete/otherwise invalid (e.g.
 equal times), it disables **only reduced usage**, preserving valid normal settings
 and identity. The existing hydration selection persists the repaired values.
-New edits are rejected rather than silently repaired. Fractional picker indices
-preserve all 1,440 minute values through read/round-trip; the old picker may still
-move in half-hour steps. **Timezone/DST policy is deferred to **; the existing
-current-date UTC/local conversion is unchanged.
+New edits are rejected rather than silently repaired.
+
+### Quiet hours time policy (, )
+
+Decided before the Quiet hours UI was built; implemented in
+`reducedUsageTime.ts` with tests in `reducedUsageTime.test.ts`.
+
+- **Storage is UTC `HH:MM`, minute precision.** `reducedStartTime` /
+  `reducedEndTime` are what native passes to tunnel-core as
+  `InproxyReducedStartTime` / `EndTime`, which compares the **UTC** minute of
+  day (evidence below). All 1,440 minutes are valid; the old 30-minute
+  picker helpers (`TIME_STEP_MINUTES`, `formatTimeIndex`, `parseTimeIndex`)
+  and the `ReducedUsageWindow` editor are deleted.
+- **Display and editing are local wall-clock time.** The page and the Home /
+  Settings row show local times in the device locale and 12/24-hour format
+  (`formatQuietHoursTime`, `src/components/quietHours/quietHoursClock.ts`).
+- **Daily only.** No weekday data or Days row.
+- **Overnight ranges are valid** (start after end, e.g. 22:00–07:00, which
+  may or may not be overnight once in UTC); **equal start and end are
+  invalid** (schema; tunnel-core also rejects “reduced all day”). The page
+  refuses an equal pick inline before releasing, comparing both the local
+  times and the UTC values.
+- **Turning Quiet hours off clears all five reduced fields together**
+  (`QUIET_HOURS_OFF`); turning it on sets all five together (default local
+  22:00–07:00, about half the normal Public peers and speed).
+- **DST / time-zone changes: the stored UTC schedule stays fixed and the app
+  shows the shifted local times truthfully.** Nothing re-stores the schedule
+  when the zone or daylight saving changes. Every conversion uses the offset
+  in force at the **next occurrence** of the time (`localTimeToUtc`,
+  `utcTimeToLocal`), so the local times on screen are exactly when the
+  station will next switch. Example (New York): a schedule picked in July as
+  22:00–07:00 is stored `02:00`–`11:00`; from November it reads 21:00–06:00
+  until the user picks again. In zones that observe daylight saving the page
+  says so (`quiet-hours-dst-note`: “Your station keeps these times in UTC,
+  so they move by an hour when clocks change for daylight saving.”).
+    - Why not re-store on a zone/DST change: tunnel-core runs the schedule in
+      the native service without the app, so a JS re-store would only reach
+      native the next time the app runs, and applying it restarts the station
+      (stats reset, and consent when peers are connected). Until then the
+      station would run the old UTC times while the app showed the new local
+      ones — exactly the untruthful state to avoid. There is no reliable
+      background trigger in JS for `TIMEZONE_CHANGED`/DST without native
+      changes. A fixed UTC schedule is what the station really does and is
+      explainable in one sentence.
+    - A picked local time inside a spring-forward gap (e.g. 02:30 on the
+      change day) resolves an hour later, as `Date` does; an ambiguous
+      fall-back time resolves to its first occurrence.
+- `isReducedWindowAt` mirrors tunnel-core's window rule for explanation and
+  tests only; it is never presented as evidence that native applied limits.
+
+### Tunnel-core scope of reduced limits (read-only evidence)
+
+Pinned AAR tunnel-core `96f782c6f6` (`psiphon-tunnel-core`,
+`git show 96f782c6f6:<path>`):
+
+- Native passes `InproxyMaxCommonClients` = Public peers and
+  `InproxyReducedMaxClients` = reduced Public peers
+  (`modules/expo-psiphon-tunnel-core/.../InproxyForegroundService.kt:1981`).
+  `psiphon/config.go:1649-1651` maps the deprecated `InproxyReducedMaxClients`
+  to `InproxyReducedMaxCommonClients` unconditionally (the field comment at
+  `config.go:772-773` claiming it is ignored when `InproxyMaxCommonClients` is
+  set does not match the code).
+- **`reducedMaxClients` applies to common (Public) clients only.**
+  `psiphon/common/inproxy/proxy.go:194-203` (“We currently do not support
+  ReducedMaxPersonalClients … users always prefer to have them connected”);
+  `psiphon/common/proxyLimits.go:37-39`; `getCommonLimitsLocked`
+  (`proxyLimits.go:428-464`) substitutes the reduced cap only for common;
+  `getPersonalLimitsLocked` (`:466-492`) never reduces personal max clients;
+  `tryAcquireClient` (`:510-527`) checks personal slots against
+  `maxPersonalClients` only. So “Personal peers keep their normal limit” is
+  true for the peer count.
+- **Reduced up/down rates apply to Public AND Personal peers.**
+  `proxyLimits.go:37-39` (“the reduced rates apply to both common and
+  personal pairing”); `getPersonalLimitsLocked` (`:480-489`) substitutes the
+  reduced rates for personal connections; `applyScheduledRateLimitsLocked`
+  (`:577-596`) rethrottles registered common and personal connections at each
+  transition. `proxy.go:297-317` gives personal pairing the same normal rates
+  as common (`LimitUpstream/DownstreamBytesPerSecond`). The UI's “Speed per
+  peer” under DURING QUIET HOURS therefore slows Personal peers too; the
+  copy “Personal peers keep their normal limit.” refers to their number.
+- The window is UTC: `isReducedLocked` (`:494-508`, start inclusive, end
+  exclusive, overnight when start > end) on `time.Now().UTC()`, and
+  `nextReducedTransitionLocked` (`:646-664`) schedules transitions in UTC.
+- Reductions are soft: connected clients are not disconnected
+  (`config.go:776-783`), and existing announcements are not cancelled
+  (`proxy.go:622-623`), so the Public reduction takes effect as
+  announcements cycle.
+
+**No native observable for “quiet hours active”.** The bridge exposes no
+reduced-schedule state or numeric limit readback. The only related signal is
+the total announcing-worker count (`onInproxyProxyActivity announcing=…`
+logged at `InproxyForegroundService.kt:2007`, `currentAnnouncingWorkers` in
+activity stats), which is Public + Personal combined and drops only as
+announcements cycle; the app does not display it. The Maestro boundary flow
+(`maestro/flows/local/quiet-hours-boundary.yaml`) therefore proves the
+schedule crosses a boundary with the station still running, not that limits
+changed; Public-only reduction on device needs logcat or controlled peers.
 
 ## Usage
 
@@ -238,6 +338,19 @@ reports as `{ action, sequence }` (`useInproxyLastFailure()` in
 `proxyFailures.ts`). Home's optimistic LIVE/OFF switch rolls back immediately on
 a report newer than its request; its deadline is only a backstop. The report
 does not change runtime-settings state beyond the existing `restartFailed()`.
+The sequence continues from the cached report: a provider remounted on
+the same QueryClient seeds from `INPROXY_LAST_FAILURE_QUERY_KEY`, so it never
+republishes a sequence a consumer already holds as its request baseline.
+
+**Pending-stop reversal is not supported natively (documented limitation).**
+The switch lets the user reverse a pending request once, but native has no
+cancel for an in-flight stop: `toggleInProxy` is a plain toggle, and the
+service's `handleToggle` stops whenever `isRunning` is still true and starts
+only once it is false (`InproxyForegroundService.kt` `handleToggle`). A
+reversal sent while the stop is still running is therefore another stop, and
+one sent just after it completes is a start. Stop emits no failure report, so
+the displayed state converges on the native status, or rolls back at the
+30-second backstop (`STATION_SWITCH_DEADLINE_MS`).
 
 ### Events Emitted to React Native Host
 
