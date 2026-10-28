@@ -1136,7 +1136,8 @@ async function auditModals(browser, width, skin) {
     const context = await newContext(browser, { width, skin });
     try {
         const page = await context.newPage();
-        // Settings › Rewards → Get Ryve panel (dismissible info).
+        // Settings › Rewards / OAT → the Ryve claim modal (dismissible; signed
+        // out on web there is no claim, so it offers Get Ryve, never a failure).
         for (const [route, ready, source] of [
             ["/settings", "settings-title", "settings-rewards"],
             ["/", "home-cards", "nav-ryve"],
@@ -1152,9 +1153,15 @@ async function auditModals(browser, width, skin) {
                 .first();
             await trigger.focus();
             await page.keyboard.press("Enter");
-            const panel = page.getByTestId("ryve-get");
+            const panel = page.getByTestId("ryve-claim");
             await panel.waitFor();
             await page.waitForTimeout(400);
+            check(
+                base,
+                "Ryve claim modal, not a failure",
+                (await page.getByTestId("ryve-claim-failure").count()) === 0,
+                "ryve-claim-failure shown",
+            );
             // Focus is trapped inside the panel.
             let escaped = null;
             for (let i = 0; i < 8; i++) {
@@ -1173,7 +1180,7 @@ async function auditModals(browser, width, skin) {
             );
             const entries = await measureTextApca(
                 page,
-                '[data-testid="ryve-get"]',
+                '[data-testid="ryve-claim"]',
             );
             const summary = summarizeApca(entries);
             apcaTable.push({
@@ -1439,7 +1446,7 @@ async function auditMotion(browser, skin) {
                 .locator('[data-testid="settings-rewards"]:visible')
                 .first()
                 .click();
-            const panel = page.getByTestId("ryve-get");
+            const panel = page.getByTestId("ryve-claim");
             await panel.waitFor();
             await page.waitForTimeout(40);
             const early = await panel.evaluate(
@@ -1463,7 +1470,7 @@ async function auditMotion(browser, skin) {
                         : !identity(early) || early !== late.transform),
                 `early ${early}, late ${late.transform} opacity ${late.opacity}`,
             );
-            await page.keyboard.press("Escape");
+            await page.getByTestId("ryve-claim-close").click();
             await panel.waitFor({ state: "detached" });
             // Nav selection (2.6 device review): no selection pill; the
             // selected icon + label switch to the accent at once, with or
