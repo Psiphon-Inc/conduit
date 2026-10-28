@@ -39,8 +39,8 @@ const MOCK_FEEDBACK_RESULT_DELAY_MS = 1200;
 
 /**
  * Nothing is uploaded by the mock, so by default it never claims completion:
- * `pending` (Settings: “will be sent automatically”). An E2E/dev build can
- * select another observed outcome explicitly with
+ * `pending` (Settings: `queued`, “Diagnostic is being sent…”). An E2E/dev
+ * build can select another observed outcome explicitly with
  * `EXPO_PUBLIC_MOCK_FEEDBACK_RESULT=succeeded|failed|retrying|pending|unknown`.
  */
 export function mockFeedbackResult(
