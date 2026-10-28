@@ -87,14 +87,15 @@ test("each station orb is a labelled button that focuses its card, never a toggl
     expect(found[1].label).toBe(
         "Cloud station, live, 9 connected. Shows its card.",
     );
+    // Cloud carries more personal peers (4 vs 1), so the pool shows Cloud.
     expect(found[2].label).toBe(
-        "Personal sharing, live, 5 personal connected. Shows the This Device card.",
+        "Personal sharing, live, 5 personal connected. Shows the Cloud card.",
     );
     await act(async () => found.forEach((button) => button.press()));
     expect(focused).toEqual([
         { card: "this-device", emphasis: null },
         { card: "cloud", emphasis: null },
-        { card: "this-device", emphasis: "personal" },
+        { card: "cloud", emphasis: "personal" },
     ]);
     // No “Tap to Turn On” hint is rendered anywhere.
     expect(JSON.stringify(renderer.toJSON())).not.toContain("Tap to Turn On");

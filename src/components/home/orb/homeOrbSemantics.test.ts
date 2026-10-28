@@ -3,6 +3,7 @@ import {
     capHomeOrbMarks,
     isCloudStationLive,
     resolveHomeOrbs,
+    resolvePoolFocusCard,
 } from "@/src/components/home/orb/homeOrbSemantics";
 
 const off = { live: false, publicConnected: 0, personalConnected: 0 };
@@ -109,6 +110,57 @@ describe("resolveHomeOrbs", () => {
         });
         expect(centre.connected).toBe(0);
         expect(centre.marks).toEqual({ public: 0, personal: 0 });
+    });
+});
+
+describe("personal-pool orb focus", () => {
+    const live = (personalConnected: number) => ({
+        live: true,
+        publicConnected: 1,
+        personalConnected,
+    });
+
+    test("focuses the station with the most personal peers", () => {
+        const orbs = resolveHomeOrbs({ thisDevice: live(2), cloud: live(4) });
+        expect(orbs.find((orb) => orb.slot === "pool")?.focus).toEqual({
+            card: "cloud",
+            emphasis: "personal",
+        });
+        expect(resolvePoolFocusCard(live(3), live(1))).toBe("this-device");
+    });
+
+    test("a tie, including no personal peers, goes to This Device", () => {
+        expect(resolvePoolFocusCard(live(2), live(2))).toBe("this-device");
+        expect(resolvePoolFocusCard(off, off)).toBe("this-device");
+    });
+
+    test("an off station's peers do not count", () => {
+        expect(
+            resolvePoolFocusCard(live(0), {
+                live: false,
+                publicConnected: 0,
+                personalConnected: 9,
+            }),
+        ).toBe("this-device");
+        expect(
+            resolvePoolFocusCard(
+                { live: false, publicConnected: 0, personalConnected: 9 },
+                live(1),
+            ),
+        ).toBe("cloud");
+    });
+
+    test("is re-resolved from the counts at tap time", () => {
+        const before = resolveHomeOrbs({ thisDevice: live(1), cloud: live(0) });
+        const after = resolveHomeOrbs({ thisDevice: live(1), cloud: live(3) });
+        expect(before.at(-1)?.focus?.card).toBe("this-device");
+        expect(after.at(-1)?.focus?.card).toBe("cloud");
+    });
+
+    test("single station: that station; none: decorative", () => {
+        expect(resolvePoolFocusCard(live(0), null)).toBe("this-device");
+        expect(resolvePoolFocusCard(null, live(0))).toBe("cloud");
+        expect(resolvePoolFocusCard(null, null)).toBeNull();
     });
 });
 

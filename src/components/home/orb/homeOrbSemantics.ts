@@ -11,7 +11,9 @@
  *   accessible Cloud station (and This Device holds the centre).
  * - Right small orb: the personal sharing pool. Personal peers are drawn at the
  *   pool AND at the station orb carrying the connection; public peers only at
- *   their station orb.
+ *   their station orb. Tapping it focuses the station card with the most
+ *   personal peers at tap time (This Device vs Cloud; a tie → This Device;
+ *   decision, `resolvePoolFocusCard`).
  *
  * Counts are real live counts; marks are capped per orb, never fabricated.
  */
@@ -135,11 +137,7 @@ export function resolveHomeOrbs(input: HomeOrbInput): readonly HomeOrb[] {
             sum + (station.live ? count(station.personalConnected) : 0),
         0,
     );
-    const poolCard: HomeStationCardId | null = thisDevice
-        ? "this-device"
-        : cloud
-          ? "cloud"
-          : null;
+    const poolCard = resolvePoolFocusCard(thisDevice, cloud);
     orbs.push({
         slot: "pool",
         role: poolCard ? "personal-pool" : null,
@@ -149,6 +147,27 @@ export function resolveHomeOrbs(input: HomeOrbInput): readonly HomeOrb[] {
         focus: poolCard ? { card: poolCard, emphasis: "personal" } : null,
     });
     return orbs;
+}
+
+/**
+ * The card the personal-pool orb focuses: the
+ * station with the most personal peers connected right now — only a live
+ * station counts its peers — with a tie (including none) going to This
+ * Device. Where there is no local station, Cloud; with neither, `null`.
+ * Orbs are resolved on every render from live counts, so the target is the
+ * one at tap time.
+ */
+export function resolvePoolFocusCard(
+    thisDevice: HomeOrbStationInput | null,
+    cloud: HomeOrbStationInput | null,
+): HomeStationCardId | null {
+    if (thisDevice && cloud) {
+        const personal = (station: HomeOrbStationInput) =>
+            station.live ? count(station.personalConnected) : 0;
+        return personal(cloud) > personal(thisDevice) ? "cloud" : "this-device";
+    }
+    if (thisDevice) return "this-device";
+    return cloud ? "cloud" : null;
 }
 
 /**
