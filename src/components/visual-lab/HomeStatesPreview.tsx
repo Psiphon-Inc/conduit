@@ -91,6 +91,9 @@ import {
  * default 22 = 18 Public + 4 Personal; `0` releases restart without a prompt).
  * The orbs use the real `HomeOrbs`/`resolveHomeOrbs` with the fixture
  * counts (Cloud owned: 52 Public + 35 Personal); orb taps focus the cards.
+ * Each connected peer is a connection light at its orbs (clamped to 12 per
+ * orb; `homePeers=3` shows 3): lab stills pin the light clock at the frame
+ * Reduce Motion shows, `play=1` flies them.
  * With Cloud owned, the real `StatsSyncStatusRow` sits under the cards as on
  * Home (fixed fixture time); `homeSync=updated|syncing` (default `updated`).
  */
