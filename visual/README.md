@@ -172,6 +172,38 @@ only when owned, orb tap → card focus/collapse/scroll/PERSONAL emphasis, no
 modal/toggle/“Tap to Turn On”, and 600ms/shine motion. Run it with
 `CONDUIT_EVIDENCE_ROOT=artifacts/conduit-2.6/p3c/web`.
 
+### Conduit 2.6 integrated web acceptance
+
+`verify-p7-acceptance.mjs` sweeps the integrated web app — every real route
+plus the visual-lab states web cannot reach (Android local station, Cloud
+owned, the tall Cloud + Station settings Home) — at 320×640, 390×844,
+1280×800 and 1440×900 in both skins. It records one row per check instead of
+stopping at the first failure: deep link, bottom nav at every width (no
+sidebar), 600 clamp, horizontal overflow, targets ≥ 44, end-of-page
+clearance under the floating nav and pinned Home cards, APCA over the whole
+scroll height (`measureTextApca` with `occluders`/`exclude`/`unclippedOnly`;
+75 body, 45 titles 24px+, 30 disabled via `apcaRequirement`; opaque, no text
+opacity; primary text token `#1A0F30` light / `#F1F8FC` dark), nav labels
+APCA, keyboard Tab order and visible 2px accent focus ring, focus not hidden
+under the nav, hover paint and the OAT tooltip, Escape on dismissible vs
+nondismissible modals with focus restore and trap, toast clearance, Reduce
+Motion, resize and tab/back/forward/reload/deep-link history.
+
+```sh
+CONDUIT_WEB_URL=http://localhost:8117 node visual/verify-p7-acceptance.mjs
+# also run every other verify-*.mjs standalone as a child process (exit
+# codes recorded); hosted-auth runs in full against a --no-dev server:
+node visual/verify-p7-acceptance.mjs --verifiers --auth-url=http://localhost:8118
+# subsets: --only=home,settings  --sections=screens,hover,motion,modals,resize,history
+```
+
+It writes `acceptance/{report.json,matrix.md,*.png}` (and
+`verifier-logs/`) under `CONDUIT_EVIDENCE_ROOT` (default
+`artifacts/conduit-2.6/p7a/web/`) and exits 1 when any check fails or any
+verifier exits non-zero. Each existing verifier still runs standalone;
+`verify-home.mjs` and `verify-settings.mjs` now also record `apcaMin` (lowest
+Lc per measured state) in their reports.
+
 - Goldens are captured on macOS Chromium at `deviceScaleFactor: 1`. Other
   OS/GPU stacks may rasterize differently; recapture baselines rather than
   comparing across machines.

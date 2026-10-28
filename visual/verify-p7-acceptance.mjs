@@ -1,0 +1,1652 @@
+import { spawnSync } from "node:child_process";
+import { readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright";
+
+import {
+    BASE_URL,
+    PROJECT_ROOT,
+    READY_SELECTOR,
+    ensureDir,
+    labUrl,
+    measureTextApca,
+    packageEvidenceRoot,
+    parseArgs,
+    summarizeApca,
+} from "./lib.mjs";
+
+// Conduit 2.6 integrated web acceptance. One sweep across the
+// integrated web app — every real route plus the visual-lab states that web
+// cannot reach (Android local station, Cloud owned) — at 320/390/1280/1440
+// in both skins, recording one result row per check instead of stopping at
+// the first failure:
+//
+//   load/deep link · bottom nav (every width, no sidebar) · 600 clamp ·
+//   horizontal overflow · touch targets ≥ 44 · scroll clearance (nothing
+//   stays under the floating nav or pinned Home cards at the end of a page)
+//   · APCA (foreground vs composited background over the whole scroll
+//   height; 75 body / 45 titles 24+ / 30 disabled; no text opacity; primary
+//   text token #1A0F30 light, #F1F8FC dark) · keyboard Tab order, visible
+//   2px accent focus ring, focus not hidden under the nav · hover paint and
+//   the OAT tooltip · Escape on dismissible vs nondismissible modals and
+//   focus restore · Reduce Motion · resize · tab/back/forward/reload history.
+//
+// Usage (server: `npx expo start --port 8117`, CONDUIT_WEB_URL to override):
+//   node visual/verify-p7-acceptance.mjs                 sweep only
+//   node visual/verify-p7-acceptance.mjs --verifiers     sweep, then every
+//       other visual/verify-*.mjs as a child process (exit codes recorded);
+//       verify-hosted-auth.web.mjs runs in full against --auth-url (a
+//       `--no-dev` server, default http://localhost:8118) when reachable,
+//       otherwise `--cancellation-only` against CONDUIT_WEB_URL.
+//   --only=<screen,...>   limit the per-screen audits to some screen ids
+//   --sections=<list>     subset of screens,hover,motion,modals,resize,history
+// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p7a/web);
+// the sweep writes acceptance/{report.json,matrix.md,*.png}. Exit 1 when any
+// check fails or any verifier exits non-zero.
+
+const args = parseArgs(process.argv);
+const evidenceRoot = packageEvidenceRoot("p7a");
+const output = ensureDir(join(evidenceRoot, "acceptance"));
+const WIDTHS = [320, 390, 1280, 1440];
+const SKINS = ["current", "classic-dark"];
+const HEIGHT = { 320: 640, 390: 844, 1280: 800, 1440: 900 };
+const PRIMARY_TEXT = {
+    current: "rgb(26, 15, 48)", // #1A0F30
+    "classic-dark": "rgb(241, 248, 252)", // #F1F8FC
+};
+const NAV = '[data-testid="floating-bottom-nav"]';
+const OCCLUDERS = [NAV, '[data-testid="home-cards"]'];
+const INTERACTIVE = [
+    "button",
+    "a[href]",
+    "input:not([type=hidden])",
+    "select",
+    "textarea",
+    '[role="button"]',
+    '[role="link"]',
+    '[role="switch"]',
+    '[role="tab"]',
+    '[role="radio"]',
+    '[role="checkbox"]',
+    '[role="slider"]',
+].join(", ");
+
+/**
+ * Screens. `route` screens are the real web app; `lab` screens render the
+ * same production components against fixtures for states web cannot reach.
+ * `tab` is the bottom-nav tab expected selected; `nav: false` marks flow
+ * routes that hide the nav. `apca` marks the PRD open item 4 Home/Settings
+ * family whose primary text token is asserted.
+ */
+const SCREENS = [
+    {
+        id: "home",
+        route: "/",
+        ready: "home-cards",
+        root: "home-screen",
+        tab: "nav-home",
+        apca: "home",
+    },
+    {
+        id: "home-lab-off",
+        lab: { scenario: "home-states", viewport: "fit" },
+        ready: "home-station-switch",
+        root: "home-lab",
+        apca: "home",
+        note: "Android local station OFF (fixture)",
+    },
+    {
+        id: "home-lab-on-cloud",
+        lab: {
+            scenario: "home-states",
+            viewport: "fit",
+            homeStation: "on",
+            homeCloud: "owned",
+            homeExpanded: "none",
+        },
+        ready: "home-stats-sync",
+        root: "home-lab",
+        apca: "home",
+        note: "local LIVE + Cloud owned, cards collapsed (fixture)",
+    },
+    {
+        id: "home-lab-cloud-settings",
+        lab: {
+            scenario: "home-states",
+            viewport: "fit",
+            homeStation: "on",
+            homeCloud: "owned",
+            homeSettings: "1",
+        },
+        ready: "home-stats-sync",
+        root: "home-lab",
+        apca: "home",
+        note: "tall: Cloud owned + This Device Station settings open (fixture)",
+    },
+    {
+        id: "dashboard",
+        route: "/hosted-dashboard",
+        ready: "dashboard-content",
+        root: "dashboard-content",
+        tab: "nav-dashboard",
+    },
+    {
+        id: "settings",
+        route: "/settings",
+        ready: "settings-title",
+        root: "clamp",
+        tab: "nav-settings",
+        apca: "settings",
+    },
+    {
+        id: "settings-lab-android",
+        lab: {
+            scenario: "settings-states",
+            settingsStation: "on",
+            settingsPeers: "0",
+        },
+        ready: "settings-lab",
+        root: "settings-lab",
+        nav: false,
+        apca: "settings",
+        note: "Android Settings composition incl. This Device (fixture, no nav in lab)",
+    },
+    {
+        id: "appearance",
+        route: "/appearance",
+        ready: "appearance-options",
+        root: "appearance-page",
+        tab: "nav-settings",
+        apca: "settings",
+    },
+    {
+        id: "station-name",
+        route: "/station-name",
+        ready: "station-name-input",
+        root: "station-name-page",
+        tab: "nav-settings",
+        apca: "settings",
+    },
+    {
+        id: "account",
+        route: "/account",
+        ready: "account-signed-out",
+        root: "clamp",
+        tab: "nav-settings",
+        apca: "settings",
+    },
+    {
+        id: "personal-pairing",
+        route: "/personal-pairing",
+        ready: "pairing-page",
+        root: "pairing-page",
+        tab: "nav-settings",
+        apca: "settings",
+    },
+    {
+        id: "quiet-hours-redirect",
+        route: "/quiet-hours",
+        expectPath: "/settings",
+        ready: "settings-title",
+        root: "clamp",
+        tab: "nav-settings",
+        note: "web has no local station: redirects to Settings",
+    },
+    {
+        id: "hosted-setup",
+        route: "/hosted-setup",
+        ready: "hosted-setup-ready",
+        root: "body",
+        nav: false,
+        note: "flow route: nav hidden",
+    },
+];
+
+const rows = [];
+const apcaTable = [];
+const findings = [];
+
+function record(row) {
+    rows.push(row);
+    const mark = row.result === "PASS" ? "ok " : "FAIL";
+    console.log(
+        `${mark} ${row.check} ${row.screen} ${row.width ?? "-"} ${row.skin ?? "-"}${
+            row.result === "PASS" ? "" : ` — ${row.detail}`
+        }`,
+    );
+}
+
+function check(base, name, ok, detail, extra = {}) {
+    record({
+        ...base,
+        check: name,
+        result: ok ? "PASS" : "FAIL",
+        detail: detail ?? "",
+        ...extra,
+    });
+    return ok;
+}
+
+async function newContext(browser, { width, height, skin, reduced = true }) {
+    const context = await browser.newContext({
+        viewport: { width, height: height ?? HEIGHT[width] },
+        reducedMotion: reduced ? "reduce" : "no-preference",
+        serviceWorkers: "block",
+    });
+    await context.addInitScript((value) => {
+        if (!sessionStorage.getItem("p7a-seeded")) {
+            localStorage.setItem("appSkin", value);
+            sessionStorage.setItem("p7a-seeded", "1");
+        }
+    }, skin);
+    // Never contact external stores/sites from a click.
+    await context.route(/^https:\/\/(ryve\.app|play\.google\.com)\//, (route) =>
+        route.fulfill({ status: 200, contentType: "text/html", body: "" }),
+    );
+    return context;
+}
+
+function screenUrl(screen, skin) {
+    if (screen.lab) return labUrl({ chrome: "0", skin, ...screen.lab });
+    return new URL(screen.route, BASE_URL).toString();
+}
+
+async function openScreen(context, screen, skin) {
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(screenUrl(screen, skin));
+    if (screen.lab) await page.waitForSelector(READY_SELECTOR);
+    await page
+        .locator(`[data-testid="${screen.ready}"]:visible`)
+        .first()
+        .waitFor({ timeout: 120000 });
+    await page.waitForTimeout(400);
+    return { page, errors };
+}
+
+/**
+ * Tags the screen's root (`data-p7-root`) and its scroll owner
+ * (`data-p7-scroll`) on the visible instance of the ready element; retained
+ * stack screens stay hidden and are ignored.
+ */
+async function tagScreen(page, screen) {
+    return page.evaluate(
+        ({ ready, root }) => {
+            for (const node of document.querySelectorAll(
+                "[data-p7-root], [data-p7-scroll], [data-p7-clamp]",
+            )) {
+                delete node.dataset.p7Root;
+                delete node.dataset.p7Scroll;
+                delete node.dataset.p7Clamp;
+            }
+            const anchor = [
+                ...document.querySelectorAll(`[data-testid="${ready}"]`),
+            ].find((node) => node.checkVisibility());
+            if (!anchor) return { ok: false };
+            let clamp = null;
+            let scroll = null;
+            for (let node = anchor; node; node = node.parentElement) {
+                const style = getComputedStyle(node);
+                if (!clamp && style.maxWidth === "600px") clamp = node;
+                if (
+                    !scroll &&
+                    ["auto", "scroll"].includes(style.overflowY) &&
+                    node.scrollHeight > node.clientHeight + 1
+                )
+                    scroll = node;
+            }
+            let rootNode;
+            if (root === "body") rootNode = document.body;
+            else if (root === "clamp") rootNode = clamp ?? anchor;
+            else
+                rootNode = [
+                    ...document.querySelectorAll(`[data-testid="${root}"]`),
+                ].find((node) => node.checkVisibility());
+            if (rootNode) rootNode.dataset.p7Root = "1";
+            if (scroll) scroll.dataset.p7Scroll = "1";
+            if (clamp) clamp.dataset.p7Clamp = "1";
+            const box = clamp?.getBoundingClientRect();
+            return {
+                ok: Boolean(rootNode),
+                clamp: box ? { x: box.x, width: box.width } : null,
+                scrollable: Boolean(scroll),
+            };
+        },
+        { ready: screen.ready, root: screen.root },
+    );
+}
+
+async function navBox(page) {
+    const nav = page.locator(`${NAV}:visible`).first();
+    return (await nav.count()) ? nav.boundingBox() : null;
+}
+
+async function scrollTo(page, position) {
+    return page.evaluate((target) => {
+        const node = document.querySelector("[data-p7-scroll]");
+        if (!node) return { top: 0, max: 0 };
+        const max = node.scrollHeight - node.clientHeight;
+        node.scrollTop = target === "end" ? max : Math.min(max, target);
+        return { top: node.scrollTop, max, client: node.clientHeight };
+    }, position);
+}
+
+/** Interactive targets under the root and the nav; hidden native inputs measure their label. */
+async function measureTargets(page) {
+    return page.evaluate(
+        ({ selector, nav }) => {
+            const scope = [
+                document.querySelector("[data-p7-root]"),
+                document.querySelector(nav),
+            ].filter(Boolean);
+            const seen = new Set();
+            const out = [];
+            for (const root of scope)
+                for (const element of root.querySelectorAll(selector)) {
+                    if (seen.has(element) || !element.checkVisibility())
+                        continue;
+                    seen.add(element);
+                    if (element.closest('[aria-hidden="true"]')) continue;
+                    const style = getComputedStyle(element);
+                    let target = element;
+                    // A visually hidden radio/checkbox and its label share
+                    // the pointer target: use whichever is larger (web
+                    // segmented inputs extend beyond their visual label).
+                    const label =
+                        element.tagName === "INPUT" &&
+                        Number(style.opacity) === 0 &&
+                        element.closest("label");
+                    if (label) {
+                        const own = element.getBoundingClientRect();
+                        const outer = label.getBoundingClientRect();
+                        if (
+                            Math.min(outer.width, outer.height) >
+                            Math.min(own.width, own.height)
+                        )
+                            target = label;
+                    }
+                    const rect = target.getBoundingClientRect();
+                    if (rect.width === 0 && rect.height === 0) continue;
+                    const inline =
+                        getComputedStyle(target).display === "inline";
+                    out.push({
+                        id:
+                            element.dataset.testid ??
+                            element.getAttribute("aria-label") ??
+                            element.textContent.trim().slice(0, 30),
+                        role: element.getAttribute("role") ?? element.tagName,
+                        width: Math.round(rect.width * 10) / 10,
+                        height: Math.round(rect.height * 10) / 10,
+                        inline,
+                        disabled:
+                            element.getAttribute("aria-disabled") === "true" ||
+                            element.disabled === true,
+                    });
+                }
+            return out;
+        },
+        { selector: INTERACTIVE, nav: NAV },
+    );
+}
+
+/**
+ * At the end of the scroll range, content that intersects the floating nav
+ * or the pinned Home cards (or lies below the viewport) can never be seen.
+ */
+async function hiddenAtEnd(page) {
+    return page.evaluate(
+        ({ selector, occluders }) => {
+            const scroll =
+                document.querySelector("[data-p7-scroll]") ??
+                document.querySelector("[data-p7-root]");
+            if (!scroll) return [];
+            const overlays = occluders
+                .flatMap((sel) => [...document.querySelectorAll(sel)])
+                .filter(
+                    (node) => node.checkVisibility() && !scroll.contains(node),
+                )
+                .map((node) => ({ node, box: node.getBoundingClientRect() }));
+            const hidden = [];
+            for (const element of scroll.querySelectorAll(
+                `[dir="auto"], ${selector}`,
+            )) {
+                if (!element.checkVisibility({ visibilityProperty: true }))
+                    continue;
+                if (element.matches('[dir="auto"]')) {
+                    const own = [...element.childNodes]
+                        .filter((node) => node.nodeType === Node.TEXT_NODE)
+                        .map((node) => node.textContent)
+                        .join("")
+                        .trim();
+                    if (!own) continue;
+                }
+                const rect = element.getBoundingClientRect();
+                if (rect.width < 1 || rect.height < 1) continue;
+                const label =
+                    element.dataset.testid ??
+                    element.textContent.trim().slice(0, 40);
+                if (rect.top >= window.innerHeight - 0.5) {
+                    hidden.push({ label, under: "below viewport" });
+                    continue;
+                }
+                for (const { node, box } of overlays) {
+                    if (node.contains(element)) continue;
+                    if (
+                        rect.bottom > box.top + 0.5 &&
+                        rect.top < box.bottom - 0.5 &&
+                        rect.right > box.left + 0.5 &&
+                        rect.left < box.right - 0.5
+                    ) {
+                        hidden.push({
+                            label,
+                            under: node.dataset.testid,
+                            bottom: Math.round(rect.bottom),
+                            overlayTop: Math.round(box.top),
+                        });
+                        break;
+                    }
+                }
+            }
+            return hidden;
+        },
+        { selector: INTERACTIVE, occluders: OCCLUDERS },
+    );
+}
+
+/** APCA over the whole scroll height of the root; lowest Lc per text kept. */
+async function apcaSweep(page) {
+    const byText = new Map();
+    const positions = [];
+    const first = await scrollTo(page, 0);
+    for (
+        let top = 0;
+        top <= first.max;
+        top += Math.max(80, Math.floor((first.client ?? 600) * 0.6))
+    )
+        positions.push(top);
+    if (first.max > 0 && positions.at(-1) !== first.max)
+        positions.push(first.max);
+    if (positions.length === 0) positions.push(0);
+    for (const top of positions) {
+        await scrollTo(page, top);
+        await page.waitForTimeout(80);
+        const entries = await measureTextApca(page, "[data-p7-root]", {
+            occluders: OCCLUDERS,
+            exclude: [NAV],
+            unclippedOnly: true,
+        });
+        for (const entry of entries) {
+            const key = `${entry.text}|${entry.fontSize}`;
+            const prior = byText.get(key);
+            if (!prior || entry.lc < prior.lc) byText.set(key, entry);
+        }
+    }
+    await scrollTo(page, 0);
+    return [...byText.values()];
+}
+
+async function focusInfo(page) {
+    return page.evaluate((nav) => {
+        const element = document.activeElement;
+        if (!element || element === document.body) return null;
+        const ring = (node, own) => {
+            const style = getComputedStyle(node);
+            const width = Number.parseFloat(style.outlineWidth);
+            if (style.outlineStyle !== "none" && style.outlineStyle !== "auto")
+                if (width >= 2) return "accent";
+            // Text fields paint their 2px accent ring on the field card
+            // border (StationNamePage), not as an outline.
+            if (
+                !own &&
+                Number.parseFloat(style.borderTopWidth) >= 2 &&
+                style.borderTopStyle === "solid" &&
+                !/rgba\(.*, 0\)$/.test(style.borderTopColor)
+            )
+                return "accent";
+            if (own && style.outlineStyle === "auto") return "browser-default";
+            return own && style.boxShadow !== "none" ? "shadow" : "none";
+        };
+        let indicator = ring(element, true);
+        // Composite controls (segmented radios, text fields) paint the
+        // ring on an ancestor with :focus-within or focus state.
+        for (
+            let node = element.parentElement, depth = 0;
+            node && depth < 3 && indicator !== "accent";
+            node = node.parentElement, depth++
+        )
+            if (ring(node, false) === "accent") indicator = "accent";
+        const rect = element.getBoundingClientRect();
+        const navNode = document.querySelector(nav);
+        const navRect = navNode?.checkVisibility()
+            ? navNode.getBoundingClientRect()
+            : null;
+        const inNav = Boolean(navNode?.contains(element));
+        const inDialog = Boolean(
+            element.closest('[aria-modal="true"], [role="dialog"]'),
+        );
+        // Document position: viewport top plus the scroll owner's offset,
+        // so Tab-driven scrolling does not distort reading order.
+        let offset = 0;
+        for (let node = element.parentElement; node; node = node.parentElement)
+            offset += node.scrollTop;
+        const label =
+            element.getAttribute("aria-label") ?? element.textContent ?? "";
+        const obscuredPx =
+            navRect && !inNav && !inDialog
+                ? Math.max(
+                      0,
+                      Math.min(rect.bottom, navRect.bottom) -
+                          Math.max(rect.top, navRect.top),
+                  )
+                : 0;
+        return {
+            id:
+                element.dataset.testid ??
+                element.getAttribute("aria-label") ??
+                element.tagName,
+            indicator,
+            inNav,
+            inDialog,
+            rect: {
+                top: Math.round(rect.top),
+                bottom: Math.round(rect.bottom),
+                left: Math.round(rect.left),
+            },
+            docTop: Math.round(rect.top + offset),
+            height: Math.round(rect.height),
+            inScroll: Boolean(element.closest("[data-p7-scroll]")),
+            // Close/dismiss controls conventionally come last in their card.
+            closeControl: /^(dismiss|close)\b/i.test(label.trim()),
+            obscured:
+                rect.height > 0
+                    ? Math.round(
+                          (Math.min(obscuredPx, rect.height) / rect.height) *
+                              100,
+                      )
+                    : 0,
+            inViewport: rect.bottom > 0 && rect.top < window.innerHeight,
+            underNav:
+                !inNav &&
+                !inDialog &&
+                navRect != null &&
+                rect.bottom > navRect.top + 0.5 &&
+                rect.top < navRect.bottom &&
+                rect.right > navRect.left &&
+                rect.left < navRect.right,
+        };
+    }, NAV);
+}
+
+/** Tab through the page once; returns the focus sequence. */
+async function tabCycle(page, limit = 60) {
+    await page.evaluate(() => {
+        document.activeElement?.blur?.();
+        window.scrollTo(0, 0);
+    });
+    await page.mouse.click(1, 1).catch(() => {});
+    const sequence = [];
+    for (let i = 0; i < limit; i++) {
+        await page.keyboard.press("Tab");
+        const info = await focusInfo(page);
+        if (!info) {
+            if (sequence.length) break;
+            continue;
+        }
+        if (sequence.length && info.id === sequence[0].id) break;
+        sequence.push(info);
+    }
+    return sequence;
+}
+
+async function audit(browser, screen, width, skin) {
+    const tag = `${screen.id}-${width}-${skin}`;
+    const base = {
+        screen: screen.id,
+        width,
+        skin,
+        input: "pointer",
+        evidence: `acceptance/${tag}-top.png`,
+    };
+    const context = await newContext(browser, { width, skin });
+    try {
+        const { page, errors } = await openScreen(context, screen, skin);
+        const path = new URL(page.url()).pathname;
+        if (!screen.lab)
+            check(
+                { ...base, input: "deep link" },
+                "load",
+                path === (screen.expectPath ?? screen.route),
+                `landed on ${path}`,
+            );
+        const tagged = await tagScreen(page, screen);
+        check(base, "root", tagged.ok, "screen root not found");
+
+        // Bottom nav: present at every width, centred, 8 above the bottom,
+        // hugging pill (never a sidebar); hidden on flow routes.
+        const nav = await navBox(page);
+        const viewportHeight = page.viewportSize().height;
+        if (screen.nav === false) {
+            if (!screen.lab)
+                check(base, "nav hidden on flow route", !nav, "nav visible");
+        } else {
+            check(
+                base,
+                "bottom nav (no sidebar)",
+                nav != null &&
+                    Math.abs(nav.x + nav.width / 2 - width / 2) <= 1 &&
+                    nav.width <= 360 &&
+                    // The lab stage sits 1px below the page top.
+                    Math.abs(viewportHeight - nav.y - nav.height - 8) <=
+                        (screen.lab ? 1.5 : 0.5),
+                nav
+                    ? `nav ${Math.round(nav.x)},${Math.round(nav.y)} ${Math.round(nav.width)}×${Math.round(nav.height)}`
+                    : "nav missing",
+            );
+            if (screen.tab)
+                check(
+                    base,
+                    "selected tab",
+                    (await page
+                        .locator(
+                            `[data-testid="${screen.tab}"][aria-selected="true"]:visible`,
+                        )
+                        .count()) === 1,
+                    `${screen.tab} not selected`,
+                );
+        }
+
+        // 600 clamp, centred; no horizontal overflow.
+        if (screen.root !== "body") {
+            const clamp = tagged.clamp;
+            const expected = Math.min(width, 600);
+            check(
+                base,
+                "600 clamp",
+                clamp != null &&
+                    Math.abs(clamp.width - expected) <= 1 &&
+                    Math.abs(clamp.x + clamp.width / 2 - width / 2) <= 1,
+                clamp
+                    ? `clamp ${clamp.width} at ${clamp.x}`
+                    : "no 600 max-width ancestor",
+            );
+        }
+        const overflow = await page.evaluate(() => ({
+            scroll: document.documentElement.scrollWidth,
+            inner: window.innerWidth,
+        }));
+        check(
+            base,
+            "no horizontal overflow",
+            overflow.scroll <= overflow.inner + 1,
+            `scrollWidth ${overflow.scroll} > ${overflow.inner}`,
+        );
+
+        // Touch targets.
+        const targets = await measureTargets(page);
+        const small = targets.filter(
+            (target) =>
+                !target.inline && (target.width < 44 || target.height < 44),
+        );
+        check(
+            { ...base, input: "touch geometry" },
+            "targets ≥ 44",
+            small.length === 0,
+            small.map((t) => `${t.id} ${t.width}×${t.height}`).join("; "),
+            {
+                minTarget: targets.length
+                    ? Math.min(
+                          ...targets.map((t) => Math.min(t.width, t.height)),
+                      )
+                    : null,
+            },
+        );
+
+        await page.screenshot({ path: join(output, `${tag}-top.png`) });
+
+        // APCA over the full scroll height.
+        const entries = await apcaSweep(page);
+        const summary = summarizeApca(entries);
+        const failures = entries.filter(
+            (entry) =>
+                entry.lc < entry.required ||
+                entry.alpha !== 1 ||
+                entry.opacity <= 0.999,
+        );
+        apcaTable.push({
+            screen: screen.id,
+            width,
+            skin,
+            ...summary,
+            failures: failures.length,
+        });
+        check(
+            { ...base, input: "visual" },
+            "APCA (75/45/30, opaque, no text opacity)",
+            entries.length > 0 && failures.length === 0,
+            entries.length === 0
+                ? "no text measured"
+                : failures
+                      .map(
+                          (f) =>
+                              `“${f.text}” Lc ${f.lc}<${f.required} ${f.color} on ${f.background}${f.opacity <= 0.999 ? ` opacity ${f.opacity}` : ""}${f.alpha !== 1 ? ` alpha ${f.alpha}` : ""}`,
+                      )
+                      .join("; "),
+            {
+                minLc: summary.body?.lc ?? null,
+                minTitleLc: summary.title?.lc ?? null,
+                minDisabledLc: summary.disabled?.lc ?? null,
+            },
+        );
+        if (nav) {
+            // Nav labels over whatever content sits beneath the glass at
+            // the top of the page (the selected label on its pill).
+            const navEntries = await measureTextApca(page, NAV);
+            const navSummary = summarizeApca(navEntries);
+            const navFailures = navEntries.filter(
+                (entry) => entry.lc < entry.required,
+            );
+            apcaTable.push({
+                screen: `${screen.id} › nav`,
+                width,
+                skin,
+                ...navSummary,
+                failures: navFailures.length,
+            });
+            check(
+                { ...base, input: "visual" },
+                "nav labels APCA",
+                navEntries.length > 0 && navFailures.length === 0,
+                navFailures
+                    .map(
+                        (f) =>
+                            `“${f.text}” Lc ${f.lc}<${f.required} ${f.color} on ${f.background}`,
+                    )
+                    .join("; "),
+                { minLc: navSummary.body?.lc ?? null },
+            );
+        }
+        if (screen.apca) {
+            // Primary text token: the largest text (title) uses the skin's
+            // own opaque primary token, not opacity over another colour.
+            const title = entries
+                .filter((entry) => !entry.disabled)
+                .sort((a, b) => b.fontSize - a.fontSize)[0];
+            check(
+                { ...base, input: "visual" },
+                "primary text token",
+                title?.color === PRIMARY_TEXT[skin],
+                `title “${title?.text}” ${title?.color} (expected ${PRIMARY_TEXT[skin]})`,
+            );
+        }
+
+        // Scroll clearance at the end of the page.
+        await scrollTo(page, "end");
+        await page.waitForTimeout(150);
+        const hidden = await hiddenAtEnd(page);
+        check(
+            { ...base, input: "scroll", evidence: `acceptance/${tag}-end.png` },
+            "end-of-page clearance",
+            hidden.length === 0,
+            hidden
+                .map(
+                    (h) =>
+                        `${h.label} under ${h.under}${h.bottom ? ` (bottom ${h.bottom} > ${h.overlayTop})` : ""}`,
+                )
+                .join("; "),
+        );
+        await page.screenshot({ path: join(output, `${tag}-end.png`) });
+        await scrollTo(page, 0);
+
+        // Keyboard: Tab order, visible accent focus ring, focus not hidden.
+        const sequence = await tabCycle(page);
+        const kb = { ...base, input: "keyboard" };
+        const noRing = sequence.filter((step) => step.indicator !== "accent");
+        check(
+            kb,
+            "visible 2px accent focus ring",
+            sequence.length > 0 && noRing.length === 0,
+            sequence.length === 0
+                ? "nothing focusable"
+                : noRing.map((s) => `${s.id} (${s.indicator})`).join("; "),
+        );
+        const obscured = sequence.filter(
+            (step) => step.underNav || !step.inViewport,
+        );
+        check(
+            kb,
+            "focused element not hidden",
+            obscured.length === 0,
+            obscured
+                .map(
+                    (s) =>
+                        `${s.id} ${s.underNav ? `${s.obscured}% under nav` : "offscreen"}`,
+                )
+                .join("; "),
+        );
+        if (screen.nav !== false) {
+            // Content first, then the nav in visual order, ending with OAT.
+            const firstNav = sequence.findIndex((step) => step.inNav);
+            const navIds = sequence
+                .filter((step) => step.inNav)
+                .map((s) => s.id);
+            const contentAfterNav =
+                firstNav >= 0 && sequence.slice(firstNav).some((s) => !s.inNav);
+            check(
+                kb,
+                "Tab order (content → Home/Dashboard/Settings → OAT)",
+                !contentAfterNav &&
+                    navIds.join(",") ===
+                        "nav-home,nav-dashboard,nav-settings,nav-ryve",
+                `sequence ${sequence.map((s) => s.id).join(" → ")}`,
+            );
+        }
+        const contentSteps = sequence.filter(
+            (step) => !step.inNav && !step.closeControl,
+        );
+        const backwards = [];
+        // A step goes backwards when the next control lies entirely above
+        // the previous one in the same layer (both in the scroll content, or
+        // both pinned); side-by-side controls (orbs, header) may go either way.
+        for (let i = 1; i < contentSteps.length; i++)
+            if (
+                contentSteps[i].inScroll === contentSteps[i - 1].inScroll &&
+                contentSteps[i].docTop + contentSteps[i].height <=
+                    contentSteps[i - 1].docTop
+            )
+                backwards.push(
+                    `${contentSteps[i - 1].id} → ${contentSteps[i].id}`,
+                );
+        check(
+            kb,
+            "content Tab order follows reading order",
+            backwards.length === 0,
+            backwards.join("; "),
+        );
+        check(
+            { ...base, input: "console" },
+            "no page errors",
+            errors.length === 0,
+            errors.join("; ").slice(0, 300),
+        );
+    } catch (error) {
+        check(base, "audit run", false, error.message.split("\n")[0]);
+    } finally {
+        await context.close();
+    }
+}
+
+/** Hover paint on pointer devices: a hovered control repaints. */
+async function auditHover(browser, skin) {
+    const width = 1280;
+    const targets = [
+        [
+            "/settings",
+            "settings-title",
+            ["settings-station-name", "settings-rewards", "nav-dashboard"],
+        ],
+        [
+            "/",
+            "home-cards",
+            ["hosted-cta", "dismiss-hosted-promotion", "nav-settings"],
+        ],
+        [
+            "/appearance",
+            "appearance-options",
+            ["appearance-back", "appearance-classic-dark"],
+        ],
+        ["/account", "account-signed-out", ["account-back", "account-signin"]],
+        ["/hosted-dashboard", "dashboard-content", ["dash-set-up-cloud"]],
+    ];
+    const context = await newContext(browser, { width, skin });
+    try {
+        const page = await context.newPage();
+        for (const [route, ready, ids] of targets) {
+            await page.goto(new URL(route, BASE_URL).toString());
+            await page
+                .locator(`[data-testid="${ready}"]:visible`)
+                .first()
+                .waitFor({ timeout: 120000 });
+            await page.waitForTimeout(300);
+            for (const id of ids) {
+                const locator = page
+                    .locator(`[data-testid="${id}"]:visible`)
+                    .first();
+                const base = {
+                    screen: route,
+                    width,
+                    skin,
+                    input: "pointer hover",
+                };
+                if (!(await locator.count())) {
+                    check(base, `hover ${id}`, false, "not rendered");
+                    continue;
+                }
+                await page.mouse.move(1, 1);
+                await page.waitForTimeout(150);
+                const box = await locator.boundingBox();
+                const clip = {
+                    x: Math.max(0, box.x),
+                    y: Math.max(0, box.y),
+                    width: box.width,
+                    height: box.height,
+                };
+                const before = await page.screenshot({ clip });
+                await locator.hover();
+                await page.waitForTimeout(150);
+                const after = await page.screenshot({ clip });
+                const cursor = await locator.evaluate(
+                    (element) => getComputedStyle(element).cursor,
+                );
+                check(
+                    base,
+                    `hover paint ${id}`,
+                    !before.equals(after),
+                    "no visible hover change",
+                    { cursor },
+                );
+            }
+        }
+        // OAT tooltip: not before ~500 ms, then role=tooltip described-by.
+        await page.goto(new URL("/settings", BASE_URL).toString());
+        const oat = page.locator('[data-testid="nav-ryve"]:visible').first();
+        await oat.waitFor({ timeout: 120000 });
+        await page.mouse.move(1, 1);
+        await oat.hover();
+        await page.waitForTimeout(250);
+        const early = await page.getByRole("tooltip").count();
+        await page.waitForTimeout(600);
+        const tooltip = page.getByRole("tooltip");
+        const late = await tooltip.count();
+        const described =
+            late > 0 &&
+            (await oat.getAttribute("aria-describedby")) ===
+                (await tooltip.getAttribute("id"));
+        check(
+            { screen: "nav", width, skin, input: "pointer hover" },
+            "OAT tooltip after 500 ms",
+            early === 0 && late === 1 && described,
+            `at 250 ms ${early}, at 850 ms ${late}, described-by ${described}`,
+        );
+    } finally {
+        await context.close();
+    }
+}
+
+/** Modals: Escape closes dismissible panels (focus restored), never nondismissible ones. */
+async function auditModals(browser, width, skin) {
+    const kb = { width, skin, input: "keyboard" };
+    const context = await newContext(browser, { width, skin });
+    try {
+        const page = await context.newPage();
+        // Settings › Rewards → Get Ryve panel (dismissible info).
+        for (const [route, ready, source] of [
+            ["/settings", "settings-title", "settings-rewards"],
+            ["/", "home-cards", "nav-ryve"],
+        ]) {
+            const base = { ...kb, screen: `${route} Ryve panel` };
+            await page.goto(new URL(route, BASE_URL).toString());
+            await page
+                .locator(`[data-testid="${ready}"]:visible`)
+                .first()
+                .waitFor({ timeout: 120000 });
+            const trigger = page
+                .locator(`[data-testid="${source}"]:visible`)
+                .first();
+            await trigger.focus();
+            await page.keyboard.press("Enter");
+            const panel = page.getByTestId("ryve-get");
+            await panel.waitFor();
+            await page.waitForTimeout(400);
+            // Focus is trapped inside the panel.
+            let escaped = null;
+            for (let i = 0; i < 8; i++) {
+                await page.keyboard.press("Tab");
+                const info = await focusInfo(page);
+                if (!info?.inDialog) {
+                    escaped = info?.id ?? "body";
+                    break;
+                }
+            }
+            check(
+                base,
+                "focus trapped in modal",
+                escaped == null,
+                `focus left to ${escaped}`,
+            );
+            const entries = await measureTextApca(
+                page,
+                '[data-testid="ryve-get"]',
+            );
+            const summary = summarizeApca(entries);
+            apcaTable.push({
+                screen: `${route} Ryve panel`,
+                width,
+                skin,
+                ...summary,
+                failures: entries.filter((e) => e.lc < e.required).length,
+            });
+            check(
+                { ...base, input: "visual" },
+                "APCA (75/45/30, opaque, no text opacity)",
+                entries.length > 0 &&
+                    entries.every(
+                        (e) =>
+                            e.lc >= e.required &&
+                            e.alpha === 1 &&
+                            e.opacity > 0.999,
+                    ),
+                entries
+                    .filter((e) => e.lc < e.required)
+                    .map((e) => `“${e.text}” ${e.lc}`)
+                    .join("; "),
+                {
+                    minLc: summary.body?.lc ?? null,
+                    minTitleLc: summary.title?.lc ?? null,
+                },
+            );
+            await page.screenshot({
+                path: join(
+                    output,
+                    `modal-ryve-${route === "/" ? "home" : "settings"}-${width}-${skin}.png`,
+                ),
+            });
+            await page.keyboard.press("Escape");
+            let closed = true;
+            try {
+                await panel.waitFor({ state: "detached", timeout: 3000 });
+            } catch {
+                closed = false;
+            }
+            check(
+                base,
+                "Escape closes dismissible modal",
+                closed,
+                "still open",
+            );
+            await page.waitForTimeout(150);
+            const focused = await page.evaluate(
+                () => document.activeElement?.dataset?.testid ?? null,
+            );
+            check(
+                base,
+                "focus restored to source",
+                focused === source,
+                `focus on ${focused}`,
+            );
+        }
+
+        // Nondismissible restart consent (Home lab, peers connected).
+        {
+            const base = { ...kb, screen: "home-lab restart consent" };
+            await page.goto(
+                labUrl({
+                    scenario: "home-states",
+                    viewport: "fit",
+                    chrome: "0",
+                    skin,
+                    homeStation: "on",
+                    homeSettings: "1",
+                }),
+            );
+            await page.waitForSelector(READY_SELECTOR);
+            const track = page.getByTestId("home-public-peers-track");
+            // Centre the slider so the drag never starts under the nav.
+            await track.evaluate((element) =>
+                element.scrollIntoView({ block: "center" }),
+            );
+            await page.waitForTimeout(200);
+            const box = await track.boundingBox();
+            const y = box.y + box.height / 2;
+            await page.mouse.move(box.x + box.width - 10, y);
+            await page.mouse.down();
+            for (let step = 1; step <= 8; step++)
+                await page.mouse.move(box.x + box.width - 10 - step * 15, y);
+            await page.mouse.up();
+            const confirm = page.getByTestId("runtime-settings-confirm");
+            await confirm.waitFor();
+            await page.waitForTimeout(400);
+            await page.keyboard.press("Escape");
+            await page.waitForTimeout(400);
+            check(
+                base,
+                "Escape ignored by nondismissible modal",
+                await confirm.isVisible(),
+                "closed on Escape",
+            );
+            const entries = await measureTextApca(page, '[role="dialog"]');
+            const summary = summarizeApca(entries);
+            apcaTable.push({
+                screen: "restart consent modal",
+                width,
+                skin,
+                ...summary,
+                failures: entries.filter((e) => e.lc < e.required).length,
+            });
+            await page.screenshot({
+                path: join(
+                    output,
+                    `modal-restart-consent-${width}-${skin}.png`,
+                ),
+            });
+            await page.getByTestId("runtime-settings-cancel").click();
+            let closed = true;
+            try {
+                await confirm.waitFor({ state: "detached", timeout: 3000 });
+            } catch {
+                closed = false;
+            }
+            check(
+                base,
+                "Cancel closes nondismissible modal",
+                closed,
+                "still open",
+            );
+
+            // Toast (lab OAT action): above the nav with 16 clearance, APCA.
+            const toastBase = {
+                ...kb,
+                screen: "home-lab toast",
+                input: "pointer",
+            };
+            await page.getByTestId("nav-ryve").click();
+            const toast = page.getByTestId("toast-message");
+            await toast.waitFor();
+            await page.waitForFunction(
+                () =>
+                    getComputedStyle(
+                        document.querySelector('[data-testid="toast-message"]'),
+                    ).opacity === "1",
+            );
+            const toastBox = await toast.boundingBox();
+            const navNow = await navBox(page);
+            check(
+                toastBase,
+                "toast clears the nav by 16",
+                toastBox != null &&
+                    navNow != null &&
+                    toastBox.y + toastBox.height <= navNow.y - 15.5,
+                `toast bottom ${toastBox ? toastBox.y + toastBox.height : "?"}, nav ${navNow?.y}`,
+            );
+            const toastEntries = await measureTextApca(
+                page,
+                '[data-testid="toast-message"]',
+            );
+            const toastSummary = summarizeApca(toastEntries);
+            apcaTable.push({
+                screen: "toast",
+                width,
+                skin,
+                ...toastSummary,
+                failures: toastEntries.filter((e) => e.lc < e.required).length,
+            });
+            check(
+                { ...toastBase, input: "visual" },
+                "APCA (75/45/30, opaque, no text opacity)",
+                toastEntries.length > 0 &&
+                    toastEntries.every(
+                        (e) =>
+                            e.lc >= e.required &&
+                            e.alpha === 1 &&
+                            e.opacity > 0.999,
+                    ),
+                toastEntries
+                    .filter((e) => e.lc < e.required)
+                    .map((e) => `“${e.text}” ${e.lc}`)
+                    .join("; "),
+                { minLc: toastSummary.body?.lc ?? null },
+            );
+            await page.screenshot({
+                path: join(output, `toast-${width}-${skin}.png`),
+            });
+        }
+
+        // Diagnostics confirm (Settings lab): idle Escape cancels; focus returns.
+        {
+            const base = { ...kb, screen: "settings-lab diagnostics confirm" };
+            await page.goto(
+                labUrl({
+                    scenario: "settings-states",
+                    chrome: "0",
+                    skin,
+                    diagnostics: "sent",
+                }),
+            );
+            await page.waitForSelector(READY_SELECTOR);
+            const row = page.getByTestId("settings-diagnostic");
+            await row.focus();
+            await page.keyboard.press("Enter");
+            const dialog = page.getByTestId("diagnostics-dialog");
+            await dialog.waitFor();
+            await page.waitForTimeout(450);
+            const initial = await page.evaluate(
+                () => document.activeElement?.dataset?.testid,
+            );
+            check(
+                base,
+                "destructive/confirm initial focus Cancel",
+                initial === "diagnostics-cancel",
+                `focus on ${initial}`,
+            );
+            await page.keyboard.press("Escape");
+            let closed = true;
+            try {
+                await dialog.waitFor({ state: "detached", timeout: 3000 });
+            } catch {
+                closed = false;
+            }
+            check(base, "Escape cancels idle confirm", closed, "still open");
+            await page.waitForTimeout(150);
+            const focused = await page.evaluate(
+                () => document.activeElement?.dataset?.testid ?? null,
+            );
+            check(
+                base,
+                "focus restored to source",
+                focused === "settings-diagnostic",
+                `focus on ${focused}`,
+            );
+        }
+    } catch (error) {
+        check(
+            { ...kb, screen: "modals" },
+            "modal run",
+            false,
+            error.message.split("\n")[0],
+        );
+    } finally {
+        await context.close();
+    }
+}
+
+/** Reduce Motion: crossfade without morph; nav selection moves instantly. */
+async function auditMotion(browser, skin) {
+    for (const reduced of [true, false]) {
+        const width = 390;
+        const base = {
+            screen: "settings › Rewards panel",
+            width,
+            skin,
+            input: reduced ? "Reduce Motion" : "motion",
+        };
+        const context = await newContext(browser, { width, skin, reduced });
+        try {
+            const page = await context.newPage();
+            await page.goto(new URL("/settings", BASE_URL).toString());
+            await page
+                .locator('[data-testid="settings-title"]:visible')
+                .first()
+                .waitFor({ timeout: 120000 });
+            await page
+                .locator('[data-testid="settings-rewards"]:visible')
+                .first()
+                .click();
+            const panel = page.getByTestId("ryve-get");
+            await panel.waitFor();
+            await page.waitForTimeout(40);
+            const early = await panel.evaluate(
+                (element) => getComputedStyle(element).transform,
+            );
+            await page.waitForTimeout(500);
+            const late = await panel.evaluate((element) => ({
+                transform: getComputedStyle(element).transform,
+                opacity: Number(getComputedStyle(element).opacity),
+            }));
+            const identity = (value) =>
+                ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(value);
+            check(
+                base,
+                reduced
+                    ? "modal crossfade only (no morph)"
+                    : "modal morphs from source",
+                late.opacity === 1 &&
+                    (reduced
+                        ? identity(early)
+                        : !identity(early) || early !== late.transform),
+                `early ${early}, late ${late.transform} opacity ${late.opacity}`,
+            );
+            await page.keyboard.press("Escape");
+            await panel.waitFor({ state: "detached" });
+            // Nav selection: instant with Reduce Motion, slides otherwise.
+            const selection = page
+                .locator('[data-testid="nav-selection"]:visible')
+                .first();
+            const start = await selection.boundingBox();
+            await page
+                .locator('[data-testid="nav-dashboard"]:visible')
+                .first()
+                .click();
+            await page.waitForTimeout(40);
+            const mid = await selection.boundingBox();
+            await page.waitForTimeout(500);
+            const end = await selection.boundingBox();
+            const moved = Math.abs(end.x - start.x) > 4;
+            const instant = Math.abs(mid.x - end.x) < 1;
+            check(
+                { ...base, screen: "nav selection" },
+                reduced ? "nav selection instant" : "nav selection slides",
+                moved && (reduced ? instant : !instant),
+                `start ${start.x} mid ${mid.x} end ${end.x}`,
+            );
+        } catch (error) {
+            check(base, "motion run", false, error.message.split("\n")[0]);
+        } finally {
+            await context.close();
+        }
+    }
+}
+
+/** Resize across the acceptance widths without layout breakage. */
+async function auditResize(browser, screen, skin) {
+    const context = await newContext(browser, { width: 1440, skin });
+    const base = {
+        screen: screen.id,
+        width: "1440→320→1440",
+        skin,
+        input: "resize",
+    };
+    try {
+        const { page } = await openScreen(context, screen, skin);
+        const problems = [];
+        for (const width of [1280, 390, 320, 1440]) {
+            await page.setViewportSize({ width, height: HEIGHT[width] });
+            await page.waitForTimeout(350);
+            const tagged = await tagScreen(page, screen);
+            const nav = await navBox(page);
+            const overflow = await page.evaluate(
+                () => document.documentElement.scrollWidth - window.innerWidth,
+            );
+            if (overflow > 1)
+                problems.push(`${width}: horizontal overflow ${overflow}`);
+            if (
+                screen.root !== "body" &&
+                (!tagged.clamp ||
+                    Math.abs(tagged.clamp.width - Math.min(width, 600)) > 1)
+            )
+                problems.push(`${width}: clamp ${tagged.clamp?.width}`);
+            if (
+                screen.nav !== false &&
+                (!nav ||
+                    Math.abs(nav.x + nav.width / 2 - width / 2) > 1 ||
+                    Math.round(HEIGHT[width] - nav.y - nav.height) !== 8)
+            )
+                problems.push(
+                    `${width}: nav ${nav ? `${nav.x},${nav.y}` : "missing"}`,
+                );
+            if (
+                !(await page
+                    .locator(`[data-testid="${screen.ready}"]:visible`)
+                    .count())
+            )
+                problems.push(`${width}: ${screen.ready} not visible`);
+            await page.screenshot({
+                path: join(output, `resize-${screen.id}-${width}-${skin}.png`),
+            });
+        }
+        check(
+            base,
+            "resize without breakage",
+            problems.length === 0,
+            problems.join("; "),
+        );
+    } catch (error) {
+        check(base, "resize run", false, error.message.split("\n")[0]);
+    } finally {
+        await context.close();
+    }
+}
+
+/** Tab switches, sub-page push/back/forward, pop-to-root, reload, deep links. */
+async function auditHistory(browser, width) {
+    const skin = "current";
+    const base = { screen: "history", width, skin, input: "history" };
+    const context = await newContext(browser, { width, skin });
+    try {
+        const page = await context.newPage();
+        const go = (path) =>
+            page.waitForURL((url) => url.pathname === path, { timeout: 15000 });
+        const tab = (id) =>
+            page.locator(`[data-testid="${id}"]:visible`).first();
+        await page.goto(new URL("/", BASE_URL).toString());
+        await tab("home-cards").waitFor({ timeout: 120000 });
+        const startLength = await page.evaluate(() => history.length);
+        await tab("nav-settings").click();
+        await go("/settings");
+        await tab("nav-dashboard").click();
+        await go("/hosted-dashboard");
+        await tab("nav-settings").click();
+        await go("/settings");
+        const afterTabs = await page.evaluate(() => history.length);
+        check(
+            base,
+            "tab switches replace history",
+            afterTabs === startLength,
+            `history ${startLength} → ${afterTabs}`,
+        );
+        await tab("skin-picker").click();
+        await go("/appearance");
+        await page.goBack();
+        await go("/settings");
+        await page.goForward();
+        await go("/appearance");
+        check(base, "sub-page back/forward", true);
+        await tab("nav-settings").click();
+        await go("/settings");
+        await tab("settings-title").waitFor();
+        check(base, "active tab on sub-page pops to root", true);
+        await page.reload();
+        await tab("settings-title").waitFor({ timeout: 120000 });
+        check(
+            base,
+            "reload keeps route",
+            new URL(page.url()).pathname === "/settings",
+            page.url(),
+        );
+        // Deep link to a sub-page; its back row falls back to the parent.
+        for (const [route, back, parent] of [
+            ["/station-name", "station-name-back", "/settings"],
+            ["/appearance", "appearance-back", "/settings"],
+            ["/account", "account-back", "/settings"],
+            ["/personal-pairing", "pairing-back", "/settings"],
+        ]) {
+            await page.goto(new URL(route, BASE_URL).toString());
+            await tab(back).waitFor({ timeout: 120000 });
+            await tab(back).click();
+            let ok = true;
+            try {
+                await go(parent);
+            } catch {
+                ok = false;
+            }
+            check(
+                { ...base, input: "deep link" },
+                `deep link ${route} → back row → ${parent}`,
+                ok,
+                page.url(),
+            );
+        }
+        await page.goto(new URL("/quiet-hours", BASE_URL).toString());
+        await tab("settings-title").waitFor({ timeout: 120000 });
+        check(
+            { ...base, input: "deep link" },
+            "/quiet-hours redirects to Settings on web",
+            new URL(page.url()).pathname === "/settings",
+            page.url(),
+        );
+    } catch (error) {
+        check(base, "history run", false, error.message.split("\n")[0]);
+    } finally {
+        await context.close();
+    }
+}
+
+function runVerifiers() {
+    const results = [];
+    const logs = ensureDir(join(evidenceRoot, "verifier-logs"));
+    const authUrl = args["auth-url"] ?? "http://localhost:8118";
+    const authFull =
+        spawnSync(
+            "curl",
+            ["-s", "-o", "/dev/null", "-w", "%{http_code}", authUrl],
+            {
+                encoding: "utf8",
+            },
+        ).stdout === "200";
+    const scripts = readdirSync(join(PROJECT_ROOT, "visual"))
+        .filter((name) => /^verify-.*\.mjs$/.test(name))
+        .filter((name) => name !== "verify-p7-acceptance.mjs")
+        .sort();
+    for (const name of scripts) {
+        const auth = name === "verify-hosted-auth.web.mjs";
+        const argv = [join("visual", name)];
+        const env = { ...process.env, CONDUIT_EVIDENCE_ROOT: evidenceRoot };
+        if (auth && authFull) env.CONDUIT_WEB_URL = authUrl;
+        else if (auth) argv.push("--cancellation-only");
+        const started = Date.now();
+        console.log(
+            `--- ${name}${auth ? (authFull ? ` (full, ${authUrl})` : " (--cancellation-only)") : ""}`,
+        );
+        const run = spawnSync(process.execPath, argv, {
+            cwd: PROJECT_ROOT,
+            env,
+            encoding: "utf8",
+            maxBuffer: 64 * 1024 * 1024,
+        });
+        writeFileSync(
+            join(logs, `${name}.log`),
+            `${run.stdout ?? ""}\n${run.stderr ?? ""}`,
+        );
+        const lastLine = `${run.stdout ?? ""}`.trim().split("\n").at(-1) ?? "";
+        results.push({
+            script: name,
+            mode: auth
+                ? authFull
+                    ? "full (--no-dev)"
+                    : "--cancellation-only"
+                : "standalone",
+            exitCode: run.status,
+            seconds: Math.round((Date.now() - started) / 1000),
+            summary:
+                run.status === 0
+                    ? lastLine.slice(0, 200)
+                    : `${run.stderr ?? ""}`
+                          .trim()
+                          .split("\n")
+                          .slice(0, 4)
+                          .join(" ")
+                          .slice(0, 300),
+        });
+        console.log(`    exit ${run.status} (${results.at(-1).seconds}s)`);
+    }
+    return results;
+}
+
+function markdownMatrix(verifiers) {
+    const lines = [];
+    lines.push(
+        "| Check | Screen | Width | Skin | Input | Result | Min Lc (body/title/disabled) | Evidence | Detail |",
+    );
+    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const row of rows) {
+        const lc =
+            row.minLc != null || row.minTitleLc != null
+                ? `${row.minLc ?? "–"}/${row.minTitleLc ?? "–"}/${row.minDisabledLc ?? "–"}`
+                : "";
+        lines.push(
+            `| ${row.check} | ${row.screen} | ${row.width ?? ""} | ${row.skin ?? ""} | ${row.input} | ${row.result} | ${lc} | ${row.evidence ?? ""} | ${String(
+                row.detail ?? "",
+            )
+                .replaceAll("|", "\\|")
+                .slice(0, 220)} |`,
+        );
+    }
+    lines.push(
+        "",
+        "| Screen | Width | Skin | Samples | Min body Lc | Min title Lc | Min disabled Lc | Margin | Failures |",
+    );
+    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const row of apcaTable)
+        lines.push(
+            `| ${row.screen} | ${row.width} | ${row.skin} | ${row.samples} | ${row.body?.lc ?? "–"} | ${row.title?.lc ?? "–"} | ${row.disabled?.lc ?? "–"} | ${row.margin ?? "–"} | ${row.failures} |`,
+        );
+    if (verifiers.length) {
+        lines.push(
+            "",
+            "| Verifier | Mode | Exit | Seconds |",
+            "| --- | --- | --- | --- |",
+        );
+        for (const v of verifiers)
+            lines.push(
+                `| ${v.script} | ${v.mode} | ${v.exitCode} | ${v.seconds} |`,
+            );
+    }
+    return `${lines.join("\n")}\n`;
+}
+
+const only =
+    typeof args.only === "string" ? new Set(args.only.split(",")) : null;
+const SECTIONS = ["screens", "hover", "motion", "modals", "resize", "history"];
+const sections = new Set(
+    typeof args.sections === "string" ? args.sections.split(",") : SECTIONS,
+);
+const screens = SCREENS.filter((screen) => !only || only.has(screen.id));
+const browser = await chromium.launch();
+let commit = "unknown";
+try {
+    commit = spawnSync("git", ["rev-parse", "HEAD"], {
+        cwd: PROJECT_ROOT,
+        encoding: "utf8",
+    }).stdout.trim();
+    if (sections.has("screens"))
+        for (const screen of screens)
+            for (const width of WIDTHS)
+                for (const skin of SKINS)
+                    await audit(browser, screen, width, skin);
+    for (const skin of SKINS) {
+        if (sections.has("hover")) await auditHover(browser, skin);
+        if (sections.has("motion")) await auditMotion(browser, skin);
+        if (sections.has("modals"))
+            for (const width of WIDTHS) await auditModals(browser, width, skin);
+    }
+    if (sections.has("resize"))
+        for (const screen of screens.filter((s) => !s.lab && !s.expectPath))
+            await auditResize(browser, screen, "classic-dark");
+    if (sections.has("history"))
+        for (const width of WIDTHS) await auditHistory(browser, width);
+} finally {
+    await browser.close();
+}
+
+const verifiers = args.verifiers ? runVerifiers() : [];
+for (const row of rows.filter((r) => r.result !== "PASS"))
+    findings.push(
+        `${row.screen} ${row.width ?? "-"} ${row.skin ?? "-"} ${row.check}: ${row.detail}`,
+    );
+const report = {
+    commit,
+    baseUrl: BASE_URL,
+    generatedAt: new Date().toISOString(),
+    totals: {
+        checks: rows.length,
+        passed: rows.filter((r) => r.result === "PASS").length,
+        failed: rows.filter((r) => r.result !== "PASS").length,
+    },
+    apca: apcaTable,
+    rows,
+    verifiers,
+    findings,
+};
+writeFileSync(
+    join(output, "report.json"),
+    `${JSON.stringify(report, null, 2)}\n`,
+);
+writeFileSync(join(output, "matrix.md"), markdownMatrix(verifiers));
+const failedVerifiers = verifiers.filter((v) => v.exitCode !== 0);
+console.log(
+    `web acceptance at ${commit}: ${report.totals.passed}/${report.totals.checks} checks pass, ${report.totals.failed} fail` +
+        (verifiers.length
+            ? `; verifiers ${verifiers.length - failedVerifiers.length}/${verifiers.length} exit 0`
+            : "") +
+        `. Evidence: ${output}`,
+);
+if (report.totals.failed || failedVerifiers.length) process.exitCode = 1;
