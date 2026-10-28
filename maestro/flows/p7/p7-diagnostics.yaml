@@ -11,10 +11,9 @@
 # both builds; `src/app/(app)/_layout.tsx`), so the build cannot be detected
 # from the UI: whoever passes the variable attests that the build is the
 # mock APK (or that a real upload is approved). On the mock build nothing is uploaded: the mock observes
-# `pending` after 1.2 s by default (`EXPO_PUBLIC_MOCK_FEEDBACK_RESULT` unset),
-# so the toast is “Diagnostic info will be sent automatically”; a build with
-# `succeeded` shows “Diagnostic info sent”. Either passes; the failure toast
-# fails the flow.
+# `pending` after 1.2 s by default (`EXPO_PUBLIC_MOCK_FEEDBACK_RESULT` unset);
+# both that and a `succeeded` build show “Diagnostic is being sent, thanks
+# for helping us improve!”. The failure toast fails the flow.
 #   1. Settings › Send Diagnostic opens the centred confirm (title, body,
 #      Send, Cancel); Android Back while idle cancels it (no toast);
 #   2. reopened, Cancel closes it (no toast);
@@ -105,7 +104,7 @@ tags:
       timeout: 90000
 - extendedWaitUntil:
       visible:
-          text: "Diagnostic info (sent|will be sent automatically)"
+          text: "Diagnostic is being sent, thanks for helping us improve!"
       timeout: 15000
 - assertNotVisible:
       text: "Couldn.t send diagnostic info"

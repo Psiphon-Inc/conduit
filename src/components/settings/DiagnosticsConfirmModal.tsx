@@ -149,8 +149,10 @@ export function DiagnosticsConfirmModal({
 }
 
 /**
- * Result → toast copy and tone. Only a failure offers Try again; failures
- * (and an unsupported platform) use the error tone, never the ✓.
+ * Result → toast copy and tone. Both success results (`sent`, `queued`)
+ * say “Diagnostic is being sent, thanks for helping us improve!”: true whether the upload finished or is still waiting, so the toast
+ * never claims more than was observed. Only a failure offers Try again;
+ * failures (and an unsupported platform) use the error tone, never the ✓.
  */
 export function diagnosticsToast(result: DiagnosticsSendResult): {
     readonly messageKey: string;
@@ -160,13 +162,13 @@ export function diagnosticsToast(result: DiagnosticsSendResult): {
     switch (result) {
         case "sent":
             return {
-                messageKey: "DIAGNOSTICS_SENT_I18N.string",
+                messageKey: "DIAGNOSTICS_BEING_SENT_I18N.string",
                 retry: false,
                 tone: "success",
             };
         case "queued":
             return {
-                messageKey: "DIAGNOSTICS_QUEUED_I18N.string",
+                messageKey: "DIAGNOSTICS_BEING_SENT_I18N.string",
                 retry: false,
                 tone: "success",
             };
@@ -187,7 +189,7 @@ export function diagnosticsToast(result: DiagnosticsSendResult): {
 
 /**
  * Settings › Send Diagnostic: confirm → Loading → toast with the observed
- * result (“Diagnostic info sent” only after FeedbackWorker succeeded);
+ * result (“Diagnostic is being sent, thanks…” once scheduled or uploaded);
  * failure toasts “Couldn’t send diagnostic info” with Try again, which
  * reopens the confirm already sending. One app modal at a time.
  */

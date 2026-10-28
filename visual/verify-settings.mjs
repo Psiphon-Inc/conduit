@@ -500,8 +500,8 @@ try {
             const message = page.getByTestId("toast-message");
             await message.waitFor();
             const expected = {
-                sent: "Diagnostic info sent",
-                queued: "Diagnostic info will be sent automatically",
+                sent: "Diagnostic is being sent, thanks for helping us improve!",
+                queued: "Diagnostic is being sent, thanks for helping us improve!",
                 failed: "Couldn’t send diagnostic info",
             }[outcome];
             await message.getByText(expected, { exact: true }).waitFor();

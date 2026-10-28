@@ -154,9 +154,9 @@ tags:
       timeout: 3000
 - extendedWaitUntil:
       visible:
-          text: "Diagnostic info.*"
+          text: "Diagnostic (info|is being sent).*"
       timeout: 3000
       optional: true
       label: "Watch 3 s for an unexpected diagnostics toast"
 - assertNotVisible:
-      text: "Diagnostic info.*"
+      text: "Diagnostic (info|is being sent).*"

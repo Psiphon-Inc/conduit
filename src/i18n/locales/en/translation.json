@@ -1615,13 +1615,9 @@
         "string": "Send",
         "developer_comment": "Confirm button that sends diagnostic info."
     },
-    "DIAGNOSTICS_SENT_I18N": {
-        "string": "Diagnostic info sent",
-        "developer_comment": "Toast after the diagnostic upload actually completed."
-    },
-    "DIAGNOSTICS_QUEUED_I18N": {
-        "string": "Diagnostic info will be sent automatically",
-        "developer_comment": "Toast when the diagnostic upload is scheduled but has not completed yet (for example while offline)."
+    "DIAGNOSTICS_BEING_SENT_I18N": {
+        "string": "Diagnostic is being sent, thanks for helping us improve!",
+        "developer_comment": "Success toast after the user confirms sending diagnostic info (technical logs) to Psiphon. The upload may still be in progress or waiting for a network, so say it is being sent, not that it has been sent. The second part thanks the user for helping improve the app; keep the friendly tone."
     },
     "DIAGNOSTICS_FAILED_I18N": {
         "string": "Couldn’t send diagnostic info",

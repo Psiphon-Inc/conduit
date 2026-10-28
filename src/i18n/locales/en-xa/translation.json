@@ -1262,11 +1262,8 @@
     "DIAGNOSTICS_SEND_I18N": {
         "string": "Şḗḗƞḓ"
     },
-    "DIAGNOSTICS_SENT_I18N": {
-        "string": "Ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ şḗḗƞŧ"
-    },
-    "DIAGNOSTICS_QUEUED_I18N": {
-        "string": "Ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ ẇīīŀŀ ƀḗḗ şḗḗƞŧ ȧȧŭŭŧǿǿḿȧȧŧīīƈȧȧŀŀẏ"
+    "DIAGNOSTICS_BEING_SENT_I18N": {
+        "string": "Ḓīīȧȧɠƞǿǿşŧīīƈ īīş ƀḗḗīīƞɠ şḗḗƞŧ, ŧħȧȧƞķş ƒǿǿř ħḗḗŀƥīīƞɠ ŭŭş īīḿƥřǿǿṽḗḗ!"
     },
     "DIAGNOSTICS_FAILED_I18N": {
         "string": "Ƈǿǿŭŭŀḓƞ’ŧ şḗḗƞḓ ḓīīȧȧɠƞǿǿşŧīīƈ īīƞƒǿǿ"

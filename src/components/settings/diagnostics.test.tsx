@@ -85,6 +85,9 @@ async function openConfirm(renderer: ReactTestRenderer) {
     await advance(500);
 }
 
+/** User copy (2.6) for both success results, exact text. */
+const BEING_SENT = "Diagnostic is being sent, thanks for helping us improve!";
+
 function deferred<T>() {
     let resolve: (value: T) => void = () => {};
     const promise = new Promise<T>((r) => {
@@ -94,8 +97,8 @@ function deferred<T>() {
 }
 
 test.each([
-    ["sent", "DIAGNOSTICS_SENT_I18N.string", false, "success"],
-    ["queued", "DIAGNOSTICS_QUEUED_I18N.string", false, "success"],
+    ["sent", "DIAGNOSTICS_BEING_SENT_I18N.string", false, "success"],
+    ["queued", "DIAGNOSTICS_BEING_SENT_I18N.string", false, "success"],
     ["failed", "DIAGNOSTICS_FAILED_I18N.string", true, "error"],
     ["unavailable", "DIAGNOSTICS_UNAVAILABLE_I18N.string", false, "error"],
 ] as const)(
@@ -143,7 +146,7 @@ test("Send stays loading until the real result, blocks duplicates, then toasts s
     await act(async () => upload.resolve("sent"));
     await advance(400);
     expect(exists(renderer, "diagnostics-dialog")).toBe(false);
-    expect(texts(renderer)).toContain("Diagnostic info sent");
+    expect(texts(renderer)).toContain(BEING_SENT);
 });
 
 test("loading lasts at least 400ms even for an instant result", async () => {
@@ -155,9 +158,7 @@ test("loading lasts at least 400ms even for an instant result", async () => {
     await advance(50);
     await advance(400);
     expect(exists(renderer, "diagnostics-dialog")).toBe(false);
-    expect(texts(renderer)).toContain(
-        "Diagnostic info will be sent automatically",
-    );
+    expect(texts(renderer)).toContain(BEING_SENT);
 });
 
 test("failure toasts with Try again, which reopens the confirm already sending", async () => {
@@ -181,7 +182,7 @@ test("failure toasts with Try again, which reopens the confirm already sending",
     expect(send).toHaveBeenCalledTimes(2);
     await advance(DIAGNOSTICS_MINIMUM_PENDING_MS);
     await advance(400);
-    expect(texts(renderer)).toContain("Diagnostic info sent");
+    expect(texts(renderer)).toContain(BEING_SENT);
 });
 
 test("the result toast waits for the close morph, so an immediate Try again opens", async () => {
@@ -226,6 +227,6 @@ test("a retry requested while a confirm is still open runs once it is dismissed"
     expect(send).toHaveBeenCalledTimes(1);
     await advance(DIAGNOSTICS_MINIMUM_PENDING_MS);
     await advance(400);
-    expect(texts(renderer)).toContain("Diagnostic info sent");
+    expect(texts(renderer)).toContain(BEING_SENT);
     expect(exists(renderer, "toast-success-glyph")).toBe(true);
 });
