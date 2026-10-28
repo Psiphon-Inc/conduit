@@ -27,7 +27,6 @@ import {
     type HomeOrbSlot,
 } from "@/src/components/home/orb/homeOrbSemantics";
 import { clampLights } from "@/src/components/orb-scene/orbUtils";
-import { visualTestLightElapsedMs } from "@/src/components/orb-scene/visualTestControl";
 
 /** 2.5's lane mid point: lights pass through the orb centre. */
 const HOME_ORB_LIGHT_MID_POINT: ConnectionLightPoint = { x: 0, y: 0 };
@@ -54,10 +53,11 @@ export const HOME_ORB_LIGHT_SPAWN_SCALE: Readonly<Record<HomeOrbSlot, number>> =
 const HOME_ORB_LIGHT_SCENE_WIDTH = 360;
 
 /**
- * The frozen light clock (visual lab `frozen`, unit tests): the middle of
- * the 2.5 scrub window, as 2.5's `lights-multiple` scenario.
+ * The frozen light clock (visual lab `frozen`, unit tests): 0, each light's
+ * seeded starting point — the same still frame Reduce Motion shows, with
+ * 28 of the 36 possible lights visible (2.5's mid-window scrub shows 17).
  */
-export const HOME_ORB_FROZEN_LIGHT_ELAPSED_MS = visualTestLightElapsedMs(0.5);
+export const HOME_ORB_FROZEN_LIGHT_ELAPSED_MS = 0;
 
 export interface HomeOrbLight extends ConnectionLightMotionSpec {
     /** Index within its orb (stable React key and seed). */
