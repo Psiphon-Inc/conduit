@@ -9,7 +9,8 @@ import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 /**
  * Accessible 44px close target, rendered as a sibling of promotional
  * navigation controls. Hover 8% / press 12% and the shared 2px accent focus
- * ring (F4), like every other 2.6 control.
+ * ring (F4), like every other 2.6 control. The × glyph uses the primary
+ * text token, as in the setup design (Figma `1453:6029`, F8).
  */
 export function HostedPromotionCloseButton() {
     const { dismiss } = useHostedPromotion();
@@ -45,7 +46,7 @@ export function HostedPromotionCloseButton() {
                 focusStyle,
             ]}
         >
-            <Icon name="close" color={skin.accent} size={16} />
+            <Icon name="close" color={skin.home.text} size={16} />
         </Pressable>
     );
 }

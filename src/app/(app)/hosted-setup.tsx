@@ -31,7 +31,6 @@ import { useTranslation } from "react-i18next";
 import {
     ActivityIndicator,
     Platform,
-    Pressable,
     ScrollView,
     Text,
     View,
@@ -54,6 +53,7 @@ import {
 import { HostedSetupSignInHero } from "@/src/components/HostedSetupSignInHero";
 import { ProxyID } from "@/src/components/ProxyID";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
+import { Button } from "@/src/components/ui/Button";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
@@ -88,7 +88,6 @@ import {
 } from "@/src/hosted/planUtils";
 import { resolveRevenueCatApiKey } from "@/src/hosted/revenuecatClient";
 import { useRevenueCatContext } from "@/src/hosted/revenuecatContext";
-import { palette } from "@/src/styles";
 import { recordVisibleClientError } from "@/src/telemetry/clientEvents";
 
 const NO_NETWORK_ICON = require("@/assets/images/icons/no-network.svg");
@@ -717,7 +716,6 @@ export default function HostedSetupScreen() {
                                 !setupReady
                             }
                             variant="primary"
-                            gradientBackground={true}
                         />
                         <ActionButton
                             label={t("REFRESH_SUBSCRIPTION_STATUS_I18N.string")}
@@ -772,7 +770,7 @@ export default function HostedSetupScreen() {
                         style={[
                             ss.bodyFont,
                             {
-                                color: palette.grey,
+                                color: skin.home.secondaryText,
                                 textAlign: "center",
                                 marginTop: 8,
                             },
@@ -780,21 +778,13 @@ export default function HostedSetupScreen() {
                     >
                         {t("PROVISIONING_LEAVE_HINT_I18N.string")}
                     </Text>
-                    <Pressable
-                        onPress={() => router.replace("/(app)")}
-                        style={{
-                            borderWidth: 1,
-                            borderColor: skin.accent,
-                            borderRadius: 12,
-                            paddingHorizontal: 32,
-                            paddingVertical: 10,
-                            marginTop: 4,
-                        }}
-                    >
-                        <Text style={[ss.bodyFont, ss.purpleText]}>
-                            {t("CLOSE_I18N.string")}
-                        </Text>
-                    </Pressable>
+                    <View style={{ marginTop: 4 }}>
+                        <Button
+                            label={t("CLOSE_I18N.string")}
+                            onPress={() => router.replace("/(app)")}
+                            variant="secondary"
+                        />
+                    </View>
                 </View>
             </SafeAreaView>
         );
