@@ -32,7 +32,7 @@ export const STATION_SWITCH_HOLD_MS = 1000;
  *
  * Hold to turn off: turning ON is a single tap;
  * while ON, only a ~1 s press-and-hold turns the station off, with a filling
- * progress bar on the control (Reduce Motion: shown full at once, no
+ * progress bar just above the control (Reduce Motion: shown full at once, no
  * animation) and a haptic on completion. Releasing early cancels; a tap
  * while ON calls `onHoldHint` (“Hold to turn off”) and does nothing else.
  * The hold is timed here from press-in, in step with the bar: leaving the
@@ -300,11 +300,13 @@ export function StationSwitch({
                         testID={`${testID}-hold`}
                         pointerEvents="none"
                         style={{
-                            // Just below the pill, clear of label and track.
+                            // Just above the pill, clear of
+                            // label and track; inside the header row (the pill
+                            // sits 10 below its top), symmetric insets (RTL).
                             position: "absolute",
                             left: 14,
                             right: 14,
-                            bottom: -7,
+                            top: -7,
                             height: 3,
                             borderRadius: 2,
                             backgroundColor: skin.home.switchSurface,

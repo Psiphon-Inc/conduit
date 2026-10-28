@@ -132,6 +132,15 @@ test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release 
         // Early release: the bar shows while held, then cancels.
         await act(async () => control().props.onPressIn());
         expect(holdBar().length).toBeGreaterThan(0);
+        // Just above the pill, symmetric insets (RTL).
+        expect(holdBar()[0].props.style).toMatchObject({
+            position: "absolute",
+            top: -7,
+            left: 14,
+            right: 14,
+            height: 3,
+        });
+        expect(holdBar()[0].props.style.bottom).toBeUndefined();
         await advance(STATION_SWITCH_HOLD_MS - 100);
         await act(async () => control().props.onPressOut());
         expect(holdBar()).toHaveLength(0);

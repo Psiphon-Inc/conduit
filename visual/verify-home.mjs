@@ -322,11 +322,39 @@ async function assertPersonalPairingCard(page, { label, text, announce }) {
 }
 
 /** Press and hold the LIVE switch with the pointer for `ms`. */
-async function holdSwitch(page, ms) {
+async function holdSwitch(page, ms, label = null) {
     const box = await page.getByTestId("home-station-switch").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(ms);
+    await page.waitForTimeout(Math.min(ms, 200));
+    if (label) {
+        // The hold bar sits just above the LIVE pill:
+        // inside the header row, over the pill's span, clear of the PP button.
+        const bar = await page
+            .getByTestId("home-station-switch-hold")
+            .boundingBox();
+        const pill = await page
+            .getByTestId("home-station-switch-track")
+            .evaluate((track) => {
+                const r = track.parentElement.getBoundingClientRect();
+                return { top: r.top, left: r.left, right: r.right };
+            });
+        const header = await page.getByTestId("home-header").boundingBox();
+        const pp = await page.getByTestId("home-pairing-button").boundingBox();
+        assert(
+            bar.y + bar.height <= pill.top + 0.5 && bar.y >= header.y,
+            `${label}: hold bar above the pill inside the header (bar ${bar.y}–${bar.y + bar.height}, pill ${pill.top}, header ${header.y})`,
+        );
+        assert(
+            bar.x >= pill.left && bar.x + bar.width <= pill.right,
+            `${label}: hold bar within the pill's span`,
+        );
+        assert(
+            bar.x + bar.width <= pp.x || bar.x >= pp.x + pp.width,
+            `${label}: hold bar clear of the PP button`,
+        );
+    }
+    await page.waitForTimeout(Math.max(0, ms - 200));
     await page.mouse.up();
     await page.waitForTimeout(150);
 }
@@ -457,7 +485,7 @@ try {
                 await page.getByText("LIVE", { exact: true }).waitFor();
             }
             // Early release cancels; the full hold turns off.
-            await holdSwitch(page, 400);
+            await holdSwitch(page, 400, `hold-${tag}`);
             assert.equal(await switchChecked(page), "true", "Early release");
             await holdSwitch(page, 1300);
             assert.equal(await switchChecked(page), "false");
