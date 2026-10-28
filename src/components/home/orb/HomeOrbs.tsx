@@ -15,16 +15,17 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { type HomeOrbPaint } from "@/src/appearance/appSkins";
+import { HomeOrbLights } from "@/src/components/home/orb/HomeOrbLights";
 import {
-    HOME_ORB_CIRCLES,
-    HOME_ORB_COMPOSITION,
     HOME_ORB_GLOW_EXTENT,
     HOME_ORB_GLOW_STOPS,
     HOME_ORB_HIGHLIGHT,
     HOME_ORB_RING_END,
     HOME_ORB_RING_RADIUS,
+    type HomeOrbPlacement,
     homeOrbScale,
     homeOrbStageHeight,
+    placeHomeOrb,
 } from "@/src/components/home/orb/homeOrbGeometry";
 import {
     type HomeOrb,
@@ -53,7 +54,6 @@ const FLOAT_PERIOD_MS: Readonly<Record<HomeOrbSlot, number>> = {
     pool: 6400,
 };
 const FLOAT_AMPLITUDE = 3;
-const MARK_ORBIT_MS = 60000;
 
 /** Per-orb motion shared by the orb visuals and their tap targets. */
 export interface HomeOrbSlotMotion {
@@ -86,30 +86,12 @@ export function useHomeOrbMotion(): HomeOrbMotion {
     );
 }
 
-interface OrbPlacement {
-    readonly left: number;
-    readonly top: number;
-    readonly radius: number;
-}
-
-function placeOrb(slot: HomeOrbSlot, width: number): OrbPlacement {
-    const scale = homeOrbScale(width);
-    const originX =
-        width / 2 +
-        HOME_ORB_COMPOSITION.centreOffsetX * scale -
-        (HOME_ORB_COMPOSITION.width * scale) / 2;
-    const circle = HOME_ORB_CIRCLES[slot];
-    return {
-        left: originX + (circle.cx - circle.r) * scale,
-        top: HOME_ORB_COMPOSITION.topGap + (circle.cy - circle.r) * scale,
-        radius: circle.r * scale,
-    };
-}
-
 /**
  * Home orb composition (, Figma `Orbs` `1406:20497`): three peach orbs with
  * a soft white glow; bright when their station is live, dim outlines when off
- * (600 ms). What each orb stands for comes from `homeOrbSemantics`. Tapping a
+ * (600 ms). What each orb stands for comes from `homeOrbSemantics`. Each
+ * connected peer is one of 2.5's connection lights flying into its orb
+ * (`HomeOrbLights`, behind the bodies). Tapping a
  * station orb shines and asks Home to focus that station's card; nothing
  * toggles and no modal opens. Discrete component so a later highlight target
  * can attach to it; no Orb line here.
@@ -155,18 +137,37 @@ export function HomeOrbs({
     const height = homeOrbStageHeight(scale);
     const scene = layer !== "targets";
     const targets = layer !== "scene";
+    const floats = React.useMemo(
+        () => ({
+            centre: shared.centre.float,
+            left: shared.left.float,
+            pool: shared.pool.float,
+        }),
+        [shared],
+    );
     return (
         <View
             testID={scene ? "home-orbs" : "home-orb-targets"}
             pointerEvents={scene && !targets ? "none" : "box-none"}
             style={{ width, height }}
         >
+            {scene ? (
+                <HomeOrbLights
+                    orbs={orbs}
+                    width={width}
+                    motion={active && !frozen}
+                    frozen={frozen}
+                    floats={floats}
+                    floatAmplitude={FLOAT_AMPLITUDE * scale}
+                    orbTestIds={HOME_ORB_TEST_ID}
+                />
+            ) : null}
             {scene
                 ? orbs.map((orb) => (
                       <HomeOrbVisual
                           key={orb.slot}
                           orb={orb}
-                          placement={placeOrb(orb.slot, width)}
+                          placement={placeHomeOrb(orb.slot, width)}
                           scale={scale}
                           motion={active && !frozen}
                           float={shared[orb.slot].float}
@@ -179,7 +180,7 @@ export function HomeOrbs({
                       <HomeOrbTarget
                           key={orb.slot}
                           orb={orb}
-                          placement={placeOrb(orb.slot, width)}
+                          placement={placeHomeOrb(orb.slot, width)}
                           scale={scale}
                           float={shared[orb.slot].float}
                           shine={shared[orb.slot].shine}
@@ -203,7 +204,7 @@ function useFloatStyle(float: SharedValue<number>, scale: number) {
     }));
 }
 
-/** Orb paint, glow, peer marks and shine; never a touch target. */
+/** Orb paint, glow and shine; never a touch target. */
 function HomeOrbVisual({
     orb,
     placement,
@@ -213,7 +214,7 @@ function HomeOrbVisual({
     shine,
 }: {
     readonly orb: HomeOrb;
-    readonly placement: OrbPlacement;
+    readonly placement: HomeOrbPlacement;
     readonly scale: number;
     readonly motion: boolean;
     readonly float: SharedValue<number>;
@@ -223,9 +224,7 @@ function HomeOrbVisual({
     const paint = skin.home.orb;
     const reducedMotion = useReducedMotionPreference();
     const live = useSharedValue(orb.live ? 1 : 0);
-    const orbit = useSharedValue(0);
     const idle = motion && !reducedMotion && orb.live;
-    const hasMarks = orb.marks.public + orb.marks.personal > 0;
     const { left, top, radius } = placement;
 
     React.useEffect(() => {
@@ -260,23 +259,6 @@ function HomeOrbVisual({
         );
         return () => cancelAnimation(float);
     }, [float, idle, orb.slot]);
-
-    React.useEffect(() => {
-        if (!idle || !hasMarks) {
-            cancelAnimation(orbit);
-            return;
-        }
-        orbit.value = orbit.value % 360;
-        orbit.value = withRepeat(
-            withTiming(orbit.value + 360, {
-                duration: MARK_ORBIT_MS,
-                easing: Easing.linear,
-            }),
-            -1,
-            false,
-        );
-        return () => cancelAnimation(orbit);
-    }, [hasMarks, idle, orbit]);
 
     const floatStyle = useFloatStyle(float, scale);
     const offRatio = paint.glowOffOpacity / paint.glowLiveOpacity;
@@ -331,15 +313,6 @@ function HomeOrbVisual({
             <View style={StyleSheet.absoluteFill}>
                 <OrbHighlight radius={radius} paint={paint} />
             </View>
-            {hasMarks ? (
-                <PeerMarks
-                    orb={orb}
-                    radius={radius}
-                    scale={scale}
-                    paint={paint}
-                    orbit={orbit}
-                />
-            ) : null}
             <Animated.View
                 style={[
                     {
@@ -373,7 +346,7 @@ function HomeOrbTarget({
     onTurnOn,
 }: {
     readonly orb: HomeOrb;
-    readonly placement: OrbPlacement;
+    readonly placement: HomeOrbPlacement;
     readonly scale: number;
     readonly float: SharedValue<number>;
     readonly shine: SharedValue<number>;
@@ -672,77 +645,5 @@ function OrbShine({
             </Defs>
             <Circle cx={outer} cy={outer} r={outer} fill={`url(#${id})`} />
         </Svg>
-    );
-}
-
-/** Real connected peers as small marks orbiting the orb (capped, personal first). */
-function PeerMarks({
-    orb,
-    radius,
-    scale,
-    paint,
-    orbit,
-}: {
-    readonly orb: HomeOrb;
-    readonly radius: number;
-    readonly scale: number;
-    readonly paint: HomeOrbPaint;
-    readonly orbit: SharedValue<number>;
-}) {
-    const orbitStyle = useAnimatedStyle(() => ({
-        transform: [{ rotate: `${orbit.value}deg` }],
-    }));
-    const large = orb.slot === "centre";
-    const orbitRadius = radius + (large ? 11 : 7) * scale;
-    const dot = (large ? 2.75 : 2.25) * scale;
-    const box = (orbitRadius + dot + 1) * 2;
-    const total = orb.marks.personal + orb.marks.public;
-    const marks = Array.from({ length: total }, (_, index) => {
-        const angle = -Math.PI / 2 + (index * 2 * Math.PI) / total;
-        return {
-            key: index,
-            personal: index < orb.marks.personal,
-            x: box / 2 + orbitRadius * Math.cos(angle),
-            y: box / 2 + orbitRadius * Math.sin(angle),
-        };
-    });
-    return (
-        <Animated.View
-            testID={`${HOME_ORB_TEST_ID[orb.slot]}-marks`}
-            pointerEvents="none"
-            accessible={false}
-            style={[
-                {
-                    position: "absolute",
-                    left: radius - box / 2,
-                    top: radius - box / 2,
-                    width: box,
-                    height: box,
-                },
-                orbitStyle,
-            ]}
-        >
-            <Svg width={box} height={box} viewBox={`0 0 ${box} ${box}`}>
-                {marks.map((mark) => (
-                    <Circle
-                        key={mark.key}
-                        cx={mark.x}
-                        cy={mark.y}
-                        r={dot}
-                        fill={
-                            mark.personal
-                                ? paint.peerPersonal
-                                : paint.peerPublic
-                        }
-                        stroke={
-                            mark.personal
-                                ? paint.peerPersonalStroke
-                                : paint.peerPublicStroke
-                        }
-                        strokeWidth={0.75}
-                    />
-                ))}
-            </Svg>
-        </Animated.View>
     );
 }

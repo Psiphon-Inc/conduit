@@ -73,3 +73,28 @@ export function homeOrbStageHeight(scale: number): number {
 export function homeOrbScale(stageWidth: number): number {
     return Math.min(1, Math.max(0.6, (stageWidth - 16) / 292.71));
 }
+
+/** An orb's box in stage coordinates (top-left of its circle). */
+export interface HomeOrbPlacement {
+    readonly left: number;
+    readonly top: number;
+    readonly radius: number;
+}
+
+/** Places a slot's circle in a stage `width` wide. */
+export function placeHomeOrb(
+    slot: HomeOrbSlot,
+    width: number,
+): HomeOrbPlacement {
+    const scale = homeOrbScale(width);
+    const originX =
+        width / 2 +
+        HOME_ORB_COMPOSITION.centreOffsetX * scale -
+        (HOME_ORB_COMPOSITION.width * scale) / 2;
+    const circle = HOME_ORB_CIRCLES[slot];
+    return {
+        left: originX + (circle.cx - circle.r) * scale,
+        top: HOME_ORB_COMPOSITION.topGap + (circle.cy - circle.r) * scale,
+        radius: circle.r * scale,
+    };
+}

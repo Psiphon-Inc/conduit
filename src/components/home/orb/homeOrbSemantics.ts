@@ -15,8 +15,15 @@
  *   personal peers at tap time (This Device vs Cloud; a tie → This Device;
  *   decision, `resolvePoolFocusCard`).
  *
- * Counts are real live counts; marks are capped per orb, never fabricated.
+ * Peers are drawn as 2.5's flying connection lights, one per connected peer
+ * (decision, “Connection lights restored”; they replaced the
+ * orbiting peer marks). Counts are real live counts, clamped per orb as
+ * 2.5's lanes (`clampLights`), never fabricated.
  */
+import {
+    MAX_LIGHTS_PER_LANE,
+    clampLights,
+} from "@/src/components/orb-scene/orbUtils";
 
 export type HomeOrbSlot = "centre" | "left" | "pool";
 export type HomeOrbRole = "this-device" | "cloud" | "personal-pool";
@@ -36,12 +43,6 @@ export interface HomeOrbInput {
     readonly cloud: HomeOrbStationInput | null;
 }
 
-/** Peer marks drawn around one orb (already capped). */
-export interface HomeOrbPeerMarks {
-    readonly public: number;
-    readonly personal: number;
-}
-
 /** A tap shows this card: expand it, collapse the others, scroll to it. */
 export interface HomeOrbFocusTarget {
     readonly card: HomeStationCardId;
@@ -56,39 +57,16 @@ export interface HomeOrb {
     readonly live: boolean;
     /** Uncapped connected count announced to screen readers. */
     readonly connected: number;
-    readonly marks: HomeOrbPeerMarks;
+    /** Connection lights flying into the orb: `connected`, clamped. */
+    readonly lights: number;
     readonly focus: HomeOrbFocusTarget | null;
 }
 
-/** Most marks drawn per orb slot (sized to the orb's circumference). */
-export const HOME_ORB_MARK_CAP: Readonly<Record<HomeOrbSlot, number>> = {
-    centre: 12,
-    left: 6,
-    pool: 6,
-};
+/** Most connection lights drawn per orb (2.5's `MAX_LIGHTS_PER_LANE`). */
+export const HOME_ORB_LIGHT_CAP = MAX_LIGHTS_PER_LANE;
 
 function count(value: number): number {
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
-}
-
-/**
- * Caps marks to the slot. Under the cap every peer gets a mark; above it the
- * marks are split in proportion, keeping at least one mark for a non-empty kind.
- */
-export function capHomeOrbMarks(
-    slot: HomeOrbSlot,
-    publicConnected: number,
-    personalConnected: number,
-): HomeOrbPeerMarks {
-    const cap = HOME_ORB_MARK_CAP[slot];
-    const publicCount = count(publicConnected);
-    const personalCount = count(personalConnected);
-    const total = publicCount + personalCount;
-    if (total <= cap) return { public: publicCount, personal: personalCount };
-    let personal = Math.round((cap * personalCount) / total);
-    if (personalCount > 0) personal = Math.max(1, personal);
-    if (publicCount > 0) personal = Math.min(cap - 1, personal);
-    return { public: cap - personal, personal };
 }
 
 function stationOrb(
@@ -104,7 +82,7 @@ function stationOrb(
         role,
         live,
         connected: publicConnected + personalConnected,
-        marks: capHomeOrbMarks(slot, publicConnected, personalConnected),
+        lights: clampLights(publicConnected + personalConnected),
         focus: { card: role, emphasis: null },
     };
 }
@@ -124,7 +102,7 @@ export function resolveHomeOrbs(input: HomeOrbInput): readonly HomeOrb[] {
             role: null,
             live: false,
             connected: 0,
-            marks: { public: 0, personal: 0 },
+            lights: 0,
             focus: null,
         });
     }
@@ -143,7 +121,7 @@ export function resolveHomeOrbs(input: HomeOrbInput): readonly HomeOrb[] {
         role: poolCard ? "personal-pool" : null,
         live: carriers.some((station) => station.live),
         connected: personal,
-        marks: capHomeOrbMarks("pool", 0, personal),
+        lights: clampLights(personal),
         focus: poolCard ? { card: poolCard, emphasis: "personal" } : null,
     });
     return orbs;

@@ -141,6 +141,7 @@ export function NativeConnectionLight({
     sharedMotionIndex,
     seed,
     visualFrozenElapsedMs,
+    testID,
 }: {
     active: boolean;
     orbRadius: number;
@@ -161,6 +162,8 @@ export function NativeConnectionLight({
     /** Visual-test freeze: pin opacity and the standalone LFO to this
      *  elapsed time instead of running autonomous animations. */
     visualFrozenElapsedMs?: number;
+    /** Lets visual verifiers count the lights (2.6 Home orbs). */
+    testID?: string;
 }) {
     const lfo = React.useRef(useSharedValue(-1));
     const y0 = useSharedValue(y0init);
@@ -328,6 +331,7 @@ export function NativeConnectionLight({
 
     return (
         <Animated.View
+            testID={testID}
             pointerEvents="none"
             style={[
                 {

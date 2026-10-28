@@ -1,6 +1,5 @@
 import {
-    HOME_ORB_MARK_CAP,
-    capHomeOrbMarks,
+    HOME_ORB_LIGHT_CAP,
     isCloudStationLive,
     resolveHomeOrbs,
     resolvePoolFocusCard,
@@ -42,18 +41,18 @@ describe("resolveHomeOrbs", () => {
         expect(orbs[0]).toMatchObject({
             live: true,
             connected: 5,
-            marks: { public: 3, personal: 2 },
+            lights: 5,
         });
         expect(orbs[1]).toMatchObject({
             connected: 5,
-            marks: { public: 1, personal: 4 },
+            lights: 5,
             focus: { card: "cloud", emphasis: null },
         });
         // Public peers never reach the pool.
         expect(orbs[2]).toMatchObject({
             live: true,
             connected: 6,
-            marks: { public: 0, personal: 6 },
+            lights: 6,
         });
     });
 
@@ -69,12 +68,12 @@ describe("resolveHomeOrbs", () => {
         expect(orbs[0]).toMatchObject({
             live: false,
             connected: 0,
-            marks: { public: 0, personal: 0 },
+            lights: 0,
         });
         expect(orbs[2]).toMatchObject({
             live: true,
             connected: 1,
-            marks: { public: 0, personal: 1 },
+            lights: 1,
         });
     });
 
@@ -109,7 +108,7 @@ describe("resolveHomeOrbs", () => {
             cloud: null,
         });
         expect(centre.connected).toBe(0);
-        expect(centre.marks).toEqual({ public: 0, personal: 0 });
+        expect(centre.lights).toBe(0);
     });
 });
 
@@ -164,28 +163,52 @@ describe("personal-pool orb focus", () => {
     });
 });
 
-describe("capHomeOrbMarks", () => {
-    test("every peer gets a mark under the cap", () => {
-        expect(capHomeOrbMarks("centre", 4, 3)).toEqual({
-            public: 4,
-            personal: 3,
-        });
+describe("connection lights per orb", () => {
+    const station = (publicConnected: number, personalConnected: number) => ({
+        live: true,
+        publicConnected,
+        personalConnected,
     });
 
-    test("above the cap marks split in proportion and keep both kinds", () => {
-        const cap = HOME_ORB_MARK_CAP.left;
-        const marks = capHomeOrbMarks("left", 52, 35);
-        expect(marks.public + marks.personal).toBe(cap);
-        expect(marks.personal).toBeGreaterThan(0);
-        expect(marks.public).toBeGreaterThan(marks.personal);
-        expect(capHomeOrbMarks("centre", 200, 1)).toEqual({
-            public: HOME_ORB_MARK_CAP.centre - 1,
-            personal: 1,
+    test("one light per connected peer, none without peers", () => {
+        const none = resolveHomeOrbs({
+            thisDevice: station(0, 0),
+            cloud: station(0, 0),
         });
-        expect(capHomeOrbMarks("pool", 0, 40)).toEqual({
-            public: 0,
-            personal: HOME_ORB_MARK_CAP.pool,
+        expect(none.map((orb) => [orb.slot, orb.lights])).toEqual([
+            ["centre", 0],
+            ["left", 0],
+            ["pool", 0],
+        ]);
+        const some = resolveHomeOrbs({
+            thisDevice: station(2, 1),
+            cloud: station(3, 4),
         });
+        expect(some.map((orb) => [orb.slot, orb.lights])).toEqual([
+            ["centre", 3],
+            ["left", 7],
+            ["pool", 5],
+        ]);
+    });
+
+    test("clamped per orb as 2.5's lanes (12); the announced count stays real", () => {
+        expect(HOME_ORB_LIGHT_CAP).toBe(12);
+        const orbs = resolveHomeOrbs({
+            thisDevice: station(18, 4),
+            cloud: station(52, 35),
+        });
+        expect(
+            orbs.map((orb) => [orb.slot, orb.connected, orb.lights]),
+        ).toEqual([
+            ["centre", 22, 12],
+            ["left", 87, 12],
+            ["pool", 39, 12],
+        ]);
+        const [centre] = resolveHomeOrbs({
+            thisDevice: station(HOME_ORB_LIGHT_CAP, 0),
+            cloud: null,
+        });
+        expect(centre.lights).toBe(HOME_ORB_LIGHT_CAP);
     });
 });
 

@@ -106,7 +106,20 @@ test("each station orb is a labelled button that focuses its card, never a toggl
     await act(async () => renderer.unmount());
 });
 
-test("off station orbs announce off; peer marks only render for connected peers", async () => {
+const testIds = (renderer: ReactTestRenderer, pattern: RegExp) =>
+    Array.from(
+        new Set(
+            renderer.root
+                .findAll(
+                    (node) =>
+                        typeof node.props.testID === "string" &&
+                        pattern.test(node.props.testID),
+                )
+                .map((node) => node.props.testID as string),
+        ),
+    ).sort();
+
+test("off station orbs announce off; connection lights only fly for connected peers", async () => {
     const renderer = await mount(
         resolveHomeOrbs({
             thisDevice: {
@@ -126,13 +139,36 @@ test("off station orbs announce off; peer marks only render for connected peers"
     expect(found[0].label).toBe(
         "This Device station, off, 0 connected. Shows its card.",
     );
-    expect(
-        renderer.root.findAll(
-            (node) =>
-                typeof node.props.testID === "string" &&
-                node.props.testID.endsWith("-marks"),
-        ),
-    ).toHaveLength(0);
+    expect(testIds(renderer, /-lights?(-\d+)?$/)).toEqual([]);
+    await act(async () => renderer.unmount());
+});
+
+test("each orb draws one connection light per connected peer, clamped to 12; the orbiting peer marks are gone", async () => {
+    const renderer = await mount(
+        resolveHomeOrbs({
+            thisDevice: {
+                live: true,
+                publicConnected: 2,
+                personalConnected: 1,
+            },
+            cloud: { live: true, publicConnected: 52, personalConnected: 35 },
+        }),
+        () => {},
+    );
+    const lightsOf = (orbTestId: string) =>
+        testIds(renderer, new RegExp(`^${orbTestId}-light-\\d+$`)).length;
+    // Centre = This Device public + personal; left = Cloud; pool = personal
+    // peers of every live station (1 + 35).
+    expect(lightsOf("orb-primary")).toBe(3);
+    expect(lightsOf("home-orb-left")).toBe(12);
+    expect(lightsOf("home-orb-pool")).toBe(12);
+    expect(testIds(renderer, /-lights$/)).toEqual([
+        "home-orb-left-lights",
+        "home-orb-pool-lights",
+        "orb-primary-lights",
+    ]);
+    // Lights replace the orbiting peer marks.
+    expect(testIds(renderer, /-marks$/)).toEqual([]);
     await act(async () => renderer.unmount());
 });
 
@@ -167,6 +203,13 @@ test("the scene layer only paints (no buttons); the targets layer holds the labe
     expect(
         scene.root.findAll((node) => node.props.testID === "orb-primary"),
     ).toHaveLength(0);
+    // The fixed scene draws the lights: 3 at This Device, 1 at the pool.
+    expect(testIds(scene, /-light-\d+$/)).toEqual([
+        "home-orb-pool-light-0",
+        "orb-primary-light-0",
+        "orb-primary-light-1",
+        "orb-primary-light-2",
+    ]);
     await act(async () => scene.unmount());
 
     const focused: HomeOrbFocusTarget[] = [];
@@ -180,15 +223,8 @@ test("the scene layer only paints (no buttons); the targets layer holds the labe
         "orb-primary",
         "home-orb-pool",
     ]);
-    // Targets carry no orb paint (the fixed scene draws it).
-    expect(
-        targets.root.findAll(
-            (node) =>
-                node.props.testID === "home-orbs" ||
-                (typeof node.props.testID === "string" &&
-                    node.props.testID.endsWith("-marks")),
-        ),
-    ).toHaveLength(0);
+    // Targets carry no orb paint or lights (the fixed scene draws them).
+    expect(testIds(targets, /^home-orbs$|-lights?(-\d+)?$/)).toEqual([]);
     await act(async () => found[0].press());
     expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
     await act(async () => targets.unmount());
