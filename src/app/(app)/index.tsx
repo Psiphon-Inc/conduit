@@ -34,11 +34,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatExpiresAt } from "@/src/common/formatters";
-import {
-    ActionsArea,
-    isFullHomeActionCard,
-    resolveHomeActionCard,
-} from "@/src/components/ActionsArea";
+import { ActionsArea } from "@/src/components/ActionsArea";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
@@ -64,7 +60,6 @@ import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
-import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import {
     HostedCallToActionMode,
     resolveHostedCallToActionMode,
@@ -242,29 +237,17 @@ export default function HomeScreen() {
         ],
         [showCloudCard, showLocalExperience],
     );
-    const promotion = useHostedPromotion();
     const hasRecentHostedSignIn = !hasHostedSession && lastAuthProvider != null;
     const showRenew = state.entitlementSnapshot === "canceled_not_expired";
-    const homeActionCard = resolveHomeActionCard({
-        mode: hostedCallToActionMode,
-        hasRecentHostedSignIn,
-        showProvisioning: showHostedProvisioningAction,
-        showRenew,
-        canRenew: true,
-        promotionVisible: promotion.visible,
-    });
-    // Beside a full Home card (e.g. “Keep your station on 24/7”) station
-    // cards start collapsed; the user can still open one (the Home card is
-    // in flow, so an open card pushes it down rather than sitting under it).
-    const stationCards = useSingleOpenStationCard(stationCardIds, {
-        collapsedByDefault: isFullHomeActionCard(homeActionCard),
-    });
+    // The Home card sits above the station cards in the feed, so an open
+    // card never collides with it: cards keep their normal default.
+    const stationCards = useSingleOpenStationCard(stationCardIds);
     const showPairingButton =
         showLocalExperience ||
         isPersonalPairingShareReady ||
         isPersonalPairingPreparing;
 
-    // Only the nav floats over the cards now (Home cards are in flow).
+    // Only the nav floats over the feed.
     const cardFocus = useStationCardFocus({
         open: stationCards.open,
         scrollRef,
@@ -383,9 +366,31 @@ export default function HomeScreen() {
                             />
                         ) : null
                     }
-                    onCardsLayout={cardFocus.onCardsLayout}
-                    cards={
+                    onFeedLayout={cardFocus.onCardsLayout}
+                    feed={
                         <>
+                            {/* Top slot: the Home card (Cloud CTA, sign-in,
+                                restore, renew, provisioning, web hosting). */}
+                            <ActionsArea
+                                hostedCallToActionMode={hostedCallToActionMode}
+                                hasRecentHostedSignIn={hasRecentHostedSignIn}
+                                showProvisioning={showHostedProvisioningAction}
+                                showRenew={showRenew}
+                                renewExpiresAt={formatExpiresAt(
+                                    state.conduitsSnapshot?.entitlement
+                                        ?.expires_at,
+                                    i18n.language,
+                                )}
+                                onRenew={() =>
+                                    router.push({
+                                        pathname: "/(app)/hosted-setup",
+                                        params: { intent: "renew" },
+                                    })
+                                }
+                                onHostedCallToActionPress={
+                                    handleHostedPrimaryAction
+                                }
+                            />
                             {showLocalExperience
                                 ? stationCard(
                                       "this-device",
@@ -436,27 +441,6 @@ export default function HomeScreen() {
                                 />
                             ) : null}
                         </>
-                    }
-                    actions={
-                        <ActionsArea
-                            hostedCallToActionMode={hostedCallToActionMode}
-                            hasRecentHostedSignIn={hasRecentHostedSignIn}
-                            showProvisioning={showHostedProvisioningAction}
-                            showRenew={showRenew}
-                            renewExpiresAt={formatExpiresAt(
-                                state.conduitsSnapshot?.entitlement?.expires_at,
-                                i18n.language,
-                            )}
-                            onRenew={() =>
-                                router.push({
-                                    pathname: "/(app)/hosted-setup",
-                                    params: { intent: "renew" },
-                                })
-                            }
-                            onHostedCallToActionPress={
-                                handleHostedPrimaryAction
-                            }
-                        />
                     }
                     navigationClearance={navigationClearance}
                 />

@@ -16,11 +16,7 @@ import {
     useAppAppearance,
 } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
-import {
-    ActionsArea,
-    isFullHomeActionCard,
-    resolveHomeActionCard,
-} from "@/src/components/ActionsArea";
+import { ActionsArea } from "@/src/components/ActionsArea";
 import {
     ModalHost,
     ModalProvider,
@@ -55,10 +51,7 @@ import {
     QUERYKEY_INPROXY_STATUS,
 } from "@/src/constants";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
-import {
-    HostedPromotionProvider,
-    useHostedPromotion,
-} from "@/src/hosted-promotion/HostedPromotion";
+import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
 import { InproxyProvider } from "@/src/inproxy/context";
 import {
     INPROXY_LAST_FAILURE_QUERY_KEY,
@@ -344,18 +337,8 @@ function HomeStatesContent({
         },
     });
     const ids = ["this-device", ...(params.cloud === "owned" ? ["cloud"] : [])];
-    const promotion = useHostedPromotion();
     const actionsMode = params.cloud === "owned" ? "share" : "setup";
-    // Same rule as Home: station cards start collapsed beside a full Home card.
-    const cards = useSingleOpenStationCard(ids, {
-        collapsedByDefault: isFullHomeActionCard(
-            resolveHomeActionCard({
-                mode: actionsMode,
-                hasRecentHostedSignIn: params.cloud === "signed-out",
-                promotionVisible: promotion.visible,
-            }),
-        ),
-    });
+    const cards = useSingleOpenStationCard(ids);
     const initialExpansion = React.useRef(false);
     React.useEffect(() => {
         if (initialExpansion.current) return;
@@ -450,9 +433,18 @@ function HomeStatesContent({
                     scrollRef={scrollRef}
                     onScroll={cardFocus.onScroll}
                     onScrollViewLayout={cardFocus.onScrollViewLayout}
-                    onCardsLayout={cardFocus.onCardsLayout}
-                    cards={
+                    onFeedLayout={cardFocus.onCardsLayout}
+                    feed={
                         <>
+                            <ActionsArea
+                                hostedCallToActionMode={actionsMode}
+                                hasRecentHostedSignIn={
+                                    params.cloud === "signed-out"
+                                }
+                                onHostedCallToActionPress={() =>
+                                    showToast("Lab: opens Conduit Cloud setup")
+                                }
+                            />
                             <View
                                 onLayout={cardFocus.onCardLayout("this-device")}
                             >
@@ -497,17 +489,6 @@ function HomeStatesContent({
                                 />
                             ) : null}
                         </>
-                    }
-                    actions={
-                        <ActionsArea
-                            hostedCallToActionMode={actionsMode}
-                            hasRecentHostedSignIn={
-                                params.cloud === "signed-out"
-                            }
-                            onHostedCallToActionPress={() =>
-                                showToast("Lab: opens Conduit Cloud setup")
-                            }
-                        />
                     }
                     navigationClearance={clearance}
                 />

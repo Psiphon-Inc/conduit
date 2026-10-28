@@ -7,7 +7,6 @@ import { AppAppearanceProvider } from "@/src/appearance/AppAppearance";
 import {
     HOME_ORB_LAYER_TOP,
     HomeLayout,
-    homeScrollPaddingBottom,
 } from "@/src/components/home/HomeLayout";
 import { resolveHomeOrbs } from "@/src/components/home/orb/homeOrbSemantics";
 import i18nService from "@/src/i18n/i18n";
@@ -57,8 +56,12 @@ async function mount(props: {
                             scrollRef={scrollRef}
                             scrollProps={{ onScroll: props.navScroll }}
                             onScroll={props.onScroll}
-                            cards={<View testID="home-card-this-device" />}
-                            actions={props.actions}
+                            feed={
+                                <>
+                                    {props.actions}
+                                    <View testID="home-card-this-device" />
+                                </>
+                            }
                             navigationClearance={114}
                         />
                     </React.Profiler>
@@ -95,16 +98,25 @@ test("the orb scene is a fixed layer outside the scroll view; only the cards scr
     expect(
         layer.findAll((node) => node.props.accessibilityRole === "button"),
     ).toHaveLength(0);
-    // Buttons, cards and the Home card scroll (in that flow order).
+    // Buttons and the feed scroll: Home card first, then the station cards.
     for (const id of [
         "home-orb-stage",
         "orb-primary",
-        "home-station-cards",
+        "home-feed",
         "home-card-this-device",
     ])
         expect(isWithin(host(root, id), scroll)).toBe(true);
-    expect(isWithin(root.findByType(Text), scroll)).toBe(true);
-    expect(scroll.props.contentContainerStyle).toMatchObject({ flexGrow: 1 });
+    const feed = host(root, "home-feed");
+    expect(isWithin(root.findByType(Text), feed)).toBe(true);
+    const order = feed.findAll(
+        (node) =>
+            typeof node.type === "string" &&
+            (node.props.testID === "home-card-this-device" ||
+                node.children.some((child) => child === "card")),
+    );
+    expect(order[0].props.testID).not.toBe("home-card-this-device");
+    // No flexible gap: only the nav clearance pads the end.
+    expect(scroll.props.contentContainerStyle).toEqual({ paddingBottom: 114 });
     await act(async () => renderer.unmount());
 });
 
@@ -140,10 +152,4 @@ test("scrolling chains navigation + Home handlers without re-rendering the scene
     expect(onRender).not.toHaveBeenCalled();
     expect(scroll.props.scrollEventThrottle).toBe(16);
     await act(async () => renderer.unmount());
-});
-
-test("Home cards end 12 above the nav, otherwise the plain clearance", () => {
-    // clearance = inset + 80 (16 gap); Home cards sit 12 above the nav.
-    expect(homeScrollPaddingBottom(114, true)).toBe(110);
-    expect(homeScrollPaddingBottom(114, false)).toBe(114);
 });

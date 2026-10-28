@@ -7,7 +7,6 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
     ActionsArea,
-    isFullHomeActionCard,
     resolveHomeActionCard,
 } from "@/src/components/ActionsArea";
 import { ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY } from "@/src/constants";
@@ -302,22 +301,20 @@ test("renew and provisioning retain precedence over the hosted setup action", as
     ).toContain(translation.SETTING_UP_INFRASTRUCTURE_I18N.string);
 });
 
-// 2.6 device review: Home reads the same precedence to start its station
-// cards collapsed beside a full Home card (the “Keep your station on 24/7”
-// promotion never sits over an open station card).
+// The pure precedence `ActionsArea` renders from.
 test.each([
-    [{ showProvisioning: true, showRenew: true }, "provisioning", false],
-    [{ showRenew: true, canRenew: true }, "renew", true],
-    [{ showRenew: true }, null, false],
-    [{ mode: "loading" as const }, "loading", false],
-    [{ mode: "preparing" as const }, "loading", false],
-    [{ mode: "restore" as const }, "restore", true],
-    [{ hasRecentHostedSignIn: true, promotionVisible: true }, "sign-in", true],
-    [{ promotionVisible: true }, "promotion", true],
-    [{ platform: "web" }, "host", false],
-    [{ platform: "android" }, null, false],
-    [{ mode: "share" as const, promotionVisible: true }, null, false],
-])("resolveHomeActionCard(%j) → %s (full card: %s)", (input, card, full) => {
+    [{ showProvisioning: true, showRenew: true }, "provisioning"],
+    [{ showRenew: true, canRenew: true }, "renew"],
+    [{ showRenew: true }, null],
+    [{ mode: "loading" as const }, "loading"],
+    [{ mode: "preparing" as const }, "loading"],
+    [{ mode: "restore" as const }, "restore"],
+    [{ hasRecentHostedSignIn: true, promotionVisible: true }, "sign-in"],
+    [{ promotionVisible: true }, "promotion"],
+    [{ platform: "web" }, "host"],
+    [{ platform: "android" }, null],
+    [{ mode: "share" as const, promotionVisible: true }, null],
+])("resolveHomeActionCard(%j) → %s", (input, card) => {
     const resolved = resolveHomeActionCard({
         mode: "setup",
         promotionVisible: false,
@@ -325,5 +322,4 @@ test.each([
         ...input,
     });
     expect(resolved).toBe(card);
-    expect(isFullHomeActionCard(resolved)).toBe(full);
 });

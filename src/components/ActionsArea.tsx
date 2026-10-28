@@ -51,10 +51,7 @@ export type HomeActionCard =
     | "promotion"
     | "host";
 
-/**
- * Pure precedence behind `ActionsArea`, so Home can react to the card it
- * will show (station cards start collapsed beside a full Home card).
- */
+/** Pure precedence behind `ActionsArea` (which Home card, if any). */
 export function resolveHomeActionCard({
     mode,
     hasRecentHostedSignIn = false,
@@ -83,22 +80,9 @@ export function resolveHomeActionCard({
 }
 
 /**
- * Full Home cards (title, body, action) — e.g. “Keep your station on 24/7”.
- * While one shows, Home's station cards start collapsed (2.6 device review).
- */
-export function isFullHomeActionCard(card: HomeActionCard | null): boolean {
-    return (
-        card === "renew" ||
-        card === "restore" ||
-        card === "sign-in" ||
-        card === "promotion"
-    );
-}
-
-/**
- * Home cards at the end of Home's scroll content (Figma `1458:6589`): in
- * normal flow after the station cards, 12 above the nav when the content is
- * short, pushed down (never overlaying a station card) when it is long. Provisioning and
+ * Home cards (Figma `1458:6589`) in the top slot of Home's scrolling feed,
+ * above the Personal Pairing and station cards (Home feed, decision
+ * 2026-10-28); never overlaid. Provisioning and
  * renewal take precedence over the hosted call to action. Without a Cloud
  * station: dismissable “Set up Conduit Cloud” promotion (60-day suppression;
  * web keeps a plain hosting action). Signed out after a previous hosted sign-in:

@@ -23,8 +23,8 @@ import {
 // each Home text element's computed colour against its actual composited
 // background pixels (text hidden), not token presence.
 // 2.6 device review: the orb scene is fixed (never scrolls or clips), only the
-// cards scroll over it, and the Home cards are in flow below the station
-// cards (collapsed by default beside the promotion).
+// feed scrolls over it; Home feed: Home card on top, then
+// Personal Pairing (when peers), This Device, Cloud.
 // : the Figma orb composition (centre 176 / left 73 / pool 53 px, sizes and
 // offsets from `Orbs` 1406:20497), LIVE/OFF orb paint, Cloud orb only when
 // owned, orb tap → station card focus (expand, collapse others, scroll into
@@ -335,12 +335,21 @@ try {
                 Math.abs(header.x + header.width / 2 - width / 2) <= 1,
                 "Header centred within the 600 clamp",
             );
+            // Home feed: the Cloud CTA takes the top slot
+            // right below the orb stage, This Device follows 12 below it.
             const cards = await page.getByTestId("home-cards").boundingBox();
-            const nav = await page
-                .getByTestId("floating-bottom-nav")
+            const stageBox = await page
+                .getByTestId("home-orb-stage")
                 .boundingBox();
-            const cardsGap = Math.round(nav.y - (cards.y + cards.height));
-            assert.equal(cardsGap, 12, `${tag}: Home cards 12 above nav`);
+            const device = await page
+                .getByTestId("home-card-this-device")
+                .boundingBox();
+            assert(
+                Math.abs(cards.y - (stageBox.y + stageBox.height)) <= 1,
+                `${tag}: Home card at the top of the feed (card ${cards.y}, stage end ${stageBox.y + stageBox.height})`,
+            );
+            const cardsGap = Math.round(device.y - (cards.y + cards.height));
+            assert.equal(cardsGap, 12, `${tag}: This Device 12 below it`);
             report.geometry.push({
                 state: `lab-off-${tag}`,
                 header,
@@ -357,13 +366,13 @@ try {
                 /^This Device station, off, 0 connected\. Shows its card\.$/,
             );
             assert.match(await orbLabel(page, "home-orb-pool"), /, off, /);
-            // The promotion is shown, so This Device starts collapsed (2.6
-            // device review), with the Home card 12 above the nav (above).
-            assert.equal(
-                await page.getByTestId("home-this-device-public").count(),
-                0,
-                `${tag}: station cards start collapsed beside the promotion`,
-            );
+            // The CTA sits above the cards, so This Device keeps its normal
+            // default (open; fewest taps).
+            await page.getByTestId("home-this-device-public").waitFor();
+            await page.getByTestId("home-card-this-device-toggle").click();
+            await page
+                .getByTestId("home-this-device-public")
+                .waitFor({ state: "detached" });
             // An orb tap never toggles the station or opens a modal; it
             // opens the focused card.
             await page.getByTestId("orb-primary").click();
@@ -396,34 +405,32 @@ try {
                 /Shows the This Device card\.$/,
             );
             // This Device is open (the orb tap above opened it); the pool
-            // orb keeps it open, emphasised, and the in-flow Home card sits
-            // below it, never overlapping (2.6 device review).
+            // orb keeps it open, emphasised; the Home card stays above it in
+            // the feed, never overlapping.
             await page.getByTestId("home-orb-pool").click();
             await page
                 .getByTestId("home-this-device-personal-emphasis")
                 .waitFor();
             await page.waitForTimeout(400);
             const expandedCards = await page
-                .getByTestId("home-station-cards")
+                .getByTestId("home-card-this-device")
                 .boundingBox();
-            const pushedCards = await page
-                .getByTestId("home-cards")
-                .boundingBox();
+            const topCard = await page.getByTestId("home-cards").boundingBox();
             assert(
-                pushedCards.y >= expandedCards.y + expandedCards.height + 15.5,
-                `${tag}: Home card below the open station card (cards end ${expandedCards.y + expandedCards.height}, Home card ${pushedCards.y})`,
+                topCard.y + topCard.height + 11.5 <= expandedCards.y,
+                `${tag}: Home card above the open station card (card end ${topCard.y + topCard.height}, This Device ${expandedCards.y})`,
             );
             report.geometry.push({
                 state: `lab-on-expanded-${tag}`,
                 stationCards: expandedCards,
-                homeCards: pushedCards,
+                homeCards: topCard,
             });
             await off.context.close();
 
-            // Only the cards scroll: with This Device's settings open the
-            // content overflows; scrolling moves the cards over the fixed
+            // Only the feed scrolls: with This Device's settings open the
+            // content overflows; scrolling moves the feed over the fixed
             // orbs (scene and orb buttons stay put; the buttons stay over
-            // the orbs) and the Home card follows the cards.
+            // the orbs); the Home card leads the feed.
             const tall = await labPage(browser, {
                 width,
                 skin,
@@ -437,14 +444,14 @@ try {
                 scene: await tall.page.getByTestId("home-orbs").boundingBox(),
                 orb: await tall.page.getByTestId("orb-primary").boundingBox(),
                 cards: await tall.page
-                    .getByTestId("home-station-cards")
+                    .getByTestId("home-card-this-device")
                     .boundingBox(),
                 home: await tall.page.getByTestId("home-cards").boundingBox(),
             });
             const top = await boxes();
             assert(
-                top.home.y >= top.cards.y + top.cards.height + 15.5,
-                `${tag}: tall Home card in flow below the cards`,
+                top.home.y + top.home.height + 11.5 <= top.cards.y,
+                `${tag}: tall Home card in flow above the cards`,
             );
             await tall.page.mouse.move(width / 2, 600);
             await tall.page.mouse.wheel(0, 160);
@@ -454,7 +461,7 @@ try {
             assert(moved > 100, `${tag}: cards scroll (moved ${moved})`);
             assert(
                 Math.abs(scrolled.home.y - (top.home.y - moved)) <= 1,
-                `${tag}: Home card scrolls with the cards`,
+                `${tag}: Home card scrolls with the feed`,
             );
             for (const key of ["scene", "orb"])
                 assert(
@@ -462,16 +469,16 @@ try {
                         Math.abs(scrolled[key].x - top[key].x) <= 0.5,
                     `${tag}: ${key} fixed while the cards scroll (${top[key].y} → ${scrolled[key].y})`,
                 );
-            // Where a card now covers the centre orb, a tap hits the card.
+            // Where a feed card now covers the centre orb, a tap hits it.
             const hit = await tall.page.evaluate(
                 ({ x, y }) =>
                     document
                         .elementFromPoint(x, y)
-                        ?.closest('[data-testid="home-station-cards"]') != null,
+                        ?.closest('[data-testid="home-feed"]') != null,
                 {
                     x: scrolled.orb.x + scrolled.orb.width / 2,
                     y: Math.max(
-                        scrolled.cards.y + 8,
+                        scrolled.home.y + 8,
                         scrolled.orb.y + scrolled.orb.height - 8,
                     ),
                 },
@@ -480,7 +487,7 @@ try {
             // Card text over the orbs (seen through the card glass).
             await measureApca(
                 tall.page,
-                '[data-testid="home-station-cards"]',
+                '[data-testid="home-feed"]',
                 `tall-scrolled-${tag}`,
             );
             await tall.page.screenshot({
@@ -677,17 +684,16 @@ try {
                     rowBox.y + rowBox.height <= navBox.y,
                     `${label}: row clear of the bottom nav (row bottom ${rowBox.y + rowBox.height}, nav ${navBox.y})`,
                 );
-                // Home cards (ActionsArea) follow the cards in flow; when
-                // present the row must clear them too, so its sampled
-                // background is the row glass over the sky, not a card.
+                // Home cards (ActionsArea) lead the feed; when present the
+                // row sits below them, never under one.
                 const cardsBox =
                     (await row.page.getByTestId("home-cards").count()) > 0
                         ? await row.page.getByTestId("home-cards").boundingBox()
                         : null;
                 if (cardsBox)
                     assert(
-                        rowBox.y + rowBox.height <= cardsBox.y,
-                        `${label}: row clear of the Home cards (row bottom ${rowBox.y + rowBox.height}, cards ${cardsBox.y})`,
+                        cardsBox.y + cardsBox.height <= rowBox.y,
+                        `${label}: row below the Home cards (cards end ${cardsBox.y + cardsBox.height}, row ${rowBox.y})`,
                     );
                 report.geometry.push({
                     state: label,
@@ -852,7 +858,6 @@ try {
             params: {
                 homeStation: "on",
                 homeSettings: "1",
-                // Beside the promotion This Device starts collapsed.
                 homeExpanded: "this-device",
             },
         });
@@ -1211,8 +1216,8 @@ try {
             const header = await page.getByTestId("home-header").boundingBox();
             const logo = await page.getByTestId("home-logo").boundingBox();
             const cards = await page.getByTestId("home-cards").boundingBox();
-            const nav = await page
-                .getByTestId("floating-bottom-nav")
+            const stageBox = await page
+                .getByTestId("home-orb-stage")
                 .boundingBox();
             assert(screen.width <= 600.5, `${tag}: 600 clamp`);
             // The web root sits 1px below the page top (pre-existing); the
@@ -1221,7 +1226,11 @@ try {
             assert.equal(Math.round(header.height), 56);
             assert.equal(Math.round(logo.width), 106);
             assert.equal(Math.round(logo.height), 24);
-            assert.equal(Math.round(nav.y - (cards.y + cards.height)), 12);
+            // Home feed: the hosting card is the first feed item.
+            assert(
+                Math.abs(cards.y - (stageBox.y + stageBox.height)) <= 1,
+                `${tag}: Home card at the top of the feed`,
+            );
             assert.equal(
                 await page.getByTestId("home-station-switch").count(),
                 0,

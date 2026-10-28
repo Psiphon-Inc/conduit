@@ -1241,7 +1241,6 @@ async function auditModals(browser, width, skin) {
                     skin,
                     homeStation: "on",
                     homeSettings: "1",
-                    // Beside the promotion This Device starts collapsed.
                     homeExpanded: "this-device",
                 }),
             );

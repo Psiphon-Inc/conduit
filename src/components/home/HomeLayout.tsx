@@ -46,28 +46,8 @@ import {
 } from "@/src/components/home/orb/homeOrbSemantics";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 
-/** Home cards (ActionsArea) end 12 above the floating nav. */
-export const HOME_CARDS_NAV_GAP = 12;
-/** Navigation clearance includes a 16 gap above the nav. */
-const NAVIGATION_CONTENT_GAP = 16;
-/** Minimum gap between the last station card and the Home cards. */
-export const HOME_ACTIONS_GAP = 16;
-
 /** Where the orbs sit in the column: directly below the Home header. */
 export const HOME_ORB_LAYER_TOP = HOME_HEADER_TOP_GAP + HOME_HEADER_HEIGHT;
-
-/**
- * Bottom padding of the Home scroll content: with Home cards they end 12
- * above the nav (`clearance − 16 + 12`), otherwise the plain clearance.
- */
-export function homeScrollPaddingBottom(
-    navigationClearance: number,
-    hasActions: boolean,
-): number {
-    return hasActions
-        ? navigationClearance - NAVIGATION_CONTENT_GAP + HOME_CARDS_NAV_GAP
-        : navigationClearance;
-}
 
 /**
  * Home composition (2.6 device review), shared by Home and the visual lab:
@@ -76,12 +56,12 @@ export function homeScrollPaddingBottom(
  *   (the sky is the caller's, behind it). It never scrolls, never re-renders
  *   on scroll and is clipped only at the screen edges, so the glow continues
  *   under the header.
- * - Only the cards scroll. The scroll content starts with a transparent
+ * - Only the feed scrolls. The scroll content starts with a transparent
  *   spacer as tall as the orb stage (so scroll 0 matches the previous
- *   composition), then the station cards, then a flexible gap and the Home
- *   cards (ActionsArea) in normal flow: short content keeps the Home cards
- *   12 above the nav, longer content pushes them down instead of overlaying
- *   a station card.
+ *   composition), then the Home feed in normal flow (Home feed decision,
+ *   user 2026-10-28): Home action card (e.g. the “Keep your station on
+ *   24/7” Cloud CTA) on top, the global Personal Pairing card, This Device,
+ *   Cloud. Nothing overlays the feed but the nav.
  * - The orb buttons live in that spacer, translated by the scroll offset so
  *   they stay over the fixed orbs; cards scrolled over an orb also cover its
  *   button, and a drag that starts on an orb still scrolls the cards.
@@ -100,9 +80,8 @@ export function HomeLayout({
     onScroll,
     onScrollViewLayout,
     stageAccessory,
-    cards,
-    onCardsLayout,
-    actions,
+    feed,
+    onFeedLayout,
     navigationClearance,
 }: {
     readonly testID?: string;
@@ -129,16 +108,13 @@ export function HomeLayout({
     readonly onScrollViewLayout?: (event: LayoutChangeEvent) => void;
     /** Extra markers inside the orb stage spacer (e.g. `hosted-active`). */
     readonly stageAccessory?: React.ReactNode;
-    readonly cards: React.ReactNode;
-    readonly onCardsLayout?: (event: LayoutChangeEvent) => void;
-    /** `ActionsArea` (renders nothing when there is no Home card). */
-    readonly actions: React.ReactNode;
+    /** Feed cards in order; direct children (card focus measures them). */
+    readonly feed: React.ReactNode;
+    readonly onFeedLayout?: (event: LayoutChangeEvent) => void;
     readonly navigationClearance: number;
 }) {
     const motion = useHomeOrbMotion();
     const scrollY = useSharedValue(0);
-    const [actionsHeight, setActionsHeight] = React.useState(0);
-    const hasActions = actionsHeight > 0;
     const stageHeight = homeOrbStageHeight(homeOrbScale(stageWidth));
     const targetsStyle = useAnimatedStyle(() => ({
         transform: [{ translateY: scrollY.value }],
@@ -208,11 +184,7 @@ export function HomeLayout({
                     onScroll={handleScroll}
                     onLayout={onScrollViewLayout}
                     contentContainerStyle={{
-                        flexGrow: 1,
-                        paddingBottom: homeScrollPaddingBottom(
-                            navigationClearance,
-                            hasActions,
-                        ),
+                        paddingBottom: navigationClearance,
                     }}
                     showsVerticalScrollIndicator={false}
                 >
@@ -243,25 +215,11 @@ export function HomeLayout({
                         ) : null}
                     </View>
                     <View
-                        testID="home-station-cards"
-                        onLayout={onCardsLayout}
+                        testID="home-feed"
+                        onLayout={onFeedLayout}
                         style={{ paddingHorizontal: 16, gap: 12 }}
                     >
-                        {cards}
-                    </View>
-                    <View
-                        style={{
-                            flexGrow: 1,
-                            minHeight: hasActions ? HOME_ACTIONS_GAP : 0,
-                        }}
-                    />
-                    <View
-                        onLayout={(event) =>
-                            setActionsHeight(event.nativeEvent.layout.height)
-                        }
-                        style={{ paddingHorizontal: 16 }}
-                    >
-                        {actions}
+                        {feed}
                     </View>
                 </ScrollView>
             </View>
