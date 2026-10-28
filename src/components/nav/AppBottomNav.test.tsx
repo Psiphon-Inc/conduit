@@ -1,5 +1,5 @@
 import React from "react";
-import { InteractionManager, Text } from "react-native";
+import { BackHandler, InteractionManager, Text } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
@@ -16,15 +16,18 @@ import {
 } from "@/src/layout/NavigationScroll";
 
 const mockStack = ["/"];
+const mockPath = (path: string) => path.replace(/^\/\(app\)/, "") || "/";
 const mockRouter = {
     replace: jest.fn((path: string) => {
-        mockStack[mockStack.length - 1] = path.replace(/^\/\(app\)/, "") || "/";
+        mockStack[mockStack.length - 1] = mockPath(path);
     }),
-    push: (path: string) => mockStack.push(path),
+    push: jest.fn((path: string) => mockStack.push(mockPath(path))),
     back: () => mockStack.pop(),
+    // POP_TO_TOP: back to the first entry of the stack.
+    dismissAll: jest.fn(() => mockStack.splice(1)),
     // POP_TO: back to the nearest matching entry, else replace the current one.
     dismissTo: jest.fn((path: string) => {
-        const target = path.replace(/^\/\(app\)/, "") || "/";
+        const target = mockPath(path);
         const index = mockStack.lastIndexOf(target);
         if (index === -1) mockStack[mockStack.length - 1] = target;
         else mockStack.splice(index + 1);
@@ -33,6 +36,19 @@ const mockRouter = {
 jest.mock("expo-router", () => ({
     usePathname: () => mockStack[mockStack.length - 1],
     useRouter: () => mockRouter,
+    // The (app) stack as expo-router's root state exposes it.
+    useRootNavigationState: () => ({
+        routes: [
+            {
+                name: "(app)",
+                state: {
+                    routes: mockStack.map((path) => ({
+                        name: path === "/" ? "index" : path.slice(1),
+                    })),
+                },
+            },
+        ],
+    }),
 }));
 jest.mock("@/src/common/e2e", () => ({ isE2E: () => true }));
 jest.mock("@/src/components/nav/useRyveAction", () => ({
@@ -42,7 +58,7 @@ jest.mock("@/src/components/nav/FloatingBottomNav", () => ({
     FloatingBottomNav: () => null,
 }));
 
-test("shell restores roots with baseline replace semantics, wires active scroll, modal hiding and measured clearance", async () => {
+test("shell switches tabs onto [Home, tab root], wires active scroll, modal hiding and measured clearance", async () => {
     jest.useFakeTimers();
     const idle = jest
         .spyOn(InteractionManager, "runAfterInteractions")
@@ -93,30 +109,34 @@ test("shell restores roots with baseline replace semantics, wires active scroll,
         };
         expect(clearance()).toBe(104);
         await select("settings");
-        expect(mockStack).toEqual(["/settings"]); // no tab history added: hardware Back behaves like base
+        // Tab switches leave [Home, tab root]: Back returns to Home.
+        expect(mockStack).toEqual(["/", "/settings"]);
         mockRouter.push("/account");
         await act(async () => renderer.update(tree()));
         await select("home");
+        expect(mockStack).toEqual(["/"]);
         await select("settings");
-        expect(mockStack).toEqual(["/settings", "/settings"]); // pre-existing parent retained by replace
-        expect(mockStack.at(-1)).not.toBe("/account");
+        expect(mockStack).toEqual(["/", "/settings"]); // no orphaned Account
         mockRouter.push("/account");
         mockRouter.back();
         expect(mockStack.at(-1)).toBe("/settings");
-        const replacements = mockRouter.replace.mock.calls.length;
+        const navigations = () =>
+            mockRouter.replace.mock.calls.length +
+            mockRouter.push.mock.calls.length +
+            mockRouter.dismissAll.mock.calls.length;
+        const before = navigations();
         await select("settings");
         // Active tab at its root: scroll to top, no navigation.
         expect(top).toHaveBeenCalledTimes(1);
-        expect(mockRouter.replace).toHaveBeenCalledTimes(replacements);
+        expect(navigations()).toBe(before);
         expect(mockRouter.dismissTo).not.toHaveBeenCalled();
         // Active tab on one of its sub-pages: pop back to the tab's root.
         mockRouter.push("/account");
         await act(async () => renderer.update(tree()));
         await select("settings");
         expect(mockRouter.dismissTo).toHaveBeenCalledWith("/(app)/settings");
-        expect(mockStack.at(-1)).toBe("/settings");
+        expect(mockStack).toEqual(["/", "/settings"]);
         expect(top).toHaveBeenCalledTimes(1);
-        expect(mockRouter.replace).toHaveBeenCalledTimes(replacements);
         // Direct entry on a sub-page (no parent): replaced by the root.
         mockStack.splice(0, mockStack.length, "/personal-pairing");
         await act(async () => renderer.update(tree()));
@@ -151,6 +171,125 @@ test("shell restores roots with baseline replace semantics, wires active scroll,
         await act(async () => renderer?.unmount());
         idle.mockRestore();
         jest.useRealTimers();
+        mockStack.splice(0, mockStack.length, "/");
+    }
+});
+
+test("Android Back on a tab root: Dashboard/Settings return to Home, Home exits; tab switches clear buried screens", async () => {
+    const idle = jest
+        .spyOn(InteractionManager, "runAfterInteractions")
+        .mockReturnValue({
+            cancel: () => {},
+            then: jest.fn(),
+            done: jest.fn(),
+        });
+    type BackListener = Parameters<typeof BackHandler.addEventListener>[1];
+    const handlers: BackListener[] = [];
+    const listen = jest
+        .spyOn(BackHandler, "addEventListener")
+        .mockImplementation((_event, handler) => {
+            handlers.push(handler);
+            return {
+                remove: () => {
+                    handlers.splice(handlers.indexOf(handler), 1);
+                },
+            };
+        });
+    const exit = jest
+        .spyOn(BackHandler, "exitApp")
+        .mockImplementation(() => {});
+    // Unconsumed Back pops the stack (or, at its last entry, leaves the app).
+    const pressBack = () => {
+        for (const handler of [...handlers].reverse())
+            if (handler({} as Parameters<BackListener>[0])) return true;
+        if (mockStack.length > 1) mockRouter.back();
+        return false;
+    };
+    const tree = () => (
+        <SafeAreaInsetsContext.Provider
+            value={{ top: 0, bottom: 24, left: 0, right: 0 }}
+        >
+            <NavigationClearanceProvider>
+                <ModalProvider>
+                    <NavigationScrollProvider>
+                        <AppBottomNav />
+                    </NavigationScrollProvider>
+                </ModalProvider>
+            </NavigationClearanceProvider>
+        </SafeAreaInsetsContext.Provider>
+    );
+    let renderer!: ReactTestRenderer;
+    const sync = async () => act(async () => renderer.update(tree()));
+    const back = async () => {
+        let consumed = false;
+        await act(async () => {
+            consumed = pressBack();
+        });
+        await sync();
+        return consumed;
+    };
+    try {
+        // Device bug: Home → hosted setup (push) → it pushes Settings.
+        // Back on the Settings root used to pop to hosted setup.
+        mockStack.splice(
+            0,
+            mockStack.length,
+            "/",
+            "/hosted-setup",
+            "/settings",
+        );
+        await act(async () => {
+            renderer = create(tree());
+        });
+        expect(await back()).toBe(true);
+        expect(mockStack).toEqual(["/"]);
+        // Back on the Home root with nothing beneath: the default (exit).
+        expect(await back()).toBe(false);
+        expect(exit).not.toHaveBeenCalled();
+
+        // Home → hosted setup, then a tab switch through the nav.
+        mockStack.splice(0, mockStack.length, "/", "/hosted-setup", "/");
+        await sync();
+        await act(async () =>
+            renderer.root
+                .findByType(FloatingBottomNav)
+                .props.onSelectTab("settings"),
+        );
+        await sync();
+        expect(mockStack).toEqual(["/", "/settings"]);
+        expect(await back()).toBe(true);
+        expect(mockStack).toEqual(["/"]);
+
+        // Deep link straight to Settings, then Dashboard: Home goes beneath.
+        mockStack.splice(0, mockStack.length, "/settings");
+        await sync();
+        await act(async () =>
+            renderer.root
+                .findByType(FloatingBottomNav)
+                .props.onSelectTab("dashboard"),
+        );
+        await sync();
+        expect(mockStack).toEqual(["/", "/hosted-dashboard"]);
+        expect(await back()).toBe(true);
+        expect(mockStack).toEqual(["/"]);
+
+        // Home root with stale entries beneath (a flow replaced itself with
+        // Home): Back still leaves the app instead of surfacing them.
+        mockStack.splice(0, mockStack.length, "/hosted-setup", "/");
+        await sync();
+        expect(await back()).toBe(true);
+        expect(exit).toHaveBeenCalledTimes(1);
+
+        // Sub-pages keep the normal pop.
+        mockStack.splice(0, mockStack.length, "/", "/settings", "/account");
+        await sync();
+        expect(await back()).toBe(false);
+        expect(mockStack).toEqual(["/", "/settings"]);
+    } finally {
+        await act(async () => renderer?.unmount());
+        listen.mockRestore();
+        exit.mockRestore();
+        idle.mockRestore();
         mockStack.splice(0, mockStack.length, "/");
     }
 });

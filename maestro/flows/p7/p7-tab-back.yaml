@@ -1,0 +1,92 @@
+# Flow: p7/p7-tab-back
+# Android. Familiar tab-bar Back (decision; AppBottomNav
+# `planTabSwitch` + hardware Back on tab roots): tab switches clear the
+# history beneath, so Back on the Settings root returns to the Home root and
+# Back on the Home root leaves the app — earlier pushed screens (hosted
+# setup, Settings › Account) are never found under a tab root.
+#   1. Home → hosted setup from the Home card (`hosted-cta`; setup hides the
+#      nav, so it is left with Back as a user would) → Settings tab →
+#      Account (push) → Home tab → Settings tab;
+#   2. Back on the Settings root → Home root (`home-screen`), not Account,
+#      not hosted setup;
+#   3. Back on the Home root → the app leaves the foreground.
+# Never signs in or purchases; the station stays off.
+appId: ca.psiphon.conduit
+tags:
+    - android
+    - p7
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+# --- 1. Push hosted setup, leave it, then move between tabs ----------------------
+# The Home card leads the feed (top slot); scroll the feed to its top first.
+- runFlow: ../../subflows/scroll-home-to-top.yaml
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 120000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "settings-account"
+      timeout: 30000
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      notVisible:
+          id: "settings-account"
+      timeout: 10000
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "settings-title"
+      timeout: 30000
+# --- 2. Back on the Settings root → Home root ------------------------------------
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 15000
+- assertNotVisible:
+      id: "settings-title"
+- assertNotVisible:
+      id: "hosted-setup-ready"
+- assertVisible:
+      id: "nav-home"
+# --- 3. Back on the Home root → Conduit leaves the foreground --------------------
+- pressKey: back
+- extendedWaitUntil:
+      notVisible:
+          id: "app-ready"
+      timeout: 10000

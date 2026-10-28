@@ -4,9 +4,11 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 import { APP_SKINS } from "@/src/appearance/appSkins";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import {
+    appStackRouteNames,
     isNavigationTabRoot,
     isNavigationVisible,
     navigationTabForPath,
+    planTabSwitch,
 } from "@/src/components/nav/navigationPolicy";
 
 jest.mock("@/src/hooks", () => ({
@@ -131,4 +133,42 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, and co
         backgroundColor: nav.pressed,
     });
     await act(async () => renderer.unmount());
+});
+
+test.each([
+    [["index"], "settings", [{ type: "push", tab: "settings" }]],
+    [["index", "hosted-setup", "settings"], "home", [{ type: "dismissAll" }]],
+    [
+        ["index", "hosted-setup", "index"],
+        "dashboard",
+        [{ type: "dismissAll" }, { type: "push", tab: "dashboard" }],
+    ],
+    [
+        ["settings"],
+        "dashboard",
+        [
+            { type: "replace", tab: "home" },
+            { type: "push", tab: "dashboard" },
+        ],
+    ],
+    [null, "home", [{ type: "dismissTo", tab: "home" }]],
+] as const)("tab switch from %j to %s → %j", (stack, target, steps) => {
+    expect(planTabSwitch(stack, target)).toEqual(steps);
+});
+
+test("the (app) stack is read from the root navigation state", () => {
+    expect(
+        appStackRouteNames({
+            routes: [
+                {
+                    name: "(app)",
+                    state: {
+                        routes: [{ name: "index" }, { name: "settings" }],
+                    },
+                },
+            ],
+        }),
+    ).toEqual(["index", "settings"]);
+    expect(appStackRouteNames(undefined)).toBeNull();
+    expect(appStackRouteNames({ routes: [{ name: "(app)" }] })).toBeNull();
 });
