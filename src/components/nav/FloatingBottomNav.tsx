@@ -144,10 +144,12 @@ export function FloatingBottomNav({
 }: {
     readonly activeTab: NavigationTab;
     readonly onSelectTab: (tab: NavigationTab) => void;
-    readonly onOpenRyve: () => void;
+    /** Receives the OAT button so the Ryve modal can morph out of it. */
+    readonly onOpenRyve: (sourceNode: View | null) => void;
     readonly onLayout?: (event: LayoutChangeEvent) => void;
 }) {
     const { skin } = useAppAppearance();
+    const oatRef = React.useRef<View>(null);
     const { t } = useTranslation();
     const { width: viewportWidth } = useWindowDimensions();
     const reduced = useReducedMotionPreference();
@@ -311,28 +313,33 @@ export function FloatingBottomNav({
                     })}
                 </View>
             </BlurGlass>
-            <BlurGlass
-                blur={8}
-                fill={skin.bottomNav.oatSurface}
-                opaqueFill={skin.bottomNav.opaqueSurface}
-                border={[skin.bottomNav.border[0], skin.bottomNav.border[2]]}
-                style={{ width: 56, height: 56 }}
-            >
-                <NavPressable
-                    oat
-                    testID="nav-ryve"
-                    label={t("OPEN_RYVE_I18N.string")}
-                    onPress={onOpenRyve}
+            <View ref={oatRef} collapsable={false}>
+                <BlurGlass
+                    blur={8}
+                    fill={skin.bottomNav.oatSurface}
+                    opaqueFill={skin.bottomNav.opaqueSurface}
+                    border={[
+                        skin.bottomNav.border[0],
+                        skin.bottomNav.border[2],
+                    ]}
+                    style={{ width: 56, height: 56 }}
                 >
-                    <Image
-                        source={require("@/assets/images/oat-seed.svg")}
-                        tintColor={skin.bottomNav.idle}
-                        contentFit="contain"
-                        style={{ width: 15, height: 28 }}
-                        accessible={false}
-                    />
-                </NavPressable>
-            </BlurGlass>
+                    <NavPressable
+                        oat
+                        testID="nav-ryve"
+                        label={t("OPEN_RYVE_I18N.string")}
+                        onPress={() => onOpenRyve(oatRef.current)}
+                    >
+                        <Image
+                            source={require("@/assets/images/oat-seed.svg")}
+                            tintColor={skin.bottomNav.idle}
+                            contentFit="contain"
+                            style={{ width: 15, height: 28 }}
+                            accessible={false}
+                        />
+                    </NavPressable>
+                </BlurGlass>
+            </View>
         </View>
     );
 }

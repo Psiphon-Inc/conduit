@@ -16,384 +16,159 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
-import * as Linking from "expo-linking";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-    Platform,
-    Pressable,
-    Text,
-    View,
-    useWindowDimensions,
-} from "react-native";
+import { Text, View, useWindowDimensions } from "react-native";
 
-import {
-    useAppAppearance,
-    useAppearanceStyles,
-} from "@/src/appearance/AppAppearance";
-import { useConduitKeyPair } from "@/src/auth/hooks";
-import { keyPairToBase64nopad } from "@/src/common/cryptography";
-import { Icon } from "@/src/components/Icon";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useModal } from "@/src/components/ModalStore";
 import { RevealableQR } from "@/src/components/RevealableQR";
 import {
-    RyveClaimMaterial,
-    buildRyveClaimDeepLink,
-    canOpenRyveClaimDeepLink,
-    getRyveInstallUrl,
-    resolvePreferredRyveName,
-} from "@/src/components/ryveClaim";
-import { useConduitName } from "@/src/hooks";
-import { palette } from "@/src/styles";
+    type ModalSourceRect,
+    MorphModalPanel,
+} from "@/src/components/home/MorphModalPanel";
+import { RyveCloseButton } from "@/src/components/ryve/RyveHandoffModals";
+import { Button } from "@/src/components/ui/Button";
 
-const COMPACT_WEB_MODAL_WIDTH = 430;
+/** Panel content width at 16px screen margins and 24px padding, capped for scanning. */
+function claimQRSize(windowWidth: number): number {
+    return Math.max(160, Math.min(240, Math.floor(windowWidth - 80)));
+}
 
-function RyveModalShell({
-    children,
-    onClose,
+/**
+ * Web/iOS claim handoff (no reliable install detection): the centred glass
+ * panel “Claim rewards in Ryve” with the hosted station's claim. Open in Ryve
+ * opens the same deep link the QR encodes (it works when the browser can
+ * hand the link to an installed Ryve; a refusal shows an inline notice);
+ * “Scan this QR code…” behind the shared Reveal QR gate covers a desktop
+ * browser with Ryve on a phone; Get Ryve ↗ opens the Ryve site. `link` is
+ * built once by the Ryve owner (`useRyveHandoff`), so the button and QR can
+ * never carry different identities.
+ */
+export function RyveClaimModalContent({
+    link,
+    source = null,
+    openLink,
+    openStore,
 }: {
-    children: React.ReactNode;
-    onClose?: () => void;
+    readonly link: string;
+    readonly source?: ModalSourceRect | null;
+    /** Opens `link`; rejects when the platform refuses it. */
+    readonly openLink: (url: string) => Promise<void>;
+    readonly openStore: () => Promise<void>;
 }) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
     const { t } = useTranslation();
+    const { skin } = useAppAppearance();
     const { closeModal } = useModal();
     const win = useWindowDimensions();
-    const handleClose = onClose ?? closeModal;
-    const compactWeb =
-        Platform.OS === "web" && win.width <= COMPACT_WEB_MODAL_WIDTH;
+    const [notice, setNotice] = React.useState<string | null>(null);
+    const textColor = skin.home.text;
+    const title = t("CLAIM_REWARDS_IN_RYVE_I18N.string");
 
     return (
-        <Pressable
-            onPress={handleClose}
-            style={{
-                flex: 1,
-                justifyContent: "flex-end",
-                backgroundColor: palette.modalBgOverlay,
-            }}
+        <MorphModalPanel
+            source={source}
+            onDismissed={closeModal}
+            accessibilityLabel={title}
+            testID="ryve-claim"
+            actions={() => (
+                <View style={{ gap: 10, paddingTop: 8 }}>
+                    <Button
+                        testID="ryve-claim-open"
+                        label={t("OPEN_IN_RYVE_I18N.string")}
+                        onPress={() => {
+                            setNotice(null);
+                            void openLink(link).catch(() =>
+                                setNotice(t("RYVE_LINK_FAILURE_I18N.string")),
+                            );
+                        }}
+                    />
+                    <Button
+                        testID="ryve-claim-get"
+                        variant="secondary"
+                        label={t("GET_RYVE_EXTERNAL_I18N.string")}
+                        onPress={() => {
+                            setNotice(null);
+                            void openStore().catch(() =>
+                                setNotice(t("RYVE_STORE_FAILURE_I18N.string")),
+                            );
+                        }}
+                    />
+                </View>
+            )}
         >
-            <Pressable
-                onPress={(event) => {
-                    event.stopPropagation();
-                }}
-                style={[
-                    ss.modalBottom90,
-                    {
-                        overflow: "hidden",
-                        height: compactWeb ? "90%" : "75%",
-                        backgroundColor: skin.background,
-                    },
-                ]}
-            >
-                <View
-                    style={{
-                        paddingTop: 12,
-                        paddingHorizontal: 16,
-                        paddingBottom: 4,
-                        alignItems: "flex-end",
-                    }}
-                >
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t(
-                            "CLOSE_RYVE_MODAL_ACCESSIBILITY_I18N.string",
-                        )}
-                        onPress={handleClose}
-                        hitSlop={10}
+            {(close) => (
+                <View style={{ gap: 12 }}>
+                    <View
+                        style={{
+                            flexDirection: "row",
+                            alignItems: "flex-start",
+                            gap: 10,
+                        }}
                     >
-                        <Icon
-                            name="close"
-                            color={palette.lightGrey}
-                            size={22}
+                        <Text
+                            accessibilityRole="header"
+                            style={{
+                                flex: 1,
+                                fontFamily: "JuraBold",
+                                fontSize: 22,
+                                lineHeight: 28,
+                                color: textColor,
+                            }}
+                        >
+                            {title}
+                        </Text>
+                        <RyveCloseButton
+                            testID="ryve-claim-close"
+                            color={textColor}
+                            onPress={close}
                         />
-                    </Pressable>
-                </View>
-                <View style={{ flex: 1 }}>{children}</View>
-            </Pressable>
-        </Pressable>
-    );
-}
-
-function RyveCenteredMessage({ message }: { message: string }) {
-    const ss = useAppearanceStyles();
-    return (
-        <View
-            style={{
-                width: "100%",
-                height: "100%",
-                alignItems: "center",
-                justifyContent: "center",
-                paddingHorizontal: 24,
-            }}
-        >
-            <Text style={[ss.bodyFont, ss.blackText, ss.centeredText]}>
-                {message}
-            </Text>
-        </View>
-    );
-}
-
-export function RyveClaimModalContent({
-    claim,
-    preferredName,
-    openToQr,
-    onClose,
-}: {
-    claim: RyveClaimMaterial;
-    preferredName?: string;
-    openToQr?: boolean;
-    onClose?: () => void;
-}) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const win = useWindowDimensions();
-    const { t } = useTranslation();
-    const conduitName = useConduitName();
-    const resolvedPreferredName = resolvePreferredRyveName(
-        preferredName,
-        conduitName.data,
-    );
-    const claimDeepLink = React.useMemo(() => {
-        const link = buildRyveClaimDeepLink(claim, resolvedPreferredName);
-        return link;
-    }, [claim, resolvedPreferredName]);
-
-    const [canOpenInRyve, setCanOpenInRyve] = React.useState<boolean | null>(
-        null,
-    );
-    const compactWeb =
-        Platform.OS === "web" && win.width <= COMPACT_WEB_MODAL_WIDTH;
-    const qrSize = Math.min(
-        win.width * (compactWeb ? 0.76 : 0.8),
-        win.height * (compactWeb ? 0.38 : 0.48),
-        300,
-    );
-
-    const ryveInstallUrl = React.useMemo(() => getRyveInstallUrl(), []);
-
-    React.useEffect(() => {
-        let isMounted = true;
-
-        void canOpenRyveClaimDeepLink(claimDeepLink).then((canOpen) => {
-            if (!isMounted) {
-                return;
-            }
-            setCanOpenInRyve(canOpen);
-        });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [claimDeepLink]);
-
-    const handlePrimaryAction = React.useCallback(async () => {
-        const installed = await canOpenRyveClaimDeepLink(claimDeepLink);
-        setCanOpenInRyve(installed);
-
-        if (installed) {
-            await Linking.openURL(claimDeepLink);
-            return;
-        }
-
-        await Linking.openURL(ryveInstallUrl);
-    }, [claimDeepLink, ryveInstallUrl]);
-
-    const primaryActionLabel =
-        canOpenInRyve === false
-            ? t("GET_RYVE_I18N.string")
-            : t("OPEN_IN_RYVE_I18N.string");
-
-    return (
-        <RyveModalShell onClose={onClose}>
-            <View
-                style={[
-                    ss.flex,
-                    ss.column,
-                    ss.alignCenter,
-                    {
-                        flexDirection: "column",
-                        gap: 20,
-                        paddingHorizontal: 24,
-                        paddingBottom: 24,
-                    },
-                ]}
-            >
-                <Text
-                    style={[
-                        ss.bodyFont,
-                        ss.blackText,
-                        ss.centeredText,
-                        { fontSize: 22 },
-                    ]}
-                >
-                    {t("CLAIM_REWARDS_I18N.string")}
-                </Text>
-
-                <Pressable
-                    onPress={() => {
-                        void handlePrimaryAction();
-                    }}
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        borderRadius: 12,
-                        height: 52,
-                        overflow: "hidden",
-                        gap: 10,
-                        alignSelf: "stretch",
-                    }}
-                >
-                    <LinearGradient
+                    </View>
+                    <Text
                         style={{
-                            position: "absolute",
-                            left: 0,
-                            top: 0,
-                            width: "100%",
-                            height: "100%",
+                            fontFamily: "JuraMedium",
+                            fontSize: 15,
+                            lineHeight: 22,
+                            color: textColor,
                         }}
-                        pointerEvents="none"
-                        start={{ x: 0, y: 0.5 }}
-                        end={{ x: 1, y: 0.5 }}
-                        colors={skin.setupButtons.rewardsGradient}
-                    />
-                    <Text style={[ss.whiteText, ss.bodyFont, { fontSize: 24 }]}>
-                        {primaryActionLabel}
+                    >
+                        {t("SCAN_THIS_FROM_RYVE_APP_I18N.string")}
                     </Text>
-                    <Icon name="right-arrow" color={palette.white} size={20} />
-                </Pressable>
-                <View
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 10,
-                    }}
-                >
-                    <View
-                        style={{
-                            width: 20,
-                            borderBottomWidth: 1,
-                            borderBottomColor: skin.mutedText,
-                        }}
-                    />
-                    <Text style={[ss.tinyFont, ss.greyText, ss.centeredText]}>
-                        {t("OR_I18N.string")}
-                    </Text>
-                    <View
-                        style={{
-                            width: 20,
-                            borderBottomWidth: 1,
-                            borderBottomColor: skin.mutedText,
-                        }}
-                    />
+                    <View style={{ alignItems: "center" }}>
+                        <RevealableQR
+                            data={link}
+                            size={claimQRSize(win.width)}
+                            testID="ryve-claim-qr"
+                            qrAccessibilityLabel={t(
+                                "RYVE_QR_ACCESSIBILITY_I18N.string",
+                            )}
+                            qrAccessibilityHint={t(
+                                "HIDE_QR_ACCESSIBILITY_HINT_I18N.string",
+                            )}
+                            appearance={{
+                                controlColor: textColor,
+                                focusColor: skin.accent,
+                                quietZone: 12,
+                                placeholder: "compact",
+                            }}
+                        />
+                    </View>
+                    {notice ? (
+                        <Text
+                            testID="ryve-claim-notice"
+                            accessibilityRole="alert"
+                            style={{
+                                fontFamily: "JuraMedium",
+                                fontSize: 14,
+                                lineHeight: 20,
+                                color: skin.home.errorText,
+                            }}
+                        >
+                            {notice}
+                        </Text>
+                    ) : null}
                 </View>
-
-                <Text
-                    style={[
-                        ss.blackText,
-                        ss.centeredText,
-                        { fontSize: 18, fontFamily: "JuraRegular" },
-                    ]}
-                >
-                    {t("SCAN_THIS_FROM_RYVE_APP_I18N.string")}
-                </Text>
-
-                <RevealableQR
-                    data={claimDeepLink}
-                    size={qrSize}
-                    initiallyRevealed={Boolean(openToQr)}
-                />
-            </View>
-        </RyveModalShell>
-    );
-}
-
-function RyveModalContent({ openToQr }: { openToQr?: boolean }) {
-    const { t } = useTranslation();
-    const conduitKeyPair = useConduitKeyPair();
-
-    if (!conduitKeyPair.data) {
-        return (
-            <RyveModalShell>
-                <RyveCenteredMessage
-                    message={t("LOADING_CONDUIT_DATA_I18N.string")}
-                />
-            </RyveModalShell>
-        );
-    }
-
-    const keydata = keyPairToBase64nopad(conduitKeyPair.data);
-    if (keydata instanceof Error) {
-        return (
-            <RyveModalShell>
-                <RyveCenteredMessage
-                    message={t("ERROR_FORMATTING_KEYDATA_I18N.string")}
-                />
-            </RyveModalShell>
-        );
-    }
-
-    return (
-        <RyveClaimModalContent
-            claim={{ version: 1, key: keydata }}
-            openToQr={openToQr}
-        />
-    );
-}
-
-/** Shared local launch action; retains the existing loading, identity and claim handoff. */
-export function useOpenLocalRyve(openToQr?: boolean): () => void {
-    const { openModal } = useModal();
-    return React.useCallback(() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        openModal(<RyveModalContent openToQr={openToQr} />);
-    }, [openModal, openToQr]);
-}
-
-export function RyveCallToAction({
-    triggerLabel,
-    compact,
-    openToQr,
-    renderTrigger,
-}: {
-    triggerLabel?: string;
-    compact?: boolean;
-    openToQr?: boolean;
-    renderTrigger?: (onPress: () => void) => React.ReactNode;
-}) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-    const handleOpen = useOpenLocalRyve(openToQr);
-
-    if (renderTrigger) {
-        return <>{renderTrigger(handleOpen)}</>;
-    }
-
-    return (
-        <Pressable onPress={handleOpen}>
-            <View
-                style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "flex-start",
-                    borderRadius: 100,
-                    width: compact ? undefined : "100%",
-                    paddingHorizontal: compact ? 16 : 35,
-                    paddingVertical: 10,
-                    backgroundColor: skin.background,
-                    borderColor: skin.accent,
-                    borderWidth: 1,
-                }}
-            >
-                <Text style={[ss.purpleText, ss.bodyFont]}>
-                    {triggerLabel ?? t("CLAIM_REWARDS_IN_RYVE_I18N.string")}
-                </Text>
-            </View>
-        </Pressable>
+            )}
+        </MorphModalPanel>
     );
 }

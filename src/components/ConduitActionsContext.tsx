@@ -24,18 +24,14 @@ import { Platform } from "react-native";
 
 import { useModal } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
-import { RyveClaimModalContent } from "@/src/components/RyveCallToAction";
 import type { ModalSourceRect } from "@/src/components/home/MorphModalPanel";
 import {
     IDENTITY_CHOICE_LATER_TEST_ID,
     PersonalPairingIdentityChoiceModal,
 } from "@/src/components/identity/PersonalPairingIdentityChoiceModal";
-import {
-    RyveClaimMaterial,
-    resolvePreferredRyveName,
-} from "@/src/components/ryveClaim";
+import { selectHostedRyveClaim } from "@/src/components/ryve/ryveHandoff";
+import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
 import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
-import { useConduitName } from "@/src/hooks";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
 import {
     useHostedExperienceActions,
@@ -80,11 +76,6 @@ import {
 } from "@/src/personalCompartmentId";
 
 export interface ConduitActionsContextValue {
-    /** Open the Ryve claim modal for a given claim material */
-    openRyveClaimModal: (
-        claim: RyveClaimMaterial,
-        preferredName?: string,
-    ) => void;
     /** Open the centred personal pairing modal, morphing from `source` when measured. */
     openPersonalPairingModal: (source?: ModalSourceRect | null) => void;
     /**
@@ -115,7 +106,11 @@ export interface ConduitActionsContextValue {
     isPersonalPairingPreparing: boolean;
     /** True when personal pairing can be shown as a share action */
     isPersonalPairingShareReady: boolean;
-    /** The hosted Ryve claim material for the first conduit that has one */
+    /**
+     * The hosted Ryve claim of the first hosted conduit carrying one
+     * (`selectHostedRyveClaim`). The OAT/Rewards owner (`useRyveAction`)
+     * claims it on web/iOS only; Android claims this device's station.
+     */
     hostedRyveClaim: RyveClaimMaterial | undefined;
 }
 
@@ -141,7 +136,6 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     const { openModal } = useModal();
     const queryClient = useQueryClient();
     const nativePairingConfiguration = useNativePairingConfiguration();
-    const { data: conduitName } = useConduitName();
     const state = useHostedExperienceState();
     const hostedActions = useHostedExperienceActions();
     const initialSessionResolved = useHostedExperienceInitialSessionResolved();
@@ -361,25 +355,8 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     });
 
     const hostedRyveClaim = React.useMemo(
-        () => conduits.find((c) => c.ryve_claim)?.ryve_claim,
+        () => selectHostedRyveClaim(conduits),
         [conduits],
-    );
-
-    const openRyveClaimModal = React.useCallback(
-        (claim: RyveClaimMaterial, preferredName?: string) => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            const resolved = resolvePreferredRyveName(
-                preferredName,
-                conduitName,
-            );
-            openModal(
-                <RyveClaimModalContent
-                    claim={claim}
-                    preferredName={resolved}
-                />,
-            );
-        },
-        [conduitName, openModal],
     );
 
     const openPersonalPairingModal = React.useCallback(
@@ -394,7 +371,6 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
 
     const value = React.useMemo<ConduitActionsContextValue>(
         () => ({
-            openRyveClaimModal,
             openPersonalPairingModal,
             personalCompartmentId,
             personalPairingWrapperBaseUrl,
@@ -406,7 +382,6 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             hostedRyveClaim,
         }),
         [
-            openRyveClaimModal,
             openPersonalPairingModal,
             personalCompartmentId,
             personalPairingWrapperBaseUrl,

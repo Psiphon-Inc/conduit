@@ -1,77 +1,31 @@
-import * as Linking from "expo-linking";
-import { Platform, Pressable } from "react-native";
-import { type ReactTestRenderer, act, create } from "react-test-renderer";
+import { act, create } from "react-test-renderer";
 
 import { useRyveAction } from "@/src/components/nav/useRyveAction";
-import { getRyveInstallUrl } from "@/src/components/ryveClaim";
 
-const mockLocal = jest.fn();
-const mockHosted = jest.fn();
-const mockModal = jest.fn();
-let mockClaim: { version: number; key: string } | undefined;
-jest.mock("@/src/components/RyveCallToAction", () => ({
-    useOpenLocalRyve: () => mockLocal,
+const mockHandoff = jest.fn((_options: unknown) => ({
+    onOpenRyve: mockOpen,
+}));
+const mockOpen = jest.fn();
+const mockClaim = { version: 1, key: "a".repeat(86) };
+jest.mock("@/src/components/ryve/useRyveHandoff", () => ({
+    useRyveHandoff: (options: unknown) => mockHandoff(options),
 }));
 jest.mock("@/src/components/ConduitActionsContext", () => ({
-    useConduitActions: () => ({
-        openRyveClaimModal: mockHosted,
-        hostedRyveClaim: mockClaim,
-    }),
-}));
-jest.mock("@/src/components/ModalStore", () => ({
-    useModal: () => ({ openModal: mockModal }),
-}));
-jest.mock("expo-linking", () => ({ openURL: jest.fn(async () => {}) }));
-jest.mock("react-i18next", () => ({
-    useTranslation: () => ({ t: (key: string) => key }),
+    useConduitActions: () => ({ hostedRyveClaim: mockClaim }),
 }));
 
-function Trigger() {
-    const { onOpenRyve } = useRyveAction();
-    return <Pressable testID="launch" onPress={onOpenRyve} />;
-}
-
-test("OAT invokes existing local/hosted handoff, or web install page without fabricating a claim", async () => {
-    const os = Platform.OS;
-    let renderer!: ReactTestRenderer;
-    try {
-        Object.defineProperty(Platform, "OS", {
-            configurable: true,
-            value: "android",
-        });
-        await act(async () => {
-            renderer = create(<Trigger />);
-        });
-        const open = async () => {
-            await act(async () =>
-                renderer.root.findByProps({ testID: "launch" }).props.onPress(),
-            );
-        };
-        await open();
-        expect(mockLocal).toHaveBeenCalledTimes(1);
-        Object.defineProperty(Platform, "OS", {
-            configurable: true,
-            value: "web",
-        });
-        mockClaim = { version: 1, key: "a".repeat(86) };
-        await act(async () => renderer.update(<Trigger />));
-        await open();
-        expect(mockHosted).toHaveBeenCalledWith(mockClaim);
-        mockClaim = undefined;
-        await act(async () => renderer.update(<Trigger />));
-        await open();
-        expect(Linking.openURL).toHaveBeenCalledWith(getRyveInstallUrl("web"));
-        jest.mocked(Linking.openURL).mockRejectedValueOnce(
-            new Error("Cannot open"),
-        );
-        await open();
-        expect(mockModal).toHaveBeenCalledTimes(1);
-        expect(mockHosted).toHaveBeenCalledTimes(1);
-    } finally {
-        await act(async () => renderer?.unmount());
-        Object.defineProperty(Platform, "OS", {
-            configurable: true,
-            value: os,
-        });
+test("OAT and Settings › Rewards share the one handoff owner with the account's hosted claim", async () => {
+    let action: ReturnType<typeof useRyveAction> | undefined;
+    function Probe() {
+        action = useRyveAction();
+        return null;
     }
+    await act(async () => {
+        create(<Probe />);
+    });
+    // Platform, system linking and the persisted first-use flag are the
+    // owner's defaults (behaviour: ryve/useRyveHandoff.test, :
+    // ryve/ryveIdentity.g7.test).
+    expect(mockHandoff).toHaveBeenCalledWith({ hostedClaim: mockClaim });
+    expect(action?.onOpenRyve).toBe(mockOpen);
 });

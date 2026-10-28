@@ -1,7 +1,7 @@
 {
     "RYVE_LINK_FAILURE_I18N": {
         "string": "Ryve could not be opened. Try again, or close and return to Conduit.",
-        "developer_comment": "Inline failure when the OAT button cannot open the Ryve download page."
+        "developer_comment": "Failure when Ryve (or its claim link) could not be opened from the OAT button or Settings › Rewards; offers Try again and Close."
     },
     "OPEN_RYVE_I18N": {
         "string": "Open Ryve",
@@ -1650,5 +1650,45 @@
     "HOME_ORB_OFF_I18N": {
         "string": "off",
         "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is off."
+    },
+    "RYVE_EXPLAINER_TITLE_I18N": {
+        "string": "Earn OAT rewards in Ryve",
+        "developer_comment": "Title of the modal shown the first time the OAT button or Settings › Rewards is tapped. OAT is the reward token; Ryve is the Psiphon wallet app."
+    },
+    "RYVE_EXPLAINER_BODY_I18N": {
+        "string": "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app.",
+        "developer_comment": "Body of the first-tap Ryve explainer modal."
+    },
+    "NOT_NOW_I18N": {
+        "string": "Not now",
+        "developer_comment": "Button that closes an optional prompt without doing anything."
+    },
+    "RYVE_GET_TITLE_I18N": {
+        "string": "Get Ryve to claim your rewards",
+        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+    },
+    "RYVE_GET_BODY_I18N": {
+        "string": "Your station earns OAT rewards. You claim and keep them in Ryve, the Psiphon wallet. It’s free on Google Play and the App Store.",
+        "developer_comment": "Body of the Get Ryve modal."
+    },
+    "GET_RYVE_EXTERNAL_I18N": {
+        "string": "Get Ryve ↗",
+        "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "RYVE_STORE_FAILURE_I18N": {
+        "string": "The store couldn’t be opened. Check your connection and try again.",
+        "developer_comment": "Inline notice when the app store or Ryve website could not be opened."
+    },
+    "RYVE_FAILURE_TITLE_I18N": {
+        "string": "Couldn’t open Ryve",
+        "developer_comment": "Title of the modal shown when Conduit could not hand over to the Ryve app."
+    },
+    "RYVE_IDENTITY_UNAVAILABLE_I18N": {
+        "string": "Your station’s details aren’t ready yet, so there’s nothing to open in Ryve. Try again in a moment.",
+        "developer_comment": "Shown when this device's station identity could not be loaded, so no reward claim can be sent to Ryve."
+    },
+    "RYVE_QR_ACCESSIBILITY_I18N": {
+        "string": "QR code to claim rewards in Ryve",
+        "developer_comment": "Screen reader name of the revealed Ryve claim QR code (never read the encoded text)."
     }
 }

@@ -1,5 +1,6 @@
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Switch, Text, View } from "react-native";
 
@@ -143,15 +144,17 @@ export function RewardsRow({
 }) {
     const { t } = useTranslation();
     const { onOpenRyve } = useRyveAction();
+    const row = useRef<View>(null);
     return (
         <SettingsRow
+            ref={row}
             testID="settings-rewards"
             icon="rewards"
             label={t("REWARDS_I18N.string")}
             secondary={t("CLAIM_REWARDS_IN_RYVE_I18N.string")}
             chevron
             divider={divider}
-            onPress={onOpenRyve}
+            onPress={() => onOpenRyve(row.current)}
         />
     );
 }

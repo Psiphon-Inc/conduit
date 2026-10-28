@@ -50,14 +50,6 @@ jest.mock("@/src/components/PersonalPairingShareModal", () => ({
     PersonalPairingShareModal: () => null,
 }));
 
-jest.mock("@/src/components/RyveCallToAction", () => ({
-    RyveClaimModalContent: () => null,
-}));
-
-jest.mock("@/src/components/ryveClaim", () => ({
-    resolvePreferredRyveName: () => "",
-}));
-
 const mockHostedActions = {
     pollConduitsOnce: jest.fn(async () => {}),
     refreshSessionIfNeeded: jest.fn(),
@@ -212,6 +204,42 @@ describe("ConduitActionsProvider", () => {
         );
         expect(contextValue.isPersonalPairingPreparing).toBe(false);
         expect(contextValue.isPersonalPairingShareReady).toBe(true);
+    });
+
+    it("exposes the first hosted conduit's Ryve claim as the one hosted claim", () => {
+        // Redacted fixture claims, not real keys.
+        const first = { version: 1, key: "b".repeat(86) };
+        const second = { version: 1, key: "c".repeat(86) };
+        mockedUseHostedExperienceState.mockReturnValue({
+            authPhase: "authenticated",
+            session: { personalPairingWrapperBaseUrl: null },
+            stationPhase: "active",
+            entitlementSnapshot: "active",
+            conduitsSnapshot: {
+                entitlement: { status: "active" },
+                conduits: [
+                    { conduit_id: "p", proxy_id: "p", status: "active" },
+                    {
+                        conduit_id: "c1",
+                        proxy_id: "c1",
+                        status: "active",
+                        ryve_claim: first,
+                    },
+                    {
+                        conduit_id: "c2",
+                        proxy_id: "c2",
+                        status: "active",
+                        ryve_claim: second,
+                    },
+                ],
+            },
+        } as never);
+
+        const contextValue = renderProvider(createTestQueryClient());
+
+        expect(contextValue.hostedRyveClaim).toBe(first);
+        // The OAT/Rewards owner is the only claim launcher.
+        expect("openRyveClaimModal" in contextValue).toBe(false);
     });
 
     it("marks iOS personal pairing not ready when the hosted ID exists before the station is active", () => {
