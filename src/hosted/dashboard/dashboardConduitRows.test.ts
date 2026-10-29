@@ -21,6 +21,7 @@ import {
     buildCloudConduitRows,
     buildThisDeviceConduitRows,
     liveDataByProxyId,
+    resolveCloudLiveAttribution,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import type { DashboardLiveData } from "@/src/hosted/dashboard/transforms";
 
@@ -84,6 +85,7 @@ describe("This Device row (local-only)", () => {
                 id: LOCAL_ID,
                 connected: 22,
                 scopes: { personal: 4, public: 18 },
+                unavailable: null,
             },
         ]);
     });
@@ -115,8 +117,69 @@ describe("This Device row (local-only)", () => {
     });
 });
 
+describe("Cloud live attribution (HCB stats aggregation)", () => {
+    test("distinct IDs with one scope each: the account mode", () => {
+        const attribution = resolveCloudLiveAttribution([
+            conduit("p", { traffic_scope: "personal" }),
+            conduit("u", { traffic_scope: "public" }),
+            conduit("v", { traffic_scope: "public" }),
+            conduit("x"),
+            // Not active: not in HCB's sums.
+            conduit("s", { traffic_scope: "personal", status: "suspended" }),
+        ]);
+        expect(attribution.mode).toBe("account");
+        expect([...attribution.scopeById]).toEqual([
+            ["p", "personal"],
+            ["u", "public"],
+            ["v", "public"],
+            ["x", "public"],
+        ]);
+        expect(attribution.idsPerScope).toEqual({ personal: 1, public: 3 });
+    });
+
+    test('one ID active under two scopes (raw strings, absent = ""): per proxy', () => {
+        expect(
+            resolveCloudLiveAttribution([
+                conduit("a", { traffic_scope: "personal" }),
+                conduit("a", { traffic_scope: "public" }),
+            ]).mode,
+        ).toBe("per-proxy");
+        expect(
+            resolveCloudLiveAttribution([
+                conduit("a", { traffic_scope: "public" }),
+                conduit("a"),
+            ]).mode,
+        ).toBe("per-proxy");
+        // A duplicate with the same scope is not shared.
+        expect(
+            resolveCloudLiveAttribution([
+                conduit("a", { traffic_scope: "public" }),
+                conduit("a", { traffic_scope: "public" }),
+            ]).mode,
+        ).toBe("account");
+        // An inactive duplicate does not count.
+        expect(
+            resolveCloudLiveAttribution([
+                conduit("a", { traffic_scope: "public" }),
+                conduit("a", {
+                    traffic_scope: "personal",
+                    status: "suspended",
+                }),
+            ]).mode,
+        ).toBe("account");
+    });
+
+    test("no active conduit: per proxy (HCB answers for the selected proxy)", () => {
+        expect(
+            resolveCloudLiveAttribution([
+                conduit("a", { status: "provisioning" }),
+            ]).mode,
+        ).toBe("per-proxy");
+    });
+});
+
 describe("Cloud rows", () => {
-    test("two Cloud IDs are two rows, in snapshot order, each with its own live numbers", () => {
+    test("one personal + one public ID: each row is exactly its scope's segment", () => {
         const rows = buildCloudConduitRows({
             conduits: [
                 conduit("cloud-a", {
@@ -125,10 +188,9 @@ describe("Cloud rows", () => {
                 }),
                 conduit("cloud-b", { traffic_scope: "public" }),
             ],
-            liveByProxyId: liveDataByProxyId([
-                live("cloud-a", 35, 0),
-                live("cloud-b", 0, 52),
-            ]),
+            // The account response (whichever ID was asked): sums per scope.
+            accountLive: live("cloud-a", 35, 52),
+            liveByProxyId: new Map(),
         });
         expect(rows).toEqual([
             {
@@ -137,7 +199,8 @@ describe("Cloud rows", () => {
                 station: "cloud",
                 id: "cloud-a",
                 connected: 35,
-                scopes: { personal: 35, public: 0 },
+                scopes: null,
+                unavailable: null,
             },
             {
                 key: "cloud-b",
@@ -145,63 +208,137 @@ describe("Cloud rows", () => {
                 station: "cloud",
                 id: "cloud-b",
                 connected: 52,
-                scopes: { personal: 0, public: 52 },
+                scopes: null,
+                unavailable: null,
             },
+        ]);
+        // No name lookup: `default_name` unused.
+        expect(rows[0]).not.toHaveProperty("name");
+    });
+
+    test("two public IDs share the Public sum: both “–” (unavailable); the sole personal ID is exact", () => {
+        const rows = buildCloudConduitRows({
+            conduits: [
+                conduit("cloud-p", { traffic_scope: "personal" }),
+                conduit("cloud-u", { traffic_scope: "public" }),
+                conduit("cloud-v", { traffic_scope: "public" }),
+            ],
+            accountLive: live("cloud-u", 4, 61),
+            // Per-ID responses are ignored in account mode (they repeat it).
+            liveByProxyId: liveDataByProxyId([live("cloud-v", 4, 61)]),
+        });
+        expect(
+            rows.map((row) => [row.id, row.connected, row.unavailable]),
+        ).toEqual([
+            ["cloud-p", 4, null],
+            ["cloud-u", null, "shared-scope"],
+            ["cloud-v", null, "shared-scope"],
         ]);
     });
 
-    test("one ID serving both scopes is one row; the count is the server's total for the ID", () => {
-        // The server total is authoritative (it may de-duplicate people
-        // present in both scopes); it is never replaced by a client sum.
+    test("a conduit without a scope is summed into Public, as HCB does", () => {
+        const rows = buildCloudConduitRows({
+            conduits: [
+                conduit("cloud-p", { traffic_scope: "personal" }),
+                conduit("cloud-x"),
+            ],
+            accountLive: live("cloud-p", 2, 9),
+            liveByProxyId: new Map(),
+        });
+        expect(rows.map((row) => [row.id, row.connected])).toEqual([
+            ["cloud-p", 2],
+            ["cloud-x", 9],
+        ]);
+    });
+
+    test("no account live response yet (or it failed): every row unknown, not unavailable", () => {
         const rows = buildCloudConduitRows({
             conduits: [
                 conduit("cloud-a", { traffic_scope: "personal" }),
-                conduit("cloud-a", {
-                    traffic_scope: "public",
-                    ryve_claim: { version: 1, key: "k", default_name: "Oak" },
-                }),
+                conduit("cloud-b", { traffic_scope: "public" }),
             ],
-            liveByProxyId: liveDataByProxyId([live("cloud-a", 3, 5, 7)]),
+            accountLive: null,
+            liveByProxyId: new Map(),
         });
-        expect(rows).toHaveLength(1);
-        // No name lookup: `default_name` unused.
-        expect(rows[0]).not.toHaveProperty("name");
-        expect(rows[0]).toMatchObject({
-            key: "cloud-a",
-            testID: "dash-conduit-hosted-1",
-            connected: 7,
-            scopes: { personal: 3, public: 5 },
-        });
-    });
-
-    test("a missing or unknown traffic scope is still a row", () => {
-        const rows = buildCloudConduitRows({
-            conduits: [conduit("cloud-x")],
-            liveByProxyId: liveDataByProxyId([live("cloud-x", 1, 2)]),
-        });
-        expect(rows).toEqual([
-            expect.objectContaining({
-                id: "cloud-x",
-                connected: 3,
-                scopes: { personal: 1, public: 2 },
-            }),
+        expect(
+            rows.map((row) => [row.connected, row.scopes, row.unavailable]),
+        ).toEqual([
+            [null, null, null],
+            [null, null, null],
         ]);
     });
 
-    test("an ID without its own live response is unknown, never another ID's numbers", () => {
+    test("an inactive conduit is not in the sums: unknown", () => {
         const rows = buildCloudConduitRows({
-            conduits: [conduit("cloud-a"), conduit("cloud-b")],
-            liveByProxyId: liveDataByProxyId([live("cloud-a", 4, 0)]),
+            conduits: [
+                conduit("cloud-a", { traffic_scope: "personal" }),
+                conduit("cloud-b", {
+                    traffic_scope: "public",
+                    status: "provisioning",
+                }),
+            ],
+            accountLive: live("cloud-a", 3, 0),
+            liveByProxyId: new Map(),
         });
-        expect(rows.map((row) => [row.id, row.connected, row.scopes])).toEqual([
-            ["cloud-a", 4, { personal: 4, public: 0 }],
+        expect(
+            rows.map((row) => [row.id, row.connected, row.unavailable]),
+        ).toEqual([
+            ["cloud-a", 3, null],
             ["cloud-b", null, null],
         ]);
     });
 
+    test("shared-scope mode: each row shows its own per-proxy response (server total and split)", () => {
+        // `cloud-a` is active under both scopes → HCB answers per proxy.
+        const rows = buildCloudConduitRows({
+            conduits: [
+                conduit("cloud-a", { traffic_scope: "personal" }),
+                conduit("cloud-a", { traffic_scope: "public" }),
+                conduit("cloud-b", { traffic_scope: "public" }),
+                conduit("cloud-c", { traffic_scope: "public" }),
+            ],
+            accountLive: live("cloud-a", 3, 5, 7),
+            liveByProxyId: liveDataByProxyId([
+                live("cloud-a", 3, 5, 7),
+                live("cloud-b", 0, 11),
+            ]),
+        });
+        expect(
+            rows.map((row) => [
+                row.testID,
+                row.connected,
+                row.scopes,
+                row.unavailable,
+            ]),
+        ).toEqual([
+            // The server total is authoritative (never a client sum).
+            ["dash-conduit-hosted-1", 7, { personal: 3, public: 5 }, null],
+            ["dash-conduit-hosted-2", 11, { personal: 0, public: 11 }, null],
+            // No own response: unknown, never another ID's numbers.
+            ["dash-conduit-hosted-3", null, null, null],
+        ]);
+    });
+
+    test("shared-scope mode: a response filed under another ID is not used", () => {
+        const rows = buildCloudConduitRows({
+            conduits: [
+                conduit("cloud-a", { traffic_scope: "personal" }),
+                conduit("cloud-a", { traffic_scope: "public" }),
+                conduit("cloud-b"),
+            ],
+            accountLive: null,
+            liveByProxyId: new Map([["cloud-b", live("cloud-a", 1, 1)]]),
+        });
+        expect(rows.map((row) => row.connected)).toEqual([null, null]);
+    });
+
     test("no conduits → no rows", () => {
         expect(
-            buildCloudConduitRows({ conduits: [], liveByProxyId: new Map() }),
+            buildCloudConduitRows({
+                conduits: [],
+                accountLive: null,
+                liveByProxyId: new Map(),
+            }),
         ).toEqual([]);
     });
 });

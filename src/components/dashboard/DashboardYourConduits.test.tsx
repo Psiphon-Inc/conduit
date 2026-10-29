@@ -98,6 +98,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: LOCAL_ID,
                 connected: 4,
                 scopes: { personal: 1, public: 3 },
+                unavailable: null,
             },
         ]);
         expect(rowLabels(renderer)).toEqual([
@@ -140,6 +141,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: CLOUD_A,
                 connected: 7,
                 scopes: { personal: 7, public: 0 },
+                unavailable: null,
             },
             {
                 key: CLOUD_B,
@@ -148,6 +150,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: CLOUD_B,
                 connected: null,
                 scopes: null,
+                unavailable: null,
             },
         ]);
         expect(rowLabels(renderer)).toEqual([
@@ -162,6 +165,27 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
             ).toEqual([]);
     });
 
+    test("a Cloud ID sharing its scope's sum reads – and says why", () => {
+        const renderer = render([
+            {
+                key: CLOUD_A,
+                testID: "dash-conduit-hosted-1",
+                station: "cloud",
+                id: CLOUD_A,
+                connected: null,
+                scopes: null,
+                unavailable: "shared-scope",
+            },
+        ]);
+        expect(rowLabels(renderer)).toEqual([
+            [
+                "dash-conduit-hosted-1",
+                "Cloud, ID OBGE, connected count not available for each Cloud station separately",
+            ],
+        ]);
+        expect(textOf(renderer, "dash-conduit-hosted-1-connected")).toBe("–");
+    });
+
     test("an unknown ID keeps the orb and the LOCAL label", () => {
         const renderer = render([
             {
@@ -171,6 +195,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: null,
                 connected: 0,
                 scopes: { personal: 0, public: 0 },
+                unavailable: null,
             },
         ]);
         renderer.root.findByProps({ testID: "dash-conduit-local-orb" });

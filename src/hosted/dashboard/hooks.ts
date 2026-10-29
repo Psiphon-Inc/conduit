@@ -47,13 +47,16 @@ export const DASHBOARD_LIVE_POLL_MS = 10_000;
  * live counts (YOUR CONDUITS). Polling runs only while the Dashboard is
  * focused, the app is foregrounded and Cloud is the selected station.
  *
- * YOUR CONDUITS shows one row per Cloud Conduit ID, so live counts are read
- * per ID: the stats session's selected target uses the owner's live query;
- * every other Cloud conduit `proxy_id` uses `useHostedStatsLiveQueries`
- * (same token, polling gates and `fetchStatsWithRecovery`, which keeps the
- * selected target on a 401; a non-401 4xx stops that ID's polling). A failed
- * ID leaves its row unknown (“–”) and never shows another ID's numbers
- * (`liveByProxyId` only maps each response to the ID that asked for it).
+ * YOUR CONDUITS shows one row per Cloud Conduit ID. For a hosted target the
+ * stats API sums every active Cloud conduit of the account by scope
+ * (`resolveCloudLiveAttribution`), so the selected target's live response
+ * (`accountLive`) is the account's, and per-ID live queries would only
+ * repeat it. The route passes `conduitProxyIds` only in `per-proxy` mode
+ * (a proxy ID active under two scopes, where the API answers per proxy):
+ * then every other ID uses `useHostedStatsLiveQueries` (same token, polling
+ * gates and `fetchStatsWithRecovery`, which keeps the selected target on a
+ * 401; a non-401 4xx stops that ID's polling), and `liveByProxyId` maps
+ * each response only to the ID that asked for it.
  * Summary and regional queries are not used: summaries have no 48h window and
  * country sections are gated.
  */
@@ -63,7 +66,10 @@ export function useHostedDashboardStatsQueries(input: {
     /** Poll only while Cloud is the selected station. */
     polling: boolean;
     window: DashboardWindow;
-    /** Cloud conduit `proxy_id`s shown in YOUR CONDUITS. */
+    /**
+     * Cloud conduit `proxy_id`s that need their own live query (`per-proxy`
+     * attribution only; empty in `account` mode).
+     */
     conduitProxyIds?: readonly string[];
 }) {
     const config = React.useMemo(readHostedRuntimeConfig, []);
@@ -137,6 +143,11 @@ export function useHostedDashboardStatsQueries(input: {
             map.set(selectedLiveData.stationId, selectedLiveData);
         return map as ReadonlyMap<string, DashboardLiveData>;
     }, [otherByProxyId, selectedLiveData, selectedProxyId]);
+    // The selected target's own response: account-wide in `account` mode.
+    const accountLive =
+        selectedLiveData && selectedLiveData.stationId === selectedProxyId
+            ? selectedLiveData
+            : null;
 
     return {
         statsEnabled,
@@ -145,6 +156,7 @@ export function useHostedDashboardStatsQueries(input: {
         recentQuery,
         liveQuery,
         liveByProxyId,
+        accountLive,
         refetchLive,
     };
 }

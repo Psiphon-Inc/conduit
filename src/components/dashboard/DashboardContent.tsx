@@ -690,24 +690,29 @@ export function DashboardYourConduits({
                             key={row.key}
                             testID={row.testID}
                             accessibilityLabel={
-                                scopes
+                                row.unavailable === "shared-scope"
                                     ? t(
-                                          "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
-                                          {
-                                              name: kind,
-                                              id,
-                                              connected: count,
-                                              ...scopes,
-                                          },
+                                          "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N.string",
+                                          { name: kind, id },
                                       )
-                                    : t(
-                                          "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
-                                          {
-                                              name: kind,
-                                              id,
-                                              connected: count,
-                                          },
-                                      )
+                                    : scopes
+                                      ? t(
+                                            "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
+                                            {
+                                                name: kind,
+                                                id,
+                                                connected: count,
+                                                ...scopes,
+                                            },
+                                        )
+                                      : t(
+                                            "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
+                                            {
+                                                name: kind,
+                                                id,
+                                                connected: count,
+                                            },
+                                        )
                             }
                             badge={
                                 <DashboardConduitBadge

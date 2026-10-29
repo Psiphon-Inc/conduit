@@ -440,6 +440,9 @@
     "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
         "string": "{{name}}, ĪīḒ {{id}}, {{connected}} ƈǿǿƞƞḗḗƈŧḗḗḓ: Ƥḗḗřşǿǿƞȧȧŀ {{personal}}, Ƥŭŭƀŀīīƈ {{public}}"
     },
+    "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N": {
+        "string": "{{name}}, ĪīḒ {{id}}, ƈǿǿƞƞḗḗƈŧḗḗḓ ƈǿǿŭŭƞŧ ƞǿǿŧ ȧȧṽȧȧīīŀȧȧƀŀḗḗ ƒǿǿř ḗḗȧȧƈħ Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ şḗḗƥȧȧřȧȧŧḗḗŀẏ"
+    },
     "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
         "string": "Ḓȧȧŧȧȧ şħȧȧřḗḗḓ, {{period}}: Ƥḗḗřşǿǿƞȧȧŀ {{personal}}, Ƥŭŭƀŀīīƈ {{public}}."
     },

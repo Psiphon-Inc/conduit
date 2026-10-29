@@ -525,6 +525,10 @@
         "string": "{{name}}, ID {{id}}, {{connected}} connected: Personal {{personal}}, Public {{public}}",
         "developer_comment": "Screen reader label for the Dashboard LOCAL station row, e.g. 'Local, ID 3F2A, 4 connected: Personal 1, Public 3'. {{name}} is the row label (Local), {{id}} the first four characters of its ID; {{personal}} and {{public}} split the connected people between the Personal and Public parts of the station."
     },
+    "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N": {
+        "string": "{{name}}, ID {{id}}, connected count not available for each Cloud station separately",
+        "developer_comment": "Screen reader label for a Dashboard Cloud station row whose own connected count is not available (shown as “–”), because the service only reports the total for several Cloud stations of the same kind together, e.g. 'Cloud, ID 9C1B, connected count not available for each Cloud station separately'. {{name}} is the row label (Cloud), {{id}} the first four characters of its ID."
+    },
     "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
         "string": "Data shared, {{period}}: Personal {{personal}}, Public {{public}}.",
         "developer_comment": "Screen reader summary of the Dashboard Data chart."

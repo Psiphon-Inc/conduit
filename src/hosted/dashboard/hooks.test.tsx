@@ -262,6 +262,8 @@ describe("useHostedDashboardStatsQueries", () => {
         expect(byId.get("proxy-2")?.segments.total.connectedUsers).toBe(52);
         // proxy-3 failed/unknown: no entry, its row reads “–”.
         expect(byId.has("proxy-3")).toBe(false);
+        // The selected target's response is the account response.
+        expect(result!.accountLive?.stationId).toBe("proxy-1");
         // Refresh on open refetches the selected and every other key.
         void result!.refetchLive();
         expect(refetchSelected).toHaveBeenCalledTimes(1);
@@ -291,6 +293,43 @@ describe("useHostedDashboardStatsQueries", () => {
             renderer = create(withClient(<Probe />));
         });
         expect(result!.liveByProxyId.size).toBe(0);
+        expect(result!.accountLive).toBeNull();
+        act(() => renderer!.unmount());
+    });
+
+    it("account attribution: no per-ID live queries, only the selected target's", () => {
+        (useHostedStatsLiveQuery as jest.Mock).mockReturnValue({
+            data: liveData("proxy-1", 52),
+            refetch: jest.fn(),
+        });
+        (useHostedStatsLiveQueries as jest.Mock).mockReturnValue({
+            byProxyId: new Map(),
+            refetch: jest.fn(),
+        });
+        let result: ReturnType<typeof useHostedDashboardStatsQueries> | null =
+            null;
+        function Probe() {
+            result = useHostedDashboardStatsQueries({
+                enabled: true,
+                isFocused: true,
+                polling: true,
+                window: "48h",
+                conduitProxyIds: [],
+            });
+            return null;
+        }
+        let renderer: ReturnType<typeof create>;
+        act(() => {
+            renderer = create(withClient(<Probe />));
+        });
+        expect(useHostedStatsLiveQueries).toHaveBeenLastCalledWith(
+            expect.any(Object),
+            expect.any(Object),
+            [],
+            true,
+            10_000,
+        );
+        expect(result!.accountLive?.segments.public.connectedUsers).toBe(52);
         act(() => renderer!.unmount());
     });
 });

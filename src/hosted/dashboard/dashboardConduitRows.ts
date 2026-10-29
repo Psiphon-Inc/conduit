@@ -47,6 +47,13 @@ export interface DashboardConduitRow {
     readonly connected: number | null;
     /** The per-scope split behind `connected`; `null` while unknown. */
     readonly scopes: DashboardConduitScopeCounts | null;
+    /**
+     * Why `connected` is unknown when the cause is permanent, not loading:
+     * `shared-scope` = the hosted stats API only reports this Cloud ID's
+     * scope summed with another ID of the same scope (see
+     * `resolveCloudLiveAttribution`), so no per-station count exists.
+     */
+    readonly unavailable: "shared-scope" | null;
 }
 
 /** Test ID of the This Device row. */
@@ -89,40 +96,126 @@ export function buildThisDeviceConduitRows(input: {
             id: input.id,
             connected: scopes.personal + scopes.public,
             scopes,
+            unavailable: null,
         },
     ];
+}
+
+/** Hosted stats segment a Cloud conduit's traffic is summed into. */
+export type CloudStatsScope = "personal" | "public";
+
+/**
+ * How the hosted stats API (HCB `api/stats/service.go`,
+ * `listActiveHostedConduits` + `liveForSelection`, same for summary/recent)
+ * answers for a Cloud stats target, derived from the same facts it uses:
+ * the account's **active** conduits with a `proxy_id` and their
+ * `traffic_scope`.
+ *
+ * - `account`: every endpoint sums **all** active hosted conduits of the
+ *   account — personal-scope conduits (both of their segments) into the
+ *   Personal segment, every other scope into Public; `proxy_id` only
+ *   authorizes. One live response describes the whole account.
+ * - `per-proxy`: some `proxy_id` is active under two different raw
+ *   `traffic_scope` values (HCB `hasSharedProxyScopes`), or there are no
+ *   active conduits: the API answers with the selected proxy's own stats,
+ *   so a per-ID live response is genuinely that ID's.
+ */
+export interface CloudLiveAttribution {
+    readonly mode: "account" | "per-proxy";
+    /** Active distinct IDs → the segment HCB sums them into. */
+    readonly scopeById: ReadonlyMap<string, CloudStatsScope>;
+    /** Active distinct IDs per segment. */
+    readonly idsPerScope: Readonly<Record<CloudStatsScope, number>>;
+}
+
+export function resolveCloudLiveAttribution(
+    conduits: readonly ConduitView[],
+): CloudLiveAttribution {
+    const rawScopeById = new Map<string, string>();
+    let sharedProxyScopes = false;
+    for (const conduit of conduits) {
+        if (conduit.status !== "active" || !conduit.proxy_id) continue;
+        // HCB compares the raw scope string (an absent scope is "").
+        const raw = conduit.traffic_scope ?? "";
+        const seen = rawScopeById.get(conduit.proxy_id);
+        if (seen !== undefined && seen !== raw) sharedProxyScopes = true;
+        if (seen === undefined) rawScopeById.set(conduit.proxy_id, raw);
+    }
+    const scopeById = new Map<string, CloudStatsScope>();
+    const idsPerScope = { personal: 0, public: 0 };
+    for (const [id, raw] of rawScopeById) {
+        const scope: CloudStatsScope =
+            raw === "personal" ? "personal" : "public";
+        scopeById.set(id, scope);
+        idsPerScope[scope] += 1;
+    }
+    return {
+        mode:
+            sharedProxyScopes || scopeById.size === 0 ? "per-proxy" : "account",
+        scopeById,
+        idsPerScope,
+    };
 }
 
 /**
  * Cloud: one row per distinct conduit `proxy_id`, in the snapshot's display
  * order (first occurrence wins). Conduits without a `traffic_scope` are rows
- * too — the row no longer depends on the scope.
+ * too. Counts never invent per-station numbers
+ * (`resolveCloudLiveAttribution`):
  *
- * Counts come only from a live response **for that ID**
- * (`liveByProxyId.get(id)`, whose `stationId` must equal the ID): the row's
- * number is the server's own `segments.total.connected_users` for the ID
- * (never a client-side sum that could count one person twice), and the split
- * is its `personal` / `public` segments. An ID without such a response shows
- * “–” (unknown), never another conduit's numbers.
+ * - `account` mode: the one account live response (`accountLive`, the
+ *   stats session's selected target) holds only per-segment sums. An active
+ *   ID that is the **only** active ID of its segment shows that segment's
+ *   `connected_users` (exactly its own count); an ID sharing its segment
+ *   with another active ID shows “–” (`unavailable: "shared-scope"`). An ID
+ *   that is not active is not in the sums: unknown (“–”).
+ * - `per-proxy` mode: each ID's own live response (`liveByProxyId.get(id)`,
+ *   whose `stationId` must equal the ID) — the server's
+ *   `segments.total.connected_users` and its split; without one, “–”.
  */
 export function buildCloudConduitRows(input: {
     readonly conduits: readonly ConduitView[];
+    /** Account-wide live response (selected target); `account` mode. */
+    readonly accountLive: DashboardLiveData | null;
+    /** Each ID's own live response; `per-proxy` mode only. */
     readonly liveByProxyId: ReadonlyMap<string, DashboardLiveData>;
 }): DashboardConduitRow[] {
+    const attribution = resolveCloudLiveAttribution(input.conduits);
     const rows: DashboardConduitRow[] = [];
-    const indexById = new Map<string, number>();
+    const seen = new Set<string>();
     for (const conduit of input.conduits) {
         const id = conduit.proxy_id;
         // A second conduit entry for the same ID is the same row.
-        if (indexById.has(id)) continue;
-        const live = input.liveByProxyId.get(id);
-        const measured = live && live.stationId === id ? live : null;
-        indexById.set(id, rows.length);
-        rows.push({
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const base = {
             key: id,
             testID: dashboardHostedConduitTestId(rows.length + 1),
-            station: "cloud",
+            station: "cloud" as const,
             id,
+        };
+        if (attribution.mode === "account") {
+            const scope = attribution.scopeById.get(id);
+            const sole =
+                scope !== undefined && attribution.idsPerScope[scope] === 1;
+            rows.push({
+                ...base,
+                connected:
+                    sole && input.accountLive
+                        ? nonNegativeCount(
+                              input.accountLive.segments[scope].connectedUsers,
+                          )
+                        : null,
+                scopes: null,
+                unavailable:
+                    scope !== undefined && !sole ? "shared-scope" : null,
+            });
+            continue;
+        }
+        const live = input.liveByProxyId.get(id);
+        const measured = live && live.stationId === id ? live : null;
+        rows.push({
+            ...base,
             connected: measured
                 ? nonNegativeCount(measured.segments.total.connectedUsers)
                 : null,
@@ -136,6 +229,7 @@ export function buildCloudConduitRows(input: {
                       ),
                   }
                 : null,
+            unavailable: null,
         });
     }
     return rows;

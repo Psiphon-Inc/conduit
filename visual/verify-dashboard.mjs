@@ -411,7 +411,9 @@ async function assertChartLabels(
  * generated Identicon badge (40pt, round) in the orb slot, a LOCAL / CLOUD
  * label (no station name), the short ID and the merged count; only the LOCAL
  * row adds the Personal · Public split. The row's accessible name carries it
- * all. Lab fixtures: This Device 4 + 18; Cloud 35 + 0 and 0 + 52.
+ * all. Lab fixtures: This Device 4 + 18; Cloud: one Personal and one Public
+ * conduit, account live response Personal 35 / Public 52 — HCB sums the
+ * account per scope, so each row is its scope's sum (35, 52).
  */
 const EXPECTED_CONDUIT_ROWS = {
     "this-device": [
@@ -440,6 +442,16 @@ const EXPECTED_CONDUIT_ROWS = {
         },
     ],
 };
+
+/** Accessible names of the Cloud rows, in order. */
+function cloudRowLabels(page) {
+    return page
+        .getByTestId("dash-your-conduits")
+        .locator('[data-testid^="dash-conduit-hosted-"][aria-label]')
+        .evaluateAll((elements) =>
+            elements.map((element) => element.getAttribute("aria-label")),
+        );
+}
 
 async function assertConduitRows(page, label, station) {
     const expected = EXPECTED_CONDUIT_ROWS[station];
@@ -1083,23 +1095,15 @@ try {
             },
         },
         {
-            // A Cloud conduit without a live response of its own: “–”, no
-            // split (never the other ID's numbers).
+            // No account live response yet: every Cloud row “–” (unknown),
+            // no split, never invented numbers.
             id: "cloud-rows-unknown",
             params: { dashStation: "cloud", dashRows: "unknown" },
             check: async (page) => {
-                assert.equal(
-                    await page
-                        .getByTestId("dash-conduit-hosted-1")
-                        .getAttribute("aria-label"),
-                    "Cloud, ID OBGE, 35 connected",
-                );
-                assert.equal(
-                    await page
-                        .getByTestId("dash-conduit-hosted-2")
-                        .getAttribute("aria-label"),
+                assert.deepEqual(await cloudRowLabels(page), [
+                    "Cloud, ID OBGE, – connected",
                     "Cloud, ID TTAZ, – connected",
-                );
+                ]);
                 assert.equal(
                     await page
                         .getByTestId("dash-conduit-hosted-2-kind")
@@ -1116,6 +1120,44 @@ try {
                         .count(),
                     0,
                 );
+            },
+        },
+        {
+            // HCB sums every active Cloud conduit per scope: two Public IDs
+            // share the Public sum (both “–”, explained); the only Personal
+            // ID is exactly the Personal sum.
+            id: "cloud-rows-shared-scope",
+            params: { dashStation: "cloud", dashRows: "shared-scope" },
+            check: async (page) => {
+                assert.deepEqual(await cloudRowLabels(page), [
+                    "Cloud, ID OBGE, 35 connected",
+                    "Cloud, ID TTAZ, connected count not available for each Cloud station separately",
+                    "Cloud, ID Q7NX, connected count not available for each Cloud station separately",
+                ]);
+                for (const [row, count] of [
+                    [1, "35"],
+                    [2, "–"],
+                    [3, "–"],
+                ])
+                    assert.equal(
+                        await text(
+                            page,
+                            `dash-conduit-hosted-${row}-connected`,
+                        ),
+                        count,
+                    );
+            },
+        },
+        {
+            // One ID active under both scopes: HCB answers per proxy, so each
+            // row has its own response (the other one has none: “–”).
+            id: "cloud-rows-per-proxy",
+            params: { dashStation: "cloud", dashRows: "per-proxy" },
+            check: async (page) => {
+                assert.deepEqual(await cloudRowLabels(page), [
+                    "Cloud, ID OBGE, 35 connected",
+                    "Cloud, ID TTAZ, – connected",
+                ]);
             },
         },
     ];

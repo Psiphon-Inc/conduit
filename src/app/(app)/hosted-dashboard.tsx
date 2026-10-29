@@ -41,6 +41,7 @@ import {
     type DashboardConduitRow,
     buildCloudConduitRows,
     buildThisDeviceConduitRows,
+    resolveCloudLiveAttribution,
     skeletonConduitRowCount,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
@@ -182,18 +183,29 @@ export default function HostedDashboardScreen() {
         () => conduits.map((conduit) => conduit.proxy_id),
         [conduits],
     );
+    // The hosted stats API sums all active Cloud conduits of the account per
+    // scope; only in `per-proxy` mode does each ID need its own live query.
+    const cloudLiveMode = React.useMemo(
+        () => resolveCloudLiveAttribution(conduits).mode,
+        [conduits],
+    );
+    const perProxyLiveIds = React.useMemo(
+        () => (cloudLiveMode === "per-proxy" ? conduitProxyIds : []),
+        [cloudLiveMode, conduitProxyIds],
+    );
     const {
         statsEnabled,
         statsSessionQuery,
         recentQuery,
         liveByProxyId,
+        accountLive,
         refetchLive,
     } = useHostedDashboardStatsQueries({
         enabled: preferences !== null && cloudOwned,
         isFocused,
         polling: cloudSelected,
         window,
-        conduitProxyIds,
+        conduitProxyIds: perProxyLiveIds,
     });
 
     // Refresh on open: focusing the page (or switching to Cloud) refetches
@@ -321,7 +333,7 @@ export default function HostedDashboardScreen() {
                   personalConnected: localPersonalConnected.data,
                   publicConnected: localCommonConnected.data,
               })
-            : buildCloudConduitRows({ conduits, liveByProxyId });
+            : buildCloudConduitRows({ conduits, accountLive, liveByProxyId });
 
     // : skeleton only while the selected station has nothing to show
     // (no cache); a cached station shows at once and refreshes silently.

@@ -80,8 +80,9 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * `dashMetric=connected|data`,
  * `dashDevice=live|partial|gaps|off|off-history|no-data|unsupported|loading`,
  * `dashCloud=live|partial|gaps|no-data|none|signed-out|loading|error|stale`,
- * `dashRows=live|unknown` (YOUR CONDUITS: `unknown` = This Device ID not yet
- * known, the second Cloud conduit unnamed and without a live response),
+ * `dashRows=live|unknown|shared-scope|per-proxy` (YOUR CONDUITS: `unknown` =
+ * This Device ID not yet known, no Cloud live response yet; see
+ * `labCloudConduits` for the Cloud attribution fixtures),
  * `dashNow=YYYY-MM-DDTHH` (local wall clock), `dashTz=<IANA zone>`,
  * `dashLocale=<BCP 47>`.
  *
@@ -157,55 +158,90 @@ const LAB_PROXY_IDS = {
     local: "LABD3V1CE0000000000000000000000000000000000",
     personal: "OBGEfixture00000000000000000000000000000000",
     public: "TTAZfixture00000000000000000000000000000000",
+    extra: "Q7NXfixture00000000000000000000000000000000",
 };
 
 /**
- * Cloud conduits of one purchase (two IDs: a Personal and a Public conduit)
- * and their live counts per ID (lab fixtures). Rows show no names, so the fixture carries none.
+ * Cloud conduits per `dashRows` fixture (rows show no names, decision
+ * 2026-10-28, so the fixture carries none):
+ * - `live` / `unknown`: one purchase — a Personal and a Public conduit
+ *   (account attribution: each row is its scope's sum).
+ * - `shared-scope`: a Personal and two Public conduits (the two Public rows
+ *   cannot be told apart: “–”, unavailable).
+ * - `per-proxy`: the Personal conduit's ID is also active as Public (HCB
+ *   answers per proxy), plus a Public conduit without its own response.
  */
-function labCloudConduits() {
+function labCloudConduits(rows: string) {
     const conduit = (proxyId: string, scope: "personal" | "public") => ({
-        conduit_id: `lab-${scope}`,
+        conduit_id: `lab-${scope}-${proxyId.slice(0, 4)}`,
         proxy_id: proxyId,
         traffic_scope: scope,
         status: "active" as const,
     });
-    return [
+    const purchase = [
         conduit(LAB_PROXY_IDS.personal, "personal"),
         conduit(LAB_PROXY_IDS.public, "public"),
     ];
+    if (rows === "shared-scope")
+        return [...purchase, conduit(LAB_PROXY_IDS.extra, "public")];
+    if (rows === "per-proxy")
+        return [
+            conduit(LAB_PROXY_IDS.personal, "personal"),
+            conduit(LAB_PROXY_IDS.personal, "public"),
+            conduit(LAB_PROXY_IDS.public, "public"),
+        ];
+    return purchase;
 }
 
-function labCloudLive(rows: string, nowMs: number) {
-    const live = (proxyId: string, personal: number, publicUsers: number) =>
-        toDashboardLiveData({
-            generated_at: new Date(nowMs).toISOString(),
-            proxy_id: proxyId,
-            announcing: 0,
-            segments: Object.fromEntries(
-                (
-                    [
-                        ["personal", personal],
-                        ["public", publicUsers],
-                        ["total", personal + publicUsers],
-                    ] as const
-                ).map(([segment, users]) => [
-                    segment,
-                    {
-                        connected_users: users,
-                        connecting_users: 0,
-                        bytes_up_total: 0,
-                        bytes_down_total: 0,
-                    },
-                ]),
-            ),
-            personal_region_activity: [],
-            public_region_activity: [],
-        });
-    return liveDataByProxyId([
-        live(LAB_PROXY_IDS.personal, 35, 0),
-        rows === "unknown" ? null : live(LAB_PROXY_IDS.public, 0, 52),
-    ]);
+function labLive(
+    proxyId: string,
+    personal: number,
+    publicUsers: number,
+    nowMs: number,
+) {
+    return toDashboardLiveData({
+        generated_at: new Date(nowMs).toISOString(),
+        proxy_id: proxyId,
+        announcing: 0,
+        segments: Object.fromEntries(
+            (
+                [
+                    ["personal", personal],
+                    ["public", publicUsers],
+                    ["total", personal + publicUsers],
+                ] as const
+            ).map(([segment, users]) => [
+                segment,
+                {
+                    connected_users: users,
+                    connecting_users: 0,
+                    bytes_up_total: 0,
+                    bytes_down_total: 0,
+                },
+            ]),
+        ),
+        personal_region_activity: [],
+        public_region_activity: [],
+    });
+}
+
+/**
+ * The selected target's live response: account-wide sums per scope
+ * (Personal 35, Public 52); `unknown` = not arrived yet. In `per-proxy` it
+ * is the selected (Personal) ID's own response.
+ */
+function labCloudAccountLive(rows: string, nowMs: number) {
+    if (rows === "unknown") return null;
+    return rows === "per-proxy"
+        ? labLive(LAB_PROXY_IDS.personal, 30, 5, nowMs)
+        : labLive(LAB_PROXY_IDS.personal, 35, 52, nowMs);
+}
+
+/** Per-ID responses (`per-proxy` only): the Public ID has none (“–”). */
+function labCloudLiveById(rows: string, nowMs: number) {
+    return rows === "per-proxy"
+        ? liveDataByProxyId([labLive(LAB_PROXY_IDS.personal, 30, 5, nowMs)])
+        : liveDataByProxyId([]);
 }
 
 const LAB_CLOUD_BUCKET_SECONDS: Record<DashboardWindow, number> = {
@@ -517,8 +553,9 @@ export function DashboardStatesPreview() {
                       publicConnected: 18,
                   })
                 : buildCloudConduitRows({
-                      conduits: labCloudConduits(),
-                      liveByProxyId: labCloudLive(params.rows, nowMs),
+                      conduits: labCloudConduits(params.rows),
+                      accountLive: labCloudAccountLive(params.rows, nowMs),
+                      liveByProxyId: labCloudLiveById(params.rows, nowMs),
                   }),
         [deviceRunning, nowMs, params.rows, station],
     );
@@ -566,7 +603,7 @@ export function DashboardStatesPreview() {
                     conduits={conduits}
                     skeletonConduitRows={skeletonConduitRowCount({
                         station,
-                        cloudConduitIds: labCloudConduits().map(
+                        cloudConduitIds: labCloudConduits(params.rows).map(
                             (conduit) => conduit.proxy_id,
                         ),
                     })}
