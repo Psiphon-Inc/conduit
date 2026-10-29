@@ -22,7 +22,6 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 
-import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useConduitKeyPair } from "@/src/auth/hooks";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
@@ -87,7 +86,6 @@ const EMPTY_LOCAL_SERIES: DashboardStationSeries = {
 };
 
 export default function HostedDashboardScreen() {
-    const { skin } = useAppAppearance();
     const { i18n } = useTranslation();
     const router = useRouter();
     const isFocused = useIsFocused();
