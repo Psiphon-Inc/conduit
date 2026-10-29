@@ -24,7 +24,7 @@ import {
     View,
     useWindowDimensions,
 } from "react-native";
-import Animated, {
+import {
     useAnimatedStyle,
     useSharedValue,
     withTiming,
@@ -34,6 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { toErrorString } from "@/src/common/errors";
 import { timedLog } from "@/src/common/utils";
+import { FadeView, WEB_FADE_IN } from "@/src/components/guidedFlow/FadeView";
 import { GuidedCallout } from "@/src/components/guidedFlow/GuidedCallout";
 import { SpotlightOverlay } from "@/src/components/guidedFlow/SpotlightOverlay";
 import {
@@ -51,7 +52,6 @@ import type {
     GuidedFlowPersistence,
     GuidedFlowStep,
 } from "@/src/components/guidedFlow/types";
-import { WEB_FADE_IN } from "@/src/components/guidedFlow/webFade";
 import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -455,22 +455,21 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
         }
 
         return (
-            <Animated.View
+            <FadeView
                 testID={`${flowId}-overlay`}
-                style={[
-                    styles.overlay,
-                    WEB_FADE_IN
-                        ? closing
-                            ? {
-                                  opacity: 0,
-                                  transitionProperty: "opacity",
-                                  transitionDuration: `${dismissMs}ms`,
-                              }
-                            : reducedMotion
-                              ? WEB_FADE_IN.ms150
-                              : null
-                        : overlayStyle,
-                ]}
+                style={styles.overlay}
+                webStyle={
+                    closing
+                        ? {
+                              opacity: 0,
+                              transitionProperty: "opacity",
+                              transitionDuration: `${dismissMs}ms`,
+                          }
+                        : reducedMotion
+                          ? WEB_FADE_IN?.ms150
+                          : null
+                }
+                nativeStyle={overlayStyle}
             >
                 <ModalFocusBoundary onRequestClose={() => finish("skip")}>
                     {/* Blocks every touch on the host screen — including the
@@ -518,7 +517,7 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                         />
                     ) : null}
                 </ModalFocusBoundary>
-            </Animated.View>
+            </FadeView>
         );
     },
 );

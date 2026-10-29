@@ -87,8 +87,8 @@ export function guidedFlowCalloutWidth(viewport: GuidedFlowViewport): number {
 /**
  * Hole and callout geometry for one step. The callout goes on the preferred
  * side when it fits there, flips when only the other side fits, and when
- * neither side fits (a tall target on a short screen) takes the roomier side
- * clamped inside the safe area, overlapping the target's far edge and
+ * neither side fits (a tall target on a short screen) stays on the preferred
+ * side clamped inside the safe area, overlapping the target's far part and
  * dropping the caret. Its height is capped by the safe area, so it scrolls
  * rather than clips.
  */
@@ -127,13 +127,14 @@ export function calculateGuidedFlowLayout({
         (side === "above" ? spaceAbove : spaceBelow) >= height;
     const other: GuidedFlowPlacement =
         placement === "above" ? "below" : "above";
+    // Neither side fits: keep the requested side. Steps request the side
+    // that keeps their target's key part clear (e.g. "below" a card scrolled
+    // to the top keeps its header visible while the callout covers the rest).
     const side: GuidedFlowPlacement = fits(placement)
         ? placement
         : fits(other)
           ? other
-          : spaceAbove > spaceBelow
-            ? "above"
-            : "below";
+          : placement;
     const overlapping = !fits(side);
     const preferredTop =
         side === "above"

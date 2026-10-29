@@ -85,15 +85,22 @@ export function useStationCardFocus({
         timers.current.push(timer);
     };
 
-    const scrollToCard = (id: HomeStationCardId) => {
+    const scrollToCard = (
+        id: HomeStationCardId,
+        align: "nearest" | "start" = "nearest",
+    ) => {
         const box = cards.current.get(id);
         if (!box || viewportHeight.current <= 0) return;
-        const target = resolveCardScrollOffset({
-            cardTop: containerY.current + box.y,
-            cardHeight: box.height,
-            scrollY: scrollY.current,
-            visibleHeight: viewportHeight.current - obscured.current,
-        });
+        const cardTop = containerY.current + box.y;
+        const target =
+            align === "start"
+                ? Math.max(0, cardTop - SCROLL_MARGIN)
+                : resolveCardScrollOffset({
+                      cardTop,
+                      cardHeight: box.height,
+                      scrollY: scrollY.current,
+                      visibleHeight: viewportHeight.current - obscured.current,
+                  });
         if (Math.abs(target - scrollY.current) < 1) return;
         scrollRef.current?.scrollTo({ y: target, animated: !reducedMotion });
     };
@@ -129,10 +136,11 @@ export function useStationCardFocus({
     return {
         focus,
         /**
-         * Scrolls Home just enough to show the card, without opening or
-         * emphasising it (the Home tour's This Device step).
+         * Scrolls the card's top to the top of the feed (as far as the
+         * content allows), without opening or emphasising it: the Home
+         * tour's This Device step, whose callout then goes below it.
          */
-        reveal: (card: HomeStationCardId) => scrollToCard(card),
+        reveal: (card: HomeStationCardId) => scrollToCard(card, "start"),
         /** `emphasis` for the given card while it is outlined, else null. */
         emphasisFor: (card: HomeStationCardId) =>
             emphasis?.card === card ? emphasis.emphasis : null,

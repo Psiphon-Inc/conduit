@@ -25,20 +25,20 @@ import {
     View,
     type ViewStyle,
 } from "react-native";
-import Animated, {
+import {
     useAnimatedStyle,
     useSharedValue,
     withTiming,
 } from "react-native-reanimated";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { FadeView, WEB_FADE_IN } from "@/src/components/guidedFlow/FadeView";
 import {
     GUIDED_FLOW_CARET_HEIGHT,
     GUIDED_FLOW_CARET_WIDTH,
     type GuidedFlowLayout,
 } from "@/src/components/guidedFlow/geometry";
 import type { GuidedFlowStep } from "@/src/components/guidedFlow/types";
-import { WEB_FADE_IN } from "@/src/components/guidedFlow/webFade";
 import { useReduceTransparency } from "@/src/components/ui/BlurGlass";
 import { Button } from "@/src/components/ui/Button";
 
@@ -127,25 +127,20 @@ export function GuidedCallout({
             : layout.caretX - layout.callout.x - GUIDED_FLOW_CARET_WIDTH / 2;
 
     return (
-        <Animated.View
+        <FadeView
             testID={`${flowId}-callout`}
             onLayout={onLayout}
             pointerEvents="box-none"
-            style={[
-                {
-                    position: "absolute",
-                    top: layout.callout.y,
-                    left: layout.callout.x,
-                    width: layout.callout.width,
-                    maxHeight: layout.calloutMaxHeight,
-                    zIndex: 2,
-                },
-                WEB_FADE_IN
-                    ? reducedMotion
-                        ? WEB_FADE_IN.ms150
-                        : WEB_FADE_IN.ms200
-                    : fadeStyle,
-            ]}
+            style={{
+                position: "absolute",
+                top: layout.callout.y,
+                left: layout.callout.x,
+                width: layout.callout.width,
+                maxHeight: layout.calloutMaxHeight,
+                zIndex: 2,
+            }}
+            webStyle={reducedMotion ? WEB_FADE_IN?.ms150 : WEB_FADE_IN?.ms200}
+            nativeStyle={fadeStyle}
         >
             {caretLeft !== null ? (
                 <View
@@ -283,6 +278,6 @@ export function GuidedCallout({
                     </View>
                 </ScrollView>
             </View>
-        </Animated.View>
+        </FadeView>
     );
 }

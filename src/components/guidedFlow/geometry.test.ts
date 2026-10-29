@@ -87,7 +87,10 @@ describe("guided-flow geometry", () => {
             viewport: small,
         });
 
-        // Neither side fits: the roomier side wins, clamped on screen.
+        // Neither side fits: the requested side, clamped on screen, so the
+        // card's top (its header) stays clear.
+        expect(layout.placement).toBe("below");
+        expect(layout.callout.y).toBeGreaterThan(120 + 40);
         expect(layout.caretX).toBeNull();
         expect(layout.callout.y).toBeGreaterThanOrEqual(
             small.insetTop + GUIDED_FLOW_SCREEN_MARGIN,
