@@ -5,8 +5,10 @@ import {
     clampPeerLimit,
     clampReducedToNormal,
     resolveCloudCapacity,
+    resolveCloudPersonalCapacity,
     resolveFullUseBandwidth,
     resolveGlobalPersonalPairing,
+    resolveHomePersonalPairing,
     resolveQuietHoursSummary,
     resolveThisDeviceCapacity,
     sameRuntimeConfiguration,
@@ -235,5 +237,121 @@ describe("global Personal Pairing card", () => {
                 ],
             }),
         ).toEqual({ connected: 3, cap: 104 });
+    });
+
+    describe("Home inputs (all account Cloud stations)", () => {
+        const conduit = (
+            proxy_id: string,
+            traffic_scope: "personal" | "public" | undefined,
+            status: "active" | "provisioning" | "suspended" = "active",
+        ) => ({ proxy_id, traffic_scope, status });
+        // One purchase deploys a personal and a public conduit.
+        const ONE_STATION = [
+            conduit("p1", "personal"),
+            conduit("c1", "public"),
+        ];
+
+        test("Cloud capacity sums once per distinct active personal-scope conduit", () => {
+            expect(resolveCloudPersonalCapacity(ONE_STATION)).toBe(99);
+            expect(
+                resolveCloudPersonalCapacity([
+                    ...ONE_STATION,
+                    conduit("p2", "personal"),
+                    conduit("c2", "public"),
+                ]),
+            ).toBe(198);
+            // Duplicate IDs count once; provisioning/suspended don't count
+            // (HCB's stats sum only active conduits).
+            expect(
+                resolveCloudPersonalCapacity([
+                    ...ONE_STATION,
+                    conduit("p1", "personal"),
+                    conduit("p3", "personal", "provisioning"),
+                    conduit("p4", "personal", "suspended"),
+                ]),
+            ).toBe(99);
+            // Older snapshots without scopes keep one station's capacity.
+            expect(
+                resolveCloudPersonalCapacity([conduit("x", undefined)]),
+            ).toBe(99);
+        });
+
+        test("uses HCB's account-wide Cloud personal count once, never per ID", () => {
+            // `personal_active_users` of the hosted target already sums every
+            // active hosted conduit on the account (HCB stats spec).
+            expect(
+                resolveHomePersonalPairing({
+                    pending: false,
+                    thisDevice: {
+                        running: true,
+                        personalConnected: 2,
+                        personalCap: 5,
+                    },
+                    cloud: {
+                        personalActiveUsers: 7,
+                        conduits: [
+                            ...ONE_STATION,
+                            conduit("p2", "personal"),
+                            conduit("c2", "public"),
+                        ],
+                    },
+                }),
+            ).toEqual({ connected: 9, cap: 5 + 198 });
+        });
+
+        test("this device: stopped is 0, no configured cap is unknown", () => {
+            const cloud = { personalActiveUsers: 3, conduits: ONE_STATION };
+            expect(
+                resolveHomePersonalPairing({
+                    pending: false,
+                    thisDevice: {
+                        running: false,
+                        personalConnected: 4,
+                        personalCap: 5,
+                    },
+                    cloud,
+                }),
+            ).toEqual({ connected: 3, cap: 104 });
+            expect(
+                resolveHomePersonalPairing({
+                    pending: false,
+                    thisDevice: {
+                        running: true,
+                        personalConnected: 4,
+                        personalCap: null,
+                    },
+                    cloud,
+                }),
+            ).toEqual({ connected: 3, cap: 99 });
+        });
+
+        test("unknown Cloud stats leave every Cloud station out of both sums; pending hides", () => {
+            const thisDevice = {
+                running: true,
+                personalConnected: 1,
+                personalCap: 5,
+            };
+            expect(
+                resolveHomePersonalPairing({
+                    pending: false,
+                    thisDevice,
+                    cloud: { personalActiveUsers: null, conduits: ONE_STATION },
+                }),
+            ).toEqual({ connected: 1, cap: 5 });
+            expect(
+                resolveHomePersonalPairing({
+                    pending: true,
+                    thisDevice,
+                    cloud: { personalActiveUsers: null, conduits: ONE_STATION },
+                }),
+            ).toBeNull();
+            expect(
+                resolveHomePersonalPairing({
+                    pending: false,
+                    thisDevice: null,
+                    cloud: null,
+                }),
+            ).toBeNull();
+        });
     });
 });

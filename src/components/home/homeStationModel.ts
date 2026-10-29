@@ -1,5 +1,6 @@
 import { bytesToMB } from "@/src/common/utils";
 import { INPROXY_MAX_CLIENTS_TOTAL_MAX } from "@/src/constants";
+import type { ConduitView } from "@/src/hosted/contracts";
 import { utcTimeToLocal } from "@/src/inproxy/reducedUsageTime";
 import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
 
@@ -112,6 +113,86 @@ export function resolveGlobalPersonalPairing({
         cap += Math.max(0, source.cap);
     }
     return connected > 0 ? { connected, cap } : null;
+}
+
+/**
+ * Summed personal capacity of the account's Cloud stations: the fixed
+ * per-station `CLOUD_PERSONAL_PEER_CAP` (HCB `HCB_INPROXY_PERSONAL_MAX_CLIENTS`,
+ * default 99; not reported to the app) once per distinct `active`
+ * personal-scope conduit `proxy_id` in the hosted conduits snapshot — the
+ * same set HCB sums into a hosted target's `personal` stats segment. An
+ * active snapshot whose conduits carry no `traffic_scope` (older HCB) still
+ * counts as one station, as before.
+ */
+export function resolveCloudPersonalCapacity(
+    conduits: readonly Pick<
+        ConduitView,
+        "proxy_id" | "status" | "traffic_scope"
+    >[],
+): number {
+    const personal = new Set(
+        conduits
+            .filter(
+                (conduit) =>
+                    conduit.status === "active" &&
+                    conduit.traffic_scope === "personal",
+            )
+            .map((conduit) => conduit.proxy_id),
+    );
+    return CLOUD_PERSONAL_PEER_CAP * Math.max(1, personal.size);
+}
+
+/**
+ * Home's global Personal Pairing card inputs → `resolveGlobalPersonalPairing`
+ * (moved out of the Home screen). This Device: the live native personal
+ * count while running (0 stopped) against the configured Personal cap
+ * (unknown without a runtime cap, e.g. web). Cloud: HCB stats
+ * `personal_active_users` of the account's hosted stats target, which HCB
+ * already **aggregates over every active hosted conduit on the account**
+ * (`/v1/stats/recent|live` for a `hosted` target; `proxy_id` only
+ * authorises), so it is used once — summing per-ID responses would count
+ * the account total once per ID — against `resolveCloudPersonalCapacity`.
+ * `null` Cloud stats are unknown (left out of both sums).
+ */
+export function resolveHomePersonalPairing({
+    pending,
+    thisDevice,
+    cloud,
+}: {
+    readonly pending: boolean;
+    readonly thisDevice: {
+        readonly running: boolean;
+        readonly personalConnected: number | null | undefined;
+        readonly personalCap: number | null;
+    } | null;
+    readonly cloud: {
+        readonly personalActiveUsers: number | null;
+        readonly conduits: readonly Pick<
+            ConduitView,
+            "proxy_id" | "status" | "traffic_scope"
+        >[];
+    } | null;
+}): PeerPool | null {
+    const sources: PersonalPairingSource[] = [];
+    if (thisDevice) {
+        sources.push({
+            // Without a configured cap the source is unknown.
+            connected:
+                thisDevice.personalCap == null
+                    ? null
+                    : thisDevice.running
+                      ? thisDevice.personalConnected
+                      : 0,
+            cap: thisDevice.personalCap ?? 0,
+        });
+    }
+    if (cloud) {
+        sources.push({
+            connected: cloud.personalActiveUsers,
+            cap: resolveCloudPersonalCapacity(cloud.conduits),
+        });
+    }
+    return resolveGlobalPersonalPairing({ pending, sources });
 }
 
 /** Bar fill in [0, 1]; a zero cap renders empty rather than dividing by zero. */

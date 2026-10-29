@@ -48,9 +48,8 @@ import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
 import {
-    CLOUD_PERSONAL_PEER_CAP,
     resolveCloudCapacity,
-    resolveGlobalPersonalPairing,
+    resolveHomePersonalPairing,
 } from "@/src/components/home/homeStationModel";
 import {
     type HomeStationCardId,
@@ -339,36 +338,26 @@ export default function HomeScreen() {
         cardFocus.onScroll(event);
     }
 
-    // Global Personal Pairing card: personal (not public) connections of
-    // this device (live native report) and of the account's Cloud station
-    // (HCB stats `personal_active_users`, the same report as the Cloud card)
-    // against their summed personal caps. Unknown counts are never invented.
-    const personalPairing = resolveGlobalPersonalPairing({
+    // Global Personal Pairing card (`resolveHomePersonalPairing`): personal
+    // connections of this device and of every account Cloud station (HCB's
+    // account-wide `personal_active_users`) against their summed caps.
+    const personalPairing = resolveHomePersonalPairing({
         pending: hostedStatusMetricsPending,
-        sources: [
-            ...(showLocalExperience
-                ? [
-                      {
-                          // Without a configured cap the source is unknown.
-                          connected:
-                              localPersonalCap == null
-                                  ? null
-                                  : localRunning
-                                    ? localPersonalConnected
-                                    : 0,
-                          cap: localPersonalCap ?? 0,
-                      },
-                  ]
-                : []),
-            ...(showCloudCard
-                ? [
-                      {
-                          connected: recent ? recent.personalActiveUsers : null,
-                          cap: CLOUD_PERSONAL_PEER_CAP,
-                      },
-                  ]
-                : []),
-        ],
+        thisDevice: showLocalExperience
+            ? {
+                  running: localRunning,
+                  personalConnected: localPersonalConnected,
+                  personalCap: localPersonalCap,
+              }
+            : null,
+        cloud: showCloudCard
+            ? {
+                  personalActiveUsers: recent
+                      ? recent.personalActiveUsers
+                      : null,
+                  conduits,
+              }
+            : null,
     });
 
     const stationCard = (id: HomeStationCardId, card: React.ReactNode) => (
