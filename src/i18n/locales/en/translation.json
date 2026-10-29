@@ -1349,10 +1349,6 @@
         "string": "From and To can’t be the same time.",
         "developer_comment": "Error when the picked Quiet hours start and end are the same."
     },
-    "QUIET_HOURS_DST_NOTE_I18N": {
-        "string": "Your station keeps these times in UTC, so they move by an hour when clocks change for daylight saving.",
-        "developer_comment": "Shown under the Quiet hours times in time zones with daylight saving time."
-    },
     "QUIET_HOURS_TIME_HINT_I18N": {
         "string": "Opens the time picker",
         "developer_comment": "Screen reader hint for the Quiet hours From/To rows."

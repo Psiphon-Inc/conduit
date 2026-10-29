@@ -203,19 +203,3 @@ export function isReducedWindowAt(
         ? minute >= start && minute < end
         : minute >= start || minute < end;
 }
-
-/**
- * Whether the device's current time zone changes its UTC offset during the
- * year of `now` (daylight saving). Only then can a fixed UTC schedule shift
- * by an hour on the local clock, so the page explains it only then.
- */
-export function timeZoneObservesDaylightSaving(
-    now: Date = new Date(),
-    zone: TimeZoneRule = deviceTimeZone,
-): boolean {
-    const year = now.getUTCFullYear();
-    return (
-        zone.offsetMinutes(new Date(Date.UTC(year, 0, 1))) !==
-        zone.offsetMinutes(new Date(Date.UTC(year, 6, 1)))
-    );
-}

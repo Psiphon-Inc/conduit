@@ -205,9 +205,10 @@ Decided before the Quiet hours UI was built; implemented in
   `utcTimeToLocal`), so the local times on screen are exactly when the
   station will next switch. Example (New York): a schedule picked in July as
   22:00–07:00 is stored `02:00`–`11:00`; from November it reads 21:00–06:00
-  until the user picks again. In zones that observe daylight saving the page
-  says so (`quiet-hours-dst-note`: “Your station keeps these times in UTC,
-  so they move by an hour when clocks change for daylight saving.”).
+  until the user picks again. The page does not explain this (decision
+  2026-10-29, 2.6.0 RC: the former `quiet-hours-dst-note` caption was
+  removed); the schedule is still stored as fixed UTC and shifts by an hour
+  on the local clock at a daylight-saving change.
     - Why not re-store on a zone/DST change: tunnel-core runs the schedule in
       the native service without the app, so a JS re-store would only reach
       native the next time the app runs, and applying it restarts the station
@@ -215,8 +216,7 @@ Decided before the Quiet hours UI was built; implemented in
       station would run the old UTC times while the app showed the new local
       ones — exactly the untruthful state to avoid. There is no reliable
       background trigger in JS for `TIMEZONE_CHANGED`/DST without native
-      changes. A fixed UTC schedule is what the station really does and is
-      explainable in one sentence.
+      changes. A fixed UTC schedule is what the station really does.
     - A picked local time inside a spring-forward gap (e.g. 02:30 on the
       change day) resolves an hour later, as `Date` does; an ambiguous
       fall-back time resolves to its first occurrence. Wall-clock → instant

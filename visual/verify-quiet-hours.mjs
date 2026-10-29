@@ -27,7 +27,8 @@ import {
 // / stored overnight / daytime / pick / equal (staged + error, Done
 // disabled) / dismiss / slider / discard-keep-editing / prompt once at
 // Done + cancel keeps draft + confirm / failure+retry / invalid, both skins
-// at 320 and 390, plus 12-hour clock and DST-note zones. APCA covers every
+// at 320 and 390, plus a 12-hour clock; no DST note in a DST or a no-DST
+// zone. APCA covers every
 // text element of the page and of the discard dialog (Lc ≥ 75 below 24px,
 // ≥ 45 at 24+, opaque).
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p5/web)/quiet-hours.
@@ -43,7 +44,8 @@ const TEXT = {
     personal:
         "Personal peers keep their normal number. The lower speed applies to all peers.",
     equal: "From and To can’t be the same time.",
-    dst: "Your station keeps these times in UTC, so they move by an hour when clocks change for daylight saving.",
+    // Removed caption: must never show.
+    dst: /keeps these times in UTC|daylight saving/,
     failed: "The change couldn’t be confirmed. Check your station and try again.",
     invalid:
         "Those limits can’t be used together. Adjust the sliders and try again.",
@@ -243,9 +245,19 @@ try {
                     "Public peers",
                     "Speed per peer",
                     TEXT.personal,
-                    TEXT.dst,
                 ])
                     assert(await visible(page, value), `${tag}: “${value}”`);
+                // New York observes daylight saving; still no DST caption.
+                assert.equal(
+                    await page.getByText(TEXT.dst).count(),
+                    0,
+                    `${tag}: no DST note`,
+                );
+                assert.equal(
+                    await page.getByTestId("quiet-hours-dst-note").count(),
+                    0,
+                    `${tag}: no DST note test ID`,
+                );
                 assert(
                     !(await visible(page, TEXT.helper)),
                     `${tag}: no helper`,
@@ -485,7 +497,7 @@ try {
             assert.equal(
                 await page.getByTestId("quiet-hours-dst-note").count(),
                 0,
-                "no DST note where the zone has no daylight saving",
+                "no DST note (Kolkata)",
             );
             await apca(page, `daytime-12h-${skin}`);
             await page.screenshot({
@@ -523,7 +535,7 @@ try {
     );
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
     console.log(
-        `Quiet hours verified: stage then Done — off/switch-on default 09:00–17:00 (staged, Done, no prompt)/overnight/daytime/pick/equal (Done disabled)/dismiss/slider/discard dialog (keep editing, discard)/prompt once at Done (cancel keeps draft, confirm)/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, DST note only in DST zones, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
+        `Quiet hours verified: stage then Done — off/switch-on default 09:00–17:00 (staged, Done, no prompt)/overnight/daytime/pick/equal (Done disabled)/dismiss/slider/discard dialog (keep editing, discard)/prompt once at Done (cancel keeps draft, confirm)/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, no DST note in any zone, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
     );
 } finally {
     await browser.close();

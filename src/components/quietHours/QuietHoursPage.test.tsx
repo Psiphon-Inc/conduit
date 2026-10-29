@@ -556,6 +556,17 @@ test("From/To open the picker with the local value and stage the pick as UTC (mi
     try {
         await applySchedule(h);
         const afterOn = h.native.dispatched.length;
+        // No DST/UTC caption, in any zone.
+        expect(
+            h.renderer.root.findAll(
+                (node) => node.props.testID === "quiet-hours-dst-note",
+            ),
+        ).toHaveLength(0);
+        expect(
+            JSON.stringify(h.renderer.toJSON()).match(
+                /daylight saving|keeps these times in UTC/,
+            ),
+        ).toBeNull();
 
         picker.answers.push({ hours: 23, minutes: 17 });
         await act(async () =>

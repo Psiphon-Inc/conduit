@@ -7,7 +7,6 @@ import {
     nextLocalOccurrence,
     nextUtcOccurrence,
     parseTimeOfDay,
-    timeZoneObservesDaylightSaving,
     utcTimeToLocal,
 } from "@/src/inproxy/reducedUsageTime";
 
@@ -249,10 +248,4 @@ describe("tunnel-core window rule (explanation only)", () => {
             isReducedWindowAt("09:00", "09:00", at("2026-01-01T09:00:00Z")),
         ).toBe(false);
     });
-});
-
-test("timeZoneObservesDaylightSaving distinguishes DST zones", () => {
-    const now = new Date("2026-03-01T00:00:00Z");
-    expect(timeZoneObservesDaylightSaving(now, NEW_YORK_2026)).toBe(true);
-    expect(timeZoneObservesDaylightSaving(now, KOLKATA)).toBe(false);
 });

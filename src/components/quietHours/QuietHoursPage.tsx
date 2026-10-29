@@ -49,7 +49,6 @@ import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import {
     formatTimeOfDay,
     parseTimeOfDay,
-    timeZoneObservesDaylightSaving,
     utcTimeToLocal,
 } from "@/src/inproxy/reducedUsageTime";
 import type { RuntimeSettingsValues } from "@/src/inproxy/runtimeSettings";
@@ -336,12 +335,6 @@ export function QuietHoursPage({
                                 testID="quiet-hours-time-error"
                                 error
                                 text={t("QUIET_HOURS_EQUAL_TIMES_I18N.string")}
-                            />
-                        ) : null}
-                        {timeZoneObservesDaylightSaving() ? (
-                            <SettingsCaption
-                                testID="quiet-hours-dst-note"
-                                text={t("QUIET_HOURS_DST_NOTE_I18N.string")}
                             />
                         ) : null}
                     </View>

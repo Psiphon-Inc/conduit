@@ -1046,9 +1046,6 @@
     "QUIET_HOURS_EQUAL_TIMES_I18N": {
         "string": "‮ɟɹoɯ‬ ‮ɐup‬ ‮⊥o‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮ʇıɯǝ‬."
     },
-    "QUIET_HOURS_DST_NOTE_I18N": {
-        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ʞǝǝds‬ ‮ʇɥǝsǝ‬ ‮ʇıɯǝs‬ ‮ıu‬ ‮∩⊥Ↄ‬, ‮so‬ ‮ʇɥǝʎ‬ ‮ɯoʌǝ‬ ‮qʎ‬ ‮ɐu‬ ‮ɥonɹ‬ ‮ʍɥǝu‬ ‮ɔʅoɔʞs‬ ‮ɔɥɐuƃǝ‬ ‮ɟoɹ‬ ‮pɐʎʅıƃɥʇ‬ ‮sɐʌıuƃ‬."
-    },
     "QUIET_HOURS_TIME_HINT_I18N": {
         "string": "‮Odǝus‬ ‮ʇɥǝ‬ ‮ʇıɯǝ‬ ‮dıɔʞǝɹ‬"
     },
