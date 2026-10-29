@@ -89,6 +89,18 @@ export function PsiphonConduitLoading({
         );
     }, [notifyLoaded]);
 
+    // A GIF that fails to decode falls back to the final frame at once, and
+    // counts as loaded so the caller's minimum-display clock starts instead of
+    // waiting for its no-onLoad timeout over an empty box.
+    const handleAnimatedError = React.useCallback(() => {
+        if (holdTimerRef.current !== null) {
+            clearTimeout(holdTimerRef.current);
+            holdTimerRef.current = null;
+        }
+        setHolding(true);
+        notifyLoaded();
+    }, [notifyLoaded]);
+
     return (
         <View style={StyleSheet.absoluteFill}>
             {/* The final frame stays mounted (hidden) under the GIF so it is
@@ -107,6 +119,7 @@ export function PsiphonConduitLoading({
                     style={StyleSheet.absoluteFill}
                     contentFit="contain"
                     onLoad={handleAnimatedLoad}
+                    onError={handleAnimatedError}
                 />
             ) : null}
         </View>

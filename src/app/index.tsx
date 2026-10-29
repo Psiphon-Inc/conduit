@@ -211,6 +211,8 @@ export default function Index() {
             () => router.replace(startupRoute),
             timing.fadeOutMs,
         );
+        // `timing` (fixed per mount), `router` and `opacity` are stable.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [startupRoute, minDisplayElapsed]);
 
     React.useEffect(

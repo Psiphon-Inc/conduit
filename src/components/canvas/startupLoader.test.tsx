@@ -322,4 +322,31 @@ describe("startup loader", () => {
         expect(box.props.style.width).toBe(Math.min(width, 600) - 104);
         expect(box.props.style.aspectRatio).toBeCloseTo(678 / 152);
     });
+
+    it("falls back to the final frame at once and starts the minimum clock when the GIF fails to decode", async () => {
+        const harness = await mountLoader();
+        await advance(harness, 100);
+        await harness.act(() => {
+            image(harness.renderer, "startup-loader-animation").props.onError({
+                error: "decode failed",
+            });
+        });
+        expect(hasImage(harness.renderer, "startup-loader-animation")).toBe(
+            false,
+        );
+        expect(
+            opacityOf(
+                image(harness.renderer, "startup-loader-final-frame").props
+                    .style,
+            ),
+        ).toBe(1);
+
+        // The 2000 ms minimum runs from the error, not the 2500 ms
+        // no-onLoad fallback from mount.
+        await advance(harness, 1999);
+        expect(mockReplace).not.toHaveBeenCalled();
+        await advance(harness, 1);
+        await advance(harness, 300);
+        expect(mockReplace).toHaveBeenCalledWith("/(app)");
+    });
 });
