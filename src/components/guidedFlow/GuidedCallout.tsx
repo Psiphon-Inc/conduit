@@ -173,10 +173,15 @@ export function GuidedCallout({
             <View
                 ref={cardRef}
                 testID={`${flowId}-card`}
-                // Web: focus target each step, named by title and body.
-                tabIndex={-1}
-                aria-labelledby={titleId}
-                aria-describedby={bodyId}
+                // Web: focus target each step, named by title and body
+                // (native screen readers land on the title instead).
+                {...(Platform.OS === "web"
+                    ? {
+                          tabIndex: -1 as const,
+                          "aria-labelledby": titleId,
+                          "aria-describedby": bodyId,
+                      }
+                    : null)}
                 style={[
                     {
                         maxHeight: layout.calloutMaxHeight,

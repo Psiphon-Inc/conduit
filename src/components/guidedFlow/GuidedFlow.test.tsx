@@ -194,6 +194,67 @@ describe("GuidedFlow", () => {
         expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
     });
 
+    it("Skip from a later step persists the same completion", async () => {
+        const threeSteps: readonly GuidedFlowStep[] = [
+            ...steps,
+            { ...steps[0], id: "three" },
+        ];
+        const persistence = createPersistence();
+        const onEnd = jest.fn();
+        const renderer = await mount({
+            persistence,
+            onEnd,
+            steps: threeSteps,
+        });
+        await press(renderer, "test-flow-continue");
+        await advance(400);
+        expect(byTestID(renderer, "test-flow-step-two")).not.toHaveLength(0);
+        await press(renderer, "test-flow-skip");
+        expect(onEnd).toHaveBeenCalledWith("skip");
+        expect(persistence.markComplete).toHaveBeenCalledTimes(1);
+        await advance(300);
+        expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+    });
+
+    it("follows a target that moves (re-measured after a host scroll)", async () => {
+        const persistence = createPersistence();
+        const counterLabel = (current: number, total: number) =>
+            `${current} of ${total}`;
+        // A fresh element each time, so an update re-renders.
+        const tree = () => (
+            <GuidedFlowPresenceProvider>
+                <GuidedFlow
+                    flowId="test-flow"
+                    steps={steps}
+                    persistence={persistence}
+                    skipLabel="Skip tour"
+                    continueLabel="Next"
+                    doneLabel="Done"
+                    counterLabel={counterLabel}
+                />
+            </GuidedFlowPresenceProvider>
+        );
+        let renderer: ReactTestRenderer | null = null;
+        await act(async () => {
+            renderer = create(tree());
+        });
+        await advance(400);
+        const top = () =>
+            byTestID(renderer!, "test-flow-callout")[0]?.props.style.top;
+        const before = top();
+        expect(typeof before).toBe("number");
+        // The registry reports the target 200px lower (a host scroll).
+        mockTargets.set("target.one", {
+            owner: Symbol("one"),
+            rectangle: { x: 100, y: 300, width: 80, height: 80 },
+            measurementSession: 1,
+        });
+        await act(async () => renderer!.update(tree()));
+        await advance(400);
+        expect(top()).toBe(before + 200);
+        expect(persistence.markComplete).not.toHaveBeenCalled();
+    });
+
     it("treats Android Back as Skip while it is active", async () => {
         const platform = Platform.OS;
         Platform.OS = "android";
