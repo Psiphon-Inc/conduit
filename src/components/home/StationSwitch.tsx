@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
     AccessibilityInfo,
     Animated,
+    type GestureResponderEvent,
     Platform,
     Pressable,
     Text,
@@ -89,7 +90,8 @@ const SETTLED_PRESS: StationSwitchPress = {
  * Consumes the gesture's one `onPress`/`onLongPress` and says whether it may
  * still turn the station on: not after a completed hold, and never for a
  * gesture that began ON. A press with no live pointer gesture (keyboard,
- * screen-reader click) acts on the current value.
+ * screen-reader click) acts on the current value. Call it exactly once, first,
+ * in each `onPress`/`onLongPress` (before any early return).
  */
 function settleStationSwitchPress(
     press: { current: StationSwitchPress },
@@ -155,6 +157,16 @@ export function StationSwitch({
      * Pressable's same-delay long press nor the release's `onPress` (e.g.
      * after leaving and re-entering the press area, which re-arms our hold
      * but not Pressable's long press) may turn the station back on.
+     *
+     * The gesture ends (`settled`) at its `onPress`/`onLongPress`, or — when
+     * Pressable sends neither, e.g. a completed hold released outside the
+     * rect — at the last finger's `onTouchEnd`/`onTouchCancel` (native only:
+     * RN dispatches the responder release, and with it `onPress`, before
+     * `onTouchEnd`). react-native-web sends one press-in per gesture (no
+     * re-entry) but its `onPress` is the later DOM `click`, so on web every
+     * press-in starts a new record instead and touch end is not used. No
+     * residual remains: a web mouse release outside the switch sends no click
+     * to it, and the next press-in starts over.
      */
     const press = React.useRef<StationSwitchPress>(SETTLED_PRESS);
     const turnOff = () => {
@@ -179,9 +191,13 @@ export function StationSwitch({
     // Pointer/touch hold: bar and timer start together on every press-in
     // (including re-entering the press area) and stop together on press-out.
     const startHold = () => {
-        // Press-in also fires on re-entering the press area: a completed
-        // hold whose gesture Pressable hasn't settled is still that gesture.
-        if (!press.current.completed || press.current.settled)
+        // Native press-in also fires on re-entering the press area: a
+        // completed hold whose gesture isn't settled is still that gesture.
+        if (
+            Platform.OS === "web" ||
+            !press.current.completed ||
+            press.current.settled
+        )
             press.current = {
                 startedOn: value,
                 completed: false,
@@ -199,6 +215,13 @@ export function StationSwitch({
             press.current = { ...press.current, completed: true };
             turnOff();
         }, STATION_SWITCH_HOLD_MS);
+    };
+    // Native: the last finger lifted (or the touch was cancelled) ends the
+    // gesture even when Pressable sent no onPress/onLongPress for it.
+    const settleReleasedPress = (event: GestureResponderEvent) => {
+        if (event.nativeEvent.touches.length > 0) return;
+        if (!press.current.settled)
+            press.current = { ...press.current, settled: true };
     };
     const keyHold = useStationSwitchKeyHold({
         value,
@@ -286,7 +309,10 @@ export function StationSwitch({
             }}
             {...(Platform.OS === "web"
                 ? { onKeyDown: keyHold.onKeyDown }
-                : null)}
+                : {
+                      onTouchEnd: settleReleasedPress,
+                      onTouchCancel: settleReleasedPress,
+                  })}
             style={[
                 {
                     padding: HOME_HEADER_WEB_HIT_INSET,

@@ -334,6 +334,127 @@ test("LIVE switch: after a hold settled by Pressable's long press, the next tap 
     }
 });
 
+test("LIVE switch: a completed hold released outside the press area never swallows the next OFF tap", async () => {
+    jest.useFakeTimers();
+    const requests: boolean[] = [];
+    const view = (value: boolean) => (
+        <StationSwitch
+            value={value}
+            onValueChange={(next) => requests.push(next)}
+            onHoldHint={() => {}}
+        />
+    );
+    const touchEnd = (remaining: number) => ({
+        nativeEvent: { touches: Array.from({ length: remaining }, () => ({})) },
+    });
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(view(true));
+        });
+        const control = () => pressable(renderer!, "home-station-switch");
+        // Leave and re-enter (Pressable's long press is lost), then a second
+        // finger lifts mid-hold: that does not end the gesture.
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(900);
+        });
+        await act(async () => control().props.onPressOut());
+        await act(async () => control().props.onPressIn());
+        await act(async () => control().props.onTouchEnd(touchEnd(1)));
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false]);
+        await act(async () => renderer?.update(view(false)));
+        // A release inside still sends onPress after the release: no bounce.
+        await act(async () => {
+            control().props.onPressOut();
+            control().props.onPress();
+            control().props.onTouchEnd(touchEnd(0));
+        });
+        expect(requests).toEqual([false]);
+
+        // Now a completed hold released outside: Pressable sends no onPress,
+        // only the touch end arrives.
+        await act(async () => renderer?.update(view(true)));
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false, false]);
+        await act(async () => control().props.onPressOut());
+        await act(async () => control().props.onTouchEnd(touchEnd(0)));
+        await act(async () => renderer?.update(view(false)));
+        await act(async () => {
+            control().props.onPressIn();
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false, false, true]);
+    } finally {
+        await act(async () => renderer?.unmount());
+        jest.useRealTimers();
+    }
+});
+
+test("LIVE switch on web: every press-in is a new gesture; the click after a completed hold doesn't turn it back on", async () => {
+    jest.useFakeTimers();
+    const os = Platform.OS;
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    const requests: boolean[] = [];
+    const view = (value: boolean) => (
+        <StationSwitch
+            value={value}
+            onValueChange={(next) => requests.push(next)}
+            onHoldHint={() => {}}
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    try {
+        await act(async () => {
+            renderer = create(view(true));
+        });
+        const control = () => pressable(renderer!, "home-station-switch");
+        // No touch-end settle on web (react-native-web's onPress is the
+        // later DOM click).
+        expect(control().props.onTouchEnd).toBeUndefined();
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        expect(requests).toEqual([false]);
+        await act(async () => renderer?.update(view(false)));
+        await act(async () => {
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false]);
+        // A completed hold released outside sends no click; the next
+        // press-in starts over and its tap turns on.
+        await act(async () => renderer?.update(view(true)));
+        await act(async () => control().props.onPressIn());
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_SWITCH_HOLD_MS);
+        });
+        await act(async () => control().props.onPressOut());
+        await act(async () => renderer?.update(view(false)));
+        await act(async () => {
+            control().props.onPressIn();
+            control().props.onPressOut();
+            control().props.onPress();
+        });
+        expect(requests).toEqual([false, false, true]);
+    } finally {
+        await act(async () => renderer?.unmount());
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: os,
+        });
+        jest.useRealTimers();
+    }
+});
+
 test("LIVE switch with Reduce Motion: the bar is full at once, off only after the full hold, early release cancels", async () => {
     jest.useFakeTimers();
     const reduce = jest
