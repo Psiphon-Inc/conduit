@@ -36,11 +36,13 @@ tags:
       visible:
           id: "home-tour-step-switch"
       timeout: 10000
-# The spotlit switch is explained, never operated: a tap on it does nothing.
-# Home is hidden from assistive technology while the tour shows (so its test
-# IDs are not in the hierarchy): tap the switch's place in the header.
+# The spotlit switch is explained, never operated. While LIVE a tap would
+# only hint “Hold to turn off”, so the real blocker check (OFF: a tap would
+# turn it on) is in first-run.yaml; here a tap through the hole (anchored on
+# the spotlight ring, Home being hidden from assistive technology) must
+# neither stop the station nor hint.
 - tapOn:
-      point: "78%, 7%"
+      id: "guided-flow-spotlight-ring"
 - assertVisible:
       id: "home-tour-step-switch"
 - assertVisible:
@@ -63,9 +65,12 @@ tags:
       notVisible:
           id: "home-tour-overlay"
       timeout: 10000
-# ON stays ON.
+# ON stays ON, and the tap on the spotlit switch reached nothing (toasts
+# requested during the tour would show now).
 - assertVisible:
       id: "conduit-running"
+- assertNotVisible:
+      text: "Hold to turn off"
 - longPressOn:
       id: "home-station-switch"
 - extendedWaitUntil:
