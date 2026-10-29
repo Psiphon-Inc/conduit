@@ -1,4 +1,4 @@
-# Performance setup: destructive fresh-state welcome screen.
+# Performance setup: destructive fresh-state first-launch page (Your privacy).
 appId: ${APP_ID}
 ---
 - clearState
@@ -7,5 +7,5 @@ appId: ${APP_ID}
           all: allow
 - extendedWaitUntil:
       visible:
-          id: "onboarding-next"
+          id: "onboarding-privacy-accept"
       timeout: 180000

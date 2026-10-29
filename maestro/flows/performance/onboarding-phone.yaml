@@ -1,17 +1,19 @@
-# Performance setup: destructive fresh-state phone/info onboarding screen.
+# Performance setup: destructive fresh-state second first-launch page (Stay
+# up to date). The old phone/info carousel page is gone; this is
+# the page after Your privacy, shown while notifications are not allowed.
 appId: ${APP_ID}
 ---
 - clearState
 - launchApp:
       permissions:
-          all: allow
+          notifications: deny
 - extendedWaitUntil:
       visible:
-          id: "onboarding-next"
+          id: "onboarding-privacy-accept"
       timeout: 180000
 - tapOn:
-      id: "onboarding-next"
+      id: "onboarding-privacy-accept"
 - waitForAnimationToEnd:
       timeout: 5000
 - assertVisible:
-      id: "onboarding-next"
+      id: "onboarding-notifications-not-now"

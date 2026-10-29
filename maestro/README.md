@@ -17,12 +17,14 @@ maestro/
   flows/
     smoke/             # cold-launch reaches an interactive shell;
                        # startup-sequence records splash → loader → Home
-    onboarding/        # first-run onboarding
+    onboarding/        # first launch + Home tour (first-run, tour-skip,
+                       # tour-back, second-launch, replay-more-info, first-on-toast)
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
     p7/                # Android cross-feature acceptance (not in config.yaml)
   subflows/            # reusable building blocks invoked via runFlow
-    reset-app, launch, wait-for-ready, onboarding-complete, go-to,
+    reset-app, launch, wait-for-ready, onboarding-complete,
+    first-launch-to-tour, go-to,
     sign-in-e2e, purchase-plan, delete-account, select-text,
     wait-for-local-pairing-ready, swipe-to-end,
     sign-in-from-home, sign-out, open-personal-pairing,

@@ -1,66 +1,59 @@
+# Performance builds: complete the first launch and land on Home
+# (mirror of maestro/subflows/onboarding-complete.yaml for the perf app id):
+# Accept and continue → Not now (when shown) → Skip tour.
 appId: ca.psiphon.conduit.perf
 ---
 - extendedWaitUntil:
       visible:
           id: "app-ready"
       timeout: 180000
+- waitForAnimationToEnd:
+      timeout: 3000
 - runFlow:
       when:
           visible:
-              id: "onboarding-next"
+              id: "onboarding-privacy-accept"
       commands:
           - tapOn:
-                id: "onboarding-next"
-                optional: true
-          - waitForAnimationToEnd:
-                timeout: 2000
+                id: "onboarding-privacy-accept"
+          # Next: Stay up to date, or (permission already granted) Home with
+          # the tour.
+          - extendedWaitUntil:
+                visible:
+                    id: "(onboarding-notifications-not-now|home-tour-(overlay|preparing))"
+                timeout: 30000
+          - runFlow:
+                when:
+                    visible:
+                        id: "onboarding-notifications-not-now"
+                commands:
+                    - tapOn:
+                          id: "onboarding-notifications-not-now"
+          # The tour presents once Home has settled (heavy content gate,
+          # then the spotlight iris); Skip is on the callout.
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-skip"
+                timeout: 30000
+          - tapOn:
+                id: "home-tour-skip"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-tour-overlay"
+                timeout: 10000
+# A tour resumed on a later launch (or still presenting): skip it.
 - runFlow:
       when:
           visible:
-              id: "onboarding-next"
+              id: "home-tour-(overlay|preparing)"
       commands:
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-skip"
+                timeout: 30000
           - tapOn:
-                id: "onboarding-next"
-                optional: true
-          - waitForAnimationToEnd:
-                timeout: 2000
-- runFlow:
-      when:
-          visible:
-              id: "onboarding-next"
-      commands:
-          - tapOn:
-                id: "onboarding-next"
-                optional: true
-          - waitForAnimationToEnd:
-                timeout: 2000
-- runFlow:
-      when:
-          visible:
-              id: "onboarding-next"
-      commands:
-          - tapOn:
-                id: "onboarding-next"
-                optional: true
-          - waitForAnimationToEnd:
-                timeout: 2000
-- runFlow:
-      when:
-          visible:
-              id: "onboarding-next"
-      commands:
-          - tapOn:
-                id: "onboarding-next"
-                optional: true
-          - waitForAnimationToEnd:
-                timeout: 2000
-- runFlow:
-      when:
-          visible:
-              id: "onboarding-next"
-      commands:
-          - tapOn:
-                id: "onboarding-next"
-                optional: true
-          - waitForAnimationToEnd:
-                timeout: 2000
+                id: "home-tour-skip"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-tour-overlay"
+                timeout: 10000

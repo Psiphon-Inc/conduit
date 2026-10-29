@@ -1,4 +1,8 @@
 # Flow: first-run onboarding
+# Fresh install: Your privacy → Stay up to date (Not now) → the Home tour,
+# Next on every step and Done on the last → Home with the station OFF.
+# Android walks all four steps (orb, switch, This Device, nav); iOS has no
+# local station, so its tour is the orb and the nav.
 appId: ca.psiphon.conduit
 tags:
     - onboarding
@@ -6,15 +10,62 @@ tags:
     - android
     - ios
 ---
-- runFlow: ../../subflows/reset-app.yaml
-- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/first-launch-to-tour.yaml
+- assertVisible:
+      id: "home-tour-skip"
+- runFlow:
+      when:
+          platform: Android
+      commands:
+          - tapOn:
+                id: "home-tour-continue"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-step-switch"
+                timeout: 10000
+          - assertVisible:
+                text: "Turn it on here.*"
+          - tapOn:
+                id: "home-tour-continue"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-step-this-device"
+                timeout: 10000
+          - assertVisible:
+                text: "Who’s connected.*"
+          - tapOn:
+                id: "home-tour-continue"
+- runFlow:
+      when:
+          platform: iOS
+      commands:
+          - tapOn:
+                id: "home-tour-continue"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-nav"
+      timeout: 10000
+- assertVisible:
+      text: "Dashboard and Settings.*"
+# Last step: Done, no Skip.
+- assertNotVisible:
+      id: "home-tour-skip"
+- tapOn:
+      id: "home-tour-done"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
 - runFlow: ../../subflows/wait-for-ready.yaml
 - runFlow:
       when:
           platform: Android
       commands:
+          # The tour only explains: the station is still off.
           - assertVisible:
                 id: "orb-primary"
+          - assertNotVisible:
+                id: "conduit-running"
 - runFlow:
       when:
           platform: iOS
