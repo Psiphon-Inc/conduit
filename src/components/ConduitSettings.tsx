@@ -29,6 +29,7 @@ import {
 import { useAppearanceStyles } from "@/src/appearance/AppAppearance";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
+import { useReplayHomeTour } from "@/src/components/onboarding/useReplayHomeTour";
 import { useDiagnosticsAction } from "@/src/components/settings/DiagnosticsConfirmModal";
 import {
     SettingsGroup,
@@ -46,10 +47,7 @@ import {
     StationNameRow,
 } from "@/src/components/settings/SettingsSections";
 import { ThisDeviceSettingsGroup } from "@/src/components/settings/ThisDeviceSettingsGroup";
-import {
-    MORE_INFO_HREF,
-    QUIET_HOURS_HREF,
-} from "@/src/components/settings/settingsRoutes";
+import { QUIET_HOURS_HREF } from "@/src/components/settings/settingsRoutes";
 import { APPLE_STANDARD_EULA_URL, TERMS_OF_USE_URL } from "@/src/constants";
 import { useInproxyContext } from "@/src/inproxy/context";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
@@ -77,6 +75,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const ss = useAppearanceStyles();
     const { t } = useTranslation();
     const router = useRouter();
+    const replayHomeTour = useReplayHomeTour();
 
     const { sendFeedback } = useInproxyContext();
     const showLocalConduitSettings = Platform.OS !== "ios";
@@ -156,7 +155,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                             icon="more-info"
                             label={t("MORE_INFO_I18N.string")}
                             chevron
-                            onPress={() => router.push(MORE_INFO_HREF)}
+                            onPress={replayHomeTour}
                         />
                         {showDiagnostics ? (
                             <SettingsRow

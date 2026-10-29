@@ -12,11 +12,13 @@ import {
 } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { useHighlightTarget } from "@/src/components/guidedFlow";
 import {
     HOME_HEADER_WEB_HIT_INSET,
     homeHeaderFocusRing,
 } from "@/src/components/home/HomeHeader";
 import { useStationSwitchKeyHold } from "@/src/components/home/useStationSwitchKeyHold";
+import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -253,6 +255,8 @@ export function StationSwitch({
     const label = value
         ? t("HOME_STATION_LIVE_I18N.string")
         : t("HOME_STATION_OFF_I18N.string");
+    // Home tour step 2 spotlights the visible pill.
+    const tourTarget = useHighlightTarget(HOME_TOUR_TARGET_IDS.stationSwitch);
 
     return (
         <Pressable
@@ -323,6 +327,9 @@ export function StationSwitch({
             ]}
         >
             <View
+                ref={tourTarget.ref}
+                onLayout={tourTarget.onLayout}
+                collapsable={false}
                 style={{
                     height: 36,
                     minWidth: 48,

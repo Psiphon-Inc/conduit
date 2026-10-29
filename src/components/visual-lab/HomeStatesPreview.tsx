@@ -24,6 +24,11 @@ import {
 } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
 import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
+import {
+    GuidedFlowPresenceProvider,
+    HighlightTargetProvider,
+    useRemeasureHighlightTargets,
+} from "@/src/components/guidedFlow";
 import { CloudCard } from "@/src/components/home/CloudCard";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
@@ -45,6 +50,7 @@ import {
 } from "@/src/components/home/useOptimisticStationSwitch";
 import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
+import { HomeTour } from "@/src/components/onboarding/HomeTour";
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { ToastProvider, useToast } from "@/src/components/ui/Toast";
 import {
@@ -96,6 +102,9 @@ import {
  * Reduce Motion shows, `play=1` flies them.
  * With Cloud owned, the real `StatsSyncStatusRow` sits under the cards as on
  * Home (fixed fixture time); `homeSync=updated|syncing` (default `updated`).
+ * `homeTour=1` runs the Home tour (all four steps, the same
+ * `HomeTour` as Home, persisting nothing) over this fixture, so the web
+ * verifier can check the local-station steps web Home doesn't have.
  */
 export function HomeStatesPreview({
     initialSkin,
@@ -205,11 +214,15 @@ export function HomeStatesPreview({
                                         <GestureHandlerRootView
                                             style={{ flex: 1 }}
                                         >
-                                            <HomeStatesContent
-                                                params={params}
-                                                owner={owner}
-                                                frozen={frozen}
-                                            />
+                                            <HighlightTargetProvider>
+                                                <GuidedFlowPresenceProvider>
+                                                    <HomeStatesContent
+                                                        params={params}
+                                                        owner={owner}
+                                                        frozen={frozen}
+                                                    />
+                                                </GuidedFlowPresenceProvider>
+                                            </HighlightTargetProvider>
                                         </GestureHandlerRootView>
                                         <ModalHost />
                                     </RuntimeSettingsContext.Provider>
@@ -235,6 +248,7 @@ interface HomeLabParams {
     readonly loadFailed: boolean;
     readonly peers: number;
     readonly sync: "updated" | "syncing";
+    readonly tour: boolean;
 }
 
 function readParams(): HomeLabParams {
@@ -278,6 +292,7 @@ function readParams(): HomeLabParams {
                 : 22;
         })(),
         sync: pick("homeSync", ["updated", "syncing"] as const, "updated"),
+        tour: search.get("homeTour") === "1",
     };
 }
 
@@ -380,6 +395,7 @@ function HomeStatesContent({
         scrollRef,
         obscuredBottom: clearance,
     });
+    const remeasureTourTargets = useRemeasureHighlightTargets();
     const running = status === "RUNNING";
     const personalPeers = running ? Math.min(4, params.peers) : 0;
     const { state: runtimeSettings } = useInproxyRuntimeSettings();
@@ -478,7 +494,10 @@ function HomeStatesContent({
                     onFocusStation={cardFocus.focus}
                     onTurnOn={() => station.setOn(true)}
                     scrollRef={scrollRef}
-                    onScroll={cardFocus.onScroll}
+                    onScroll={(event) => {
+                        cardFocus.onScroll(event);
+                        if (params.tour) remeasureTourTargets();
+                    }}
                     onScrollViewLayout={cardFocus.onScrollViewLayout}
                     onFeedLayout={cardFocus.onCardsLayout}
                     feed={
@@ -555,6 +574,20 @@ function HomeStatesContent({
                     navigationClearance={clearance}
                 />
             </BlurGlassScope>
+            <HomeTour
+                mode="lab"
+                enabled={params.tour}
+                includeLocalStation
+                onActiveChange={(active) => {
+                    if (active)
+                        scrollRef.current?.scrollTo({ y: 0, animated: false });
+                }}
+                onStepWillChange={(step) => {
+                    if (step.id !== "this-device") return;
+                    cardFocus.reveal("this-device");
+                    setTimeout(remeasureTourTargets, 450);
+                }}
+            />
             <View
                 testID="home-lab-skin"
                 accessibilityLabel={skin.id}

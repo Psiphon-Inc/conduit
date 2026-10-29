@@ -15,6 +15,7 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { type HomeOrbPaint } from "@/src/appearance/appSkins";
+import { useHighlightTarget } from "@/src/components/guidedFlow";
 import { HomeOrbLights } from "@/src/components/home/orb/HomeOrbLights";
 import {
     HOME_ORB_GLOW_EXTENT,
@@ -32,6 +33,7 @@ import {
     type HomeOrbFocusTarget,
     type HomeOrbSlot,
 } from "@/src/components/home/orb/homeOrbSemantics";
+import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -276,6 +278,11 @@ function HomeOrbVisual({
     const size = radius * 2;
     const glowSize = (radius + HOME_ORB_GLOW_EXTENT * scale) * 2;
     const glowInset = -HOME_ORB_GLOW_EXTENT * scale;
+    // Home tour step 1 spotlights the fixed main orb (the visual,
+    // not its scrolling button).
+    const tourTarget = useHighlightTarget(
+        orb.slot === "centre" ? HOME_TOUR_TARGET_IDS.orb : null,
+    );
 
     return (
         <Animated.View
@@ -285,6 +292,15 @@ function HomeOrbVisual({
                 floatStyle,
             ]}
         >
+            {/* Measurement anchor: fills the orb and floats with it, without
+                wrapping (or changing) the orb's layers. */}
+            <View
+                ref={tourTarget.ref}
+                onLayout={tourTarget.onLayout}
+                collapsable={false}
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+            />
             <Animated.View
                 style={[
                     {

@@ -38,6 +38,11 @@ import { ActionsArea } from "@/src/components/ActionsArea";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
+import {
+    type GuidedFlowStep,
+    useGuidedFlowPresence,
+    useRemeasureHighlightTargets,
+} from "@/src/components/guidedFlow";
 import { CloudCard } from "@/src/components/home/CloudCard";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
@@ -61,6 +66,8 @@ import {
     useOptimisticStationSwitch,
 } from "@/src/components/home/useOptimisticStationSwitch";
 import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
+import { HomeTour } from "@/src/components/onboarding/HomeTour";
+import { useFirstStationOnToast } from "@/src/components/onboarding/useFirstStationOnToast";
 import { PERSONAL_PAIRING_FROM_HOME_HREF } from "@/src/components/pairing/pairingRoutes";
 import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
 import { useToast } from "@/src/components/ui/Toast";
@@ -278,6 +285,32 @@ export default function HomeScreen() {
         obscuredBottom: navigationClearance,
     });
 
+    // Home tour. It only explains: it never touches the station
+    // owners, and while it shows Home is inert and hidden from assistive
+    // technology (the tour's overlay blocks every touch).
+    const tourVisible = useGuidedFlowPresence().flowActive;
+    const remeasureTourTargets = useRemeasureHighlightTargets();
+    const remeasureFrame = React.useRef<number | null>(null);
+    const handleTourActiveChange = React.useCallback((active: boolean) => {
+        // Start from the top so no card covers the fixed main orb.
+        if (active) scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }, []);
+    const cardReveal = cardFocus.reveal;
+    const handleTourStepWillChange = React.useCallback(
+        (step: GuidedFlowStep) => {
+            if (step.id !== "this-device") return;
+            // Scroll the card into view; the hole follows (remeasure on
+            // scroll, plus once after a non-animated or settled scroll).
+            cardReveal("this-device");
+            setTimeout(remeasureTourTargets, 450);
+        },
+        [cardReveal, remeasureTourTargets],
+    );
+    useFirstStationOnToast({
+        running: showLocalExperience && inproxyStatus === "RUNNING",
+        suppressed: tourVisible,
+    });
+
     // Real live counts only (connection lights are capped by `clampLights`,
     // never fabricated).
     const homeOrbs = resolveHomeOrbs({
@@ -336,6 +369,14 @@ export default function HomeScreen() {
 
     function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
         cardFocus.onScroll(event);
+        // A scroll moves the tour's This Device target without a layout
+        // event: measure again (once per frame) so the spotlight follows.
+        if (tourVisible && remeasureFrame.current === null) {
+            remeasureFrame.current = requestAnimationFrame(() => {
+                remeasureFrame.current = null;
+                remeasureTourTargets();
+            });
+        }
     }
 
     // Global Personal Pairing card (`resolveHomePersonalPairing`): personal
@@ -373,151 +414,180 @@ export default function HomeScreen() {
 
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
-            <HomeSky />
-            <SafeAreaView includeBottomInset={false}>
-                <HomeLayout
-                    testID="home-screen"
-                    header={
-                        <HomeHeader
-                            stationSwitch={
-                                showLocalExperience ? (
-                                    <StationSwitch
-                                        value={stationSwitch.displayedOn}
-                                        busy={stationSwitch.pending}
-                                        onValueChange={stationSwitch.setOn}
-                                        onHoldHint={() =>
-                                            showToast(
-                                                t(
-                                                    "HOME_HOLD_TO_TURN_OFF_I18N.string",
-                                                ),
+            <View
+                style={{ flex: 1 }}
+                accessibilityElementsHidden={tourVisible}
+                importantForAccessibility={
+                    tourVisible ? "no-hide-descendants" : "auto"
+                }
+                aria-hidden={tourVisible ? true : undefined}
+            >
+                <HomeSky />
+                <SafeAreaView includeBottomInset={false}>
+                    <HomeLayout
+                        testID="home-screen"
+                        header={
+                            <HomeHeader
+                                stationSwitch={
+                                    showLocalExperience ? (
+                                        <StationSwitch
+                                            value={stationSwitch.displayedOn}
+                                            busy={stationSwitch.pending}
+                                            onValueChange={stationSwitch.setOn}
+                                            onHoldHint={() =>
+                                                showToast(
+                                                    t(
+                                                        "HOME_HOLD_TO_TURN_OFF_I18N.string",
+                                                    ),
+                                                )
+                                            }
+                                        />
+                                    ) : null
+                                }
+                                pairingButton={
+                                    showPairingButton ? (
+                                        <PairingButton
+                                            ref={pairingButtonRef}
+                                            onPress={openPairingModal}
+                                        />
+                                    ) : null
+                                }
+                            />
+                        }
+                        orbs={homeLoading ? null : homeOrbs}
+                        loadingColor={
+                            showLocalExperience ? "#6B7280" : "#8B5CF6"
+                        }
+                        stageWidth={totalUsableWidth}
+                        orbsActive={isFocused}
+                        onFocusStation={cardFocus.focus}
+                        onTurnOn={
+                            showLocalExperience ? turnStationOn : undefined
+                        }
+                        scrollRef={scrollRef}
+                        scrollProps={navigationScroll}
+                        onScroll={onScroll}
+                        onScrollViewLayout={cardFocus.onScrollViewLayout}
+                        stageAccessory={
+                            !homeLoading && hasActiveHostedConduit ? (
+                                <View
+                                    testID="hosted-active"
+                                    style={{ width: 1, height: 1 }}
+                                    pointerEvents="none"
+                                />
+                            ) : null
+                        }
+                        onFeedLayout={cardFocus.onCardsLayout}
+                        feed={
+                            <>
+                                {/* Top slot: the Home card (Cloud CTA, sign-in,
+                                restore, renew, provisioning, web hosting). */}
+                                <ActionsArea
+                                    hostedCallToActionMode={
+                                        hostedCallToActionMode
+                                    }
+                                    hasRecentHostedSignIn={
+                                        hasRecentHostedSignIn
+                                    }
+                                    showProvisioning={
+                                        showHostedProvisioningAction
+                                    }
+                                    showRenew={showRenew}
+                                    renewExpiresAt={formatExpiresAt(
+                                        state.conduitsSnapshot?.entitlement
+                                            ?.expires_at,
+                                        i18n.language,
+                                    )}
+                                    onRenew={() =>
+                                        router.push({
+                                            pathname: "/(app)/hosted-setup",
+                                            params: { intent: "renew" },
+                                        })
+                                    }
+                                    onHostedCallToActionPress={
+                                        handleHostedPrimaryAction
+                                    }
+                                />
+                                {personalPairing ? (
+                                    <PersonalPairingCard
+                                        pool={personalPairing}
+                                        onPress={() =>
+                                            router.push(
+                                                PERSONAL_PAIRING_FROM_HOME_HREF,
                                             )
                                         }
                                     />
-                                ) : null
-                            }
-                            pairingButton={
-                                showPairingButton ? (
-                                    <PairingButton
-                                        ref={pairingButtonRef}
-                                        onPress={openPairingModal}
+                                ) : null}
+                                {showLocalExperience
+                                    ? stationCard(
+                                          "this-device",
+                                          <ThisDeviceSection
+                                              expanded={
+                                                  stationCards.openId ===
+                                                  "this-device"
+                                              }
+                                              onToggle={() =>
+                                                  stationCards.toggle(
+                                                      "this-device",
+                                                  )
+                                              }
+                                              focused={isFocused}
+                                              onOpenQuietHours={openQuietHours}
+                                              scrollRef={scrollRef}
+                                              emphasis={cardFocus.emphasisFor(
+                                                  "this-device",
+                                              )}
+                                              onTurnOn={
+                                                  stationSwitch.displayedOn
+                                                      ? undefined
+                                                      : turnStationOn
+                                              }
+                                          />,
+                                      )
+                                    : null}
+                                {showCloudCard
+                                    ? stationCard(
+                                          "cloud",
+                                          <CloudCard
+                                              expanded={
+                                                  stationCards.openId ===
+                                                  "cloud"
+                                              }
+                                              onToggle={() =>
+                                                  stationCards.toggle("cloud")
+                                              }
+                                              capacity={resolveCloudCapacity({
+                                                  publicConnected,
+                                                  personalConnected,
+                                              })}
+                                              metricsPending={
+                                                  hostedStatusMetricsPending
+                                              }
+                                              emphasis={cardFocus.emphasisFor(
+                                                  "cloud",
+                                              )}
+                                          />,
+                                      )
+                                    : null}
+                                {shouldLoadHostedStats ||
+                                hostedStatsUpdatedAt ? (
+                                    <StatsSyncStatusRow
+                                        updatedAt={hostedStatsUpdatedAt}
+                                        isSyncing={isHostedStatsSyncing}
                                     />
-                                ) : null
-                            }
-                        />
-                    }
-                    orbs={homeLoading ? null : homeOrbs}
-                    loadingColor={showLocalExperience ? "#6B7280" : "#8B5CF6"}
-                    stageWidth={totalUsableWidth}
-                    orbsActive={isFocused}
-                    onFocusStation={cardFocus.focus}
-                    onTurnOn={showLocalExperience ? turnStationOn : undefined}
-                    scrollRef={scrollRef}
-                    scrollProps={navigationScroll}
-                    onScroll={onScroll}
-                    onScrollViewLayout={cardFocus.onScrollViewLayout}
-                    stageAccessory={
-                        !homeLoading && hasActiveHostedConduit ? (
-                            <View
-                                testID="hosted-active"
-                                style={{ width: 1, height: 1 }}
-                                pointerEvents="none"
-                            />
-                        ) : null
-                    }
-                    onFeedLayout={cardFocus.onCardsLayout}
-                    feed={
-                        <>
-                            {/* Top slot: the Home card (Cloud CTA, sign-in,
-                                restore, renew, provisioning, web hosting). */}
-                            <ActionsArea
-                                hostedCallToActionMode={hostedCallToActionMode}
-                                hasRecentHostedSignIn={hasRecentHostedSignIn}
-                                showProvisioning={showHostedProvisioningAction}
-                                showRenew={showRenew}
-                                renewExpiresAt={formatExpiresAt(
-                                    state.conduitsSnapshot?.entitlement
-                                        ?.expires_at,
-                                    i18n.language,
-                                )}
-                                onRenew={() =>
-                                    router.push({
-                                        pathname: "/(app)/hosted-setup",
-                                        params: { intent: "renew" },
-                                    })
-                                }
-                                onHostedCallToActionPress={
-                                    handleHostedPrimaryAction
-                                }
-                            />
-                            {personalPairing ? (
-                                <PersonalPairingCard
-                                    pool={personalPairing}
-                                    onPress={() =>
-                                        router.push(
-                                            PERSONAL_PAIRING_FROM_HOME_HREF,
-                                        )
-                                    }
-                                />
-                            ) : null}
-                            {showLocalExperience
-                                ? stationCard(
-                                      "this-device",
-                                      <ThisDeviceSection
-                                          expanded={
-                                              stationCards.openId ===
-                                              "this-device"
-                                          }
-                                          onToggle={() =>
-                                              stationCards.toggle("this-device")
-                                          }
-                                          focused={isFocused}
-                                          onOpenQuietHours={openQuietHours}
-                                          scrollRef={scrollRef}
-                                          emphasis={cardFocus.emphasisFor(
-                                              "this-device",
-                                          )}
-                                          onTurnOn={
-                                              stationSwitch.displayedOn
-                                                  ? undefined
-                                                  : turnStationOn
-                                          }
-                                      />,
-                                  )
-                                : null}
-                            {showCloudCard
-                                ? stationCard(
-                                      "cloud",
-                                      <CloudCard
-                                          expanded={
-                                              stationCards.openId === "cloud"
-                                          }
-                                          onToggle={() =>
-                                              stationCards.toggle("cloud")
-                                          }
-                                          capacity={resolveCloudCapacity({
-                                              publicConnected,
-                                              personalConnected,
-                                          })}
-                                          metricsPending={
-                                              hostedStatusMetricsPending
-                                          }
-                                          emphasis={cardFocus.emphasisFor(
-                                              "cloud",
-                                          )}
-                                      />,
-                                  )
-                                : null}
-                            {shouldLoadHostedStats || hostedStatsUpdatedAt ? (
-                                <StatsSyncStatusRow
-                                    updatedAt={hostedStatsUpdatedAt}
-                                    isSyncing={isHostedStatsSyncing}
-                                />
-                            ) : null}
-                        </>
-                    }
-                    navigationClearance={navigationClearance}
-                />
-            </SafeAreaView>
+                                ) : null}
+                            </>
+                        }
+                        navigationClearance={navigationClearance}
+                    />
+                </SafeAreaView>
+            </View>
+            <HomeTour
+                enabled={isFocused && !homeLoading}
+                includeLocalStation={showLocalExperience}
+                onActiveChange={handleTourActiveChange}
+                onStepWillChange={handleTourStepWillChange}
+            />
         </GestureHandlerRootView>
     );
 }

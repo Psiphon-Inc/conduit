@@ -1,4 +1,3 @@
-import * as Linking from "expo-linking";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView } from "react-native";
@@ -11,6 +10,7 @@ import {
     useIsIOSWebDevice,
     useIsWebAppStandalone,
 } from "@/src/components/WebAddToHomeScreenPrompt.web";
+import { useReplayHomeTour } from "@/src/components/onboarding/useReplayHomeTour";
 import {
     SettingsGroup,
     SettingsRow,
@@ -26,7 +26,7 @@ import {
     SoundEffectsRow,
     StationNameRow,
 } from "@/src/components/settings/SettingsSections";
-import { LEARN_MORE_URL, TERMS_OF_USE_URL } from "@/src/constants";
+import { TERMS_OF_USE_URL } from "@/src/constants";
 import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
@@ -45,6 +45,8 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const isIOSWebDevice = useIsIOSWebDevice();
     const isStandalone = useIsWebAppStandalone();
     const { isPersonalPairingPreparing } = useConduitActions();
+    // More Info replays the Home tour on web too.
+    const replayHomeTour = useReplayHomeTour();
     const showPersonalPairingSettingsAction = isEntitlementAllowed(
         hostedState.entitlementSnapshot,
     );
@@ -108,11 +110,10 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
             >
                 <SettingsRow
                     testID="settings-more-info"
-                    accessibilityRole="link"
                     icon="more-info"
                     label={t("MORE_INFO_I18N.string")}
                     chevron
-                    onPress={() => void Linking.openURL(LEARN_MORE_URL)}
+                    onPress={replayHomeTour}
                 />
                 <SettingsRow
                     testID="settings-diagnostic-unavailable"

@@ -27,6 +27,7 @@ import { BackHandler, InteractionManager, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useModal } from "@/src/components/ModalStore";
+import { useGuidedFlowPresence } from "@/src/components/guidedFlow";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import {
     type NavigationTab,
@@ -68,6 +69,8 @@ export function AppBottomNav() {
         [stackKey],
     );
     const visible = isNavigationVisible(path);
+    // While the Home tour shows, Android Back belongs to the tour (Skip).
+    const { flowActive: guidedFlowActive } = useGuidedFlowPresence();
     const [height, setHeight] = React.useState(56);
     React.useEffect(() => {
         let cancelled = false;
@@ -129,7 +132,13 @@ export function AppBottomNav() {
     // even when stale entries remain beneath it. Open modals keep Back
     // (ModalHost); sub-pages keep the normal pop.
     React.useEffect(() => {
-        if (!visible || isOpen || !isNavigationTabRoot(path)) return;
+        if (
+            !visible ||
+            isOpen ||
+            guidedFlowActive ||
+            !isNavigationTabRoot(path)
+        )
+            return;
         const tab = navigationTabForPath(path);
         const subscription = BackHandler.addEventListener(
             "hardwareBackPress",
@@ -146,7 +155,7 @@ export function AppBottomNav() {
             },
         );
         return () => subscription.remove();
-    }, [isOpen, path, stack, switchTab, visible]);
+    }, [guidedFlowActive, isOpen, path, stack, switchTab, visible]);
     if (!visible) return null;
     const activeTab = navigationTabForPath(path);
     return (

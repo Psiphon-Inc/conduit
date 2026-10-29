@@ -16,6 +16,7 @@ import {
     type ThisDeviceSettingsControls,
 } from "@/src/components/home/StationSettings";
 import { type StationCapacity } from "@/src/components/home/homeStationModel";
+import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
 
 export type {
     ThisDeviceNotice,
@@ -69,6 +70,8 @@ export function ThisDeviceCard({
     return (
         <StationCard
             id="this-device"
+            // Home tour step 3 (“Who’s connected”).
+            highlightTargetId={HOME_TOUR_TARGET_IDS.thisDevice}
             title={t("HOME_THIS_DEVICE_I18N.string")}
             expanded={expanded}
             onToggle={onToggle}

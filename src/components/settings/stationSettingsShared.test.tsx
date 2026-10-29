@@ -9,8 +9,13 @@ import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { StationSettings } from "@/src/components/home/StationSettings";
 import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
+import {
+    consumeHomeTourReplay,
+    useHomeTourReplayRequested,
+} from "@/src/components/onboarding/homeTourReplay";
 import { ThisDeviceSettingsGroup } from "@/src/components/settings/ThisDeviceSettingsGroup";
 import {
+    MORE_INFO_HREF,
     QUIET_HOURS_FROM_HOME_HREF,
     QUIET_HOURS_HREF,
 } from "@/src/components/settings/settingsRoutes";
@@ -36,13 +41,14 @@ jest.mock("react-native-gesture-handler", () => {
 });
 
 const mockPush = jest.fn();
+const mockDismissTo = jest.fn();
 jest.mock("expo-router", () => ({
     router: {
         canGoBack: jest.fn(() => true),
         back: jest.fn(),
         replace: jest.fn(),
     },
-    useRouter: () => ({ push: mockPush }),
+    useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo }),
     usePathname: () => "/settings",
     useFocusEffect: () => {},
 }));
@@ -393,6 +399,34 @@ test("Settings' Quiet hours row pushes the Quiet hours route; Home's says it cam
             /Reduced Usage Window/i,
         );
     } finally {
+        await h.dispose();
+    }
+});
+
+test("More Info replays the Home tour: it queues a replay and returns to Home", async () => {
+    consumeHomeTourReplay();
+    mockDismissTo.mockClear();
+    const h = await mountAndroid(<ConduitSettings inline />);
+    try {
+        await act(async () =>
+            byTestID(h.renderer.root, "settings-more-info")
+                .find((node) => typeof node.props.onPress === "function")!
+                .props.onPress(),
+        );
+        expect(mockDismissTo).toHaveBeenCalledWith(MORE_INFO_HREF);
+        expect(MORE_INFO_HREF).toBe("/(app)");
+        expect(mockPush).not.toHaveBeenCalledWith("/(app)/onboarding");
+        let requested = false;
+        function Probe() {
+            requested = useHomeTourReplayRequested();
+            return null;
+        }
+        await act(async () => {
+            create(<Probe />);
+        });
+        expect(requested).toBe(true);
+    } finally {
+        consumeHomeTourReplay();
         await h.dispose();
     }
 });

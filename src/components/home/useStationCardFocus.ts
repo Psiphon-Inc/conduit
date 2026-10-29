@@ -128,6 +128,11 @@ export function useStationCardFocus({
 
     return {
         focus,
+        /**
+         * Scrolls Home just enough to show the card, without opening or
+         * emphasising it (the Home tour's This Device step).
+         */
+        reveal: (card: HomeStationCardId) => scrollToCard(card),
         /** `emphasis` for the given card while it is outlined, else null. */
         emphasisFor: (card: HomeStationCardId) =>
             emphasis?.card === card ? emphasis.emphasis : null,

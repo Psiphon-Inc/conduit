@@ -25,6 +25,10 @@ import { isE2E, isPerf } from "@/src/common/e2e";
 import { AppBottomNav } from "@/src/components/AppBottomNav";
 import { ConduitActionsProvider } from "@/src/components/ConduitActionsContext";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import {
+    GuidedFlowPresenceProvider,
+    HighlightTargetProvider,
+} from "@/src/components/guidedFlow";
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
@@ -56,7 +60,14 @@ export default function AppLayout() {
                                 <CloudStationReadyToast />
                                 <ModalHost />
                                 <NavigationScrollProvider>
-                                    <AppShell />
+                                    {/* Home tour: Home's targets
+                                        and the nav register here; the nav
+                                        reads the tour's presence. */}
+                                    <HighlightTargetProvider>
+                                        <GuidedFlowPresenceProvider>
+                                            <AppShell />
+                                        </GuidedFlowPresenceProvider>
+                                    </HighlightTargetProvider>
                                 </NavigationScrollProvider>
                             </ConduitActionsProvider>
                         </HostedExperienceProvider>

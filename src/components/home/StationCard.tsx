@@ -3,6 +3,7 @@ import { Animated, Platform, Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
+import { useHighlightTarget } from "@/src/components/guidedFlow";
 import {
     type PeerPool,
     capacityFraction,
@@ -176,6 +177,7 @@ export function StationCard({
     expanded,
     onToggle,
     accessibilityLabel,
+    highlightTargetId,
     children,
 }: {
     readonly id: string;
@@ -185,14 +187,20 @@ export function StationCard({
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly accessibilityLabel: string;
+    /** Registers the whole card as a guided-flow spotlight target. */
+    readonly highlightTargetId?: string;
     readonly children?: React.ReactNode;
 }) {
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
+    const target = useHighlightTarget(highlightTargetId);
     return (
         <View
+            ref={target.ref}
+            onLayout={target.onLayout}
+            collapsable={false}
             testID={`home-card-${id}`}
             style={{
                 backgroundColor: skin.home.cardSurface,

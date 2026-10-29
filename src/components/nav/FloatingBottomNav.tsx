@@ -14,7 +14,12 @@ import {
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
+import {
+    useGuidedFlowPresence,
+    useHighlightTarget,
+} from "@/src/components/guidedFlow";
 import { type NavigationTab } from "@/src/components/nav/navigationPolicy";
+import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
 import { BlurGlass } from "@/src/components/ui/BlurGlass";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
@@ -152,6 +157,26 @@ export function FloatingBottomNav({
     const oatRef = React.useRef<View>(null);
     const { t } = useTranslation();
     const { width: viewportWidth } = useWindowDimensions();
+    // Home tour: step 4 spotlights the nav; while any tour step
+    // shows, the nav takes no input (it sits above Home's scrim) and is
+    // hidden from assistive technology, and it fades out unless spotlit.
+    const tourTarget = useHighlightTarget(HOME_TOUR_TARGET_IDS.nav);
+    const presence = useGuidedFlowPresence();
+    const tourBlocks = presence.flowActive;
+    const tourHides =
+        presence.flowActive &&
+        presence.activeTargetId !== HOME_TOUR_TARGET_IDS.nav;
+    const reducedMotion = useReducedMotionPreference();
+    const tourOpacity = React.useRef(new Animated.Value(1)).current;
+    React.useEffect(() => {
+        const animation = Animated.timing(tourOpacity, {
+            toValue: tourHides ? 0 : 1,
+            duration: reducedMotion ? 150 : 200,
+            useNativeDriver: Platform.OS !== "web",
+        });
+        animation.start();
+        return () => animation.stop();
+    }, [reducedMotion, tourHides, tourOpacity]);
     const [layouts, setLayouts] = React.useState<
         Partial<Record<NavigationTab, LayoutRectangle>>
     >({});
@@ -191,14 +216,25 @@ export function FloatingBottomNav({
         },
     ] as const;
     return (
-        <View
+        <Animated.View
+            ref={tourTarget.ref}
             testID="floating-bottom-nav"
-            onLayout={onLayout}
+            onLayout={(event) => {
+                tourTarget.onLayout(event);
+                onLayout?.(event);
+            }}
+            pointerEvents={tourBlocks ? "none" : "auto"}
+            accessibilityElementsHidden={tourBlocks}
+            importantForAccessibility={
+                tourBlocks ? "no-hide-descendants" : "auto"
+            }
+            aria-hidden={tourBlocks ? true : undefined}
             style={{
                 flexDirection: "row",
                 gap: 8,
                 alignItems: "center",
                 alignSelf: "center",
+                opacity: tourOpacity,
             }}
         >
             <BlurGlass
@@ -304,6 +340,6 @@ export function FloatingBottomNav({
                     </NavPressable>
                 </BlurGlass>
             </View>
-        </View>
+        </Animated.View>
     );
 }
