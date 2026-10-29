@@ -1,6 +1,7 @@
 # Reusable subflow: optionally select a hosted plan, start purchase, and wait
-# for active hosted entitlement. Pass PLAN to force `plan-${PLAN}`; otherwise
-# the app's default selected plan is used. E2E builds use RevenueCat Test
+# for the active Cloud station on Home and its "Conduit Cloud is on" toast.
+# Pass PLAN to force `plan-${PLAN}`; otherwise the app's default selected
+# plan is used. E2E builds use RevenueCat Test
 # Store (test_*) keys, which show a native confirmation dialog with
 # "Test valid purchase" / "Test failed purchase" / "Cancel" buttons (same
 # labels on Android and iOS).
@@ -20,7 +21,25 @@ appId: ca.psiphon.conduit
       timeout: 30000
 - tapOn:
       text: "(?i)test valid purchase"
+# : while the Cloud station is being set up, the setting-up screen's
+# only action is Go to Home; leaving must not cancel setup. A fast backend
+# may skip the screen (or redirect Home mid-tap), so the tap is optional.
+- runFlow:
+      when:
+          visible:
+              id: "hosted-setup-setting-up"
+      commands:
+          - assertVisible:
+                text: "Setting up your Cloud station.*"
+          - tapOn:
+                id: "hosted-setup-go-home"
+                optional: true
 - extendedWaitUntil:
       visible:
           id: "hosted-active"
       timeout: 180000
+# The toast fires on Home for the observed ready transition (4 s on screen).
+- extendedWaitUntil:
+      visible:
+          text: "Conduit Cloud is on"
+      timeout: 15000
