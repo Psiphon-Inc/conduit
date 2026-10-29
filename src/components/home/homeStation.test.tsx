@@ -711,6 +711,7 @@ test("This Device shows configured totals collapsed, tiles expanded and releases
                 desired: { ...baseline, maxPersonalClients: 20 },
                 personalMin: 1,
                 disabled: false,
+                dimmed: false,
                 onStage: (patch) => staged.push(patch),
                 onRelease: (patch) => released.push(patch),
             }}

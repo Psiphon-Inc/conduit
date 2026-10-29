@@ -61,6 +61,12 @@ interface EditableNumberSliderProps {
     /** Stacked layout's right-hand value text, e.g. “Up to 25”, supplied live by the caller. */
     valueLabel?: string;
     disabled?: boolean;
+    /**
+     * Dim the track (default: `disabled`). Station settings block input for
+     * a whole apply but dim only one that lasts, so a quick apply never
+     * blinks every track.
+     */
+    dimmed?: boolean;
     testID?: string;
 }
 
@@ -103,6 +109,7 @@ export function EditableNumberSlider({
     layout = "row",
     valueLabel,
     disabled = false,
+    dimmed = disabled,
     testID,
 }: EditableNumberSliderProps) {
     const ss = useAppearanceStyles();
@@ -314,8 +321,8 @@ export function EditableNumberSlider({
                     ? {
                           height: STACKED_HEIGHT,
                           width: "100%",
-                          // Dim only the track (never label text) when disabled.
-                          opacity: disabled ? 0.45 : 1,
+                          // Dim only the track (never label text).
+                          opacity: dimmed ? 0.45 : 1,
                       }
                     : ss.flex,
                 isRTL ? { transform: "scaleX(-1)" } : {},

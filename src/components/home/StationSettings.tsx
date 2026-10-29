@@ -52,7 +52,14 @@ export interface ThisDeviceSettingsControls {
     readonly baseline: RuntimeSettingsValues;
     readonly desired: RuntimeSettingsValues;
     readonly personalMin: number;
+    /** Input blocked (not ready, load failed, pairing not ready, applying). */
     readonly disabled: boolean;
+    /**
+     * Tracks dimmed: the genuinely disabled cases, and an apply only once it
+     * has run `STATION_SETTINGS_APPLY_DIM_DELAY_MS` (a quick apply never
+     * blinks every slider).
+     */
+    readonly dimmed: boolean;
     readonly onStage: (patch: Partial<RuntimeSettingsValues>) => void;
     readonly onRelease: (patch: Partial<RuntimeSettingsValues>) => void;
 }
@@ -79,6 +86,23 @@ export function resolveThisDeviceNotice(
     return null;
 }
 
+/** An apply this long (continuously) dims the blocked sliders. */
+export const STATION_SETTINGS_APPLY_DIM_DELAY_MS = 600;
+
+/** True once `active` has stayed true for `delayMs`; false as soon as it ends. */
+function useActiveFor(active: boolean, delayMs: number): boolean {
+    const [elapsed, setElapsed] = React.useState(false);
+    React.useEffect(() => {
+        if (!active) {
+            setElapsed(false);
+            return;
+        }
+        const timer = setTimeout(() => setElapsed(true), delayMs);
+        return () => clearTimeout(timer);
+    }, [active, delayMs]);
+    return active && elapsed;
+}
+
 export interface StationSettingsModel {
     readonly controls: ThisDeviceSettingsControls;
     readonly quietHours: QuietHoursSummary;
@@ -96,18 +120,26 @@ export function useStationSettingsModel(): StationSettingsModel {
     const { owner, state } = useInproxyRuntimeSettings();
     const { inproxyParameters, isPersonalPairingReady } = useInproxyContext();
     const notice = resolveThisDeviceNotice(state);
+    const unavailable =
+        !state.ready ||
+        state.error === "load-failed" ||
+        !isPersonalPairingReady;
+    const applying = state.phase === "applying";
+    const applyingLong = useActiveFor(
+        applying,
+        STATION_SETTINGS_APPLY_DIM_DELAY_MS,
+    );
     return {
         controls: {
+            // While applying, the sliders keep showing `desired` (the
+            // released values) and only block input.
             baseline: state.baseline,
             desired: state.desired,
             personalMin: inproxyParameters.personalCompartmentId
                 ? INPROXY_MIN_PERSONAL_CLIENTS
                 : 0,
-            disabled:
-                !state.ready ||
-                state.phase === "applying" ||
-                state.error === "load-failed" ||
-                !isPersonalPairingReady,
+            disabled: unavailable || applying,
+            dimmed: unavailable || applyingLong,
             // Lowering a normal limit below a Quiet hours limit lowers that
             // reduced limit too, so the release stays valid (reduced ≤ normal).
             // Deliberately lossy: the clamp is applied to every staged drag
@@ -257,8 +289,15 @@ export function ThisDeviceSettings({
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
-    const { baseline, desired, personalMin, disabled, onStage, onRelease } =
-        controls;
+    const {
+        baseline,
+        desired,
+        personalMin,
+        disabled,
+        dimmed,
+        onStage,
+        onRelease,
+    } = controls;
     const publicRange = { min: 1, max: INPROXY_MAX_CLIENTS_MAX };
     const personalRange = { min: personalMin, max: INPROXY_MAX_CLIENTS_MAX };
     const bandwidth = resolveFullUseBandwidth(desired);
@@ -296,6 +335,7 @@ export function ThisDeviceSettings({
                     min={publicRange.min}
                     max={publicRange.max}
                     disabled={disabled}
+                    dimmed={dimmed}
                     scrollRef={scrollRef}
                     onChange={async (value) => {
                         onStage({ maxClients: publicValue(value) });
@@ -316,6 +356,7 @@ export function ThisDeviceSettings({
                     min={personalRange.min}
                     max={personalRange.max}
                     disabled={disabled}
+                    dimmed={dimmed}
                     scrollRef={scrollRef}
                     onChange={async (value) => {
                         onStage({ maxPersonalClients: personalValue(value) });
@@ -346,6 +387,7 @@ export function ThisDeviceSettings({
                     min={SPEED_MIN_MBPS}
                     max={INPROXY_MAX_MBPS_PER_PEER_MAX}
                     disabled={disabled}
+                    dimmed={dimmed}
                     scrollRef={scrollRef}
                     onChange={async (value) => {
                         onStage({
