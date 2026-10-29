@@ -1,25 +1,48 @@
 # Flow: tour (Android only)
 #
-# Repeat the same journey in the default appearance and Classic Dark for
-# design review. Each pass resets the app, selects its skin through Settings,
-# and uses a separate Clerk test account so purchase screens can be captured
-# in both appearances. Each pass deletes its account after capturing the
-# account screens and ends signed out. Early failures can leave an account.
+# Repeat the same journey in the default appearance (Classic Light, id
+# `current`) and Classic Dark for design review, on the Conduit 2.6 UI. Each
+# pass starts from a fresh install and captures the first launch
+# (Your privacy, Stay up to date, the four-step Home tour): Classic Light on
+# the real first launch; Classic Dark after selecting it on Settings ›
+# Appearance, reopening the pages by deep link and replaying the tour from
+# More Info. Each pass uses its own Clerk test account. Each pass deletes its account after capturing the account screens
+# and ends signed out. Early failures can leave an account.
 # All screenshot names start with current- or classic-dark-.
-# Requires an E2E APK with orb-primary-hosted-* targets for hosted details.
 #
-# Screenshot numbering by chapter:
-#   0xx onboarding          1xx signed-out exploration
-#   2xx local conduit       3xx hosted setup / sign-in / purchase
-#   4xx active exploration  5xx account lifecycle + finish
-#
-# Known coverage gaps (need testIDs or preconditions not available today; see
+# Screenshot numbering by chapter (list and coverage gaps in
 # docs/plans/maestro-tour.md):
-#   - Personal pairing modal + language picker (settings row has no testID;
-#     the local-modal share path needs hosted pairing state).
-#   - Rewards (Ryve) sheets (rows have no testIDs).
-#   - Subscription details expansion on the account page (row has no testID).
-#   - "Test failed purchase" error state (recovery path not instrumented).
+#   0xx startup (000/005, real build), first launch + tour
+#                           1xx signed-out exploration (Home, Dashboard,
+#                               Settings, Personal Pairing, Rewards)
+#   2xx This Device         3xx Cloud setup / sign-in / purchase
+#   4xx active Cloud        5xx account lifecycle + finish
+#
+# Switches (all optional; defaults keep the Maestro Cloud release behaviour):
+#   TOUR_SKIP_PURCHASE=1  never tap `hosted-purchase` / `hosted-restore`:
+#                         the plan step is captured, then left with Back.
+#                         Accepted: unset, "", "0" (purchase) or "1"
+#                         (trimmed); anything else fails at the start.
+#                         Skips 34x/350 and the 4xx Cloud chapter (dev HCB
+#                         creates a real host on purchase). The disposable
+#                         account is still deleted (no subscription).
+#   TOUR_KEEP_ACCOUNT=1   keep the pass's test account: the account chapter
+#                         signs out (Sign out confirm → Sign out) instead of
+#                         deleting it, and skips 520/530. Accepted: unset,
+#                         "", "0" (delete, the default) or "1"; anything else
+#                         fails at the start. The account stays on dev HCB.
+#   TOUR_STOP_AT=<name>   end right after that screenshot, leaving the app on
+#                         that screen. Full (`current-210-home-local-running`)
+#                         or skin-less (`210-home-local-running`) names; a name
+#                         the run never reaches fails at the end.
+#   TOUR_SKIN=current|classic-dark  run only that appearance pass (unset or
+#                         "" = both; anything else fails at the start).
+#   TEST_EMAIL / TEST_EMAIL_DARK / TEST_ALIAS_PREFIX / PLAN: see
+#                         subflows/appearance-pass.yaml and hosted-purchase.yaml.
+#
+# Stopping: every step that changes the screen sits in a segment guarded by
+# `output.tourStopped`, and each segment ends with subflows/shot.yaml, which
+# takes the screenshot and sets `output.tourStopped` when it is the target.
 appId: ca.psiphon.conduit
 tags:
     - tour
@@ -33,11 +56,53 @@ env:
     TEST_EMAIL_DARK: '${typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK}'
     PLAN: '${typeof PLAN == "undefined" ? "" : PLAN}'
 ---
+# Read the switches once into `output.*` (shared by every subflow; a runFlow
+# `env:` here would shadow the CLI value of TOUR_SKIN, which the passes set).
+- evalScript: >-
+      ${output.tourStopAt = typeof TOUR_STOP_AT == "undefined" ? "" : String(TOUR_STOP_AT).trim();
+      output.tourSkipPurchaseRaw = typeof TOUR_SKIP_PURCHASE == "undefined" ? "" : String(TOUR_SKIP_PURCHASE).trim();
+      output.tourSkin = typeof TOUR_SKIN == "undefined" ? "" : String(TOUR_SKIN).trim();
+      output.tourKeepAccountRaw = typeof TOUR_KEEP_ACCOUNT == "undefined" ? "" : String(TOUR_KEEP_ACCOUNT).trim();
+      output.tourStopped = ""}
+# Fail fast on any other value (e.g. `true`, `yes`), so a typo can never
+# silently run the purchase chapter. Guards run subflows/fail.yaml, whose
+# failure text Maestro prints verbatim (assertTrue labels and thrown errors
+# are not shown; see fail.yaml). Values are sanitised: MESSAGE is a regex.
 - runFlow:
+      when:
+          true: ${!(output.tourSkipPurchaseRaw == "" || output.tourSkipPurchaseRaw == "0" || output.tourSkipPurchaseRaw == "1")}
+      file: subflows/fail.yaml
+      env:
+          MESSAGE: 'TOUR_SKIP_PURCHASE must be 1 or 0, got ${output.tourSkipPurchaseRaw.replace(/[^A-Za-z0-9_-]/g, "_")}'
+- evalScript: '${output.tourSkipPurchase = output.tourSkipPurchaseRaw == "1" ? "1" : ""}'
+- runFlow:
+      when:
+          true: ${!(output.tourKeepAccountRaw == "" || output.tourKeepAccountRaw == "0" || output.tourKeepAccountRaw == "1")}
+      file: subflows/fail.yaml
+      env:
+          MESSAGE: 'TOUR_KEEP_ACCOUNT must be 1 or 0, got ${output.tourKeepAccountRaw.replace(/[^A-Za-z0-9_-]/g, "_")}'
+- evalScript: '${output.tourKeepAccount = output.tourKeepAccountRaw == "1" ? "1" : ""}'
+- runFlow:
+      when:
+          true: ${!(output.tourSkin == "" || output.tourSkin == "current" || output.tourSkin == "classic-dark")}
+      file: subflows/fail.yaml
+      env:
+          MESSAGE: 'TOUR_SKIN must be current or classic-dark, got ${output.tourSkin.replace(/[^A-Za-z0-9_-]/g, "_")}'
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
       file: subflows/appearance-pass.yaml
       env:
           TOUR_SKIN: current
 - runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
       file: subflows/appearance-pass.yaml
       env:
           TOUR_SKIN: classic-dark
+- runFlow:
+      when:
+          true: ${output.tourStopAt != "" && output.tourStopped != "1"}
+      file: subflows/fail.yaml
+      env:
+          MESSAGE: 'TOUR_STOP_AT stop target never reached: ${output.tourStopAt.replace(/[^A-Za-z0-9_-]/g, "_")}'
