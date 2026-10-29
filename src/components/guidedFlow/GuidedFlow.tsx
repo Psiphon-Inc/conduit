@@ -277,19 +277,6 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
             }
         }, [active, onStepChange, step, stepIndex]);
 
-        // Android Back (and the back gesture) skips the tour.
-        React.useEffect(() => {
-            if (!active || Platform.OS !== "android") return;
-            const subscription = BackHandler.addEventListener(
-                "hardwareBackPress",
-                () => {
-                    finish("skip");
-                    return true;
-                },
-            );
-            return () => subscription.remove();
-        }, [active, finish]);
-
         const registeredTarget = step ? targets.get(step.targetId) : undefined;
         const presented =
             active &&
@@ -377,6 +364,22 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
         }
         const displayLayout = active ? (layout ?? lastLayoutRef.current) : null;
         const visible = displayLayout !== null;
+
+        // Android Back (and the back gesture) skips the tour — only while it
+        // is on screen. While its targets still measure nothing is visible:
+        // Back keeps its normal meaning and no completion is written for a
+        // tour the user never saw.
+        React.useEffect(() => {
+            if (!visible || Platform.OS !== "android") return;
+            const subscription = BackHandler.addEventListener(
+                "hardwareBackPress",
+                () => {
+                    finish("skip");
+                    return true;
+                },
+            );
+            return () => subscription.remove();
+        }, [finish, visible]);
 
         // Tell app chrome (the bottom nav) that a flow is on screen and what
         // it spotlights. Only while visible: a flow still measuring (or one

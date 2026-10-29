@@ -286,6 +286,36 @@ describe("GuidedFlow", () => {
         }
     });
 
+    it("leaves Android Back alone while its targets are still measuring", async () => {
+        const platform = Platform.OS;
+        Platform.OS = "android";
+        const handlers: (() => boolean | null | undefined)[] = [];
+        const spy = jest
+            .spyOn(BackHandler, "addEventListener")
+            .mockImplementation((_event, handler) => {
+                handlers.push(handler as () => boolean);
+                return { remove: () => undefined };
+            });
+        try {
+            mockTargets.clear();
+            const persistence = createPersistence();
+            const onEnd = jest.fn();
+            const renderer = await mount({ persistence, onEnd });
+            // Active but invisible: no Back handler, so Back is not swallowed
+            // and nothing is persisted for a tour never seen.
+            expect(byTestID(renderer, "test-flow-preparing")).not.toHaveLength(
+                0,
+            );
+            expect(handlers).toHaveLength(0);
+            expect(onEnd).not.toHaveBeenCalled();
+            expect(persistence.markComplete).not.toHaveBeenCalled();
+            // (Once visible, Back skips: the test below.)
+        } finally {
+            spy.mockRestore();
+            Platform.OS = platform;
+        }
+    });
+
     it("never stays up when completion can't be written", async () => {
         const persistence = createPersistence();
         persistence.markComplete.mockRejectedValue(new Error("disk full"));
