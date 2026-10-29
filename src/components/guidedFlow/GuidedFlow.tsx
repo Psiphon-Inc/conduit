@@ -22,6 +22,7 @@ import {
     Platform,
     StyleSheet,
     View,
+    type ViewStyle,
     useWindowDimensions,
 } from "react-native";
 import {
@@ -460,11 +461,11 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                 style={styles.overlay}
                 webStyle={
                     closing
-                        ? {
+                        ? ({
                               opacity: 0,
                               transitionProperty: "opacity",
                               transitionDuration: `${dismissMs}ms`,
-                          }
+                          } as unknown as ViewStyle)
                         : reducedMotion
                           ? WEB_FADE_IN?.ms150
                           : null
