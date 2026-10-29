@@ -30,6 +30,7 @@ import {
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { BUTTON_LABEL_FONT, Button } from "@/src/components/ui/Button";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
@@ -233,9 +234,10 @@ function HomeCard({
     const { skin } = useAppAppearance();
     return (
         <View
+            {...glassCardMarker(skin.id)}
             testID={testID}
             style={{
-                backgroundColor: skin.home.homeCardSurface,
+                backgroundColor: skin.home.cardSurface,
                 borderColor: skin.home.cardBorder,
                 borderWidth: 0.5,
                 borderRadius: 24,
@@ -346,6 +348,7 @@ function ProvisioningStatusCard() {
     const reducedMotion = useReducedMotionPreference();
     return (
         <View
+            {...glassCardMarker(skin.id)}
             testID="home-provisioning"
             accessibilityRole="progressbar"
             accessibilityLabel={t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
@@ -359,7 +362,7 @@ function ProvisioningStatusCard() {
                 borderRadius: 24,
                 borderWidth: 0.5,
                 borderColor: skin.home.cardBorder,
-                backgroundColor: skin.home.homeCardSurface,
+                backgroundColor: skin.home.cardSurface,
             }}
         >
             <ActivityIndicator

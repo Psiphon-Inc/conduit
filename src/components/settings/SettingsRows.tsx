@@ -14,6 +14,7 @@ import {
     type SettingsIconName,
 } from "@/src/components/settings/settingsIcons";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /**
@@ -50,6 +51,7 @@ export function SettingsGroup({
                 </Text>
             ) : null}
             <View
+                {...glassCardMarker(skin.id)}
                 style={{
                     backgroundColor: skin.home.cardSurface,
                     borderColor: skin.home.cardBorder,

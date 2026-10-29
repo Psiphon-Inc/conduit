@@ -32,6 +32,7 @@ import {
 } from "@/src/components/dashboard/dashboardLayout";
 import { SKELETON_HIDDEN_PROPS } from "@/src/components/ui/Skeleton";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 
 /** Glass card (Figma “Glass card · data shared”): radius 24, 0.5 white rim. */
 export function DashboardGlassCard({
@@ -46,6 +47,7 @@ export function DashboardGlassCard({
     const { skin } = useAppAppearance();
     return (
         <View
+            {...glassCardMarker(skin.id)}
             testID={testID}
             style={[
                 {

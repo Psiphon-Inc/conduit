@@ -337,7 +337,7 @@ export function StationSwitch({
                     borderWidth: 1,
                     borderColor: skin.home.switchBorder,
                     backgroundColor: hovered
-                        ? skin.home.cardSurface
+                        ? skin.home.raisedSurface
                         : skin.home.switchSurface,
                     flexDirection: "row",
                     alignItems: "center",

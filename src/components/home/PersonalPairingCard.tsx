@@ -6,6 +6,7 @@ import { Icon } from "@/src/components/Icon";
 import { CountValue } from "@/src/components/home/StationCard";
 import { type PeerPool } from "@/src/components/home/homeStationModel";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 
 /**
  * Global Personal Pairing card (Home feed, decision):
@@ -27,6 +28,7 @@ export function PersonalPairingCard({
     );
     return (
         <View
+            {...glassCardMarker(skin.id)}
             style={{
                 backgroundColor: skin.home.cardSurface,
                 borderColor: skin.home.cardBorder,

@@ -9,6 +9,7 @@ import {
     capacityFraction,
 } from "@/src/components/home/homeStationModel";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 export const STATION_CARD_HEIGHT_MS = 250;
@@ -202,6 +203,7 @@ export function StationCard({
             onLayout={target.onLayout}
             collapsable={false}
             testID={`home-card-${id}`}
+            {...glassCardMarker(skin.id)}
             style={{
                 backgroundColor: skin.home.cardSurface,
                 borderColor: skin.home.cardBorder,

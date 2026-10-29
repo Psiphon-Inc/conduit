@@ -121,7 +121,7 @@ export const PairingButton = React.forwardRef<
                     borderWidth: 0.5,
                     borderColor: skin.home.switchBorder,
                     backgroundColor: hovered
-                        ? skin.home.cardSurface
+                        ? skin.home.raisedSurface
                         : skin.home.switchSurface,
                     alignItems: "center",
                     justifyContent: "center",

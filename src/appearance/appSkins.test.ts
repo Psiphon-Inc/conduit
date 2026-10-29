@@ -178,23 +178,60 @@ test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass",
 });
 
 // 2.6 device review: Home's station cards scroll over the fixed orb scene,
-// so card text sits over the orbs' brightest paint (white at worst). Rim
-// (secondary) and primary text keep APCA Lc 75 on the card and on a tile.
-test.each(["current", "classic-dark"] as const)(
-    "%s Home card text keeps Lc 75 over the fixed orbs",
-    (id) => {
+// so card text sits over the orbs' brightest paint (white at worst) as well
+// as the sky. Classic Dark keeps APCA Lc 75 for rim (secondary) and primary
+// text on the card and on a tile. Classic Light's glass card (Figma
+// white 40%, decision) carries the approved glass-card
+// floor Lc 55 instead (`visual/lib.mjs`, `app-appearance.md`): the darkest
+// sky stop gives ≈ Lc 65.6 for #1A0F30.
+test.each([
+    ["current", 55],
+    ["classic-dark", 75],
+] as const)(
+    "%s Home card text keeps Lc %d over the orbs and the sky",
+    (id, floor) => {
         const home = APP_SKINS[id].home;
-        for (const beneath of ["#FFFFFF", home.orb.body, home.orb.ring]) {
+        for (const beneath of [
+            "#FFFFFF",
+            home.orb.body,
+            home.orb.ring,
+            ...home.sky,
+        ]) {
             const card = over(home.cardSurface, parseColor(beneath).rgb);
             const tile = over(home.tileSurface, card);
             for (const surface of [card, tile])
                 for (const text of [home.text, home.secondaryText])
                     expect(
                         apcaLc(parseColor(text).rgb, surface),
-                    ).toBeGreaterThanOrEqual(75);
+                    ).toBeGreaterThanOrEqual(floor);
         }
     },
 );
+
+test("Classic Light cards are Figma's white 40% glass; Classic Dark is unchanged", () => {
+    expect(APP_SKINS.current.home.cardSurface).toBe("rgba(255,255,255,0.4)");
+    expect(APP_SKINS.current.home.cardBorder).toBe("#FFFFFF");
+    expect(APP_SKINS["classic-dark"].home.cardSurface).toBe(
+        "rgba(16,22,28,0.95)",
+    );
+    // The pre-card fill stays on header-control hover and the sync row.
+    expect(APP_SKINS.current.home.raisedSurface).toBe("rgba(255,255,255,0.72)");
+    expect(APP_SKINS["classic-dark"].home.raisedSurface).toBe(
+        "rgba(16,22,28,0.95)",
+    );
+});
+
+// Sub-page cards sit on the light backdrop (`screenGradient`); their opaque
+// text keeps Lc 75 there even on the darkest stop.
+test("Classic Light sub-page card text keeps Lc 75 over the backdrop", () => {
+    const skin = APP_SKINS.current;
+    for (const stop of skin.screenGradient) {
+        const card = over(skin.home.cardSurface, parseColor(stop).rgb);
+        expect(
+            apcaLc(parseColor(skin.home.text).rgb, card),
+        ).toBeGreaterThanOrEqual(75);
+    }
+});
 
 // Device walkthrough: the modal × must read on its panel in both skins —
 // the glyph is the primary text token (icon target Lc ≥ 60, ≥ 3:1).

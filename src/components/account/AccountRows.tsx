@@ -13,6 +13,7 @@ import {
     type AccountIconName,
 } from "@/src/components/account/accountIcons";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /**
@@ -50,6 +51,7 @@ export function AccountGroup({
                 </Text>
             ) : null}
             <View
+                {...glassCardMarker(skin.id)}
                 style={{
                     backgroundColor: skin.home.cardSurface,
                     borderColor: skin.home.cardBorder,

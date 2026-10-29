@@ -24,6 +24,7 @@ import { SettingsCaption } from "@/src/components/settings/SettingsRows";
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useConduitName } from "@/src/hooks";
 import {
     useHostedExperienceActions,
@@ -182,6 +183,7 @@ export function StationNamePage() {
                         event.nativeEvent.target !== (input.current as unknown)
                     }
                     onResponderRelease={() => input.current?.focus()}
+                    {...glassCardMarker(skin.id)}
                     style={[
                         WEB_TEXT_CURSOR,
                         {

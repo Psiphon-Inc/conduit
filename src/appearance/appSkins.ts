@@ -134,6 +134,14 @@ export interface AppSkinTokens {
         readonly logo: string;
         readonly text: string;
         readonly secondaryText: string;
+        /**
+         * Glass card fill (2.6.0 , decision): every card —
+         * Home feed/station/Personal Pairing/Cloud CTA, Dashboard, Settings,
+         * Account, Personal Pairing page, Station name, Quiet hours. Light is
+         * Figma's `#FFFFFF` 40% (`1406:20720`, `1485:11163`, `1406:20731`,
+         * `1427:9449`) without the 28px background blur. Cards carry the
+         * `glassCardMarker` (APCA floor, `app-appearance.md`).
+         */
         readonly cardSurface: string;
         readonly cardBorder: string;
         readonly tileSurface: string;
@@ -148,7 +156,13 @@ export interface AppSkinTokens {
         readonly switchTrackOff: string;
         readonly switchTrackOn: string;
         readonly switchThumb: string;
+        /** Outline-button hover wash (was also the Home CTA card fill). */
         readonly homeCardSurface: string;
+        /**
+         * Raised non-card surface: header control hover (PP button, LIVE/OFF
+         * pill) and the stats sync row. The pre-card fill.
+         */
+        readonly raisedSurface: string;
         readonly actionPrimary: string;
         readonly onActionPrimary: string;
         readonly outlineBorder: string;
@@ -394,7 +408,7 @@ export const APP_SKINS: {
             logo: "#000000",
             text: "#1A0F30",
             secondaryText: "#1A0F30",
-            cardSurface: "rgba(255,255,255,0.72)",
+            cardSurface: "rgba(255,255,255,0.4)",
             cardBorder: "#FFFFFF",
             tileSurface: "rgba(47,32,71,0.05)",
             divider: "rgba(47,32,71,0.12)",
@@ -409,6 +423,7 @@ export const APP_SKINS: {
             switchTrackOn: "#F59F86",
             switchThumb: "#FFFFFF",
             homeCardSurface: "rgba(255,255,255,0.9)",
+            raisedSurface: "rgba(255,255,255,0.72)",
             actionPrimary: "#4E3677",
             onActionPrimary: "#FFFFFF",
             outlineBorder: "#4E3677",
@@ -646,6 +661,7 @@ export const APP_SKINS: {
             switchTrackOn: "#9DBCCA",
             switchThumb: "#F1F8FC",
             homeCardSurface: "rgba(16,22,28,0.95)",
+            raisedSurface: "rgba(16,22,28,0.95)",
             actionPrimary: classicOrbColors.deepBlue,
             onActionPrimary: "#F1F8FC",
             outlineBorder: "#9DBCCA",
