@@ -19,6 +19,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
+import { AppState } from "react-native";
 import type { CustomerInfo } from "react-native-purchases";
 import { ReactTestRenderer, act, create } from "react-test-renderer";
 
@@ -98,6 +99,8 @@ const session: HostedSession = {
 
 interface Harness {
     readonly context: () => HostedExperienceContextValue;
+    /** Conduits snapshot requests so far. */
+    readonly fetches: () => number;
     readonly setSnapshot: (next: ConduitsSnapshot) => void;
     readonly unmount: () => Promise<void>;
     /** Remounts only the owner (the provider and its query cache stay). */
@@ -111,6 +114,7 @@ async function mountApp(
     options: { now?: () => number; client?: QueryClient } = {},
 ): Promise<Harness> {
     let current = initial;
+    const hostedClient = makeHostedClient(() => current);
     const i18n = createInstance();
     await i18n.init({
         lng: "en",
@@ -138,7 +142,7 @@ async function mountApp(
                     delay={async () => {}}
                     authService={makeAuthService()}
                     sessionClient={makeSessionClient()}
-                    apiClient={makeHostedClient(() => current)}
+                    apiClient={hostedClient}
                     revenueCat={makeRevenueCat()}
                 >
                     <CloudStationReadyToast key={ownerKey} />
@@ -163,6 +167,8 @@ async function mountApp(
     });
     return {
         context,
+        fetches: () =>
+            (hostedClient.getConduitsSnapshot as jest.Mock).mock.calls.length,
         setSnapshot: (next) => {
             current = next;
         },
@@ -277,6 +283,78 @@ describe("CloudStationReadyToast (readiness owner)", () => {
     });
 });
 
+describe("polling while waiting for the Cloud station", () => {
+    const WAITING_EMPTY = snapshot("active");
+    const appState = AppState as unknown as { currentState: unknown };
+    let originalState: unknown;
+    beforeEach(() => {
+        originalState = appState.currentState;
+        Object.defineProperty(AppState, "currentState", {
+            configurable: true,
+            writable: true,
+            value: "active",
+        });
+        jest.useFakeTimers();
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+        Object.defineProperty(AppState, "currentState", {
+            configurable: true,
+            writable: true,
+            value: originalState,
+        });
+    });
+
+    it("keeps polling a snapshot with the entitlement but zero conduits every 10 s, so the ready transition toasts", async () => {
+        const app = await mountApp(WAITING_EMPTY);
+        // HCB sends no poll hint for zero conduits; the setup window polls.
+        expect(WAITING_EMPTY.poll_after_seconds).toBeUndefined();
+        const before = app.fetches();
+        await advance(10_000);
+        expect(app.fetches()).toBe(before + 1);
+        await advance(10_000);
+        expect(app.fetches()).toBe(before + 2);
+
+        app.setSnapshot(READY);
+        await advance(10_000);
+        await flush();
+        expect(app.context().state.stationPhase).toBe("active");
+        expect(cloudOnToasts()).toBe(1);
+
+        // Ready: the setup polling stops (READY carries no hint either).
+        const settled = app.fetches();
+        await advance(60_000);
+        expect(app.fetches()).toBe(settled);
+    });
+
+    it("stops after 30 minutes without change", async () => {
+        const app = await mountApp(PROVISIONING);
+        const start = app.fetches();
+        await advance(10_000);
+        expect(app.fetches()).toBe(start + 1);
+        await advance(30 * 60_000 - 10_000);
+        const stopped = app.fetches();
+        // Polled the whole window at 10 s (≈ 180 requests), then stopped.
+        expect(stopped - start).toBeGreaterThanOrEqual(170);
+        await advance(5 * 60_000);
+        expect(app.fetches()).toBe(stopped);
+    });
+
+    it("stops polling on sign-out", async () => {
+        const app = await mountApp(WAITING_EMPTY);
+        const start = app.fetches();
+        await advance(10_000);
+        expect(app.fetches()).toBe(start + 1);
+        await act(async () => {
+            await app.context().signOut();
+        });
+        await flush();
+        const signedOut = app.fetches();
+        await advance(60_000);
+        expect(app.fetches()).toBe(signedOut);
+    });
+});
+
 type SessionClient = Pick<
     ReturnType<typeof createHostedSessionClient>,
     | "login"
@@ -362,9 +440,23 @@ function makeRevenueCat(): RevenueCatContextValue {
 
 async function flush(): Promise<void> {
     await act(async () => {
+        if (usingFakeTimers()) {
+            await jest.advanceTimersByTimeAsync(10);
+            return;
+        }
         await Promise.resolve();
         await Promise.resolve();
         await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+}
+
+function usingFakeTimers(): boolean {
+    return "clock" in setTimeout;
+}
+
+async function advance(ms: number): Promise<void> {
+    await act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
     });
 }
 

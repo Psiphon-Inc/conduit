@@ -32,6 +32,7 @@ import {
     QUERYKEY_HOSTED_STATS_RECENT,
     QUERYKEY_HOSTED_STATS_SUMMARY,
 } from "@/src/constants";
+import { useAppIsActive } from "@/src/hooks";
 import {
     updateHostedAccountAlias,
     useHostedAccountProfileQuery,
@@ -63,6 +64,7 @@ import {
     ConduitsSnapshot,
     OAuthProvider,
 } from "@/src/hosted/contracts";
+import { useCloudSetupPollingWindow } from "@/src/hosted/experience/cloudSetupPolling";
 import { selectHostedExperienceState } from "@/src/hosted/experience/selectors";
 import {
     isEntitlementAllowed,
@@ -262,10 +264,26 @@ function HostedExperienceProviderInner(
         ...sessionDeps,
         hostedClient: apiClient,
     });
+    // : while the entitlement is allowed but no Cloud conduit is
+    // active yet (even with zero conduits, which carry no HCB poll hint),
+    // the conduits query keeps polling at the provisioning interval in the
+    // foreground, bounded (`useCloudSetupPollingWindow`), so the ready
+    // transition is observed. Reads the same cache entry the query owns.
+    const appIsActive = useAppIsActive();
+    const cachedConduitsSnapshot = sessionQuery.data?.accountId
+        ? (queryClient.getQueryData<ConduitsSnapshot | null>(
+              hostedQueryKeys.conduits(baseUrl, sessionQuery.data.accountId),
+          ) ?? null)
+        : null;
+    const cloudSetupPolling = useCloudSetupPollingWindow({
+        snapshot: cachedConduitsSnapshot,
+        appIsActive,
+    });
     const conduitsQuery = useHostedConduitsQuery({
         ...sessionDeps,
         hostedClient: apiClient,
         isOnline: isOffline ? false : true,
+        cloudSetupPolling,
     });
     const updateAccountAliasMutation = useHostedUpdateAccountAliasMutation({
         ...sessionDeps,

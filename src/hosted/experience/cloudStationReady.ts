@@ -39,6 +39,20 @@ export function isCloudStationReady(snapshot: ConduitsSnapshot): boolean {
 }
 
 /**
+ * Waiting for a Cloud station: the entitlement is allowed but no conduit is
+ * `active` yet — including a snapshot with zero conduits, which carries no
+ * HCB `poll_after_seconds`. Polling during this phase is what lets the
+ * ready transition be observed (`resolveConduitsRefetchInterval`).
+ */
+export function isAwaitingCloudStation(snapshot: ConduitsSnapshot): boolean {
+    return (
+        isEntitlementAllowed(
+            normalizeHostedEntitlementStatus(snapshot.entitlement.status),
+        ) && !snapshot.conduits.some((conduit) => conduit.status === "active")
+    );
+}
+
+/**
  * “Conduit Cloud is on” announcement state, one per mounted owner.
  * `ready` is the last *observed* readiness of `accountId`'s Cloud station,
  * `null` until a snapshot for that account has been seen (the baseline: a
