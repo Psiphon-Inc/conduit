@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
 import {
     CardDivider,
     ConnectionStat,
@@ -15,10 +16,19 @@ import {
     type StationCapacity,
 } from "@/src/components/home/homeStationModel";
 
+/** Freshness of the Cloud numbers (`useHostedHomeWidgetData`). */
+export interface CloudStatsSync {
+    readonly updatedAt: string | null;
+    readonly isSyncing: boolean;
+}
+
 /**
  * Conduit Cloud card (Figma `1324:4618`, `1403:12278`): fixed 99/99 limits with
  * reported hosted counts; no sliders or pairing link. Render only for an owned,
  * accessible Cloud station — never as a placeholder for a signed-out account.
+ * `sync` (“Updated …”/“Syncing…”, `home-stats-sync`) is the expanded card's
+ * foot caption, read after the counts and the fixed-limit note. Figma shows
+ * no timestamp; the collapsed card is one 56px row, so it stays hidden there.
  */
 export function CloudCard({
     expanded,
@@ -26,6 +36,7 @@ export function CloudCard({
     capacity,
     metricsPending,
     emphasis = null,
+    sync = null,
 }: {
     readonly expanded: boolean;
     readonly onToggle: () => void;
@@ -33,6 +44,8 @@ export function CloudCard({
     readonly metricsPending: boolean;
     /** Personal pool orb focus outlines the PERSONAL tile. */
     readonly emphasis?: "personal" | null;
+    /** `null`: Cloud stats aren't loading yet and have never loaded. */
+    readonly sync?: CloudStatsSync | null;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -97,6 +110,14 @@ export function CloudCard({
                         personalCap: CLOUD_PERSONAL_PEER_CAP,
                     })}
                 </Text>
+                {sync ? (
+                    <View style={{ marginTop: 4 }}>
+                        <StatsSyncStatusRow
+                            updatedAt={sync.updatedAt}
+                            isSyncing={sync.isSyncing}
+                        />
+                    </View>
+                ) : null}
             </View>
         </StationCard>
     );

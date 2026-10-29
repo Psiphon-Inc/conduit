@@ -37,7 +37,6 @@ import { formatExpiresAt } from "@/src/common/formatters";
 import { ActionsArea } from "@/src/components/ActionsArea";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
-import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
 import {
     type GuidedFlowStep,
     useGuidedFlowPresence,
@@ -566,16 +565,20 @@ export default function HomeScreen() {
                                               emphasis={cardFocus.emphasisFor(
                                                   "cloud",
                                               )}
+                                              sync={
+                                                  shouldLoadHostedStats ||
+                                                  hostedStatsUpdatedAt
+                                                      ? {
+                                                            updatedAt:
+                                                                hostedStatsUpdatedAt,
+                                                            isSyncing:
+                                                                isHostedStatsSyncing,
+                                                        }
+                                                      : null
+                                              }
                                           />,
                                       )
                                     : null}
-                                {shouldLoadHostedStats ||
-                                hostedStatsUpdatedAt ? (
-                                    <StatsSyncStatusRow
-                                        updatedAt={hostedStatsUpdatedAt}
-                                        isSyncing={isHostedStatsSyncing}
-                                    />
-                                ) : null}
                             </>
                         }
                         navigationClearance={navigationClearance}

@@ -23,7 +23,6 @@ import {
     useModal,
 } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
-import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
 import {
     GuidedFlowPresenceProvider,
     HighlightTargetProvider,
@@ -100,8 +99,9 @@ import {
  * Each connected peer is a connection light at its orbs (clamped to 12 per
  * orb; `homePeers=3` shows 3): lab stills pin the light clock at the frame
  * Reduce Motion shows, `play=1` flies them.
- * With Cloud owned, the real `StatsSyncStatusRow` sits under the cards as on
- * Home (fixed fixture time); `homeSync=updated|syncing` (default `updated`).
+ * With Cloud owned, the expanded Cloud card ends with the real
+ * `StatsSyncStatusRow` as on Home (fixed fixture time);
+ * `homeSync=updated|syncing` (default `updated`).
  * `homeTour=1` runs the Home tour (all four steps, the same
  * `HomeTour` as Home, persisting nothing) over this fixture, so the web
  * verifier can check the local-station steps web Home doesn't have.
@@ -560,14 +560,13 @@ function HomeStatesContent({
                                         emphasis={cardFocus.emphasisFor(
                                             "cloud",
                                         )}
+                                        sync={{
+                                            updatedAt: "2026-10-27T13:28:00Z",
+                                            isSyncing:
+                                                params.sync === "syncing",
+                                        }}
                                     />
                                 </View>
-                            ) : null}
-                            {params.cloud === "owned" ? (
-                                <StatsSyncStatusRow
-                                    updatedAt="2026-10-27T13:28:00Z"
-                                    isSyncing={params.sync === "syncing"}
-                                />
                             ) : null}
                         </>
                     }

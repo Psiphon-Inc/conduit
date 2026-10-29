@@ -439,6 +439,7 @@ try {
             assert.equal(await switchChecked(page), "false");
             await page.getByText("OFF", { exact: true }).waitFor();
             assert.equal(await page.getByTestId("home-card-cloud").count(), 0);
+            assert.equal(await page.getByTestId("home-stats-sync").count(), 0);
             await page.getByTestId("home-hosted-promotion").waitFor();
             await page.getByTestId("dismiss-hosted-promotion").waitFor();
             await page.getByTestId("floating-bottom-nav").waitFor();
@@ -840,12 +841,13 @@ try {
                 .waitFor({ state: "detached", timeout: 4000 });
             await cloud.context.close();
 
-            // : the real StatsSyncStatusRow under the cards (Cloud owned,
-            // as on Home) on the composited sky. Text is solid in both states
-            // (APCA ≥ 75, no text opacity); while syncing only the dot pulses.
-            // `tall` is the Cloud-owned Home with This Device's Station
-            // settings open at the 844 viewport: the row is the last content
-            // and must still scroll clear of the Home cards and nav.
+            // The real StatsSyncStatusRow is the expanded Cloud card's foot
+            // caption: inside the card, after the
+            // PUBLIC/PERSONAL tiles, nothing under the feed. Text is solid in
+            // both states (APCA ≥ 75 on the card surface, no text opacity);
+            // while syncing only the dot pulses. `tall`: the same Home in a
+            // 640px-high viewport, where the feed scrolls; at Home's end the
+            // caption still settles clear of the nav.
             for (const { sync, tall } of [
                 { sync: "updated", tall: false },
                 { sync: "syncing", tall: false },
@@ -853,21 +855,33 @@ try {
             ]) {
                 const row = await labPage(browser, {
                     width,
+                    ...(tall ? { height: 640 } : {}),
                     skin,
                     reduced: false,
                     params: {
                         homeStation: "on",
                         homeCloud: "owned",
-                        ...(tall
-                            ? { homeSettings: "1" }
-                            : { homeExpanded: "none" }),
+                        homeExpanded: "cloud",
                         homeSync: sync,
                     },
                 });
                 const label = `sync-row-${sync}${tall ? "-tall" : ""}-${tag}`;
                 const rowLocator = row.page.getByTestId("home-stats-sync");
-                // Scroll Home to its end: the row is the last scroll content,
-                // so this is where it settles nearest the nav.
+                assert.equal(
+                    await rowLocator.count(),
+                    1,
+                    `${label}: one sync caption`,
+                );
+                assert.equal(
+                    await row.page
+                        .getByTestId("home-card-cloud")
+                        .getByTestId("home-stats-sync")
+                        .count(),
+                    1,
+                    `${label}: the caption is inside the Cloud card`,
+                );
+                // Scroll Home to its end: the Cloud card is the last scroll
+                // content, so this is where the caption settles nearest the nav.
                 await rowLocator.evaluate((element) => {
                     for (let node = element; node; node = node.parentElement) {
                         const { overflowY } = getComputedStyle(node);
@@ -880,35 +894,38 @@ try {
                         }
                     }
                 });
-                await row.page.waitForTimeout(100);
+                await row.page.waitForTimeout(400);
                 const rowBox = await rowLocator.boundingBox();
+                const cardBox = await row.page
+                    .getByTestId("home-card-cloud")
+                    .boundingBox();
+                const personalBox = await row.page
+                    .getByTestId("home-cloud-personal")
+                    .boundingBox();
                 const navBox = await row.page
                     .getByTestId("floating-bottom-nav")
                     .boundingBox();
                 assert(
-                    rowBox && navBox,
-                    `${label}: sync row and bottom nav rendered`,
+                    rowBox && cardBox && personalBox && navBox,
+                    `${label}: caption, Cloud card, tiles and nav rendered`,
+                );
+                assert(
+                    rowBox.y >= personalBox.y + personalBox.height &&
+                        rowBox.y + rowBox.height <=
+                            cardBox.y + cardBox.height &&
+                        rowBox.x >= cardBox.x &&
+                        rowBox.x + rowBox.width <= cardBox.x + cardBox.width,
+                    `${label}: caption under the tiles, within the card (row ${JSON.stringify(rowBox)}, card ${JSON.stringify(cardBox)})`,
                 );
                 assert(
                     rowBox.y + rowBox.height <= navBox.y,
-                    `${label}: row clear of the bottom nav (row bottom ${rowBox.y + rowBox.height}, nav ${navBox.y})`,
+                    `${label}: caption clear of the bottom nav (row bottom ${rowBox.y + rowBox.height}, nav ${navBox.y})`,
                 );
-                // Home cards (ActionsArea) lead the feed; when present the
-                // row sits below them, never under one.
-                const cardsBox =
-                    (await row.page.getByTestId("home-cards").count()) > 0
-                        ? await row.page.getByTestId("home-cards").boundingBox()
-                        : null;
-                if (cardsBox)
-                    assert(
-                        cardsBox.y + cardsBox.height <= rowBox.y,
-                        `${label}: row below the Home cards (cards end ${cardsBox.y + cardsBox.height}, row ${rowBox.y})`,
-                    );
                 report.geometry.push({
                     state: label,
                     row: rowBox,
+                    card: cardBox,
                     nav: navBox,
-                    cards: cardsBox,
                 });
                 assert.match(
                     await row.page
@@ -959,6 +976,27 @@ try {
                 await row.context.close();
             }
 
+            // Collapsed Cloud card: one row, no caption, and nothing under
+            // the feed either.
+            {
+                const collapsed = await labPage(browser, {
+                    width,
+                    skin,
+                    params: {
+                        homeStation: "on",
+                        homeCloud: "owned",
+                        homeExpanded: "none",
+                    },
+                });
+                await collapsed.page.getByTestId("home-card-cloud").waitFor();
+                assert.equal(
+                    await collapsed.page.getByTestId("home-stats-sync").count(),
+                    0,
+                    `collapsed-cloud-${tag}: no sync caption`,
+                );
+                await collapsed.context.close();
+            }
+
             // Signed out with Cloud history: Primary Sign in card, no X, no Cloud card.
             const signedOut = await labPage(browser, {
                 width,
@@ -978,6 +1016,11 @@ try {
             assert.equal(
                 await signedOut.page.getByTestId("home-card-cloud").count(),
                 0,
+            );
+            assert.equal(
+                await signedOut.page.getByTestId("home-stats-sync").count(),
+                0,
+                "signed out: no sync caption",
             );
             await measureApca(
                 signedOut.page,
@@ -1507,6 +1550,11 @@ try {
                 "Web has no local station switch",
             );
             assert.equal(await page.getByTestId("home-card-cloud").count(), 0);
+            assert.equal(
+                await page.getByTestId("home-stats-sync").count(),
+                0,
+                "web Home without Cloud: no sync row under the feed",
+            );
             report.geometry.push({
                 state: `web-home-${tag}`,
                 screen,
@@ -1540,7 +1588,7 @@ try {
         JSON.stringify(report, null, 2),
     );
     console.log(
-        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”, connection lights 0 / n / 12 per orb, flying, still under Reduce Motion), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow ${report.syncRow.length} samples (Updated/Syncing), Lc ${SKINS.map(
+        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”, connection lights 0 / n / 12 per orb, flying, still under Reduce Motion), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow in the expanded Cloud card ${report.syncRow.length} samples (Updated/Syncing; none collapsed/absent/signed out), Lc ${SKINS.map(
             (skin) => {
                 const values = report.syncRow
                     .filter((entry) => entry.skin === skin)

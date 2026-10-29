@@ -31,18 +31,17 @@ import Animated, {
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { formatUpdatedAtTime } from "@/src/common/formatters";
 import { useReducedMotionPreference } from "@/src/hooks";
-import { sharedStyles as ss } from "@/src/styles";
 
 export const STATS_SYNC_ROW_TEST_ID = "home-stats-sync";
 
 /**
- * “Updated …” / “Syncing…” under the Home station cards. It sits on the open
- * sky, where no opaque text colour reaches APCA Lc 75 on the light skin's
- * peach band (even pure black measures Lc 53–60), so the row uses the Home
- * card glass and text pair (`home.cardSurface` / `home.secondaryText`, ).
- * Text is always solid (no text opacity): while syncing, the activity cue is
- * a small dot beside “Syncing…” that pulses, or stays still with Reduce
- * Motion.
+ * “Updated …” / “Syncing…” for the Cloud station's numbers: a caption at the
+ * foot of the expanded Cloud card (decision; it described
+ * only Cloud, so it no longer sits under the feed). On the card surface it
+ * uses the card's caption pair (`home.secondaryText` on `home.cardSurface`,
+ * JuraMedium 12/16 like the fixed-limit note). Text is always solid (no text
+ * opacity): while syncing, the activity cue is a small dot beside
+ * “Syncing…” that pulses, or stays still with Reduce Motion.
  */
 export function StatsSyncStatusRow({
     updatedAt,
@@ -76,7 +75,12 @@ export function StatsSyncStatusRow({
     const dotStyle = useAnimatedStyle(() => ({
         opacity: dotOpacity.value,
     }));
-    const textStyle = [ss.tinyFont, { color: skin.home.secondaryText }];
+    const textStyle = {
+        fontFamily: "JuraMedium",
+        fontSize: 12,
+        lineHeight: 16,
+        color: skin.home.secondaryText,
+    } as const;
 
     return (
         <View
@@ -86,10 +90,6 @@ export function StatsSyncStatusRow({
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 8,
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                borderRadius: 12,
-                backgroundColor: skin.home.cardSurface,
             }}
         >
             <Text
