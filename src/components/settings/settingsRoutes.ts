@@ -15,9 +15,9 @@ export const QUIET_HOURS_HREF = "/(app)/quiet-hours" as Href;
 export const QUIET_HOURS_FROM_HOME_HREF =
     "/(app)/quiet-hours?from=home" as Href;
 /**
- * Settings › Support › More Info (, all platforms): returns to Home
+ * Settings › Support › More Info on native: returns to Home
  * (`router.dismissTo`), which replays the Home tour — see
  * `useReplayHomeTour` (`src/components/onboarding/useReplayHomeTour.ts`).
- * It no longer opens the first-launch pages.
+ * Web keeps opening Learn more (`LEARN_MORE_URL`, `ConduitSettings.web`).
  */
 export const MORE_INFO_HREF = "/(app)" as Href;

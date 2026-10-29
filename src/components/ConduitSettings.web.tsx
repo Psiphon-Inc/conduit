@@ -1,3 +1,4 @@
+import * as Linking from "expo-linking";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView } from "react-native";
@@ -10,7 +11,6 @@ import {
     useIsIOSWebDevice,
     useIsWebAppStandalone,
 } from "@/src/components/WebAddToHomeScreenPrompt.web";
-import { useReplayHomeTour } from "@/src/components/onboarding/useReplayHomeTour";
 import {
     SettingsGroup,
     SettingsRow,
@@ -26,7 +26,7 @@ import {
     SoundEffectsRow,
     StationNameRow,
 } from "@/src/components/settings/SettingsSections";
-import { TERMS_OF_USE_URL } from "@/src/constants";
+import { LEARN_MORE_URL, TERMS_OF_USE_URL } from "@/src/constants";
 import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
@@ -36,7 +36,8 @@ import { useNavigationScroll } from "@/src/layout/NavigationScroll";
  * Settings tab root (web): same groups and rows as native. Web has no local
  * station, so there is no This Device section, and native diagnostics are
  * unavailable: the Send Diagnostic row says so and never simulates an
- * upload. More Info keeps opening the existing Learn more page.
+ * upload. More Info keeps opening the existing Learn more page (:
+ * the Home tour is native only; its local-station steps don't exist here).
  */
 export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const { t } = useTranslation();
@@ -45,8 +46,6 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const isIOSWebDevice = useIsIOSWebDevice();
     const isStandalone = useIsWebAppStandalone();
     const { isPersonalPairingPreparing } = useConduitActions();
-    // More Info replays the Home tour on web too.
-    const replayHomeTour = useReplayHomeTour();
     const showPersonalPairingSettingsAction = isEntitlementAllowed(
         hostedState.entitlementSnapshot,
     );
@@ -110,10 +109,11 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
             >
                 <SettingsRow
                     testID="settings-more-info"
+                    accessibilityRole="link"
                     icon="more-info"
                     label={t("MORE_INFO_I18N.string")}
                     chevron
-                    onPress={replayHomeTour}
+                    onPress={() => void Linking.openURL(LEARN_MORE_URL)}
                 />
                 <SettingsRow
                     testID="settings-diagnostic-unavailable"

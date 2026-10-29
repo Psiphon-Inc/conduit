@@ -113,7 +113,7 @@ describe("Home tour steps", () => {
         ]);
     });
 
-    it("leave out the local-station steps where Home has no local station (web, iOS)", () => {
+    it("leave out the local-station steps where Home has no local station (native iOS)", () => {
         expect(homeTourSteps(t, false).map((step) => step.id)).toEqual([
             "orb",
             "nav",

@@ -22,9 +22,10 @@ import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourRepla
 import { MORE_INFO_HREF } from "@/src/components/settings/settingsRoutes";
 
 /**
- * Settings › Support › More Info: queue a Home tour replay and return to
- * Home (popping Settings, or replacing it on a web deep link). Home starts
- * the same steps once it is focused and ready; the stations are untouched.
+ * Settings › Support › More Info (native): queue a Home tour replay and
+ * return to Home (popping Settings). Home starts the same steps once it is
+ * focused and ready; the stations are untouched. Web's More Info opens
+ * Learn more instead.
  */
 export function useReplayHomeTour(): () => void {
     const router = useRouter();

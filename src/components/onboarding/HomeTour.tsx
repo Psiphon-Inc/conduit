@@ -44,7 +44,9 @@ export type HomeTourStepId = "orb" | "switch" | "this-device" | "nav";
 /**
  * The steps (copy: the 2026-10-28 revision). The switch and
  * This Device steps need the local station, so they are left out where Home
- * has none (web, iOS): there the tour is the orb and the nav.
+ * has none (native iOS): there the tour is the orb and the nav. Web never
+ * runs the tour for real (no automatic start; More Info opens Learn more);
+ * only the visual lab renders it there, with all four steps.
  */
 export function homeTourSteps(
     t: (key: string) => string,
@@ -113,9 +115,9 @@ const appPersistence: GuidedFlowPersistence = {
  * blocked while it shows, and Done/Skip/Back leave Home as it was.
  *
  * `app` mode starts by itself once after the new first launch
- * (`onboardingState.ts`) and replays on a More Info request
- * (`homeTourReplay.ts`); `lab` mode (visual lab) runs whenever enabled and
- * persists nothing.
+ * (`onboardingState.ts`, native only) and replays on a native More Info
+ * request (`homeTourReplay.ts`); `lab` mode (visual lab) runs whenever
+ * enabled and persists nothing.
  */
 export const HomeTour = React.forwardRef<
     GuidedFlowHandle,

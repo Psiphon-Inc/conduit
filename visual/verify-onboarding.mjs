@@ -13,22 +13,24 @@ import {
     summarizeApca,
 } from "./lib.mjs";
 
-// first launch + Home tour (web). Web never had onboarding and gets
-// no first-launch pages or automatic tour; the pages are reached directly at
-// /onboarding and the tour through Settings › Support › More Info (replay on
-// the real Home: the orb and the nav, since web has no local station). The
-// four-step tour with the local-station steps (switch, This Device) runs on
-// the visual lab's home-states fixture (`homeTour=1`), the same `HomeTour`.
+// first launch + Home tour (web). Web never had onboarding: it
+// gets no first-launch pages, no automatic tour, and Settings › Support ›
+// More Info keeps opening Learn more (the tour is native only; maintainers
+// decision). The pages are reached directly at /onboarding; the engine is
+// verified on web through the visual lab's home-states fixture
+// (`homeTour=1`): the same `HomeTour`, all four steps.
 //
-// Checks: copy (the 2026-10-28 tour copy), step order, counter, Skip on
-// steps 1–3 and Done on the last, Escape = Skip, the station unchanged (OFF
-// and ON, including clicks on the spotlit switch and the scrim), spotlight
-// ring around each target, callout inside the viewport (flip, no clipping at
-// 320×568), focus on the callout each step and trapped in it, Home and nav
-// hidden/inert while it shows, Reduce Motion (150ms crossfade, no iris), no
-// automatic tour on web, APCA of every text (lib.mjs thresholds), both skins
-// at 320 and 390. Evidence: artifacts/conduit-2.6/onboarding/web/
-// (CONDUIT_EVIDENCE_ROOT/onboarding under the sweep).
+// Checks: page copy, no nav and actions on screen; web More Info opens
+// Learn more and queues no tour; tour copy (the 2026-10-28 revision),
+// step order, counter, Skip on steps 1–3 and Done on the last, Escape =
+// Skip, the station unchanged (OFF and ON, including clicks on the spotlit
+// switch, orb and scrim), the ring around each target, callout inside the
+// viewport (flip, no clipping at 320×568), focus on the callout each step
+// and trapped in it, the nav inert and hidden while it shows, Reduce Motion
+// (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
+// (lib.mjs thresholds), both skins at 320 and 390. Evidence:
+// artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
+// under the sweep).
 const evidenceRoot = packageEvidenceRoot("onboarding");
 const output = ensureDir(
     process.env.CONDUIT_EVIDENCE_ROOT
@@ -67,6 +69,7 @@ const TARGET = {
 };
 const PRIVACY_BODY =
     "We don’t collect personally identifiable information from Conduit users. All data passing through your station is encrypted and can’t be read by you or by Psiphon. People who connect can’t access your device.\n\nBy using Conduit, you accept our privacy policy.";
+const LEARN_MORE = "https://conduit.psiphon.ca/en"; // LEARN_MORE_URL
 const NOTIFICATIONS_BODY =
     "Turn on notifications so we can tell you about important updates to your Conduit station.";
 
@@ -349,205 +352,43 @@ try {
         }
     }
 
-    // --- 2. Real web Home: More Info replay (orb + nav on web).
-    for (const { width, height } of SIZES) {
-        for (const skin of SKINS) {
-            for (const reducedMotion of width === 390 && skin === "current"
-                ? [true, false]
-                : [true]) {
-                const tag = `home-${width}-${skin}${reducedMotion ? "-reduced" : ""}`;
-                const { context, page, errors } = await newPage(browser, {
-                    width,
-                    height,
-                    skin,
-                    reducedMotion,
-                });
-                await page.goto(new URL("/settings", BASE_URL).toString());
-                await page
-                    .getByTestId("settings-more-info")
-                    .waitFor({ timeout: 120000 });
-                // Watch the ring from the first frame it exists (iris check).
-                const firstRing = page.evaluate(
-                    () =>
-                        new Promise((resolve) => {
-                            const tick = () => {
-                                const ring = document.querySelector(
-                                    '[data-testid="guided-flow-spotlight-ring"]',
-                                );
-                                if (ring) {
-                                    const overlay = document.querySelector(
-                                        '[data-testid="home-tour-overlay"]',
-                                    );
-                                    resolve({
-                                        width: ring.getBoundingClientRect()
-                                            .width,
-                                        animation: overlay
-                                            ? getComputedStyle(overlay)
-                                                  .animationDuration
-                                            : null,
-                                    });
-                                } else requestAnimationFrame(tick);
-                            };
-                            tick();
-                        }),
-                );
-                await page.getByTestId("settings-more-info").click();
-                await waitForStep(page, "orb");
-                assert.equal(
-                    new URL(page.url()).pathname,
-                    "/",
-                    `${tag}: More Info returns to Home`,
-                );
-                const first = await firstRing;
-                let state = await calloutState(page);
-                assert.deepEqual(
-                    [state.step, state.counter, state.title, state.body],
-                    ["orb", "1 of 2", ...TOUR.orb],
-                    `${tag}: step 1`,
-                );
-                assert(state.skip && state.next && !state.done);
-                assert.equal(state.focused, "home-tour-card", `${tag}: focus`);
-                const spot = await assertSpotlight(page, "orb", `${tag} orb`);
-                // Reduce Motion: the hole starts on its target (no iris) and
-                // the overlay crossfades in 150ms; otherwise it irises in.
-                if (reducedMotion) {
-                    assert.equal(first.animation, "0.15s", `${tag}: crossfade`);
-                    assert(
-                        Math.abs(first.width - spot.ring.width) <= 2,
-                        `${tag}: no iris under Reduce Motion`,
-                    );
-                } else {
-                    assert(
-                        first.width > spot.ring.width * 2,
-                        `${tag}: iris from open (${first.width} → ${spot.ring.width})`,
-                    );
-                }
-                report.motion.push({ tag, first, final: spot.ring.width });
-
-                // Home is hidden from assistive technology and inert; the
-                // nav takes no input; focus stays in the callout.
-                const inert = await page.evaluate(() => {
-                    const home = document.querySelector(
-                        '[data-testid="home-screen"]',
-                    );
-                    const nav = document.querySelector(
-                        '[data-testid="floating-bottom-nav"]',
-                    );
-                    return {
-                        homeHidden: Boolean(
-                            home?.closest('[aria-hidden="true"]'),
-                        ),
-                        navHidden: nav?.getAttribute("aria-hidden") === "true",
-                        navPointer: nav
-                            ? getComputedStyle(nav).pointerEvents
-                            : null,
-                    };
-                });
-                assert.deepEqual(
-                    inert,
-                    { homeHidden: true, navHidden: true, navPointer: "none" },
-                    `${tag}: background inert`,
-                );
-                const tabbed = [];
-                for (let i = 0; i < 4; i++) {
-                    await page.keyboard.press("Tab");
-                    tabbed.push(
-                        await page.evaluate(() =>
-                            document.activeElement?.getAttribute("data-testid"),
-                        ),
-                    );
-                }
-                assert.deepEqual(
-                    tabbed,
-                    [
-                        "home-tour-skip",
-                        "home-tour-continue",
-                        "home-tour-skip",
-                        "home-tour-continue",
-                    ],
-                    `${tag}: focus trapped in the callout`,
-                );
-                // Clicks on the spotlit orb and on the scrim do nothing.
-                await clickCentre(page, "orb-primary");
-                await page.mouse.click(8, height / 2);
-                await page.waitForTimeout(300);
-                assert.equal((await calloutState(page)).step, "orb");
-                const calloutApca = await measureTextApca(
-                    page,
-                    '[data-testid="home-tour-card"]',
-                );
-                recordApca(calloutApca, `${tag}-orb`);
-                await page.screenshot({
-                    path: join(output, `${tag}-1-orb.png`),
-                });
-
-                await page.getByTestId("home-tour-continue").click();
-                await waitForStep(page, "nav");
-                state = await calloutState(page);
-                assert.deepEqual(
-                    [state.step, state.counter, state.title, state.body],
-                    ["nav", "2 of 2", ...TOUR.nav],
-                    `${tag}: step 2`,
-                );
-                assert(!state.skip && !state.next && state.done);
-                assert.equal(state.focused, "home-tour-card");
-                const navSpot = await assertSpotlight(
-                    page,
-                    "nav",
-                    `${tag} nav`,
-                );
-                assert.equal(
-                    navSpot.placement,
-                    "above",
-                    `${tag}: above the nav`,
-                );
-                // The spotlit nav stays visible but can't be operated.
-                await clickCentre(page, "nav-settings");
-                await page.waitForTimeout(400);
-                assert.equal(new URL(page.url()).pathname, "/");
-                recordApca(
-                    await measureTextApca(
-                        page,
-                        '[data-testid="home-tour-card"]',
-                    ),
-                    `${tag}-nav`,
-                );
-                await page.screenshot({
-                    path: join(output, `${tag}-2-nav.png`),
-                });
-                await page.getByTestId("home-tour-done").click();
-                await overlayGone(page, tag);
-                assert.equal(
-                    await page
-                        .getByTestId("floating-bottom-nav")
-                        .getAttribute("aria-hidden"),
-                    null,
-                    `${tag}: nav back after Done`,
-                );
-
-                // Replay again: Escape skips; again: Skip tour skips.
-                for (const exit of ["escape", "skip"]) {
-                    await page.getByTestId("nav-settings").click();
-                    await page
-                        .getByTestId("settings-more-info")
-                        .waitFor({ timeout: 30000 });
-                    await page.getByTestId("settings-more-info").click();
-                    await waitForStep(page, "orb");
-                    if (exit === "escape") await page.keyboard.press("Escape");
-                    else await page.getByTestId("home-tour-skip").click();
-                    await overlayGone(page, `${tag} ${exit}`);
-                }
-                assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
-                report.tours.push({
-                    tag,
-                    steps: ["orb", "nav"],
-                    orb: spot,
-                    nav: navSpot,
-                    apca: summarizeApca(calloutApca),
-                });
-                await context.close();
-            }
-        }
+    // --- 2. Web More Info opens Learn more (the Home tour is native only).
+    for (const skin of SKINS) {
+        const tag = `more-info-390-${skin}`;
+        const { context, page, errors } = await newPage(browser, {
+            width: 390,
+            height: 844,
+            skin,
+            reducedMotion: true,
+        });
+        await page.goto(new URL("/settings", BASE_URL).toString());
+        const row = page.getByTestId("settings-more-info");
+        await row.waitFor({ timeout: 120000 });
+        assert.equal(await row.getAttribute("role"), "link", `${tag}: link`);
+        // expo-linking opens Learn more in this tab (as before 2.6); serve
+        // a stub instead of the live site.
+        await page.route(`${LEARN_MORE}**`, (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "text/html",
+                body: "<p>Learn more (stub)</p>",
+            }),
+        );
+        await row.click();
+        await page.waitForURL(`${LEARN_MORE}**`, { timeout: 10000 });
+        const opened = page.url();
+        // Back in the app, Home shows no tour (none was queued).
+        await page.goto(new URL("/", BASE_URL).toString());
+        await page.getByTestId("home-screen").waitFor({ timeout: 60000 });
+        await page.waitForTimeout(2500);
+        assert.equal(
+            await page.getByTestId("home-tour-overlay").count(),
+            0,
+            `${tag}: no tour on Home`,
+        );
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        report.moreInfo = [...(report.moreInfo ?? []), { tag, opened }];
+        await context.close();
     }
 
     // --- 3. Four steps over the lab fixture (local station OFF and ON).
@@ -556,14 +397,22 @@ try {
         for (const skin of SKINS)
             labCases.push({ width, height, skin, station: "off" });
     labCases.push({ width: 390, height: 844, skin: "current", station: "on" });
+    // Full motion: the spotlight irises in (every other case: Reduce Motion).
+    labCases.push({
+        width: 390,
+        height: 844,
+        skin: "current",
+        station: "off",
+        motion: true,
+    });
     labCases.push({
         width: 320,
         height: 568,
         skin: "classic-dark",
         station: "on",
     });
-    for (const { width, height, skin, station } of labCases) {
-        const tag = `lab-${width}-${skin}-${station}`;
+    for (const { width, height, skin, station, motion = false } of labCases) {
+        const tag = `lab-${width}-${skin}-${station}${motion ? "-motion" : ""}`;
         const expected = station === "on" ? "true" : "false";
         const open = async (page) => {
             await page.goto(
@@ -583,10 +432,103 @@ try {
             width,
             height,
             skin,
-            reducedMotion: true,
+            reducedMotion: !motion,
+        });
+        // The ring and overlay as first painted (iris vs crossfade).
+        await context.addInitScript(() => {
+            const tick = () => {
+                const ring = document.querySelector(
+                    '[data-testid="guided-flow-spotlight-ring"]',
+                );
+                if (ring && !window.__firstRing) {
+                    const overlay = document.querySelector(
+                        '[data-testid="home-tour-overlay"]',
+                    );
+                    window.__firstRing = {
+                        width: ring.getBoundingClientRect().width,
+                        animation: overlay
+                            ? getComputedStyle(overlay).animationDuration
+                            : null,
+                    };
+                }
+                if (!window.__firstRing) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
         });
         await open(page);
         assert.equal(await switchChecked(page), expected, `${tag}: before`);
+        {
+            const first = await page.evaluate(() => window.__firstRing);
+            const ring = await page
+                .getByTestId("guided-flow-spotlight-ring")
+                .boundingBox();
+            // Reduce Motion: the hole starts on its target (no iris) and the
+            // overlay crossfades in 150ms; otherwise it irises in from open.
+            if (!motion) {
+                assert.equal(first.animation, "0.15s", `${tag}: crossfade`);
+                assert(
+                    Math.abs(first.width - ring.width) <= 2,
+                    `${tag}: no iris under Reduce Motion`,
+                );
+            } else
+                assert(
+                    first.width > ring.width * 2,
+                    `${tag}: iris from open (${first.width} → ${ring.width})`,
+                );
+            report.motion.push({ tag, first, final: ring.width });
+            assert.equal(
+                (await calloutState(page)).focused,
+                "home-tour-card",
+                `${tag}: focus on the callout`,
+            );
+            // Focus stays in the callout; the nav is inert and hidden from
+            // assistive technology; clicks on the scrim do nothing.
+            const tabbed = [];
+            for (let i = 0; i < 4; i++) {
+                await page.keyboard.press("Tab");
+                tabbed.push(
+                    await page.evaluate(() =>
+                        document.activeElement?.getAttribute("data-testid"),
+                    ),
+                );
+            }
+            assert.deepEqual(
+                tabbed,
+                [
+                    "home-tour-skip",
+                    "home-tour-continue",
+                    "home-tour-skip",
+                    "home-tour-continue",
+                ],
+                `${tag}: focus trapped in the callout`,
+            );
+            const nav = await page.evaluate(() => {
+                const element = document.querySelector(
+                    '[data-testid="floating-bottom-nav"]',
+                );
+                return {
+                    hidden: element?.getAttribute("aria-hidden") === "true",
+                    pointer: element
+                        ? getComputedStyle(element).pointerEvents
+                        : null,
+                };
+            });
+            assert.deepEqual(
+                nav,
+                { hidden: true, pointer: "none" },
+                `${tag}: nav inert`,
+            );
+            await clickCentre(page, "orb-primary");
+            await page.mouse.click(8, height / 2);
+            await page.waitForTimeout(300);
+            assert.equal(
+                (await calloutState(page)).step,
+                "orb",
+                `${tag}: spotlit orb and scrim inert`,
+            );
+            assert.equal(await switchChecked(page), expected);
+            await page.keyboard.press("Shift+Tab");
+        }
         const steps = [];
         const order = ["orb", "switch", "this-device", "nav"];
         for (const [index, step] of order.entries()) {
@@ -602,7 +544,9 @@ try {
             );
             assert.equal(state.skip, index < 3, `${tag}: Skip on 1–3`);
             assert.equal(state.done, index === 3, `${tag}: Done on 4`);
-            assert.equal(state.focused, "home-tour-card", `${tag}: focus`);
+            // Step 1's focus was already checked before the Tab round.
+            if (index > 0)
+                assert.equal(state.focused, "home-tour-card", `${tag}: focus`);
             const spot = await assertSpotlight(page, step, `${tag} ${step}`);
             if (step === "switch") {
                 // The spotlit switch is explained, never operated.
@@ -676,5 +620,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; More Info replay on web Home (orb + nav, focus trap, inert background, Escape/Skip/Done, Reduce Motion crossfade vs iris); four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch inert, station unchanged, nav flip); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

@@ -129,6 +129,15 @@ try {
                     );
                 assert(box.height >= 44, `${tag}: ${testID} target ≥ 44`);
             }
+            // More Info on web stays a link to Learn more (: the Home
+            // tour is native only; verify-onboarding clicks it).
+            assert.equal(
+                await page
+                    .getByTestId("settings-more-info")
+                    .getAttribute("role"),
+                "link",
+                `${tag}: More Info is a link`,
+            );
             // Sound effects keeps its switch; Personal Pairing needs a Cloud
             // entitlement on web, so it is absent signed out.
             await page.getByTestId("settings-sound-toggle").waitFor();
