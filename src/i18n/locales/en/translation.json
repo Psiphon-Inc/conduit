@@ -190,6 +190,94 @@
     "ONBOARDING_PRIVACY_POLICY_BUTTON_I18N": {
         "string": "Accept"
     },
+    "ONBOARDING_PRIVACY_TITLE_I18N": {
+        "string": "Your privacy",
+        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+    },
+    "ONBOARDING_PRIVACY_BODY_I18N": {
+        "string": "We don’t collect personally identifiable information from Conduit users. All data passing through your station is encrypted and can’t be read by you or by Psiphon. People who connect can’t access your device.\n\nBy using Conduit, you accept our privacy policy.",
+        "developer_comment": "Body of the Your privacy first-launch page. “Station” is the user's Conduit station."
+    },
+    "ONBOARDING_PRIVACY_ACCEPT_I18N": {
+        "string": "Accept and continue",
+        "developer_comment": "Required button on the Your privacy page: accepts the privacy policy and continues setup."
+    },
+    "ONBOARDING_NOTIFICATIONS_TITLE_I18N": {
+        "string": "Stay up to date",
+        "developer_comment": "Title of the first-launch page that offers notifications."
+    },
+    "ONBOARDING_NOTIFICATIONS_BODY_I18N": {
+        "string": "Turn on notifications so we can tell you about important updates to your Conduit station.",
+        "developer_comment": "Body of the Stay up to date first-launch page."
+    },
+    "ONBOARDING_NOTIFICATIONS_ENABLE_I18N": {
+        "string": "Turn on notifications",
+        "developer_comment": "Button on the Stay up to date page: asks the system for notification permission (or opens the app's notification settings)."
+    },
+    "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N": {
+        "string": "Not now",
+        "developer_comment": "Text button on the Stay up to date page: continues without turning on notifications."
+    },
+    "ONBOARDING_PAGE_POSITION_I18N": {
+        "string": "Page {{current}} of {{total}}",
+        "developer_comment": "Accessibility label of the page dots on the first-launch pages."
+    },
+    "HOME_TOUR_LABEL_I18N": {
+        "string": "Home tour",
+        "developer_comment": "Accessibility name of the Home tour callout (a short guided tour of the Home screen)."
+    },
+    "HOME_TOUR_STEP_COUNTER_I18N": {
+        "string": "{{current}} of {{total}}",
+        "developer_comment": "Step counter on a Home tour callout, e.g. “1 of 4”."
+    },
+    "HOME_TOUR_ORB_TITLE_I18N": {
+        "string": "This is your station",
+        "developer_comment": "Home tour step 1 title; points at the big orb. Keep “station” lowercase."
+    },
+    "HOME_TOUR_ORB_BODY_I18N": {
+        "string": "Turn it on and your phone becomes a station in Psiphon’s network. People who can’t reach the internet freely connect through it. Nothing runs until you switch it on.",
+        "developer_comment": "Home tour step 1 body (the orb)."
+    },
+    "HOME_TOUR_SWITCH_TITLE_I18N": {
+        "string": "Turn it on here",
+        "developer_comment": "Home tour step 2 title; points at the On/Off switch."
+    },
+    "HOME_TOUR_SWITCH_BODY_I18N": {
+        "string": "Your phone is a station only while this is on. Switch it off any time. While people are connected, it uses data and battery.",
+        "developer_comment": "Home tour step 2 body (the On/Off switch)."
+    },
+    "HOME_TOUR_THIS_DEVICE_TITLE_I18N": {
+        "string": "Who’s connected",
+        "developer_comment": "Home tour step 3 title; points at the This Device card."
+    },
+    "HOME_TOUR_THIS_DEVICE_BODY_I18N": {
+        "string": "How many people are connecting through your phone right now. Their traffic is encrypted, so Conduit can’t read it, and you don’t see who they are.",
+        "developer_comment": "Home tour step 3 body (the This Device card)."
+    },
+    "HOME_TOUR_NAV_TITLE_I18N": {
+        "string": "Dashboard and Settings",
+        "developer_comment": "Home tour step 4 title; points at the bottom navigation."
+    },
+    "HOME_TOUR_NAV_BODY_I18N": {
+        "string": "Dashboard shows what your station has shared over time. Settings has your account, appearance and this tour. Laws differ by country, so check yours.",
+        "developer_comment": "Home tour step 4 body (the bottom navigation)."
+    },
+    "HOME_TOUR_SKIP_I18N": {
+        "string": "Skip tour",
+        "developer_comment": "Text button on Home tour steps 1–3: ends the tour."
+    },
+    "HOME_TOUR_NEXT_I18N": {
+        "string": "Next",
+        "developer_comment": "Primary button on Home tour steps 1–3: shows the next step."
+    },
+    "HOME_TOUR_DONE_I18N": {
+        "string": "Done",
+        "developer_comment": "Primary button on the last Home tour step: ends the tour."
+    },
+    "HOME_FIRST_STATION_ON_TOAST_I18N": {
+        "string": "Your station is on. People can now connect through your phone.",
+        "developer_comment": "One-time message after the user's station starts for the first time."
+    },
     "LEARN_MORE_I18N": {
         "string": "Learn More"
     },
@@ -658,7 +746,7 @@
     },
     "MORE_INFO_I18N": {
         "string": "More Info",
-        "developer_comment": "Settings row label for replaying onboarding information screens."
+        "developer_comment": "Settings row label that replays the short guided tour of the Home screen."
     },
     "ACCOUNT_I18N": {
         "string": "Account",

@@ -170,6 +170,72 @@
     "ONBOARDING_PRIVACY_POLICY_BUTTON_I18N": {
         "string": "‮∀ɔɔǝdʇ‬"
     },
+    "ONBOARDING_PRIVACY_TITLE_I18N": {
+        "string": "‮ʎonɹ‬ ‮dɹıʌɐɔʎ‬"
+    },
+    "ONBOARDING_PRIVACY_BODY_I18N": {
+        "string": "‮Ｍǝ‬ ‮pou‬’‮ʇ‬ ‮ɔoʅʅǝɔʇ‬ ‮dǝɹsouɐʅʅʎ‬ ‮ıpǝuʇıɟıɐqʅǝ‬ ‮ıuɟoɹɯɐʇıou‬ ‮ɟɹoɯ‬ ‮Ↄoupnıʇ‬ ‮nsǝɹs‬. ‮∀ʅʅ‬ ‮pɐʇɐ‬ ‮dɐssıuƃ‬ ‮ʇɥɹonƃɥ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ǝuɔɹʎdʇǝp‬ ‮ɐup‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮ɹǝɐp‬ ‮qʎ‬ ‮ʎon‬ ‮oɹ‬ ‮qʎ‬ ‮Ԁsıdɥou‬. ‮Ԁǝodʅǝ‬ ‮ʍɥo‬ ‮ɔouuǝɔʇ‬ ‮ɔɐu‬’‮ʇ‬ ‮ɐɔɔǝss‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬.\n\n‮Ԑʎ‬ ‮nsıuƃ‬ ‮Ↄoupnıʇ‬, ‮ʎon‬ ‮ɐɔɔǝdʇ‬ ‮onɹ‬ ‮dɹıʌɐɔʎ‬ ‮doʅıɔʎ‬."
+    },
+    "ONBOARDING_PRIVACY_ACCEPT_I18N": {
+        "string": "‮∀ɔɔǝdʇ‬ ‮ɐup‬ ‮ɔouʇıunǝ‬"
+    },
+    "ONBOARDING_NOTIFICATIONS_TITLE_I18N": {
+        "string": "‮Sʇɐʎ‬ ‮nd‬ ‮ʇo‬ ‮pɐʇǝ‬"
+    },
+    "ONBOARDING_NOTIFICATIONS_BODY_I18N": {
+        "string": "‮⊥nɹu‬ ‮ou‬ ‮uoʇıɟıɔɐʇıous‬ ‮so‬ ‮ʍǝ‬ ‮ɔɐu‬ ‮ʇǝʅʅ‬ ‮ʎon‬ ‮ɐqonʇ‬ ‮ıɯdoɹʇɐuʇ‬ ‮ndpɐʇǝs‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬."
+    },
+    "ONBOARDING_NOTIFICATIONS_ENABLE_I18N": {
+        "string": "‮⊥nɹu‬ ‮ou‬ ‮uoʇıɟıɔɐʇıous‬"
+    },
+    "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N": {
+        "string": "‮Noʇ‬ ‮uoʍ‬"
+    },
+    "ONBOARDING_PAGE_POSITION_I18N": {
+        "string": "‮Ԁɐƃǝ‬ {{current}} ‮oɟ‬ {{total}}"
+    },
+    "HOME_TOUR_LABEL_I18N": {
+        "string": "‮Hoɯǝ‬ ‮ʇonɹ‬"
+    },
+    "HOME_TOUR_STEP_COUNTER_I18N": {
+        "string": "{{current}} ‮oɟ‬ {{total}}"
+    },
+    "HOME_TOUR_ORB_TITLE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ıs‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬"
+    },
+    "HOME_TOUR_ORB_BODY_I18N": {
+        "string": "‮⊥nɹu‬ ‮ıʇ‬ ‮ou‬ ‮ɐup‬ ‮ʎonɹ‬ ‮dɥouǝ‬ ‮qǝɔoɯǝs‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮ıu‬ ‮Ԁsıdɥou‬’‮s‬ ‮uǝʇʍoɹʞ‬. ‮Ԁǝodʅǝ‬ ‮ʍɥo‬ ‮ɔɐu‬’‮ʇ‬ ‮ɹǝɐɔɥ‬ ‮ʇɥǝ‬ ‮ıuʇǝɹuǝʇ‬ ‮ɟɹǝǝʅʎ‬ ‮ɔouuǝɔʇ‬ ‮ʇɥɹonƃɥ‬ ‮ıʇ‬. ‮Noʇɥıuƃ‬ ‮ɹnus‬ ‮nuʇıʅ‬ ‮ʎon‬ ‮sʍıʇɔɥ‬ ‮ıʇ‬ ‮ou‬."
+    },
+    "HOME_TOUR_SWITCH_TITLE_I18N": {
+        "string": "‮⊥nɹu‬ ‮ıʇ‬ ‮ou‬ ‮ɥǝɹǝ‬"
+    },
+    "HOME_TOUR_SWITCH_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮dɥouǝ‬ ‮ıs‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮ouʅʎ‬ ‮ʍɥıʅǝ‬ ‮ʇɥıs‬ ‮ıs‬ ‮ou‬. ‮Sʍıʇɔɥ‬ ‮ıʇ‬ ‮oɟɟ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬. ‮Ｍɥıʅǝ‬ ‮dǝodʅǝ‬ ‮ɐɹǝ‬ ‮ɔouuǝɔʇǝp‬, ‮ıʇ‬ ‮nsǝs‬ ‮pɐʇɐ‬ ‮ɐup‬ ‮qɐʇʇǝɹʎ‬."
+    },
+    "HOME_TOUR_THIS_DEVICE_TITLE_I18N": {
+        "string": "‮Ｍɥo‬’‮s‬ ‮ɔouuǝɔʇǝp‬"
+    },
+    "HOME_TOUR_THIS_DEVICE_BODY_I18N": {
+        "string": "‮Hoʍ‬ ‮ɯɐuʎ‬ ‮dǝodʅǝ‬ ‮ɐɹǝ‬ ‮ɔouuǝɔʇıuƃ‬ ‮ʇɥɹonƃɥ‬ ‮ʎonɹ‬ ‮dɥouǝ‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬. ‮⊥ɥǝıɹ‬ ‮ʇɹɐɟɟıɔ‬ ‮ıs‬ ‮ǝuɔɹʎdʇǝp‬, ‮so‬ ‮Ↄoupnıʇ‬ ‮ɔɐu‬’‮ʇ‬ ‮ɹǝɐp‬ ‮ıʇ‬, ‮ɐup‬ ‮ʎon‬ ‮pou‬’‮ʇ‬ ‮sǝǝ‬ ‮ʍɥo‬ ‮ʇɥǝʎ‬ ‮ɐɹǝ‬."
+    },
+    "HOME_TOUR_NAV_TITLE_I18N": {
+        "string": "‮pɐsɥqoɐɹp‬ ‮ɐup‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "HOME_TOUR_NAV_BODY_I18N": {
+        "string": "‮pɐsɥqoɐɹp‬ ‮sɥoʍs‬ ‮ʍɥɐʇ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɥɐs‬ ‮sɥɐɹǝp‬ ‮oʌǝɹ‬ ‮ʇıɯǝ‬. ‮Sǝʇʇıuƃs‬ ‮ɥɐs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬, ‮ɐddǝɐɹɐuɔǝ‬ ‮ɐup‬ ‮ʇɥıs‬ ‮ʇonɹ‬. ‮˥ɐʍs‬ ‮pıɟɟǝɹ‬ ‮qʎ‬ ‮ɔonuʇɹʎ‬, ‮so‬ ‮ɔɥǝɔʞ‬ ‮ʎonɹs‬."
+    },
+    "HOME_TOUR_SKIP_I18N": {
+        "string": "‮Sʞıd‬ ‮ʇonɹ‬"
+    },
+    "HOME_TOUR_NEXT_I18N": {
+        "string": "‮Nǝxʇ‬"
+    },
+    "HOME_TOUR_DONE_I18N": {
+        "string": "‮pouǝ‬"
+    },
+    "HOME_FIRST_STATION_ON_TOAST_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬. ‮Ԁǝodʅǝ‬ ‮ɔɐu‬ ‮uoʍ‬ ‮ɔouuǝɔʇ‬ ‮ʇɥɹonƃɥ‬ ‮ʎonɹ‬ ‮dɥouǝ‬."
+    },
     "LEARN_MORE_I18N": {
         "string": "‮˥ǝɐɹu‬ ‮Woɹǝ‬"
     },

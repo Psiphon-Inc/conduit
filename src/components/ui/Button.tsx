@@ -35,6 +35,11 @@ export const BUTTON_PRESS_ALPHA = 0.12;
  * APCA-checked `skin.home.errorText` in every state (the earlier filled red
  * variant measured Lc 71). Loading keeps the danger paint; disabled adds a
  * dashed outline like disabled Primary.
+ *
+ * `text` is the Figma “Text” style (Skip tour, Not now, Privacy Policy): no
+ * fill or border, label in the text-action colour (`chart.emptyAction`,
+ * `#4E3677` light / `#F1F8FC` dark) or `textColor` where the surface needs
+ * another opaque colour for APCA; hover/press use the bottom-nav washes.
  */
 export function Button({
     label,
@@ -43,13 +48,24 @@ export function Button({
     disabled = false,
     loading = false,
     testID,
+    textColor,
+    accessibilityLabel,
 }: {
     readonly label: string;
     readonly onPress: () => void;
-    readonly variant?: "primary" | "secondary" | "destructive" | "ghost";
+    readonly variant?:
+        | "primary"
+        | "secondary"
+        | "destructive"
+        | "ghost"
+        | "text";
     readonly disabled?: boolean;
     readonly loading?: boolean;
     readonly testID?: string;
+    /** `text` variant only: overrides the label colour. */
+    readonly textColor?: string;
+    /** Accessible name when it must differ from the visible label. */
+    readonly accessibilityLabel?: string;
 }) {
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
@@ -58,29 +74,33 @@ export function Button({
     const reducedMotion = useReducedMotionPreference();
     const blocked = disabled || loading;
     const danger = variant === "destructive";
+    const textOnly = variant === "text";
     const filledPrimary = variant === "primary" && !blocked;
     const text = danger
         ? skin.home.errorText
-        : filledPrimary
-          ? skin.home.onActionPrimary
-          : skin.text;
-    const background = danger
-        ? "transparent"
-        : blocked
-          ? variant === "primary"
-              ? skin.disabledPrimarySurface
-              : skin.controlSurface
-          : variant === "primary"
-            ? skin.home.actionPrimary
-            : variant === "secondary"
-              ? skin.controlSurface
-              : "transparent";
+        : textOnly
+          ? (textColor ?? skin.chart.emptyAction)
+          : filledPrimary
+            ? skin.home.onActionPrimary
+            : skin.text;
+    const background =
+        danger || textOnly
+            ? "transparent"
+            : blocked
+              ? variant === "primary"
+                  ? skin.disabledPrimarySurface
+                  : skin.controlSurface
+              : variant === "primary"
+                ? skin.home.actionPrimary
+                : variant === "secondary"
+                  ? skin.controlSurface
+                  : "transparent";
     return (
         <Pressable
             {...interaction}
             testID={testID}
             accessibilityRole="button"
-            accessibilityLabel={label}
+            accessibilityLabel={accessibilityLabel ?? label}
             accessibilityState={{ disabled: blocked, busy: loading }}
             aria-busy={loading}
             disabled={blocked}
@@ -91,7 +111,7 @@ export function Button({
                 {
                     minHeight: 48,
                     minWidth: 44,
-                    paddingHorizontal: 16,
+                    paddingHorizontal: textOnly ? 8 : 16,
                     paddingVertical: 10,
                     borderRadius: 12,
                     flexDirection: "row",
@@ -100,13 +120,13 @@ export function Button({
                     gap: 8,
                     overflow: "hidden",
                     backgroundColor:
-                        danger && !blocked && pressed
+                        (danger || textOnly) && !blocked && pressed
                             ? skin.bottomNav.pressed
-                            : danger && !blocked && hovered
+                            : (danger || textOnly) && !blocked && hovered
                               ? skin.bottomNav.hover
                               : background,
                     borderWidth: borderWidthFor({
-                        filledPrimary,
+                        filledPrimary: filledPrimary || textOnly,
                         danger,
                         active: hovered || pressed,
                     }),

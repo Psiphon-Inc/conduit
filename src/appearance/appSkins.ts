@@ -210,6 +210,36 @@ export interface AppSkinTokens {
         readonly topLeftShadow: string;
         readonly bottomRightShadow: string;
     };
+    /**
+     * first launch (Figma S1 `1469:6624`, tour `1535:20622`): the two
+     * full-screen onboarding pages and the Home tour's scrim, spotlight ring
+     * and callout. Text roles are opaque; dark is derived from the Classic
+     * Dark Home tokens (not drawn in Figma).
+     */
+    readonly firstRun: {
+        /** Wash over the Home sky behind the onboarding pages. */
+        readonly pageVeil: string;
+        readonly illustrationSurface: string;
+        readonly illustrationBorder: string;
+        readonly bodySurface: string;
+        readonly bodyBorder: string;
+        readonly dotActive: string;
+        readonly dotIdle: string;
+        readonly tourScrim: string;
+        readonly tourRing: string;
+        readonly tourRingGlow: string;
+        readonly calloutSurface: string;
+        /**
+         * The callout where it can't blur what is behind it (native, where
+         * a backdrop blur inside Home would capture itself, and Reduce
+         * Transparency): the 86% glass composited over the scrimmed sky.
+         */
+        readonly calloutOpaqueSurface: string;
+        readonly calloutBorder: string;
+        readonly calloutShadow: string;
+        readonly calloutCounter: string;
+        readonly calloutText: string;
+    };
     readonly miniOrb: {
         readonly cycleColors: readonly [string, string, string, string, string];
         readonly topLeftShadow: string;
@@ -469,6 +499,25 @@ export const APP_SKINS: {
             topLeftShadow: palette.mauve,
             bottomRightShadow: palette.peach,
         },
+        firstRun: {
+            pageVeil: "rgba(255,255,255,0.4)",
+            illustrationSurface: "rgba(255,255,255,0.35)",
+            illustrationBorder: "#FFFFFF",
+            bodySurface: "rgba(255,255,255,0.4)",
+            bodyBorder: "#FFFFFF",
+            dotActive: "#4E3677",
+            dotIdle: "rgba(78,54,119,0.3)",
+            // Figma: #1A0F30 at 60%; ring 1.5px white 95% + 18px white glow.
+            tourScrim: "rgba(26,15,48,0.6)",
+            tourRing: "rgba(255,255,255,0.95)",
+            tourRingGlow: "rgba(255,255,255,0.55)",
+            calloutSurface: "rgba(255,255,255,0.86)",
+            calloutOpaqueSurface: "#E8E5ED",
+            calloutBorder: "rgba(255,255,255,0.9)",
+            calloutShadow: "rgba(0,0,0,0.18)",
+            calloutCounter: "#4E3677",
+            calloutText: "#1A0F30",
+        },
         miniOrb: {
             cycleColors: [
                 palette.deepMauve,
@@ -693,6 +742,27 @@ export const APP_SKINS: {
             outer: classicOrbColors.deepBlue,
             topLeftShadow: classicOrbColors.blue,
             bottomRightShadow: classicOrbColors.purple,
+        },
+        firstRun: {
+            pageVeil: "rgba(0,0,0,0)",
+            illustrationSurface: "rgba(16,22,28,0.6)",
+            illustrationBorder: "rgba(196,215,223,0.4)",
+            // The Home card glass (`home.cardSurface`), so rim text stays opaque.
+            bodySurface: "rgba(16,22,28,0.95)",
+            bodyBorder: "rgba(196,215,223,0.24)",
+            dotActive: "#C0E9FF",
+            dotIdle: "rgba(196,215,223,0.3)",
+            // #1A0F30 would lighten the near-black sky; a deeper neutral scrim
+            // keeps the spotlight reading as a cut-out.
+            tourScrim: "rgba(5,8,11,0.7)",
+            tourRing: "rgba(241,248,252,0.95)",
+            tourRingGlow: "rgba(157,188,202,0.5)",
+            calloutSurface: "rgba(16,22,28,0.94)",
+            calloutOpaqueSurface: "#10161C",
+            calloutBorder: "rgba(196,215,223,0.4)",
+            calloutShadow: "rgba(0,0,0,0.5)",
+            calloutCounter: "#C0E9FF",
+            calloutText: "#F1F8FC",
         },
         miniOrb: {
             cycleColors: [

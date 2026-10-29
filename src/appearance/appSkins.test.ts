@@ -264,3 +264,45 @@ test.each(["current", "classic-dark"] as const)(
         expect([...locations].sort((a, b) => a - b)).toEqual([...locations]);
     },
 );
+
+// Home tour callout: counter, title/body and the Skip tour text
+// action (`chart.emptyAction`) keep APCA Lc 75 on the callout over the
+// scrimmed Home (sky stops and white cards beneath), in both skins, on the
+// translucent glass and on its opaque native surface.
+test.each(["current", "classic-dark"] as const)(
+    "%s Home tour callout text keeps Lc 75 over the scrim",
+    (id) => {
+        const skin = APP_SKINS[id];
+        const tour = skin.firstRun;
+        for (const beneath of ["#FFFFFF", ...skin.home.sky]) {
+            const dimmed = over(tour.tourScrim, parseColor(beneath).rgb);
+            for (const surface of [
+                over(tour.calloutSurface, dimmed),
+                parseColor(tour.calloutOpaqueSurface).rgb,
+            ])
+                for (const text of [
+                    tour.calloutText,
+                    tour.calloutCounter,
+                    skin.chart.emptyAction,
+                ])
+                    expect(
+                        apcaLc(parseColor(text).rgb, surface),
+                    ).toBeGreaterThanOrEqual(75);
+        }
+    },
+);
+
+// onboarding pages: body text in its glass card over the veiled sky.
+test.each(["current", "classic-dark"] as const)(
+    "%s onboarding body text keeps Lc 75 in its card",
+    (id) => {
+        const skin = APP_SKINS[id];
+        for (const sky of skin.home.sky) {
+            const page = over(skin.firstRun.pageVeil, parseColor(sky).rgb);
+            const card = over(skin.firstRun.bodySurface, page);
+            expect(
+                apcaLc(parseColor(skin.home.text).rgb, card),
+            ).toBeGreaterThanOrEqual(75);
+        }
+    },
+);
