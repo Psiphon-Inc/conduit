@@ -22,6 +22,7 @@ maestro/
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
     cross-feature/     # Android cross-feature acceptance (not in config.yaml)
+  tour/                # Android screenshot tour (entry tour/tour.yaml; see below)
   subflows/            # reusable building blocks invoked via runFlow
     reset-app, launch, wait-for-ready, onboarding-complete,
     first-launch-to-tour, go-to,
@@ -136,9 +137,9 @@ mock APK is opt-in only via `--android-mock`; it exists as a deterministic UI
 harness for mock-proxy flows, not as the primary validation target.
 
 Safe Cloud jobs stage exact flow folders instead of relying on broad tag
-selection. Android real currently runs `launch-android`, `first-run`, and
-`hosted/setup`; iOS runs the corresponding safe iOS flows. Passing
-`--destructive` adds separate purchase-only jobs rather than making the safe jobs
+selection. Android real currently runs `launch-android`, `first-run`,
+`hosted/setup` and the screenshot tour (`tour/tour.yaml`, see below); iOS
+runs the corresponding safe iOS flows. Passing `--destructive` adds separate purchase-only jobs rather than making the safe jobs
 destructive.
 `scripts/e2e-cloud.sh` requires `MAESTRO_CLOUD_PROJECT_ID` to be set in the
 environment to your Maestro Cloud project ID.
@@ -307,6 +308,38 @@ replay, a cut-off word, or the bottom nav before Home.
   (`src/components/canvas/startupLoader.test.tsx`).
 - `stopApp`/`launchApp` force-stop the package: run it with the station off.
 
+### Screenshot tour (`tour/`)
+
+`tour/tour.yaml` walks the whole Android app in Classic Light and Classic
+Dark and takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and
+state, starting from a cold start (000 native splash, 005 animated loader:
+real build `e2e-real-smoke` only, best-effort timing) and the first
+launch (Your privacy, Stay up to date, the four Home tour steps; Classic
+Dark reopens the pages by deep link and replays the tour from More Info). It
+reuses the subflows above and is in `config.yaml` and the Android Cloud
+upload (`destructive`).
+
+**Accounts:** each pass signs in with a disposable dev-HCB Clerk test
+account and **deletes it** in the account chapter; `TOUR_KEEP_ACCOUNT=1`
+signs out instead and keeps it. The release Maestro Cloud run (no switches)
+also buys a RevenueCat Test Store plan, which creates a real Cloud host on
+dev HCB (whether deletion removes it is open, ).
+
+Switches: `TOUR_SKIP_PURCHASE` (`1` never taps `hosted-purchase` /
+`hosted-restore`, required for every other run on dev HCB), `TOUR_KEEP_ACCOUNT`
+(`1` keeps the account), `TOUR_SKIN` (`current` or `classic-dark`; unset runs
+both) and `TOUR_STOP_AT=<screenshot name>` (end on that screen). The first
+three accept only unset/empty/`0`/`1` (or the two skins) and fail fast on
+anything else. On device-lab (`e2e-mock-smoke`) run one full pass per skin
+with `TOUR_SKIP_PURCHASE=1` and `TOUR_SKIN=<skin>` (about 12–13 min each);
+the screenshots stay on the device-lab host under
+`<artifacts>/<job id>/maestro-debug/tour/takeScreenshot/`. One job per
+screenshot with `TOUR_STOP_AT` is the fallback. E2E state markers show as
+a small black square top left. The Ryve claim modal is only closed with X —
+never Open in Ryve, Get Ryve or Reveal QR. Screenshot list, results (job
+IDs), coverage and gaps: `docs/plans/maestro-tour.md`; MR description:
+`docs/plans/maestro-tour-mr17.md`.
+
 ## Cross-platform handling (Android <-> iOS)
 
 Branch with `when: { platform: Android|iOS }`.
@@ -359,6 +392,18 @@ Branch with `when: { platform: Android|iOS }`.
   that starts on a track drags the slider and the screen never moves. Use
   `swipe-to-end.yaml` or `swipe` along the left content margin (`7%`), with
   `repeat: { while, times }` for a bounded search.
+- **Keep left-margin swipes out of the edge-back zone.** Android's
+  gesture navigation treats a swipe that starts near the left screen edge
+  as Back. On the Pixel 7 a tour swipe at `x = 7%` was taken as Back and
+  left Settings (device-lab job `(device-lab run)`); the tour's
+  own swipes use `10%`. On the Pixel 7 (1080 px wide, 412 dp) that is
+  108 px ≈ 41 dp, inside the card content (which starts at about 33 dp), so
+  use it only where no slider is mounted (the tour swipes only
+  on Settings with Station settings collapsed, whose hidden content
+  unmounts). The shared helpers (`swipe-to-end.yaml`,
+  `scroll-home-to-top.yaml`, `p7-*`) still swipe at `7%`; before
+  `scroll-home-to-top.yaml` the tour taps the active Home tab, which
+  scrolls Home to the top, so that helper normally does not swipe.
 - **Tap Home rows only clear of the bottom Home card.** Maestro ignores
   occlusion, so a row "visible" behind the bottom Home card ("Set up Conduit
   Cloud") or the nav bar takes the tap on the card. Home pads its scroll
