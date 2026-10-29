@@ -127,69 +127,6 @@
         "string": "Try again",
         "developer_comment": "Button label to retry a failed or offline operation."
     },
-    "ONBOARDING_WELCOME_HEADER_I18N": {
-        "string": "Welcome to Conduit!"
-    },
-    "ONBOARDING_WELCOME_BODY_I18N": {
-        "string": "Turn your device into an Internet Freedom beacon!\n\nYou can help people around the world break through restrictive networks and access the global internet securely through the Psiphon Network."
-    },
-    "ONBOARDING_WELCOME_BODY_IOS_I18N": {
-        "string": "Help power Internet Freedom!\n\nYou can help people around the world break through restrictive networks and access the global internet securely through the Psiphon Network."
-    },
-    "ONBOARDING_WELCOME_BUTTON_I18N": {
-        "string": "Next"
-    },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "What is Conduit?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit is an open-source application that enables Psiphon users worldwide to bounce off your device and into the Psiphon Network.\n\nThe more Conduit Stations there are, the stronger Psiphon is and the more open the internet becomes."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Conduit on iOS lets you create and manage cloud-hosted Conduit Stations that help Psiphon users reach the Psiphon Network.\n\nYour device is used to manage your station, while the station itself runs in the cloud."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Next"
-    },
-    "ONBOARDING_PERMISSIONS_HEADER_I18N": {
-        "string": "Allow Notifications"
-    },
-    "ONBOARDING_PERMISSIONS_BODY_I18N": {
-        "string": "Conduit recommends you enable notifications so we can provide critical updates about your Conduit Station.\n\nReady to begin?"
-    },
-    "ONBOARDING_PERMISSIONS_BODY_IOS_I18N": {
-        "string": "Conduit recommends you enable notifications so we can provide important updates about your account, subscription, and hosted Conduit Station.\n\nReady to begin?"
-    },
-    "ONBOARDING_PERMISSIONS_BUTTON_I18N": {
-        "string": "Host Conduit"
-    },
-    "ONBOARDING_PERMISSIONS_BUTTON_IOS_I18N": {
-        "string": "Get Started"
-    },
-    "ONBOARDING_HOSTED_HEADER_I18N": {
-        "string": "Hosted Conduit"
-    },
-    "ONBOARDING_HOSTED_BODY_I18N": {
-        "string": "In addition to running a conduit directly on your device, you can subscribe to a hosted station for always-on support.\n\nHosted Conduit runs your station in the cloud, keeping it active 24/7 — even when your device is offline."
-    },
-    "ONBOARDING_HOSTED_BODY_IOS_I18N": {
-        "string": "On iOS, Conduit Stations are cloud-hosted.\n\nA subscription keeps your station running in the cloud 24/7, even when your device is offline."
-    },
-    "ONBOARDING_HOSTED_BUTTON_I18N": {
-        "string": "Next"
-    },
-    "ONBOARDING_PRIVACY_POLICY_HEADER_I18N": {
-        "string": "Privacy Policy"
-    },
-    "ONBOARDING_PRIVACY_POLICY_BODY_I18N": {
-        "string": "We do not collect personally identifiable information from Conduit users. All transmitted data is encrypted and cannot be accessed by you or Psiphon. Connected users are not able to access your device in any way.\n\nBy using Conduit, you accept our privacy policy, available below."
-    },
-    "ONBOARDING_PRIVACY_POLICY_BODY_IOS_I18N": {
-        "string": "We do not collect personally identifiable information from Conduit users. Data sent by the iOS app is encrypted in transit, and other users do not access your device through the app.\n\nBy using Conduit, you accept our privacy policy, available below."
-    },
-    "ONBOARDING_PRIVACY_POLICY_BUTTON_I18N": {
-        "string": "Accept"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "Your privacy",
         "developer_comment": "Title of the first first-launch page (privacy notice, )."
@@ -221,10 +158,6 @@
     "ONBOARDING_PAGE_POSITION_I18N": {
         "string": "Page {{current}} of {{total}}",
         "developer_comment": "Accessibility label of the page dots on the first-launch pages."
-    },
-    "HOME_TOUR_LABEL_I18N": {
-        "string": "Home tour",
-        "developer_comment": "Accessibility name of the Home tour callout (a short guided tour of the Home screen)."
     },
     "HOME_TOUR_STEP_COUNTER_I18N": {
         "string": "{{current}} of {{total}}",
@@ -904,10 +837,6 @@
         "string": "Delete account",
         "developer_comment": "Button label to initiate account deletion."
     },
-    "DELETE_ACCOUNT_CONFIRMATION_I18N": {
-        "string": "Delete account will delete your Hosted Conduit and remove your account from our servers. If you currently have an active subscription, your subscription may continue billing until you cancel it through the App Store or Google Play.",
-        "developer_comment": "Confirmation warning shown before deleting an account with an active subscription."
-    },
     "DELETE_ACCOUNT_CONFIRM_BUTTON_I18N": {
         "string": "Delete account",
         "developer_comment": "Final confirmation button for account deletion."
@@ -1175,10 +1104,6 @@
     "COMPLETING_SIGN_IN_I18N": {
         "string": "Completing sign-in...",
         "developer_comment": "Text shown during SSO callback while sign-in is being completed."
-    },
-    "ONBOARDING_INFO_ACCESSIBILITY_I18N": {
-        "string": "Onboarding Info, will update",
-        "developer_comment": "Accessibility label for the onboarding info section."
     },
     "HOSTED_ONBOARDING_STEP_SIGN_IN_TITLE_I18N": {
         "string": "Sign in",
