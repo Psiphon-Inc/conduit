@@ -307,7 +307,8 @@ function OutlineControl({
             onPress={onPress}
             style={[
                 {
-                    minHeight: compact ? 44 : 46,
+                    // : Copy (and Share below) keep a 48 dp target.
+                    minHeight: compact ? 44 : 48,
                     paddingHorizontal: compact ? 12 : 16,
                     borderRadius: compact ? 8 : 12,
                     borderWidth: 1,
@@ -354,7 +355,7 @@ function PrimaryShareButton({
             style={[
                 {
                     flex: 1,
-                    minHeight: 46,
+                    minHeight: 48,
                     borderRadius: 12,
                     alignItems: "center",
                     justifyContent: "center",
