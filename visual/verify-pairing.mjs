@@ -8,9 +8,11 @@ import {
     BASE_URL,
     PROJECT_ROOT,
     READY_SELECTOR,
+    describeSubPageBackdropException,
     ensureDir,
     labUrl,
     measureTextApca,
+    summarizeSubPageBackdropException,
 } from "./lib.mjs";
 
 // Personal Pairing page and Reset link (Figma `1406:21585` lane 2,
@@ -1295,6 +1297,12 @@ try {
         await context.close();
         console.log(`PASS: real Personal Pairing route ${width}`);
     }
+    report.subPageBackdropException = summarizeSubPageBackdropException(
+        report.apca,
+    );
+    console.log(
+        describeSubPageBackdropException(report.subPageBackdropException),
+    );
 } finally {
     writeFileSync(
         join(output, "report.json"),

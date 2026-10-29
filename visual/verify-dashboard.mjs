@@ -26,8 +26,12 @@ import {
     BASE_URL,
     PROJECT_ROOT,
     READY_SELECTOR,
+    apcaRequirementFields,
+    describeSubPageBackdropException,
     ensureDir,
+    isOnLightSubPageBackdrop,
     labUrl,
+    summarizeSubPageBackdropException,
 } from "./lib.mjs";
 
 /** APCA-W3 0.0.98G contrast (Lc), opaque sRGB `[r, g, b]` text on background. */
@@ -175,6 +179,7 @@ async function measureApca(page, root, label) {
             };
         });
         if (!info.text || !info.visible || info.opacity < 0.01) continue;
+        const onLightSubPageBackdrop = await isOnLightSubPageBackdrop(handle);
         const foreground = parseCssColor(info.color);
         await handle.evaluate((element) => {
             element.dataset.apcaColor = element.style.color;
@@ -196,7 +201,13 @@ async function measureApca(page, root, label) {
             element.style.color = element.dataset.apcaColor ?? "";
         });
         const lc = Math.abs(apcaContrast(foreground.rgb, background));
-        const required = info.fontSize >= 24 ? 45 : 75;
+        // 75 below 24px, 45 at 24px+; at most 55 on the Classic Light
+        // sub-page backdrop.
+        const requirement = apcaRequirementFields({
+            fontSize: info.fontSize,
+            onLightSubPageBackdrop,
+        });
+        const { required } = requirement;
         const entry = {
             state: label,
             text: info.text.slice(0, 48),
@@ -204,7 +215,7 @@ async function measureApca(page, root, label) {
             color: info.color,
             background: `rgb(${background.join(", ")})`,
             lc: Math.round(lc * 10) / 10,
-            required,
+            ...requirement,
         };
         report.apca.push(entry);
         measured++;
@@ -1763,6 +1774,12 @@ try {
             await context.close();
         }
     }
+    report.subPageBackdropException = summarizeSubPageBackdropException(
+        report.apca,
+    );
+    console.log(
+        describeSubPageBackdropException(report.subPageBackdropException),
+    );
 } finally {
     await browser.close();
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));

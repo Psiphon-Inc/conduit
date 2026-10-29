@@ -56,7 +56,10 @@ export function AppearanceCrossfade() {
             importantForAccessibility="no-hide-descendants"
             style={[StyleSheet.absoluteFill, { opacity }]}
         >
-            <ScreenGradient skin={fading} />
+            <ScreenGradient
+                skin={fading}
+                testID="appearance-crossfade-backdrop"
+            />
         </Animated.View>
     );
 }

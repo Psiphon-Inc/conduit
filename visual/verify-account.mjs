@@ -7,9 +7,11 @@ import {
     BASE_URL,
     PROJECT_ROOT,
     READY_SELECTOR,
+    describeSubPageBackdropException,
     ensureDir,
     labUrl,
     measureTextApca,
+    summarizeSubPageBackdropException,
 } from "./lib.mjs";
 
 // Account. The lab (`/orb-lab?scenario=account-states`) renders
@@ -589,6 +591,12 @@ try {
         await context.close();
         console.log(`PASS: real Account route ${width}`);
     }
+    report.subPageBackdropException = summarizeSubPageBackdropException(
+        report.apca,
+    );
+    console.log(
+        describeSubPageBackdropException(report.subPageBackdropException),
+    );
 } finally {
     writeFileSync(
         join(output, "report.json"),

@@ -210,6 +210,12 @@ ancestor (`APCA_CONTROL_SELECTOR`: button, input, link, `role` button/switch/
 slider/link) is `disabled`/`aria-disabled`, never any disabled container;
 `verify-home.mjs` and `verify-settings.mjs` now also record `apcaMin` (lowest
 Lc per measured state) in their reports.
+Classic Light text drawn straight on the sub-page backdrop (the
+`sub-page-backdrop-current` `ScreenGradient`, no painted surface in between;
+never Home or onboarding) needs only Lc 55 (decision,
+`classifyLightSubPageBackdrop` in `lib.mjs`). Settings, Account, Personal
+Pairing, Quiet hours and Dashboard log how many samples used it and their
+lowest Lc, and store that as `subPageBackdropException` in `report.json`.
 
 - Goldens are captured on macOS Chromium at `deviceScaleFactor: 1`. Other
   OS/GPU stacks may rasterize differently; recapture baselines rather than

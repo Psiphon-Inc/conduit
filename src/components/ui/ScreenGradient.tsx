@@ -13,7 +13,9 @@ import type { AppSkinTokens } from "@/src/appearance/appSkins";
  * Settings/Account/Personal Pairing geometry, so the backdrop does not
  * rescale when the page's own frame changes); `"container"` fills the parent.
  * `skin` overrides the active skin (the appearance crossfade paints the
- * previous skin).
+ * previous skin). The default `testID` is `sub-page-backdrop-<skin id>`: the
+ * web verifiers grant text drawn straight on `sub-page-backdrop-current` the
+ * approved APCA floor (`visual/lib.mjs`, `app-appearance.md`).
  */
 export function ScreenGradient({
     fill = "container",
@@ -29,7 +31,7 @@ export function ScreenGradient({
     const skin = skinOverride ?? activeSkin;
     return (
         <LinearGradient
-            testID={testID}
+            testID={testID ?? `sub-page-backdrop-${skin.id}`}
             pointerEvents="none"
             style={
                 fill === "window"

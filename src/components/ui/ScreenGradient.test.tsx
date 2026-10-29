@@ -31,19 +31,26 @@ test.each(Object.values(APP_SKINS))(
         expect(props.end).toEqual({ x: 0, y: 0 });
         expect(props.pointerEvents).toBe("none");
         expect(props.style).toBe(StyleSheet.absoluteFill);
+        // The web APCA floor keys on this marker (visual/lib.mjs).
+        expect(props.testID).toBe(`sub-page-backdrop-${skin.id}`);
     },
 );
 
 test("an explicit skin overrides the active one (appearance crossfade)", async () => {
     const props = await renderGradient(
         <AppSkinPreview skinId="current">
-            <ScreenGradient skin={APP_SKINS["classic-dark"]} fill="window" />
+            <ScreenGradient
+                skin={APP_SKINS["classic-dark"]}
+                fill="window"
+                testID="appearance-crossfade-backdrop"
+            />
         </AppSkinPreview>,
     );
     expect(props.colors).toEqual(APP_SKINS["classic-dark"].screenGradient);
     expect(props.locations).toEqual(
         APP_SKINS["classic-dark"].screenGradientLocations,
     );
+    expect(props.testID).toBe("appearance-crossfade-backdrop");
     expect(props.style).toMatchObject({ position: "absolute" });
     expect(props.style.width).toBeGreaterThan(0);
 });

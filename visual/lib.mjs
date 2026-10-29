@@ -144,22 +144,148 @@ export const APCA_CONTROL_SELECTOR = [
 ].join(", ");
 
 /**
+ * Light sub-page backdrop exception (decision, “exception for
+ * everything”, `app-appearance.md`). Figma's light sub-page backdrop (Home
+ * sky + 40% white) cannot carry Lc 75 for small text in any colour, so text
+ * drawn straight on it needs only `SUB_PAGE_BACKDROP_FLOOR` (lowest measured
+ * at acceptance: 57.5). Classic Light only, and only on the backdrop itself:
+ * the text's container chain up to the element that holds the
+ * `ScreenGradient` marker paints no surface (glass card, modal, toast,
+ * filled button, notice…). Never on Home or onboarding.
+ */
+export const SUB_PAGE_BACKDROP_FLOOR = 55;
+export const SUB_PAGE_BACKDROP_EXCEPTION = "light-sub-page-backdrop";
+const SUB_PAGE_BACKDROP_MARKER = "sub-page-backdrop-current";
+const NEVER_SUB_PAGE_BACKDROP =
+    '[data-testid="home-screen"], [data-testid="home-lab"], [data-testid^="onboarding"]';
+
+/**
+ * Browser-side classifier (pass to `handle.evaluate`): true when `element`
+ * is text drawn straight on the Classic Light sub-page backdrop. Walks up
+ * from the text: the first ancestor holding the backdrop marker as a direct
+ * child decides “on backdrop”; any element on the way that paints a
+ * background colour, image or backdrop blur makes it “on a surface”.
+ * Classified by structure, never by the measured colour.
+ */
+export function classifyLightSubPageBackdrop(element, { marker, never }) {
+    if (element.closest(never)) return false;
+    const path = window.location.pathname;
+    if (path === "/" || path.startsWith("/onboarding")) return false;
+    const paintsSurface = (node) => {
+        const style = getComputedStyle(node);
+        const match = /rgba?\(([^)]+)\)/.exec(style.backgroundColor);
+        const alpha = match ? Number(match[1].split(",")[3] ?? 1) : 0;
+        const blur = style.backdropFilter || style.webkitBackdropFilter;
+        return (
+            alpha > 0 ||
+            style.backgroundImage !== "none" ||
+            Boolean(blur && blur !== "none")
+        );
+    };
+    for (
+        let node = element;
+        node && node !== document.body;
+        node = node.parentElement
+    ) {
+        if (
+            node !== element &&
+            Array.from(node.children).some(
+                (child) => child.getAttribute("data-testid") === marker,
+            )
+        )
+            return true;
+        if (paintsSurface(node)) return false;
+    }
+    return false;
+}
+
+/** `classifyLightSubPageBackdrop` for a Playwright element handle. */
+export function isOnLightSubPageBackdrop(handle) {
+    return handle.evaluate(classifyLightSubPageBackdrop, {
+        marker: SUB_PAGE_BACKDROP_MARKER,
+        never: NEVER_SUB_PAGE_BACKDROP,
+    });
+}
+
+/**
  * PRD APCA thresholds (open item 4): Lc 75 for body/small text, 45 for
  * titles 24px and larger, 30 for disabled text — text whose nearest
  * interactive ancestor (`APCA_CONTROL_SELECTOR`) is disabled (`disabled` or
- * `aria-disabled="true"`).
+ * `aria-disabled="true"`). Text on the Classic Light sub-page backdrop
+ * (`onLightSubPageBackdrop`) needs at most `SUB_PAGE_BACKDROP_FLOOR`; it
+ * never raises a lower threshold.
  */
-export function apcaRequirement({ fontSize, disabled = false }) {
-    if (disabled) return 30;
-    return fontSize >= 24 ? 45 : 75;
+export function apcaRequirement({
+    fontSize,
+    disabled = false,
+    onLightSubPageBackdrop = false,
+}) {
+    const normal = disabled ? 30 : fontSize >= 24 ? 45 : 75;
+    return onLightSubPageBackdrop
+        ? Math.min(normal, SUB_PAGE_BACKDROP_FLOOR)
+        : normal;
+}
+
+/**
+ * APCA entry fields for the backdrop exception: `required` (what the entry
+ * must reach), `normalRequired` (the threshold without the exception) and
+ * `exception` (`SUB_PAGE_BACKDROP_EXCEPTION` when it lowered the threshold,
+ * else null).
+ */
+export function apcaRequirementFields(info) {
+    const required = apcaRequirement(info);
+    const normalRequired = apcaRequirement({
+        ...info,
+        onLightSubPageBackdrop: false,
+    });
+    return {
+        required,
+        normalRequired,
+        exception:
+            required < normalRequired ? SUB_PAGE_BACKDROP_EXCEPTION : null,
+    };
+}
+
+/**
+ * Backdrop-exception summary for a verifier's APCA entries: `samples` that
+ * used the exception (threshold lowered), how many of them are `belowNormal`
+ * (would have failed without it), and the `lowest` such Lc.
+ */
+export function summarizeSubPageBackdropException(entries) {
+    const used = entries.filter(
+        (entry) => entry.exception === SUB_PAGE_BACKDROP_EXCEPTION,
+    );
+    const lowest = used.reduce(
+        (min, entry) =>
+            !min || entry.lc < min.lc
+                ? { lc: entry.lc, text: entry.text, state: entry.state }
+                : min,
+        null,
+    );
+    return {
+        floor: SUB_PAGE_BACKDROP_FLOOR,
+        samples: used.length,
+        belowNormal: used.filter((entry) => entry.lc < entry.normalRequired)
+            .length,
+        lowest,
+    };
+}
+
+/** One-line log of `summarizeSubPageBackdropException` for a verifier. */
+export function describeSubPageBackdropException(summary) {
+    return summary.samples === 0
+        ? `light sub-page backdrop exception unused`
+        : `light sub-page backdrop exception (floor Lc ${summary.floor}): ${summary.samples} samples, ${summary.belowNormal} below their normal threshold, lowest Lc ${summary.lowest.lc} (“${summary.lowest.text}”${summary.lowest.state ? `, ${summary.lowest.state}` : ""})`;
 }
 
 /**
  * APCA for every visible text element under `rootSelector`: the computed
  * text colour against the median of its composited background pixels with
  * the text hidden. Returns entries `{text, fontSize, color, background, lc,
- * required, opacity, alpha, disabled}`; callers assert `lc ≥ required`
- * (`apcaRequirement`: 75 below 24px, 45 at 24px+, 30 when disabled).
+ * required, normalRequired, exception, opacity, alpha, disabled}`; callers
+ * assert `lc ≥ required` (`apcaRequirement`: 75 below 24px, 45 at 24px+, 30
+ * when disabled; at most 55 on the Classic Light sub-page backdrop, see
+ * `classifyLightSubPageBackdrop`).
  *
  * `options.occluders` lists selectors of pinned overlays (the floating nav,
  * Home cards): text outside them that currently sits beneath one is skipped,
@@ -262,6 +388,7 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             };
         }, filters);
         if (!info.text || !info.visible || info.occluded || info.skip) continue;
+        info.onLightSubPageBackdrop = await isOnLightSubPageBackdrop(handle);
         const match = /rgba?\(([^)]+)\)/.exec(info.color);
         if (!match) throw new Error(`Unparseable colour ${info.color}`);
         const [r, g, b, a = "1"] = match[1].split(",").map((p) => p.trim());
@@ -295,7 +422,7 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             color: info.color,
             background: `rgb(${background.join(", ")})`,
             lc: Math.round(lc * 10) / 10,
-            required: apcaRequirement(info),
+            ...apcaRequirementFields(info),
             opacity: info.opacity,
             alpha: Number(a),
             disabled: info.disabled,
@@ -313,7 +440,10 @@ export async function measureTextApca(page, rootSelector, options = {}) {
 export function summarizeApca(entries) {
     const lowest = (required) =>
         entries
-            .filter((entry) => entry.required === required)
+            .filter(
+                (entry) =>
+                    (entry.normalRequired ?? entry.required) === required,
+            )
             .reduce(
                 (min, entry) =>
                     !min || entry.lc < min.lc

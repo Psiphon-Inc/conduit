@@ -6,11 +6,13 @@ import { chromium } from "playwright";
 import {
     BASE_URL,
     READY_SELECTOR,
+    describeSubPageBackdropException,
     ensureDir,
     labUrl,
     measureTextApca,
     packageEvidenceRoot,
     summarizeApca,
+    summarizeSubPageBackdropException,
 } from "./lib.mjs";
 
 // Settings (, S12). Real web routes /settings,
@@ -779,8 +781,14 @@ try {
         "PASS: Settings › This Device is Home's Station settings (auto-apply, prompt only with peers); Quiet hours row → Quiet hours page",
     );
 
+    report.subPageBackdropException = summarizeSubPageBackdropException(
+        report.apca,
+    );
+    console.log(
+        describeSubPageBackdropException(report.subPageBackdropException),
+    );
     const small = report.apca
-        .filter((entry) => entry.required === 75)
+        .filter((entry) => entry.normalRequired === 75)
         .sort((a, b) => a.lc - b.lc)[0];
     report.summary = {
         samples: report.apca.length,
