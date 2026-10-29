@@ -1,74 +1,171 @@
-# Tour subflow: signed-in Account page, deletion confirmation, and account
-# cleanup after the screenshots (5xx screenshots).
+# Tour subflow: signed-in Account page, its confirms, account deletion and
+# the signed-out finish (5xx screenshots).
 #
-# Follow the existing delete-account helper's confirmation/wait sequence in
-# this tour-owned flow. Deleting the account also signs out. Each appearance
-# pass cleans up its own account before the next pass or end of the tour.
+# 2.6 Account: identity (the generated test email), subscription rows,
+# Sign out and Delete account rows with nondismissible confirms. Sign out's
+# confirm is captured and CANCELLED; Delete is confirmed, following
+# maestro/subflows/delete-account.yaml: success closes the confirm to the
+# signed-out page (`account-signed-out`) with the toast “Account deleted”;
+# a failure would keep the confirm open with its error. Deleting also signs
+# out. Each appearance pass cleans up its own account here, in both modes:
+# with TOUR_SKIP_PURCHASE=1 the account has no subscription, and deleting
+# it is the same purchase-free path as maestro/flows/hosted/sign-in.yaml.
 #
-# The success notice is matched in English, as with other tour text selectors.
-# If the tour fails before reaching this chapter, cleanup has not run.
+# TOUR_KEEP_ACCOUNT=1 (`output.tourKeepAccount`) opts out of the deletion:
+# the Sign out confirm is confirmed instead (535), 520/530 are skipped and
+# the account stays on dev HCB (with its subscription and Cloud host in
+# default purchase runs).
+#
+# If the tour fails, or TOUR_STOP_AT ends it, between sign-in (320) and 530,
+# this cleanup has not run and the disposable account stays on dev HCB.
 appId: ca.psiphon.conduit
 ---
-# Navigate: re-tapping the Settings tab keeps the nested stack where it was,
-# so the account row tap is guarded exactly like the established account
-# navigation.
-- runFlow:
-      file: go-to.yaml
-      env:
-          DEST: settings
+# Signed-in Account page.
 - runFlow:
       when:
-          visible:
-              id: "settings-account"
+          true: ${output.tourStopped != "1"}
       commands:
+          - runFlow: ../../subflows/p7-open-settings-root.yaml
           - tapOn:
                 id: "settings-account"
-- extendedWaitUntil:
-      visible:
-          id: "account-signout"
-      timeout: 30000
-- waitForAnimationToEnd:
-      timeout: 3000
-- takeScreenshot: ${TOUR_SKIN}-510-account-signed-in
+          - extendedWaitUntil:
+                visible:
+                    id: "account-signout"
+                    enabled: true
+                timeout: 30000
+          - assertVisible:
+                id: "account-identity"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 510-account-signed-in
 
-# Capture the confirmation before deleting the test account.
-- tapOn:
-      id: "account-delete"
-- extendedWaitUntil:
-      visible:
-          id: "account-delete-confirm"
-      timeout: 30000
-- takeScreenshot: ${TOUR_SKIN}-520-account-delete-confirmation
-- tapOn:
-      id: "account-delete-confirm"
-- extendedWaitUntil:
-      notVisible:
-          id: "account-delete-confirm"
-      timeout: 120000
-
-# Require the deletion success notice, not just a closed confirmation panel.
-# The deletion action signs out automatically; do not tap Sign out afterward.
-- extendedWaitUntil:
-      visible:
-          text: 'Account deleted\.'
-      timeout: 120000
-- extendedWaitUntil:
-      notVisible:
-          id: "account-signout"
-      timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 4000
-- takeScreenshot: ${TOUR_SKIN}-530-account-deleted
-
-# Finish the tour on Home, signed out.
+# Sign out confirm (cancelled below, or confirmed with TOUR_KEEP_ACCOUNT=1).
 - runFlow:
-      file: go-to.yaml
-      env:
-          DEST: home
-- extendedWaitUntil:
-      visible:
-          id: "app-ready"
-      timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 5000
-- takeScreenshot: ${TOUR_SKIN}-540-home-final
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "account-signout"
+          - extendedWaitUntil:
+                visible:
+                    id: "account-signout-cancel"
+                timeout: 10000
+          - assertVisible:
+                id: "account-signout-confirm"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 515-account-signout-confirm
+
+# TOUR_KEEP_ACCOUNT=1: confirm Sign out instead of deleting (535); the
+# account stays on dev HCB. 520/530 are skipped.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourKeepAccount == "1"}
+      commands:
+          - tapOn:
+                id: "account-signout-confirm"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "account-signout-dialog"
+                timeout: 60000
+          - extendedWaitUntil:
+                visible:
+                    id: "account-signed-out"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 535-account-signed-out-kept
+
+# Delete account confirm (default).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourKeepAccount != "1"}
+      commands:
+          - tapOn:
+                id: "account-signout-cancel"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "account-signout-dialog"
+                timeout: 10000
+          - assertVisible:
+                id: "account-signout"
+          # The Account page has no sliders; with subscription rows the
+          # Delete row can sit below the fold.
+          - scrollUntilVisible:
+                element:
+                    id: "account-delete"
+                direction: DOWN
+          - tapOn:
+                id: "account-delete"
+          - extendedWaitUntil:
+                visible:
+                    id: "account-delete-confirm"
+                timeout: 30000
+          - assertVisible:
+                id: "account-delete-cancel"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 520-account-delete-confirm
+
+# Confirm deletion: signed-out Account page (+ toast).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourKeepAccount != "1"}
+      commands:
+          - tapOn:
+                id: "account-delete-confirm"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "account-delete-confirm"
+                timeout: 120000
+          - extendedWaitUntil:
+                visible:
+                    id: "account-signed-out"
+                timeout: 30000
+          - extendedWaitUntil:
+                visible:
+                    text: "Account deleted"
+                timeout: 5000
+                optional: true
+                label: "Catch the deletion toast for the screenshot"
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 530-account-deleted
+
+# Finish on Home, signed out.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - tapOn:
+                id: "nav-home"
+          - runFlow: ../../subflows/wait-for-ready.yaml
+          - assertNotVisible:
+                id: "hosted-active"
+          - waitForAnimationToEnd:
+                timeout: 5000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 540-home-final

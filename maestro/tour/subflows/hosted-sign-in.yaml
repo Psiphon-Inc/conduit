@@ -1,93 +1,124 @@
-# Tour subflow: open hosted setup and sign in with Clerk email-code test
-# mode (31x/32x/33x screenshots).
+# Tour subflow: open Conduit Cloud setup from Home and sign in with Clerk
+# email-code test mode (31x/32x/33x screenshots).
 #
-# Sign-in steps follow the established E2E pattern: appearance-pass prepares
-# a distinct `+clerk_test@example.com` address in output.email for this skin,
-# verified with the fixed OTP 424242 against the dev Clerk instance. The
-# account chapter operates on that same account for the rest of this pass.
+# Entry: Home's “Keep your station on 24/7” / Set up Conduit Cloud card
+# (`hosted-cta`, disabled while the hosted status loads), which leads the
+# Home feed (top slot), so Home is scrolled to its top first. Hosted setup hides the bottom navigation. Sign-in
+# follows the established E2E pattern (sign-in-e2e.yaml), split here so the
+# filled form can be captured before submitting: appearance-pass prepared a
+# distinct `+clerk_test@example.com` address in output.email, verified with
+# the fixed OTP 424242 against the dev Clerk instance. The account chapter
+# deletes that same account at the end of the pass.
 #
-# Uses the established Android input selectors and keyboard handling.
+# Signed in without a subscription, setup moves to the plan step
+# “Choose a plan” (`hosted-plan-title`, `hosted-purchase`, `hosted-restore`,
+# `plan-*`): 330 captures it WITHOUT
+# tapping anything. hosted-purchase.yaml (default) or
+# hosted-paywall-leave.yaml (TOUR_SKIP_PURCHASE=1) continues from there.
+#
+# Uses the established Android input selectors and keyboard handling
+# (hosted setup has no sliders, so scrollUntilVisible is safe here).
 appId: ca.psiphon.conduit
 ---
-# Entry: the hosted CTA on Home when present, otherwise the dashboard's
-# hosted setup button. Both land on the hosted setup screen.
-- runFlow:
-      file: go-to.yaml
-      env:
-          DEST: home
-- waitForAnimationToEnd:
-      timeout: 2000
+# Signed-out setup screen.
 - runFlow:
       when:
-          visible:
-              id: "hosted-cta"
+          true: ${output.tourStopped != "1"}
       commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - tapOn:
+                id: "nav-home"
+          - runFlow: ../../subflows/scroll-home-to-top.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-cta"
+                    enabled: true
+                timeout: 120000
           - tapOn:
                 id: "hosted-cta"
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-setup-ready"
+                timeout: 60000
+          - assertNotVisible:
+                id: "nav-home"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 310-hosted-setup-signed-out
+
+# E2E email-code form filled (no secrets: test address + fixed test OTP).
 - runFlow:
       when:
-          notVisible:
-              id: "hosted-setup-ready"
+          true: ${output.tourStopped != "1"}
       commands:
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-email-input"
+                direction: DOWN
+          - tapOn:
+                id: "e2e-email-input"
+          - inputText: ${output.email}
+          - hideKeyboard
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-code-input"
+                direction: DOWN
+          - tapOn:
+                id: "e2e-code-input"
+          - inputText: "424242"
+          - hideKeyboard
+          # The submit button is below both inputs in the setup ScrollView.
+          # Hiding the keyboard does not guarantee it is inside the viewport.
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-signin-submit"
+                direction: DOWN
           - runFlow:
-                file: go-to.yaml
+                file: shot.yaml
                 env:
-                    DEST: dashboard
+                    SHOT: 320-hosted-signin-filled
+
+# Submit; signed in, setup shows the plan step (nothing tapped).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          # hosted-setup-ready marks the screen, not auth readiness.
+          - extendedWaitUntil:
+                visible:
+                    id: "e2e-signin-submit"
+                    enabled: true
+                timeout: 30000
+          - tapOn:
+                id: "e2e-signin-submit"
+          - runFlow: ../../subflows/wait-for-ready.yaml
+          - extendedWaitUntil:
+                notVisible:
+                    id: "e2e-signin-submit"
+                timeout: 120000
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-purchase"
+                timeout: 120000
+          - assertVisible:
+                id: "hosted-restore"
+          # Choose a plan title (, `hosted-plan-title`).
+          - assertVisible:
+                id: "hosted-plan-title"
+                text: "Choose a plan"
+          - waitForAnimationToEnd:
+                timeout: 3000
           - runFlow:
-                when:
-                    visible:
-                        id: "dashboard-hosted-setup"
-                commands:
-                    - tapOn:
-                          id: "dashboard-hosted-setup"
-- extendedWaitUntil:
-      visible:
-          id: "hosted-setup-ready"
-      timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 3000
-- takeScreenshot: ${TOUR_SKIN}-310-hosted-setup-signed-out
-
-# Sign in (Clerk email-code test mode; no secrets).
-- scrollUntilVisible:
-      element:
-          id: "e2e-email-input"
-      direction: DOWN
-- tapOn:
-      id: "e2e-email-input"
-- inputText: ${output.email}
-- hideKeyboard
-- scrollUntilVisible:
-      element:
-          id: "e2e-code-input"
-      direction: DOWN
-- tapOn:
-      id: "e2e-code-input"
-- inputText: "424242"
-- hideKeyboard
-# The submit button is below both inputs in the setup ScrollView. Hiding the
-# keyboard does not guarantee it is inside the viewport on smaller devices.
-- scrollUntilVisible:
-      element:
-          id: "e2e-signin-submit"
-      direction: DOWN
-- takeScreenshot: ${TOUR_SKIN}-320-hosted-signin-filled
-# hosted-setup-ready marks the screen, not auth configuration readiness.
-# Submission also requires configured dev services and nonempty inputs.
-- extendedWaitUntil:
-      visible:
-          id: "e2e-signin-submit"
-          enabled: true
-      timeout: 30000
-- tapOn:
-      id: "e2e-signin-submit"
-- runFlow: wait-for-ready.yaml
-
-# Signed in: the plan/purchase section of hosted setup.
-- extendedWaitUntil:
-      visible:
-          id: "hosted-purchase"
-      timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 3000
-- takeScreenshot: ${TOUR_SKIN}-330-hosted-plans-signed-in
+                file: shot.yaml
+                env:
+                    SHOT: 330-hosted-plans-signed-in

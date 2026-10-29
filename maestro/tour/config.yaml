@@ -1,15 +1,21 @@
 # Maestro workspace config for the Android Conduit end-to-end "tour".
 #
-# The tour repeats the same journey in current and classic-dark appearance,
-# with skin-prefixed screenshot names. Each pass resets the app and deletes
-# its own test account after the purchase/account screenshots. It is
-# fully self-contained: every runFlow reference stays inside maestro/tour/,
-# and nothing under maestro/flows/ or maestro/subflows/ is touched or reused.
-# CI stages this tour alongside the existing Android flows in one upload;
-# this config is only for running the tour folder by itself in Studio/CLI.
+# The tour repeats the same journey in current (Classic Light) and
+# classic-dark appearance on the Conduit 2.6 UI, with skin-prefixed
+# screenshot names. Each pass resets the app and deletes its own test account
+# after the account screenshots. Tour-specific steps live in
+# maestro/tour/subflows/; generic 2.6 helpers (reset-app, go-to,
+# onboarding-complete, wait-for-ready, p7-open-settings-root,
+# p7-select-appearance, swipe-to-end, …) are reused from maestro/subflows/
+# via `../../subflows/`. CI stages this tour with those helpers in the same
+# Android upload; this config is only for running the tour folder by itself
+# in Studio/CLI.
 #
 # Run it:        maestro --device <udid> test maestro/tour
 # Cloud:         scripts/e2e-cloud.sh --android-real (as the release pipeline)
+# One screen:    maestro --device <udid> test maestro/tour \
+#                  -e TOUR_SKIN=classic-dark -e TOUR_SKIP_PURCHASE=1 \
+#                  -e TOUR_STOP_AT=classic-dark-160-personal-pairing-page
 #
 # Only tour.yaml is an entry flow. The files under subflows/ are building
 # blocks invoked via runFlow and must never be discovered as standalone tests,
@@ -18,15 +24,13 @@
 # Requirements match the main suite (see maestro/README.md): a dedicated E2E
 # build (EXPO_PUBLIC_E2E=true) pointed at the dev Conduit server, RevenueCat
 # Test Store keys, and Clerk email-code test mode.
-# Rebuild the E2E APK after the hosted-orb instrumentation change: the tour
-# requires orb-primary-hosted-* selectors to capture hosted details.
 
 flows:
     - tour.yaml
-
 # Runtime defaults live in tour.yaml (override per-run with `-e` or Studio).
 # TEST_EMAIL pins only the current appearance's account; TEST_EMAIL_DARK pins
 # only the dark account. Leave both empty to generate a fresh account per pass.
 # If supplied, use distinct disposable Clerk test emails without active plans:
 # these accounts will be deleted when their passes reach the cleanup chapter.
-# TOUR_SKIN is set internally by tour.yaml; no extra Studio setting is needed.
+# TOUR_SKIP_PURCHASE, TOUR_STOP_AT and TOUR_SKIN are optional switches; see
+# tour.yaml and docs/plans/maestro-tour.md.

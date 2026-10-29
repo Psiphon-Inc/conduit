@@ -1,0 +1,165 @@
+# Tour subflow: the Quiet hours page from Home's Station settings — off,
+# switched on (staged), the restart consent when Done asks for it, and
+# applied (23x screenshots).
+#
+# Quiet hours (+ stage-then-Done, decision): Home's row
+# pushes the page (“‹ Home”). Switching on only STAGES the default daytime
+# schedule (09:00–17:00 local, device 12/24-hour clock) and reduced limits
+# on the page; Done (`quiet-hours-done`, last on the page, shown while the
+# draft differs from what is applied) releases it as one change. No time
+# picker is opened. The station is RUNNING (local-conduit.yaml), so Done
+# restarts it, and the shared runtime owner asks first only with connected
+# peers (or an unknown count; decision):
+#   - mock APK (`e2e-mock-smoke`): random simulated peers within seconds, so
+#     the consent “Confirm Changes and Restart Now?” normally opens: 232 is
+#     captured, then Confirm applies;
+#   - real APK without live peers: no consent, Done applies directly and 232
+#     is not taken (TOUR_STOP_AT=…232… then fails at the end with “stop
+#     target never reached”, by design).
+# Quiet hours stays on for the rest of the pass (the next pass starts from a
+# fresh install). Leaving with staged changes would ask “Discard changes?”;
+# the tour leaves only after Done, so it never sees that dialog.
+#
+# Scrolling to Done uses the 7% left lane like maestro/flows/local/
+# quiet-hours.yaml: this page has sliders from about 35 dp, so the tour's
+# 10% lane could drag one. On a Pixel 7 Done is normally on screen already.
+appId: ca.psiphon.conduit
+---
+# Quiet hours page, off.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow: ../../subflows/swipe-to-end.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "home-quiet-hours"
+                    text: ".*Off.*"
+                timeout: 10000
+          - tapOn:
+                id: "home-quiet-hours"
+          - extendedWaitUntil:
+                visible:
+                    id: "quiet-hours-page"
+                timeout: 30000
+          - assertVisible:
+                id: "quiet-hours-off-helper"
+          - assertNotVisible:
+                id: "quiet-hours-schedule"
+          - assertNotVisible:
+                id: "quiet-hours-done"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 230-quiet-hours-off
+
+# Switch on: the default schedule is staged and Done appears.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "quiet-hours-switch"
+          - extendedWaitUntil:
+                visible:
+                    id: "quiet-hours-from"
+                    text: ".*(09:00|9:00.AM).*"
+                timeout: 15000
+          - assertVisible:
+                id: "quiet-hours-to"
+                text: ".*(17:00|5:00.PM).*"
+          # Staging never releases, so no restart prompt yet.
+          - assertNotVisible:
+                id: "runtime-settings-confirm"
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "quiet-hours-done"
+                commands:
+                    - swipe:
+                          start: 7%, 60%
+                          end: 7%, 35%
+                          duration: 800
+          - assertVisible:
+                id: "quiet-hours-done"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 231-quiet-hours-on-staged
+
+# Done; the restart consent when the owner asks for it.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "quiet-hours-done"
+          - extendedWaitUntil:
+                visible:
+                    id: "runtime-settings-confirm"
+                timeout: 6000
+                optional: true
+                label: "Watch 6 s for the restart consent"
+          - runFlow:
+                when:
+                    visible:
+                        id: "runtime-settings-confirm"
+                commands:
+                    - assertVisible:
+                          text: "Confirm Changes and Restart Now\\?"
+                    - assertVisible:
+                          id: "runtime-settings-cancel"
+                    - waitForAnimationToEnd:
+                          timeout: 2000
+                    - runFlow:
+                          file: shot.yaml
+                          env:
+                              SHOT: 232-quiet-hours-restart-confirm
+
+# Confirm (if asked); Quiet hours applied (Done gone).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                when:
+                    visible:
+                        id: "runtime-settings-confirm"
+                commands:
+                    - tapOn:
+                          id: "runtime-settings-confirm"
+                    - extendedWaitUntil:
+                          notVisible:
+                              id: "runtime-settings-confirm"
+                          timeout: 30000
+          - extendedWaitUntil:
+                notVisible:
+                    id: "quiet-hours-done"
+                timeout: 30000
+          - assertNotVisible:
+                id: "quiet-hours-time-error"
+          # The schedule rows are at the top of the page.
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "quiet-hours-from"
+                commands:
+                    - swipe:
+                          start: 7%, 35%
+                          end: 7%, 60%
+                          duration: 800
+          - assertVisible:
+                id: "quiet-hours-from"
+                text: ".*(09:00|9:00.AM).*"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 233-quiet-hours-on

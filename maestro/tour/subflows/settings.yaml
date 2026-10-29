@@ -1,91 +1,195 @@
-# Tour subflow: capture Settings top-to-bottom, the expanded local conduit
-# card (Android), the appearance picker, and the signed-out Account page
-# (13x/14x screenshots).
+# Tour subflow: signed-out Settings (13x screenshots) and the signed-out
+# Account page (140).
 #
-# Known gaps (no stable selectors today, see tour.yaml header): the personal
-# pairing row, rewards rows, and the diagnostic send state are captured only
-# as part of the scrolled settings screenshots, not opened.
+# 2.6 Settings: title, General (Station name, Account, Appearance,
+# Sound effects), Network (Personal Pairing, Rewards), This Device (Home's
+# Station settings component, collapsed), Support (More Info, Send
+# Diagnostic), Legal, version. Sub-pages are pushed (Appearance, Account);
+# the confirm and the Ryve claim modal are ModalStore overlays.
+#
+# Safety: Send Diagnostic is opened and CANCELLED (Send is never tapped: on
+# the real build it uploads this phone's logs), so no step waits for its
+# result toast. Rewards opens the Ryve claim modal (`ryve-claim`, the same
+# modal as the OAT button: Open in Ryve with Ryve installed, Get Ryve ↗
+# without, claim QR behind Reveal QR); only its X (`ryve-claim-close`) is
+# tapped — never Open in Ryve, Get Ryve or Reveal QR.
+#
+# Scrolling: left-margin swipes and the 2.6 helpers only (README: the
+# station sliders take swipes that start on them). Tour-owned swipes run at
+# x = 10%, outside Android's edge-back gesture zone: a 7% swipe was taken as
+# Back on the Pixel and left Settings (job (device-lab run)).
+# 10% can reach card content, so these swipes run only while Settings ›
+# This Device › Station settings is collapsed (no slider mounted).
 appId: ca.psiphon.conduit
 ---
-- runFlow:
-      file: go-to.yaml
-      env:
-          DEST: settings
-# The editable conduit alias sits at the top of Settings.
-- extendedWaitUntil:
-      visible:
-          id: "alias-trigger"
-      timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 3000
-- takeScreenshot: ${TOUR_SKIN}-130-settings-top
-
-# Local conduit settings card (Android only): expand, capture, collapse.
+# Settings root, top.
 - runFlow:
       when:
-          platform: Android
-          visible:
-              id: "settings-local-expand"
+          true: ${output.tourStopped != "1"}
       commands:
+          - runFlow: ../../subflows/p7-open-settings-root.yaml
+          - assertVisible:
+                id: "settings-account"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 130-settings-top
+
+# This Device group (Station settings collapsed, Quiet hours row below).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - repeat:
+                times: 6
+                while:
+                    notVisible:
+                        id: "home-station-settings-toggle"
+                commands:
+                    - swipe:
+                          start: 10%, 55%
+                          end: 10%, 30%
+                          duration: 800
+          - assertVisible:
+                id: "settings-local-station"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 131-settings-this-device
+
+# Appearance page: the pass's appearance is the checked radio.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow: ../../subflows/p7-open-settings-root.yaml
           - tapOn:
-                id: "settings-local-expand"
-          # Save is hidden until a value changes, so it cannot signal that
-          # the card expanded. This label is rendered only inside the card.
-          # The tour uses an English device locale (also for native dialogs).
+                id: "skin-picker"
           - extendedWaitUntil:
                 visible:
-                    text: "Max Public Peers"
-                timeout: 15000
+                    id: "appearance-options"
+                timeout: 30000
+          - assertVisible:
+                id: "appearance-${TOUR_SKIN}"
+                checked: true
           - waitForAnimationToEnd:
                 timeout: 2000
-          - takeScreenshot: ${TOUR_SKIN}-131-settings-local-expanded
-          - tapOn:
-                id: "settings-local-expand"
-          - waitForAnimationToEnd:
-                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 132-settings-appearance
 
-# Appearance (skin) picker: anchored dropdown over the settings list.
-- scrollUntilVisible:
-      element:
-          id: "skin-picker"
-      direction: DOWN
-- tapOn:
-      id: "skin-picker"
-- extendedWaitUntil:
-      visible:
-          id: "skin-picker-dropdown"
-      timeout: 10000
-- assertVisible:
-      id: "skin-${TOUR_SKIN}"
-      checked: true
-- takeScreenshot: ${TOUR_SKIN}-132-settings-skin-picker
-- tapOn:
-      id: "skin-picker-backdrop"
-- waitForAnimationToEnd:
-      timeout: 2000
-
-# Bottom of the settings list (more info, diagnostics, legal, version).
-- scrollUntilVisible:
-      element:
-          id: "settings-more-info"
-      direction: DOWN
-- takeScreenshot: ${TOUR_SKIN}-133-settings-bottom
-
-# Signed-out Account page. The page exposes no signed-out marker testID, so
-# settle on animation end before capturing.
-# Account is above More Info, so scroll back up from the lower settings rows.
-- scrollUntilVisible:
-      element:
-          id: "settings-account"
-      direction: UP
-- tapOn:
-      id: "settings-account"
-- waitForAnimationToEnd:
-      timeout: 4000
-- takeScreenshot: ${TOUR_SKIN}-140-account-signed-out
+# Bottom of Settings (Support, Legal, version).
 - runFlow:
-      file: go-to.yaml
-      env:
-          DEST: home
-- waitForAnimationToEnd:
-      timeout: 2000
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "appearance-back"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "appearance-options"
+                timeout: 10000
+          - runFlow: ../../subflows/swipe-to-end.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-diagnostic"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 133-settings-bottom
+
+# Send Diagnostic confirm (never sent).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "settings-diagnostic"
+          - extendedWaitUntil:
+                visible:
+                    id: "diagnostics-dialog"
+                timeout: 10000
+          - assertVisible:
+                id: "diagnostics-cancel"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 134-settings-diagnostics-confirm
+
+# Rewards row → the Ryve claim modal (QR hidden, nothing opened).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "diagnostics-cancel"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "diagnostics-dialog"
+                timeout: 10000
+          - runFlow: ../../subflows/p7-open-settings-root.yaml
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "settings-rewards"
+                commands:
+                    - swipe:
+                          start: 10%, 55%
+                          end: 10%, 40%
+                          duration: 800
+          - tapOn:
+                id: "settings-rewards"
+          - extendedWaitUntil:
+                visible:
+                    id: "ryve-claim"
+                timeout: 15000
+          - assertNotVisible:
+                id: "ryve-claim-failure"
+          - assertVisible:
+                id: "ryve-claim-qr-reveal"
+          - assertNotVisible:
+                id: "ryve-claim-qr-code"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 135-settings-rewards-ryve-claim
+
+# Signed-out Account page.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "ryve-claim-close"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "ryve-claim"
+                timeout: 10000
+          - assertVisible:
+                id: "nav-ryve"
+          - runFlow: ../../subflows/p7-open-settings-root.yaml
+          - tapOn:
+                id: "settings-account"
+          - extendedWaitUntil:
+                visible:
+                    id: "account-signed-out"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 140-account-signed-out

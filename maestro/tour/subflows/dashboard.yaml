@@ -1,80 +1,135 @@
-# Tour subflow: capture the dashboard across all time windows, plus the
-# station selector and expanded conduit list when available.
+# Tour subflow: one Dashboard station across its time windows and the
+# Connected metric (240–244 This Device running, 420–424 Cloud active).
 #
-# Runs twice per appearance: once signed out (local/empty data) and once with
-# an active hosted entitlement. TOUR_SKIN and SHOT_PREFIX keep all names distinct.
+# 2.6 Dashboard: station selector `dash-station-local|hosted`,
+# DATA SHARED card (`dash-data-card`) with windows Live/48h/7d/30d
+# (`dash-window-5m|48h|7d|30d`; Live keeps the pre-2.6 `5m` ID) and the
+# Connected/Data metric (`dash-metric-connected|data`). The body is the
+# chart, an empty panel, loading or error, whatever the real data is; the
+# tour captures it as it is. Every capture first waits for the first-load
+# skeleton (`dash-skeleton`, ) and the dimmed pending chart
+# (`dash-chart-pending`) to clear. With no stored choice the Dashboard opens
+# on Live; each window is tapped explicitly anyway.
 #
 # Requires (passed by the caller via `env:` - no defaults on purpose, see the
 # subflow-env gotcha in maestro/README.md):
-#   SHOT_PREFIX - screenshot name prefix, e.g. "110-dashboard-signedout".
-#   STATIONS    - "1" to exercise the local/hosted station toggle (only
-#                 meaningful once hosted is active; the toggle is disabled
-#                 signed out), "" to skip it.
+#   STATION     - "local" or "hosted" (the `dash-station-<STATION>` option).
+#   SHOT_PREFIX - two-digit number; screenshots are <SHOT_PREFIX>0 … 4.
+#   SHOT_NAME   - name part, e.g. "dashboard-local".
 appId: ca.psiphon.conduit
 ---
-- runFlow:
-      file: go-to.yaml
-      env:
-          DEST: dashboard
-- extendedWaitUntil:
-      visible:
-          id: "dash-window-5m"
-      timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 3000
-
-# Time windows. Same tap order as the established dashboard coverage.
-- tapOn:
-      id: "dash-window-5m"
-- waitForAnimationToEnd:
-      timeout: 2000
-- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-5m
-- tapOn:
-      id: "dash-window-48h"
-- waitForAnimationToEnd:
-      timeout: 2000
-- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-48h
-- tapOn:
-      id: "dash-window-7d"
-- waitForAnimationToEnd:
-      timeout: 2000
-- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-7d
-- tapOn:
-      id: "dash-window-30d"
-- waitForAnimationToEnd:
-      timeout: 2000
-- takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-window-30d
-
-# Expanded conduit list, only when the expander is present (hosted data).
+# Live window, Data metric.
 - runFlow:
       when:
-          visible:
-              id: "dash-conduits-expand"
-      commands:
-          - tapOn:
-                id: "dash-conduits-expand"
-          - waitForAnimationToEnd:
-                timeout: 2000
-          - takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-conduits-expanded
-
-# Station selector (active pass only). Signed out the hosted station button
-# is rendered but disabled, so tapping it would produce duplicate shots.
-- runFlow:
-      when:
-          true: ${STATIONS == "1"}
+          true: ${output.tourStopped != "1"}
       commands:
           - runFlow:
-                when:
-                    visible:
-                        id: "dash-station-hosted"
-                commands:
-                    - tapOn:
-                          id: "dash-station-hosted"
-                    - waitForAnimationToEnd:
-                          timeout: 3000
-                    - takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-station-hosted
-                    - tapOn:
-                          id: "dash-station-local"
-                    - waitForAnimationToEnd:
-                          timeout: 3000
-                    - takeScreenshot: ${TOUR_SKIN}-${SHOT_PREFIX}-station-local
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: dashboard
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-station-${STATION}"
+                timeout: 60000
+          - tapOn:
+                id: "dash-station-${STATION}"
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-data-card"
+                timeout: 60000
+          # : until the station's first load the Data card is a
+          # skeleton with the window/metric controls disabled.
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-skeleton"
+                timeout: 30000
+          - tapOn:
+                id: "dash-metric-data"
+          - tapOn:
+                id: "dash-window-5m"
+          # A window without data yet keeps the previous chart dimmed.
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-chart-pending"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: ${SHOT_PREFIX}0-${SHOT_NAME}-live
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "dash-window-48h"
+          # A window without data yet keeps the previous chart dimmed.
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-chart-pending"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: ${SHOT_PREFIX}1-${SHOT_NAME}-48h
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "dash-window-7d"
+          # A window without data yet keeps the previous chart dimmed.
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-chart-pending"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: ${SHOT_PREFIX}2-${SHOT_NAME}-7d
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "dash-window-30d"
+          # A window without data yet keeps the previous chart dimmed.
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-chart-pending"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: ${SHOT_PREFIX}3-${SHOT_NAME}-30d
+
+# Connected metric on the Live window.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "dash-window-5m"
+          - tapOn:
+                id: "dash-metric-connected"
+          # A window without data yet keeps the previous chart dimmed.
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-chart-pending"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: ${SHOT_PREFIX}4-${SHOT_NAME}-connected

@@ -1,57 +1,142 @@
-# Tour subflow: Android local conduit running/stopped states and the local
-# conduit modal (2xx screenshots).
+# Tour subflow: This Device off and running on Home, orb focus and Station
+# settings (200, 21x, 220 screenshots).
 #
-# Runs on the same E2E APK as the release pipeline (real local proxy, dev
-# services). The orb only starts the conduit once the Android personal
-# compartment ID has resolved, which the app exposes as `local-pairing-ready`;
-# tapping earlier just shows a "Preparing" hint.
+# 2.6 Home (This Device decision, user 2026-10-28): while off, the This
+# Device card shows “Tap to turn on” (`home-this-device-turn-on`) in place
+# of its count; that text, the off main orb and the header LIVE/OFF switch
+# each start the station (no confirmation); the switch is the only stop
+# control (press and hold; local-stop.yaml). The tour starts it with “Tap to turn on”. Live, tapping the main
+# orb shines (≈500 ms, not captured) and focuses its card: the card expands
+# and Home scrolls to it (`home-card-this-device-body`); no modal. The This
+# Device card starts expanded, so the flow collapses it first.
 #
-# The `local-modal-share` path is not exercised here (personal pairing modal
-# is a documented coverage gap).
+# The global Personal Pairing card (`home-personal-pairing`) appears only
+# with personal peers connected. The mock proxy simulates public (total)
+# peers only and leaves the personal segment at zero
+# (src/inproxy/mockModule.ts), and the real build has no controlled peers,
+# so the card is not reachable on the rig and has no screenshot.
+#
+# Runs on either E2E APK (real proxy on Cloud/release, mock on the
+# device-lab `e2e-mock-smoke` variant). The station was named and its
+# pairing identity acknowledged in personal-pairing.yaml, so it starts at
+# once.
 appId: ca.psiphon.conduit
 ---
+# Station off: the This Device card offers “Tap to turn on”.
 - runFlow:
-      file: go-to.yaml
-      env:
-          DEST: home
-- extendedWaitUntil:
-      visible:
-          id: "orb-primary"
-      timeout: 60000
-- extendedWaitUntil:
-      visible:
-          id: "local-pairing-ready"
-      timeout: 180000
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          # Active Home tab scrolls the feed to the top; the helper
+          # then only confirms the Home card is on screen.
+          - tapOn:
+                id: "nav-home"
+          - runFlow: ../../subflows/scroll-home-to-top.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "home-this-device-turn-on"
+                timeout: 60000
+          - assertNotVisible:
+                id: "conduit-running"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 200-home-this-device-off
 
-# Start the local conduit via the orb.
-- tapOn:
-      id: "orb-primary"
-- extendedWaitUntil:
-      visible:
-          id: "conduit-running"
-      timeout: 180000
-- waitForAnimationToEnd:
-      timeout: 5000
-- takeScreenshot: ${TOUR_SKIN}-210-home-local-running
+# Station LIVE through “Tap to turn on”.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "home-this-device-turn-on"
+          - extendedWaitUntil:
+                visible:
+                    id: "conduit-running"
+                timeout: 180000
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-this-device-turn-on"
+                timeout: 30000
+          # The first observed start of a fresh install shows the one-time
+          # toast “Your station is on. People can now connect through your
+          # phone.”; capture it with the running Home when it shows.
+          - extendedWaitUntil:
+                visible:
+                    text: "Your station is on.*"
+                timeout: 10000
+                optional: true
+                label: "Catch the one-time first-on toast"
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 210-home-local-running
 
-# Second orb tap opens the local conduit modal while running.
-- tapOn:
-      id: "orb-primary"
-- extendedWaitUntil:
-      visible:
-          id: "local-modal-turnoff"
-      timeout: 30000
-- waitForAnimationToEnd:
-      timeout: 2000
-- takeScreenshot: ${TOUR_SKIN}-220-local-conduit-modal
+# This Device card collapsed (header “n / cap”).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          # The card starts expanded; a header tap on a collapsed card would
+          # expand it instead (README “Home station cards start expanded”).
+          - runFlow:
+                when:
+                    visible:
+                        id: "home-card-this-device-body"
+                commands:
+                    - tapOn:
+                          id: "home-card-this-device-toggle"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-card-this-device-body"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 211-home-this-device-collapsed
 
-# Turn the conduit off from the modal; this also dismisses it.
-- tapOn:
-      id: "local-modal-turnoff"
-- extendedWaitUntil:
-      notVisible:
-          id: "conduit-running"
-      timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 5000
-- takeScreenshot: ${TOUR_SKIN}-230-home-local-stopped
+# Live orb tap focuses the This Device card (no stop, no modal).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "orb-primary"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-card-this-device-body"
+                timeout: 10000
+          - assertVisible:
+                id: "conduit-running"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 212-home-orb-focus-this-device
+
+# Station settings expanded (sliders, Speed per peer, Quiet hours row).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow: ../../subflows/p7-open-home-station-settings.yaml
+          - runFlow: ../../subflows/p7-scroll-to-public-peers.yaml
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 220-home-station-settings

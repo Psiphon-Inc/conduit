@@ -1,0 +1,23 @@
+# Tour subflow: wipe all app state and launch a fresh install with
+# notifications NOT yet allowed, so the first launch shows Stay up to
+# date (it is skipped whenever notifications are already allowed).
+#
+# Same launch as maestro/subflows/first-launch-to-tour.yaml (which also taps
+# through the pages, so the tour cannot reuse it for screenshots). On Android
+# `clearState` runs `pm clear`, which also wipes expo-secure-store (Clerk
+# session, local keys). The pass answers Stay up to date with Not now, so
+# notifications stay off for the rest of the pass: the station still runs
+# (an Android foreground service needs no notification permission; its
+# notification is just not shown).
+appId: ca.psiphon.conduit
+---
+- clearState
+- runFlow:
+      when:
+          platform: iOS
+      commands:
+          - clearKeychain
+# No wait after the launch: startup-shots.yaml captures 000 at once.
+- launchApp:
+      permissions:
+          notifications: deny
