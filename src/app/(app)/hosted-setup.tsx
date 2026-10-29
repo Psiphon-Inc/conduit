@@ -47,13 +47,18 @@ import {
     ActionButton,
     HostedPlanSelection,
     HostedSetupBackButton,
+    HostedSetupSettingUp,
     PrimaryActionBlock,
     StatusText,
 } from "@/src/components/HostedSetupSections";
 import { HostedSetupSignInHero } from "@/src/components/HostedSetupSignInHero";
 import { ProxyID } from "@/src/components/ProxyID";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
-import { Button } from "@/src/components/ui/Button";
+import {
+    appStackRouteNames,
+    planTabSwitch,
+} from "@/src/components/nav/navigationPolicy";
+import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
@@ -152,6 +157,24 @@ export default function HostedSetupScreen() {
             return;
         }
         router.replace("/(app)");
+    }
+
+    /**
+     * “Go to Home” switches to the Home tab like the nav does (clearing the
+     * setup flow beneath it, `planTabSwitch`). Purchase, polling and
+     * readiness live in the hosted experience provider, so nothing is
+     * cancelled here.
+     */
+    function goToHomeTab() {
+        signInOwner.current?.abort();
+        for (const step of planTabSwitch(
+            appStackRouteNames(rootNavigationState),
+            "home",
+        )) {
+            if (step.type === "dismissAll") router.dismissAll();
+            else if (step.type === "dismissTo") router.dismissTo("/(app)");
+            else if (step.type === "replace") router.replace("/(app)");
+        }
     }
 
     const canContinue = shouldRouteToHostedActiveExperience(state);
@@ -734,59 +757,18 @@ export default function HostedSetupScreen() {
     }
 
     if (showProvisioningScreen) {
+        // : full-screen task on the Settings backdrop, no nav. Go to
+        // Home only navigates; setup carries on and the global readiness
+        // owner toasts on Home when the station is on.
         return (
-            <SafeAreaView includeBottomInset={false}>
-                {hostedSetupBackButton}
-                <View
-                    style={[
-                        ss.flex,
-                        ss.column,
-                        ss.alignCenter,
-                        ss.justifyCenter,
-                        centeredContentStyle,
-                        { padding: 24, gap: 16 },
-                    ]}
-                >
-                    <View
-                        style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 10,
-                        }}
-                    >
-                        <ActivityIndicator size="small" color={skin.accent} />
-                        <Text
-                            style={[
-                                ss.largeFont,
-                                ss.blackText,
-                                { flexShrink: 1, textAlign: "center" },
-                            ]}
-                        >
-                            {t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
-                        </Text>
+            <View style={{ flex: 1 }}>
+                <SettingsBackdrop />
+                <SafeAreaView>
+                    <View style={[ss.flex, centeredContentStyle]}>
+                        <HostedSetupSettingUp onGoHome={goToHomeTab} />
                     </View>
-                    <Text
-                        style={[
-                            ss.bodyFont,
-                            {
-                                color: skin.home.secondaryText,
-                                textAlign: "center",
-                                marginTop: 8,
-                            },
-                        ]}
-                    >
-                        {t("PROVISIONING_LEAVE_HINT_I18N.string")}
-                    </Text>
-                    <View style={{ marginTop: 4 }}>
-                        <Button
-                            label={t("CLOSE_I18N.string")}
-                            onPress={() => router.replace("/(app)")}
-                            variant="secondary"
-                        />
-                    </View>
-                </View>
-            </SafeAreaView>
+                </SafeAreaView>
+            </View>
         );
     }
 

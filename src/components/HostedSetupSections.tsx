@@ -21,6 +21,8 @@ import * as Linking from "expo-linking";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
+    Animated,
+    Easing,
     Platform,
     Pressable,
     Text,
@@ -29,6 +31,7 @@ import {
     type TextStyle,
     View,
 } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 
 import {
     useAppAppearance,
@@ -42,6 +45,7 @@ import {
     PRIVACY_POLICY_URL,
     TERMS_OF_USE_URL,
 } from "@/src/constants";
+import { useReducedMotionPreference } from "@/src/hooks";
 import type { HostedAuthReadiness } from "@/src/hosted/auth/types";
 import { HostedOnboardingPrimaryAction } from "@/src/hosted/experience/onboarding";
 import {
@@ -211,6 +215,143 @@ export function HostedPlanOptionButton({
                 </Text>
             </View>
         </Pressable>
+    );
+}
+
+/**
+ * Cloud station setting-up step (; Figma `1507:8979`, component
+ * `1507:8957`): an empty 44px close row, the title, the body on a glass card
+ * (white ≈40% light, opaque panel dark, radius 24) and a 56px spinner centred
+ * in the remaining space, with Go to Home as the only action. Leaving never
+ * cancels setup: readiness is observed globally and Home's toast says when
+ * the station is on (`CloudStationReadyToast`).
+ */
+export function HostedSetupSettingUp({
+    onGoHome,
+}: {
+    readonly onGoHome: () => void;
+}) {
+    const { skin } = useAppAppearance();
+    const { t } = useTranslation();
+    return (
+        <View
+            testID="hosted-setup-setting-up"
+            style={{ flex: 1, gap: 8, paddingHorizontal: 16, paddingTop: 8 }}
+        >
+            <View style={{ height: 44 }} />
+            <Text
+                accessibilityRole="header"
+                style={{
+                    fontFamily: "JuraRegular",
+                    fontSize: 28,
+                    lineHeight: 36,
+                    color: skin.home.text,
+                }}
+            >
+                {t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
+            </Text>
+            <View
+                testID="hosted-setup-setting-up-card"
+                style={{
+                    backgroundColor: skin.panelSurface,
+                    borderColor: skin.home.cardBorder,
+                    borderWidth: 0.5,
+                    borderRadius: 24,
+                    padding: 16,
+                    ...(Platform.OS === "web"
+                        ? { backdropFilter: "blur(14px)" }
+                        : null),
+                }}
+            >
+                <Text
+                    style={{
+                        fontFamily: "JuraMedium",
+                        fontSize: 16,
+                        lineHeight: 24,
+                        color: skin.home.text,
+                    }}
+                >
+                    {t("PROVISIONING_LEAVE_HINT_I18N.string")}
+                </Text>
+            </View>
+            <View
+                style={{
+                    flex: 1,
+                    minHeight: 72,
+                    alignItems: "center",
+                    justifyContent: "center",
+                }}
+            >
+                <CloudSetupSpinner />
+            </View>
+            <View style={{ paddingBottom: 16 }}>
+                <Button
+                    testID="hosted-setup-go-home"
+                    label={t("HOSTED_SETUP_GO_TO_HOME_I18N.string")}
+                    onPress={onGoHome}
+                />
+            </View>
+        </View>
+    );
+}
+
+/** Figma spinner `1507:8976`: 56px ring, one turn per second, decorative. */
+export const CLOUD_SETUP_SPINNER_TURN_MS = 1000;
+
+/**
+ * Indeterminate 56px spinner: a quarter-plus arc on a full track (geometry
+ * from the Figma asset), skin capacity paint so it flips with the skin.
+ * Reduce Motion holds it still (the title already says setup is running).
+ */
+export function CloudSetupSpinner() {
+    const { skin } = useAppAppearance();
+    const reducedMotion = useReducedMotionPreference();
+    const turn = React.useRef(new Animated.Value(0)).current;
+    React.useEffect(() => {
+        if (reducedMotion) {
+            turn.setValue(0);
+            return;
+        }
+        const loop = Animated.loop(
+            Animated.timing(turn, {
+                toValue: 1,
+                duration: CLOUD_SETUP_SPINNER_TURN_MS,
+                easing: Easing.linear,
+                useNativeDriver: Platform.OS !== "web",
+            }),
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [reducedMotion, turn]);
+    const rotate = turn.interpolate({
+        inputRange: [0, 1],
+        outputRange: ["0deg", "360deg"],
+    });
+    return (
+        <Animated.View
+            testID="hosted-setup-spinner"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            style={{ width: 56, height: 56, transform: [{ rotate }] }}
+        >
+            <Svg width={56} height={56} viewBox="0 0 56 56">
+                <Circle
+                    cx={28}
+                    cy={28}
+                    r={25.5}
+                    stroke={skin.home.capacityTrack}
+                    strokeWidth={5}
+                    fill="none"
+                />
+                <Path
+                    d="M28 2.5C32.0242 2.5 35.9912 3.4524 39.5768 5.27933C43.1623 7.10627 46.2646 9.75586 48.6299 13.0115C50.9953 16.2671 52.5565 20.0363 53.1861 24.0109C53.8156 27.9855 53.4955 32.0527 52.2519 35.8799"
+                    stroke={skin.home.capacityFill}
+                    strokeWidth={5}
+                    strokeLinecap="round"
+                    fill="none"
+                />
+            </Svg>
+        </Animated.View>
     );
 }
 

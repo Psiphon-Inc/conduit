@@ -789,10 +789,13 @@
         "string": "‮Ↄouuǝɔʇıuƃ‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Hosʇǝp‬ ‮Ↄoupnıʇ‬..."
     },
     "SETTING_UP_INFRASTRUCTURE_I18N": {
-        "string": "‮Sǝʇʇıuƃ‬ ‮nd‬ ‮ʎonɹ‬ ‮ıuɟɹɐsʇɹnɔʇnɹǝ‬..."
+        "string": "‮Sǝʇʇıuƃ‬ ‮nd‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬…"
     },
     "PROVISIONING_LEAVE_HINT_I18N": {
-        "string": "‮ʎon‬ ‮ɯɐʎ‬ ‮ʅǝɐʌǝ‬ ‮ʇɥıs‬ ‮dɐƃǝ‬ ‮ʍɥıʅǝ‬ ‮ʇɥǝ‬ ‮ɥosʇ‬ ‮ıs‬ ‮dɹoʌısıouǝp‬."
+        "string": "‮⊥ɥıs‬ ‮ɔɐu‬ ‮ʇɐʞǝ‬ ‮ɐ‬ ‮ɟǝʍ‬ ‮ɯıunʇǝs‬. ‮ʎon‬ ‮ɔɐu‬ ‮ɔʅosǝ‬ ‮ʇɥıs‬ ‮sɔɹǝǝu‬. ‮Ｍǝ‬'‮ʅʅ‬ ‮ʅǝʇ‬ ‮ʎon‬ ‮ʞuoʍ‬ ‮ou‬ ‮Hoɯǝ‬ ‮ʍɥǝu‬ ‮ıʇ‬'‮s‬ ‮ɹǝɐpʎ‬."
+    },
+    "HOSTED_SETUP_GO_TO_HOME_I18N": {
+        "string": "‮פo‬ ‮ʇo‬ ‮Hoɯǝ‬"
     },
     "OPENING_YOUR_DASHBOARD_I18N": {
         "string": "‮Odǝuıuƃ‬ ‮ʎonɹ‬ ‮pɐsɥqoɐɹp‬..."

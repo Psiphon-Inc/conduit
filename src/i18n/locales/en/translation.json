@@ -984,12 +984,16 @@
         "developer_comment": "Loading message shown while the initial hosted session and conduits snapshot are being loaded."
     },
     "SETTING_UP_INFRASTRUCTURE_I18N": {
-        "string": "Setting up your infrastructure...",
-        "developer_comment": "Loading message while hosted infrastructure is being provisioned."
+        "string": "Setting up your Cloud station…",
+        "developer_comment": "Title of the screen (and Home card) shown while the Conduit Cloud station the person just bought is being created. Conduit Cloud is the product name; a Cloud station is the person's station running in it."
     },
     "PROVISIONING_LEAVE_HINT_I18N": {
-        "string": "You may leave this page while the host is provisioned.",
-        "developer_comment": "Helper text on the provisioning screen indicating the user does not need to wait."
+        "string": "This can take a few minutes. You can close this screen. We'll let you know on Home when it's ready.",
+        "developer_comment": "Body of the Cloud station setting-up screen: setup takes a few minutes, leaving the screen is safe, and Home shows when the station is ready."
+    },
+    "HOSTED_SETUP_GO_TO_HOME_I18N": {
+        "string": "Go to Home",
+        "developer_comment": "Only button on the Cloud station setting-up screen. Switches to the Home tab; setup carries on in the background, so leaving does not cancel anything."
     },
     "OPENING_YOUR_DASHBOARD_I18N": {
         "string": "Opening your dashboard...",

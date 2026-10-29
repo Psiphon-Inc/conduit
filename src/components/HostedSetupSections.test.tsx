@@ -2,16 +2,18 @@ import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
-import { StyleSheet, Text } from "react-native";
+import { AccessibilityInfo, Animated, StyleSheet, Text } from "react-native";
 import { act, create } from "react-test-renderer";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { apcaLc, over, parseColor } from "@/src/appearance/apcaContrast";
 import { APP_SKINS } from "@/src/appearance/appSkins";
 import {
+    CLOUD_SETUP_SPINNER_TURN_MS,
     HostedPlanOptionButton,
     HostedPlanSelection,
     HostedSetupBackButton,
+    HostedSetupSettingUp,
     PrimaryActionBlock,
 } from "@/src/components/HostedSetupSections";
 import {
@@ -325,4 +327,94 @@ it("plan list is a radiogroup of plan radios with one checked", async () => {
         radios.map((radio) => radio.props.accessibilityState.checked),
     ).toEqual([false, true]);
     await act(async () => root.unmount());
+});
+
+describe("Cloud station setting-up step", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    async function renderSettingUp(reducedMotion: boolean) {
+        jest.spyOn(
+            AccessibilityInfo,
+            "isReduceMotionEnabled",
+        ).mockResolvedValue(reducedMotion);
+        const loop = jest.spyOn(Animated, "loop");
+        const i18n = createInstance();
+        await i18n.init({
+            lng: "en",
+            resources: { en: { translation: translationEN } },
+        });
+        const goHome = jest.fn();
+        let root!: ReturnType<typeof create>;
+        await act(async () => {
+            root = create(
+                <I18nextProvider i18n={i18n}>
+                    <HostedSetupSettingUp onGoHome={goHome} />
+                </I18nextProvider>,
+            );
+        });
+        return { root, goHome, loop };
+    }
+
+    it("shows the exact copy with Go to Home as the only action", async () => {
+        const { root, goHome } = await renderSettingUp(false);
+        const texts = root.root
+            .findAllByType(Text)
+            .map((text) => text.props.children);
+        expect(texts).toEqual([
+            "Setting up your Cloud station…",
+            "This can take a few minutes. You can close this screen. We'll let you know on Home when it's ready.",
+            "Go to Home",
+        ]);
+        const title = root.root.findAllByType(Text)[0];
+        expect(title.props.accessibilityRole).toBe("header");
+        const buttons = root.root.findAll(
+            (node) =>
+                node.props.accessibilityRole === "button" &&
+                typeof node.props.onPress === "function" &&
+                typeof node.type !== "string",
+        );
+        expect(buttons.map((button) => button.props.testID)).toEqual([
+            "hosted-setup-go-home",
+        ]);
+        await act(async () => buttons[0].props.onPress());
+        expect(goHome).toHaveBeenCalledTimes(1);
+        await act(async () => root.unmount());
+    });
+
+    it("turns the spinner once per second, and holds it still under Reduce Motion", async () => {
+        const controls: { start: jest.Mock; stop: jest.Mock }[] = [];
+        const fakeLoop = () => {
+            const control = {
+                start: jest.fn(),
+                stop: jest.fn(),
+                reset: jest.fn(),
+            };
+            controls.push(control);
+            return control;
+        };
+        const timing = jest.spyOn(Animated, "timing");
+        const moving = await renderSettingUp(false);
+        expect(CLOUD_SETUP_SPINNER_TURN_MS).toBe(1000);
+        expect(timing.mock.calls[0][1]).toMatchObject({
+            toValue: 1,
+            duration: 1000,
+        });
+        expect(moving.loop).toHaveBeenCalledTimes(1);
+        expect(
+            moving.root.root.findByProps({ testID: "hosted-setup-spinner" })
+                .props.accessible,
+        ).toBe(false);
+        await act(async () => moving.root.unmount());
+        jest.restoreAllMocks();
+
+        jest.spyOn(Animated, "loop").mockImplementation(
+            fakeLoop as unknown as typeof Animated.loop,
+        );
+        const still = await renderSettingUp(true);
+        // The first frame runs before the preference resolves; once it says
+        // Reduce Motion the loop stops and no new one starts.
+        expect(controls).toHaveLength(1);
+        for (const control of controls) expect(control.stop).toHaveBeenCalled();
+        await act(async () => still.root.unmount());
+    });
 });
