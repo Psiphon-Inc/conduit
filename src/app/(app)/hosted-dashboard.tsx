@@ -21,7 +21,7 @@ import { useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useConduitKeyPair } from "@/src/auth/hooks";
@@ -41,6 +41,7 @@ import {
     type DashboardConduitRow,
     buildCloudConduitRows,
     buildThisDeviceConduitRows,
+    skeletonConduitRowCount,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
     type DashboardStationSeries,
@@ -56,6 +57,7 @@ import {
 } from "@/src/hosted/dashboard/dashboardViewState";
 import { useHostedDashboardStatsQueries } from "@/src/hosted/dashboard/hooks";
 import { useDashboardClock } from "@/src/hosted/dashboard/useDashboardClock";
+import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
 import { useDashboardPreferences } from "@/src/hosted/dashboard/useDashboardPreferences";
 import {
     useHostedExperienceInitialSessionResolved,
@@ -321,6 +323,23 @@ export default function HostedDashboardScreen() {
               })
             : buildCloudConduitRows({ conduits, liveByProxyId });
 
+    // : skeleton only while the selected station has nothing to show
+    // (no cache); a cached station shows at once and refreshes silently.
+    // The skeleton is bounded by `DASHBOARD_SKELETON_TIMEOUT_MS` (the hosted
+    // client has no request timeout), then error + Retry.
+    const refetchSession = statsSessionQuery.refetch;
+    const onRetry = React.useCallback(() => {
+        void refetchSession();
+        void refetchRecent();
+    }, [refetchRecent, refetchSession]);
+    const load = useDashboardLoad({
+        station,
+        window,
+        view,
+        fetching: cloudSelected && recentFetching,
+        onRetry,
+    });
+
     return (
         <View style={{ flex: 1 }}>
             <LinearGradient
@@ -337,6 +356,9 @@ export default function HostedDashboardScreen() {
                 locations={[0.08, 0.19, 0.33, 0.78]}
             />
             <SafeAreaView includeBottomInset={false}>
+                {/* Until the stored station/window/metric are read
+                (AsyncStorage, a few ms) the selectors' values are unknown,
+                so nothing is drawn; the skeleton follows immediately. */}
                 {preferences ? (
                     <ScrollView
                         ref={scrollViewRef}
@@ -353,8 +375,14 @@ export default function HostedDashboardScreen() {
                             station={station}
                             window={window}
                             metric={metric}
-                            view={view}
+                            view={load.view}
+                            load={load.state}
+                            previousChart={load.previousChart}
                             conduits={conduitRows}
+                            skeletonConduitRows={skeletonConduitRowCount({
+                                station,
+                                cloudConduitIds: conduitProxyIds,
+                            })}
                             nowMs={nowMs}
                             calendar={calendar}
                             locale={i18n.language}
@@ -368,23 +396,10 @@ export default function HostedDashboardScreen() {
                                 router.push("/(app)/hosted-setup")
                             }
                             onSignIn={() => router.push("/(app)/hosted-setup")}
-                            onRetry={() => {
-                                void statsSessionQuery.refetch();
-                                void refetchRecent();
-                            }}
+                            onRetry={load.retry}
                         />
                     </ScrollView>
-                ) : (
-                    <View
-                        style={{
-                            flex: 1,
-                            alignItems: "center",
-                            justifyContent: "center",
-                        }}
-                    >
-                        <ActivityIndicator color={skin.home.text} />
-                    </View>
-                )}
+                ) : null}
             </SafeAreaView>
         </View>
     );

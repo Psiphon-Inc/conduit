@@ -17,20 +17,21 @@
  *
  */
 import React from "react";
-import { useTranslation } from "react-i18next";
-import {
-    ActivityIndicator,
-    Pressable,
-    Text,
-    View,
-    type ViewStyle,
-} from "react-native";
+import { Pressable, Text, View, type ViewStyle } from "react-native";
 import { Circle, Defs, RadialGradient, Stop, Svg } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Identicon } from "@/src/components/Identicon";
+import {
+    DASHBOARD_CHART_PANEL_RADIUS,
+    DASHBOARD_CONDUITS_CARD,
+    DASHBOARD_CONDUIT_BADGE_SIZE,
+    DASHBOARD_CONDUIT_ROW,
+    DASHBOARD_CONDUIT_TEXT_COLUMN,
+    DASHBOARD_LEGEND_TEXT,
+} from "@/src/components/dashboard/dashboardLayout";
+import { SKELETON_HIDDEN_PROPS } from "@/src/components/ui/Skeleton";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
-import { useReducedMotionPreference } from "@/src/hooks";
 
 /** Glass card (Figma “Glass card · data shared”): radius 24, 0.5 white rim. */
 export function DashboardGlassCard({
@@ -165,7 +166,7 @@ export function DashboardEmptyPanel({
             testID={testID}
             style={{
                 backgroundColor: skin.chart.emptySurface,
-                borderRadius: 14,
+                borderRadius: DASHBOARD_CHART_PANEL_RADIUS,
                 padding: 16,
                 gap: 6,
                 alignItems: "center",
@@ -183,41 +184,6 @@ export function DashboardEmptyPanel({
                 {message}
             </Text>
             {action}
-        </View>
-    );
-}
-
-/** Chart-sized loading placeholder; announces progress, keeps layout. */
-export function DashboardLoadingPanel() {
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-    const reducedMotion = useReducedMotionPreference();
-    return (
-        <View
-            testID="dash-loading"
-            accessibilityRole="progressbar"
-            accessibilityLabel={t("DASHBOARD_LOADING_I18N.string")}
-            style={{
-                height: 160,
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-            }}
-        >
-            <ActivityIndicator
-                accessible={false}
-                animating={!reducedMotion}
-                color={skin.home.text}
-            />
-            <Text
-                style={{
-                    fontFamily: "JuraMedium",
-                    fontSize: 14,
-                    color: skin.home.text,
-                }}
-            >
-                {t("DASHBOARD_LOADING_I18N.string")}
-            </Text>
         </View>
     );
 }
@@ -273,9 +239,9 @@ export function DashboardConduitBadge({
             testID={conduitId ? `${rowTestID}-identicon` : `${rowTestID}-orb`}
             accessible={false}
             style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
+                width: DASHBOARD_CONDUIT_BADGE_SIZE,
+                height: DASHBOARD_CONDUIT_BADGE_SIZE,
+                borderRadius: DASHBOARD_CONDUIT_BADGE_SIZE / 2,
                 overflow: "hidden",
             }}
         >
@@ -314,16 +280,82 @@ export function DashboardLegendItem({
                     backgroundColor: color,
                 }}
             />
-            <Text
-                style={{
-                    fontFamily: "JuraMedium",
-                    fontSize: 12,
-                    lineHeight: 16,
-                    color: skin.home.text,
-                }}
-            >
+            <Text style={[DASHBOARD_LEGEND_TEXT, { color: skin.home.text }]}>
                 {label}
             </Text>
+        </View>
+    );
+}
+
+/**
+ * YOUR CONDUITS card: rows separated by 1pt dividers. Shared by the real
+ * rows and the loading skeleton so both have the same card geometry.
+ */
+export function DashboardConduitsCard({
+    children,
+}: {
+    readonly children: React.ReactNode;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <DashboardGlassCard style={DASHBOARD_CONDUITS_CARD}>
+            {React.Children.toArray(children).map((child, index) => (
+                // The row's own key (the Conduit ID) keeps row identity.
+                <View key={React.isValidElement(child) ? child.key : index}>
+                    {index > 0 ? (
+                        <View
+                            style={{
+                                height: 1,
+                                backgroundColor: skin.home.divider,
+                            }}
+                        />
+                    ) : null}
+                    {child}
+                </View>
+            ))}
+        </DashboardGlassCard>
+    );
+}
+
+/**
+ * One YOUR CONDUITS row's layout: badge, text column (kind, ID, optional
+ * scope split) and trailing count. Used by the real row and the skeleton
+ * row (`hidden`: not accessible, not focusable), so their heights match.
+ */
+export function DashboardConduitRowLayout({
+    testID,
+    accessibilityLabel,
+    hidden = false,
+    badge,
+    kind,
+    id,
+    scopes,
+    trailing,
+}: {
+    readonly testID: string;
+    readonly accessibilityLabel?: string;
+    readonly hidden?: boolean;
+    readonly badge: React.ReactNode;
+    readonly kind: React.ReactNode;
+    readonly id: React.ReactNode;
+    readonly scopes: React.ReactNode;
+    readonly trailing: React.ReactNode;
+}) {
+    return (
+        <View
+            testID={testID}
+            {...(hidden
+                ? SKELETON_HIDDEN_PROPS
+                : { accessible: true, accessibilityLabel })}
+            style={DASHBOARD_CONDUIT_ROW}
+        >
+            {badge}
+            <View style={DASHBOARD_CONDUIT_TEXT_COLUMN}>
+                {kind}
+                {id}
+                {scopes}
+            </View>
+            {trailing}
         </View>
     );
 }

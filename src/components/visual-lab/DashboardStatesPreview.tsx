@@ -30,6 +30,7 @@ import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import {
     DASHBOARD_HOUR_MS,
+    DASHBOARD_WINDOWS,
     type DashboardMetric,
     type DashboardWindow,
     buildDashboardBuckets,
@@ -41,7 +42,9 @@ import {
     buildCloudConduitRows,
     buildThisDeviceConduitRows,
     liveDataByProxyId,
+    skeletonConduitRowCount,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
+import { DASHBOARD_SKELETON_TIMEOUT_MS } from "@/src/hosted/dashboard/dashboardLoadState";
 import {
     type DashboardStationSeries,
     hostedStationSeries,
@@ -61,6 +64,7 @@ import {
     toDashboardLiveData,
     toDashboardRecentData,
 } from "@/src/hosted/dashboard/transforms";
+import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 /** Lab route id: `/orb-lab?scenario=dashboard-states`. */
@@ -80,6 +84,13 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * known, the second Cloud conduit unnamed and without a live response),
  * `dashNow=YYYY-MM-DDTHH` (local wall clock), `dashTz=<IANA zone>`,
  * `dashLocale=<BCP 47>`.
+ *
+ * Loading: `dashDevice=loading` / `dashCloud=loading` show the
+ * skeleton until the verifier calls `window.__dashboardLabResolve()`, which
+ * turns them into the `live` fixture (skeleton → content). With
+ * `dashWindowLoad=manual`, every Cloud window switch stays loading until
+ * resolved (the dimmed previous-window chart). `dashSkeletonTimeout=<ms>`
+ * shortens the 10 s skeleton timeout.
  *
  * `dashDevice=off-history` is a NON-PRODUCT fixture: the inproxy context
  * zeroes activity segments whenever the station is not RUNNING, so the app
@@ -114,6 +125,8 @@ interface LabParams {
     readonly now: string;
     readonly timeZone: string;
     readonly locale: string | null;
+    readonly manualWindowLoad: boolean;
+    readonly skeletonTimeoutMs: number;
 }
 
 function readParams(): LabParams {
@@ -133,6 +146,10 @@ function readParams(): LabParams {
         now: search.get("dashNow") ?? "2026-10-26T09",
         timeZone: search.get("dashTz") ?? "America/Toronto",
         locale: search.get("dashLocale"),
+        manualWindowLoad: search.get("dashWindowLoad") === "manual",
+        skeletonTimeoutMs:
+            Number(search.get("dashSkeletonTimeout")) ||
+            DASHBOARD_SKELETON_TIMEOUT_MS,
     };
 }
 
@@ -360,6 +377,34 @@ export function DashboardStatesPreview() {
     const [window, setWindow] = React.useState(params.window);
     const [metric, setMetric] = React.useState(params.metric);
     const [lastAction, setLastAction] = React.useState("none");
+    // loading fixtures: resolved by `window.__dashboardLabResolve()`.
+    const [deviceLoaded, setDeviceLoaded] = React.useState(
+        params.device !== "loading",
+    );
+    const [cloudLoadedWindows, setCloudLoadedWindows] = React.useState<
+        readonly DashboardWindow[]
+    >(() =>
+        params.cloud === "loading"
+            ? []
+            : params.manualWindowLoad
+              ? [params.window]
+              : DASHBOARD_WINDOWS,
+    );
+    const windowRef = React.useRef(window);
+    windowRef.current = window;
+    React.useEffect(() => {
+        const host = globalThis as { __dashboardLabResolve?: () => void };
+        host.__dashboardLabResolve = () => {
+            setDeviceLoaded(true);
+            setCloudLoadedWindows((loaded) => [...loaded, windowRef.current]);
+        };
+        return () => {
+            delete host.__dashboardLabResolve;
+        };
+    }, []);
+    const deviceMode = params.device === "loading" ? "live" : params.device;
+    const cloudMode = params.cloud === "loading" ? "live" : params.cloud;
+    const cloudLoading = !cloudLoadedWindows.includes(window);
     const calendar = React.useMemo(
         () => createLocalCalendar(params.timeZone),
         [params.timeZone],
@@ -394,47 +439,46 @@ export function DashboardStatesPreview() {
         [buckets, calendar, nowMs, window],
     );
     const deviceSeries = React.useMemo(
-        () => labLocalSeries(params.device, window, nowMs, deviceBuckets),
-        [deviceBuckets, nowMs, params.device, window],
+        () => labLocalSeries(deviceMode, window, nowMs, deviceBuckets),
+        [deviceBuckets, deviceMode, nowMs, window],
     );
     const cloudSeries = React.useMemo(
-        () => labCloudSeries(params.cloud, window, nowMs, cloudBuckets),
-        [cloudBuckets, nowMs, params.cloud, window],
+        () => labCloudSeries(cloudMode, window, nowMs, cloudBuckets),
+        [cloudBuckets, cloudMode, nowMs, window],
     );
 
     const deviceRunning = ["live", "partial", "gaps", "no-data"].includes(
-        params.device,
+        deviceMode,
     );
     const cloud: CloudInput =
-        params.cloud === "none"
+        cloudMode === "none"
             ? { kind: "none" }
-            : params.cloud === "signed-out"
+            : cloudMode === "signed-out"
               ? { kind: "signed-out" }
               : {
                     kind: "owned",
                     running: true,
-                    stats:
-                        params.cloud === "loading"
-                            ? { kind: "loading" }
-                            : params.cloud === "error"
-                              ? {
-                                    kind: "error",
-                                    series: null,
-                                    generatedAtMs: null,
-                                }
-                              : {
-                                    kind: "ready",
-                                    series: cloudSeries,
-                                    generatedAtMs:
-                                        params.cloud === "stale"
-                                            ? nowMs - 2 * DASHBOARD_HOUR_MS
-                                            : nowMs,
-                                    receivedAtMs:
-                                        params.cloud === "stale"
-                                            ? nowMs - 2 * DASHBOARD_HOUR_MS
-                                            : nowMs,
-                                    fetching: false,
-                                },
+                    stats: cloudLoading
+                        ? { kind: "loading" }
+                        : cloudMode === "error"
+                          ? {
+                                kind: "error",
+                                series: null,
+                                generatedAtMs: null,
+                            }
+                          : {
+                                kind: "ready",
+                                series: cloudSeries,
+                                generatedAtMs:
+                                    params.cloud === "stale"
+                                        ? nowMs - 2 * DASHBOARD_HOUR_MS
+                                        : nowMs,
+                                receivedAtMs:
+                                    params.cloud === "stale"
+                                        ? nowMs - 2 * DASHBOARD_HOUR_MS
+                                        : nowMs,
+                                fetching: false,
+                            },
                 };
     const view =
         station === "this-device"
@@ -443,12 +487,11 @@ export function DashboardStatesPreview() {
                       ? { kind: "unsupported" }
                       : {
                             kind: "supported",
-                            status:
-                                params.device === "loading"
-                                    ? "UNKNOWN"
-                                    : deviceRunning
-                                      ? "RUNNING"
-                                      : "STOPPED",
+                            status: !deviceLoaded
+                                ? "UNKNOWN"
+                                : deviceRunning
+                                  ? "RUNNING"
+                                  : "STOPPED",
                             series: deviceSeries,
                             updatedAtMs: deviceRunning ? nowMs : null,
                         },
@@ -479,6 +522,15 @@ export function DashboardStatesPreview() {
                   }),
         [deviceRunning, nowMs, params.rows, station],
     );
+    const onRetry = React.useCallback(() => setLastAction("retry"), []);
+    const load = useDashboardLoad({
+        station,
+        window,
+        view,
+        fetching: false,
+        onRetry,
+        timeoutMs: params.skeletonTimeoutMs,
+    });
 
     return (
         <View testID="dashboard-lab" style={{ flex: 1, minHeight: "100%" }}>
@@ -508,8 +560,16 @@ export function DashboardStatesPreview() {
                     station={station}
                     window={window}
                     metric={metric}
-                    view={view}
+                    view={load.view}
+                    load={load.state}
+                    previousChart={load.previousChart}
                     conduits={conduits}
+                    skeletonConduitRows={skeletonConduitRowCount({
+                        station,
+                        cloudConduitIds: labCloudConduits().map(
+                            (conduit) => conduit.proxy_id,
+                        ),
+                    })}
                     nowMs={nowMs}
                     calendar={calendar}
                     locale={params.locale ?? i18n.language}
@@ -519,7 +579,7 @@ export function DashboardStatesPreview() {
                     onGoHome={() => setLastAction("go-home")}
                     onSetUpCloud={() => setLastAction("set-up-cloud")}
                     onSignIn={() => setLastAction("sign-in")}
-                    onRetry={() => setLastAction("retry")}
+                    onRetry={load.retry}
                 />
             </ScrollView>
             <View

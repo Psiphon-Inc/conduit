@@ -26,13 +26,40 @@ import { DashboardCrossfade } from "@/src/components/dashboard/DashboardCrossfad
 import {
     DashboardActionButton,
     DashboardConduitBadge,
+    DashboardConduitRowLayout,
+    DashboardConduitsCard,
     DashboardEmptyPanel,
     DashboardGlassCard,
     DashboardLegendItem,
-    DashboardLoadingPanel,
     DashboardSectionHeading,
 } from "@/src/components/dashboard/DashboardParts";
+import {
+    DashboardChartSkeleton,
+    DashboardLegendSkeleton,
+    DashboardStatusSkeleton,
+    DashboardTotalSkeleton,
+    DashboardYourConduitsSkeleton,
+} from "@/src/components/dashboard/DashboardSkeleton";
+import {
+    DASHBOARD_CONDUIT_COUNT_ROW,
+    DASHBOARD_CONDUIT_COUNT_SUFFIX_TEXT,
+    DASHBOARD_CONDUIT_COUNT_TEXT,
+    DASHBOARD_CONDUIT_ID_TEXT,
+    DASHBOARD_CONDUIT_KIND_TEXT,
+    DASHBOARD_CONDUIT_SCOPES_LINES,
+    DASHBOARD_CONDUIT_SCOPES_TEXT,
+    DASHBOARD_LEGEND_ROW,
+    DASHBOARD_PENDING_CHART_OPACITY,
+    DASHBOARD_STATUS_TEXT,
+    DASHBOARD_TOTAL_ROW,
+    DASHBOARD_TOTAL_SUFFIX_TEXT,
+    DASHBOARD_TOTAL_VALUE_TEXT,
+} from "@/src/components/dashboard/dashboardLayout";
 import { SegmentedControl } from "@/src/components/ui/SegmentedControl";
+import {
+    SKELETON_HIDDEN_PROPS,
+    SkeletonPulse,
+} from "@/src/components/ui/Skeleton";
 import {
     DASHBOARD_WINDOWS,
     type DashboardMetric,
@@ -43,6 +70,11 @@ import {
     seriesStats,
 } from "@/src/hosted/dashboard/dashboardChart";
 import type { DashboardConduitRow } from "@/src/hosted/dashboard/dashboardConduitRows";
+import {
+    type DashboardLoadState,
+    type DashboardRetainedChart,
+    dashboardControlsDisabled,
+} from "@/src/hosted/dashboard/dashboardLoadState";
 import {
     type DashboardEmptyKind,
     type DashboardStation,
@@ -55,8 +87,15 @@ export interface DashboardContentProps {
     readonly station: DashboardStation;
     readonly window: DashboardWindow;
     readonly metric: DashboardMetric;
+    /** The view to render (`useDashboardLoad`'s, after the timeout rule). */
     readonly view: DashboardViewState;
+    /** load state: the page renders from it (skeleton, dim, …). */
+    readonly load: DashboardLoadState;
+    /** The station's previous-window chart, dimmed while this window loads. */
+    readonly previousChart: DashboardRetainedChart | null;
     readonly conduits: readonly DashboardConduitRow[];
+    /** YOUR CONDUITS placeholder rows while loading (`skeletonConduitRowCount`). */
+    readonly skeletonConduitRows: number;
     readonly nowMs: number;
     readonly calendar: LocalCalendar;
     readonly locale: string;
@@ -103,66 +142,85 @@ export function formatDashboardTime(ms: number, locale: string): string {
 export function DashboardContent(props: DashboardContentProps) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
-    const { view } = props;
+    const { view, load } = props;
+    const skeleton = load.kind === "loading";
+    const showConduits =
+        skeleton || (view.showConduits && props.conduits.length > 0);
     return (
-        <View
-            testID="dashboard-content"
-            style={{ paddingHorizontal: 16, gap: 16 }}
-        >
+        <SkeletonPulse active={skeleton}>
             <View
-                style={{ height: 56, justifyContent: "center" }}
-                testID="dash-header"
+                testID="dashboard-content"
+                style={{ paddingHorizontal: 16, gap: 16 }}
             >
-                <Text
-                    accessibilityRole="header"
-                    style={{
-                        fontFamily: "JuraRegular",
-                        fontSize: 28,
-                        lineHeight: 36,
-                        color: skin.home.text,
-                    }}
+                <View
+                    style={{ height: 56, justifyContent: "center" }}
+                    testID="dash-header"
                 >
-                    {t("DASHBOARD_I18N.string")}
-                </Text>
-            </View>
-            <SegmentedControl
-                testID="dash-station"
-                label={t("DASHBOARD_STATION_SELECTOR_I18N.string")}
-                options={[
-                    {
-                        value: "this-device",
-                        label: t("DASHBOARD_THIS_DEVICE_I18N.string"),
-                        testID: "dash-station-local",
-                    },
-                    {
-                        value: "cloud",
-                        label: t("DASHBOARD_CLOUD_I18N.string"),
-                        testID: "dash-station-hosted",
-                    },
-                ]}
-                value={props.station}
-                onChange={props.onStationChange}
-            />
-            {view.showDataCard ? (
-                <DataSharedSection {...props} />
-            ) : view.body.kind === "empty" ? (
-                <StandaloneEmptyCard
-                    empty={view.body.empty}
-                    onSetUpCloud={props.onSetUpCloud}
-                    onSignIn={props.onSignIn}
+                    <Text
+                        accessibilityRole="header"
+                        style={{
+                            fontFamily: "JuraRegular",
+                            fontSize: 28,
+                            lineHeight: 36,
+                            color: skin.home.text,
+                        }}
+                    >
+                        {t("DASHBOARD_I18N.string")}
+                    </Text>
+                </View>
+                <SegmentedControl
+                    testID="dash-station"
+                    label={t("DASHBOARD_STATION_SELECTOR_I18N.string")}
+                    options={[
+                        {
+                            value: "this-device",
+                            label: t("DASHBOARD_THIS_DEVICE_I18N.string"),
+                            testID: "dash-station-local",
+                        },
+                        {
+                            value: "cloud",
+                            label: t("DASHBOARD_CLOUD_I18N.string"),
+                            testID: "dash-station-hosted",
+                        },
+                    ]}
+                    value={props.station}
+                    onChange={props.onStationChange}
                 />
-            ) : null}
-            {view.showConduits && props.conduits.length > 0 ? (
-                <DashboardYourConduits rows={props.conduits} />
-            ) : null}
-        </View>
+                {view.showDataCard ? (
+                    <DataSharedSection {...props} />
+                ) : view.body.kind === "empty" ? (
+                    <StandaloneEmptyCard
+                        empty={view.body.empty}
+                        onSetUpCloud={props.onSetUpCloud}
+                        onSignIn={props.onSignIn}
+                    />
+                ) : null}
+                {showConduits ? (
+                    <DashboardCrossfade
+                        contentKey={skeleton ? "skeleton" : "content"}
+                    >
+                        {skeleton ? (
+                            <DashboardYourConduitsSkeleton
+                                station={props.station}
+                                count={props.skeletonConduitRows}
+                            />
+                        ) : (
+                            <DashboardYourConduits rows={props.conduits} />
+                        )}
+                    </DashboardCrossfade>
+                ) : null}
+            </View>
+        </SkeletonPulse>
     );
 }
 
 function DataSharedSection(props: DashboardContentProps) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
-    const { view, window, metric } = props;
+    const { view, window, metric, load } = props;
+    const skeleton = load.kind === "loading";
+    const controlsDisabled = dashboardControlsDisabled(load);
+    const phase = skeleton ? "skeleton" : "content";
     const period = t(PERIOD_KEYS[window]);
     const total =
         view.totalBytes === null
@@ -178,63 +236,75 @@ function DataSharedSection(props: DashboardContentProps) {
                   : "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N.string",
               { period },
           );
+    // Window/metric/body crossfade; the body key also tells the skeleton,
+    // the dimmed previous chart and each real body apart.
+    const bodyKey = skeleton
+        ? "skeleton"
+        : props.previousChart
+          ? "previous"
+          : view.body.kind;
     return (
         <View style={{ gap: 8 }}>
             <DashboardSectionHeading>
                 {t("DASHBOARD_DATA_SHARED_I18N.string")}
             </DashboardSectionHeading>
             <DashboardGlassCard testID="dash-data-card">
-                <View
-                    testID="dash-total"
-                    accessible
-                    accessibilityLabel={totalLabel}
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "baseline",
-                        flexWrap: "wrap",
-                        columnGap: 6,
-                    }}
-                >
-                    <Text
-                        style={{
-                            fontFamily: "JuraBold",
-                            fontSize: 32,
-                            lineHeight: 40,
-                            color: skin.home.text,
-                            fontVariant: ["tabular-nums"],
-                        }}
-                    >
-                        {totalValue}
-                    </Text>
-                    <Text
-                        style={{
-                            fontFamily: "JuraMedium",
-                            fontSize: 14,
-                            lineHeight: 18,
-                            color: skin.home.text,
-                        }}
-                    >
-                        {totalUnit
-                            ? t("DASHBOARD_TOTAL_SUFFIX_I18N.string", {
-                                  unit: totalUnit,
-                                  period,
-                              })
-                            : period}
-                    </Text>
-                </View>
+                <DashboardCrossfade contentKey={phase}>
+                    {skeleton ? (
+                        <DashboardTotalSkeleton period={period} />
+                    ) : (
+                        <View
+                            testID="dash-total"
+                            accessible
+                            accessibilityLabel={totalLabel}
+                            style={DASHBOARD_TOTAL_ROW}
+                        >
+                            <Text
+                                style={[
+                                    DASHBOARD_TOTAL_VALUE_TEXT,
+                                    { color: skin.home.text },
+                                ]}
+                            >
+                                {totalValue}
+                            </Text>
+                            <Text
+                                style={[
+                                    DASHBOARD_TOTAL_SUFFIX_TEXT,
+                                    { color: skin.home.text },
+                                ]}
+                            >
+                                {totalUnit
+                                    ? t("DASHBOARD_TOTAL_SUFFIX_I18N.string", {
+                                          unit: totalUnit,
+                                          period,
+                                      })
+                                    : period}
+                            </Text>
+                        </View>
+                    )}
+                </DashboardCrossfade>
                 {view.status ? (
-                    <Text
-                        testID="dash-status"
-                        accessibilityLiveRegion="polite"
-                        style={{
-                            fontFamily: "JuraMedium",
-                            fontSize: 14,
-                            lineHeight: 18,
-                            color: skin.home.text,
-                        }}
-                    >
-                        {statusText(view.status, t, props.locale)}
-                    </Text>
+                    <DashboardCrossfade contentKey={phase}>
+                        {skeleton ? (
+                            <DashboardStatusSkeleton
+                                time={formatDashboardTime(
+                                    props.nowMs,
+                                    props.locale,
+                                )}
+                            />
+                        ) : (
+                            <Text
+                                testID="dash-status"
+                                accessibilityLiveRegion="polite"
+                                style={[
+                                    DASHBOARD_STATUS_TEXT,
+                                    { color: skin.home.text },
+                                ]}
+                            >
+                                {statusText(view.status, t, props.locale)}
+                            </Text>
+                        )}
+                    </DashboardCrossfade>
                 ) : null}
                 <SegmentedControl
                     testID="dash-window"
@@ -246,6 +316,7 @@ function DataSharedSection(props: DashboardContentProps) {
                     }))}
                     value={window}
                     onChange={props.onWindowChange}
+                    disabled={controlsDisabled}
                 />
                 <View
                     style={{
@@ -281,24 +352,35 @@ function DataSharedSection(props: DashboardContentProps) {
                             ]}
                             value={metric}
                             onChange={props.onMetricChange}
+                            disabled={controlsDisabled}
                         />
                     </View>
-                    <View
-                        testID="dash-legend"
-                        style={{ flexDirection: "row", gap: 12 }}
-                    >
-                        <DashboardLegendItem
-                            label={t("DASHBOARD_LEGEND_PERSONAL_I18N.string")}
-                            color={skin.chart.personal}
-                        />
-                        <DashboardLegendItem
-                            label={t("DASHBOARD_LEGEND_PUBLIC_I18N.string")}
-                            color={skin.chart.public}
-                        />
-                    </View>
+                    <DashboardCrossfade contentKey={phase}>
+                        {skeleton ? (
+                            <DashboardLegendSkeleton />
+                        ) : (
+                            <View
+                                testID="dash-legend"
+                                style={DASHBOARD_LEGEND_ROW}
+                            >
+                                <DashboardLegendItem
+                                    label={t(
+                                        "DASHBOARD_LEGEND_PERSONAL_I18N.string",
+                                    )}
+                                    color={skin.chart.personal}
+                                />
+                                <DashboardLegendItem
+                                    label={t(
+                                        "DASHBOARD_LEGEND_PUBLIC_I18N.string",
+                                    )}
+                                    color={skin.chart.public}
+                                />
+                            </View>
+                        )}
+                    </DashboardCrossfade>
                 </View>
                 <DashboardCrossfade
-                    contentKey={`${props.station}:${window}:${metric}:${view.body.kind}`}
+                    contentKey={`${props.station}:${window}:${metric}:${bodyKey}`}
                 >
                     <DataBody {...props} period={period} />
                 </DashboardCrossfade>
@@ -309,15 +391,19 @@ function DataSharedSection(props: DashboardContentProps) {
 
 function DataBody(props: DashboardContentProps & { readonly period: string }) {
     const { t } = useTranslation();
-    const { view, metric } = props;
-    switch (view.body.kind) {
+    const { view, metric, load } = props;
+    switch (load.kind) {
         case "loading":
-            return <DashboardLoadingPanel />;
+            return <DashboardChartSkeleton />;
         case "error":
             return (
                 <DashboardEmptyPanel
                     testID="dash-error"
-                    message={t("DASHBOARD_ERROR_BODY_I18N.string")}
+                    message={t(
+                        props.station === "this-device"
+                            ? "DASHBOARD_ERROR_DEVICE_BODY_I18N.string"
+                            : "DASHBOARD_ERROR_BODY_I18N.string",
+                    )}
                     action={
                         <DashboardActionButton
                             testID="dash-retry"
@@ -331,11 +417,21 @@ function DataBody(props: DashboardContentProps & { readonly period: string }) {
         case "empty":
             return (
                 <InlineEmptyPanel
-                    empty={view.body.empty}
+                    empty={load.reason}
                     onGoHome={props.onGoHome}
                 />
             );
-        case "chart": {
+        case "refreshing":
+        case "loaded": {
+            if (props.previousChart) {
+                return (
+                    <PreviousWindowChart
+                        {...props}
+                        previous={props.previousChart}
+                    />
+                );
+            }
+            if (view.body.kind !== "chart") return null;
             const series =
                 metric === "data"
                     ? view.body.series.data
@@ -360,6 +456,49 @@ function DataBody(props: DashboardContentProps & { readonly period: string }) {
             );
         }
     }
+}
+
+/**
+ * Window switch to a window with no data yet: the station's chart for the
+ * previous window stays, dimmed to 60%, until the new one crossfades in
+ * (; never a skeleton). Screen readers hear “Loading
+ * activity…”, not the previous window's summary.
+ */
+function PreviousWindowChart(
+    props: DashboardContentProps & {
+        readonly previous: DashboardRetainedChart;
+    },
+) {
+    const { t } = useTranslation();
+    const { previous, metric } = props;
+    return (
+        <View
+            testID="dash-chart-pending"
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={t("DASHBOARD_LOADING_I18N.string")}
+            accessibilityState={{ busy: true }}
+            aria-busy
+            style={{ opacity: DASHBOARD_PENDING_CHART_OPACITY }}
+        >
+            <View {...SKELETON_HIDDEN_PROPS}>
+                <DashboardChart
+                    testID="dash-chart-previous"
+                    window={previous.window}
+                    metric={metric}
+                    series={
+                        metric === "data"
+                            ? previous.series.data
+                            : previous.series.connected
+                    }
+                    nowMs={props.nowMs}
+                    calendar={props.calendar}
+                    locale={props.locale}
+                    accessibilitySummary=""
+                />
+            </View>
+        </View>
+    );
 }
 
 function InlineEmptyPanel({
@@ -521,15 +660,14 @@ export function DashboardYourConduits({
 }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
+    const color = { color: skin.home.text };
     return (
         <View style={{ gap: 8 }} testID="dash-your-conduits">
             <DashboardSectionHeading>
                 {t("DASHBOARD_YOUR_CONDUITS_I18N.string")}
             </DashboardSectionHeading>
-            <DashboardGlassCard
-                style={{ paddingHorizontal: 10, paddingVertical: 6, gap: 0 }}
-            >
-                {rows.map((row, index) => {
+            <DashboardConduitsCard>
+                {rows.map((row) => {
                     const local = row.station === "this-device";
                     const kind = t(
                         local
@@ -548,133 +686,103 @@ export function DashboardYourConduits({
                               }
                             : null;
                     return (
-                        <View key={row.key}>
-                            {index > 0 ? (
-                                <View
-                                    style={{
-                                        height: 1,
-                                        backgroundColor: skin.home.divider,
-                                    }}
-                                />
-                            ) : null}
-                            <View
-                                testID={row.testID}
-                                accessible
-                                accessibilityLabel={
-                                    scopes
-                                        ? t(
-                                              "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
-                                              {
-                                                  name: kind,
-                                                  id,
-                                                  connected: count,
-                                                  ...scopes,
-                                              },
-                                          )
-                                        : t(
-                                              "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
-                                              {
-                                                  name: kind,
-                                                  id,
-                                                  connected: count,
-                                              },
-                                          )
-                                }
-                                style={{
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    gap: 12,
-                                    paddingVertical: 10,
-                                }}
-                            >
+                        <DashboardConduitRowLayout
+                            key={row.key}
+                            testID={row.testID}
+                            accessibilityLabel={
+                                scopes
+                                    ? t(
+                                          "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
+                                          {
+                                              name: kind,
+                                              id,
+                                              connected: count,
+                                              ...scopes,
+                                          },
+                                      )
+                                    : t(
+                                          "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
+                                          {
+                                              name: kind,
+                                              id,
+                                              connected: count,
+                                          },
+                                      )
+                            }
+                            badge={
                                 <DashboardConduitBadge
                                     rowTestID={row.testID}
                                     conduitId={row.id}
                                 />
-                                <View style={{ flex: 1, gap: 2 }}>
-                                    <Text
-                                        numberOfLines={1}
-                                        testID={`${row.testID}-kind`}
-                                        style={{
-                                            fontFamily: "JuraBold",
-                                            fontSize: 12,
-                                            lineHeight: 16,
-                                            letterSpacing: 0.96,
-                                            color: skin.home.text,
-                                            textTransform: "uppercase",
-                                        }}
-                                    >
-                                        {kind}
-                                    </Text>
-                                    <Text
-                                        numberOfLines={1}
-                                        style={{
-                                            fontFamily: "JuraMedium",
-                                            fontSize: 14,
-                                            lineHeight: 18,
-                                            color: skin.home.text,
-                                        }}
-                                    >
-                                        {t("DASHBOARD_CONDUIT_ID_I18N.string", {
-                                            id,
-                                        })}
-                                    </Text>
-                                    {scopes ? (
-                                        <Text
-                                            numberOfLines={2}
-                                            testID={`${row.testID}-scopes`}
-                                            style={{
-                                                fontFamily: "JuraMedium",
-                                                fontSize: 12,
-                                                lineHeight: 16,
-                                                color: skin.home.text,
-                                                fontVariant: ["tabular-nums"],
-                                            }}
-                                        >
-                                            {t(
-                                                "DASHBOARD_CONDUIT_SCOPES_I18N.string",
-                                                scopes,
-                                            )}
-                                        </Text>
-                                    ) : null}
-                                </View>
-                                <View
+                            }
+                            kind={
+                                <Text
+                                    numberOfLines={1}
+                                    testID={`${row.testID}-kind`}
                                     style={{
-                                        flexDirection: "row",
-                                        alignItems: "baseline",
-                                        gap: 4,
+                                        ...DASHBOARD_CONDUIT_KIND_TEXT,
+                                        ...color,
                                     }}
                                 >
+                                    {kind}
+                                </Text>
+                            }
+                            id={
+                                <Text
+                                    numberOfLines={1}
+                                    style={[DASHBOARD_CONDUIT_ID_TEXT, color]}
+                                >
+                                    {t("DASHBOARD_CONDUIT_ID_I18N.string", {
+                                        id,
+                                    })}
+                                </Text>
+                            }
+                            scopes={
+                                scopes ? (
+                                    <Text
+                                        numberOfLines={
+                                            DASHBOARD_CONDUIT_SCOPES_LINES
+                                        }
+                                        testID={`${row.testID}-scopes`}
+                                        style={[
+                                            DASHBOARD_CONDUIT_SCOPES_TEXT,
+                                            color,
+                                        ]}
+                                    >
+                                        {t(
+                                            "DASHBOARD_CONDUIT_SCOPES_I18N.string",
+                                            scopes,
+                                        )}
+                                    </Text>
+                                ) : null
+                            }
+                            trailing={
+                                <View style={DASHBOARD_CONDUIT_COUNT_ROW}>
                                     <Text
                                         testID={`${row.testID}-connected`}
-                                        style={{
-                                            fontFamily: "JuraBold",
-                                            fontSize: 26,
-                                            lineHeight: 32,
-                                            color: skin.home.text,
-                                            fontVariant: ["tabular-nums"],
-                                        }}
+                                        style={[
+                                            DASHBOARD_CONDUIT_COUNT_TEXT,
+                                            color,
+                                        ]}
                                     >
                                         {count}
                                     </Text>
                                     <Text
-                                        style={{
-                                            fontFamily: "JuraMedium",
-                                            fontSize: 12,
-                                            lineHeight: 16,
-                                            color: skin.home.text,
-                                        }}
+                                        style={[
+                                            DASHBOARD_CONDUIT_COUNT_SUFFIX_TEXT,
+                                            color,
+                                        ]}
                                     >
                                         {t(
                                             "DASHBOARD_CONNECTED_SUFFIX_I18N.string",
                                         )}
                                     </Text>
                                 </View>
-                            </View>
-                        </View>
+                            }
+                        />
                     );
                 })}
-            </DashboardGlassCard>
+            </DashboardConduitsCard>
         </View>
     );
 }

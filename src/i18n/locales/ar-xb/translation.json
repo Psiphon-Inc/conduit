@@ -371,6 +371,12 @@
     "DASHBOARD_LOADING_I18N": {
         "string": "‮˥oɐpıuƃ‬ ‮ɐɔʇıʌıʇʎ‬…"
     },
+    "DASHBOARD_LOADING_DASHBOARD_I18N": {
+        "string": "‮˥oɐpıuƃ‬ ‮pɐsɥqoɐɹp‬"
+    },
+    "DASHBOARD_ERROR_DEVICE_BODY_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮ɹǝɐp‬ ‮⊥ɥıs‬ ‮pǝʌıɔǝ‬’‮s‬ ‮ɐɔʇıʌıʇʎ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
     "DASHBOARD_ERROR_BODY_I18N": {
         "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮ʅoɐp‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮ɐɔʇıʌıʇʎ‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
     },

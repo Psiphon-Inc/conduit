@@ -21,6 +21,7 @@ import { Text, type TextStyle, View } from "react-native";
 import { Circle, G, Line, Path, Svg } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { DASHBOARD_CHART_HEIGHT } from "@/src/components/dashboard/dashboardLayout";
 import { useMeasuredTextWidths } from "@/src/components/dashboard/useMeasuredTextWidths";
 import {
     type DashboardMetric,
@@ -37,7 +38,7 @@ import {
 } from "@/src/hosted/dashboard/dashboardChart";
 
 /** Figma chart area: 160 tall, gridlines 140 apart, labels 12pt beneath. */
-const CHART_HEIGHT = 160;
+const CHART_HEIGHT = DASHBOARD_CHART_HEIGHT;
 const PLOT_TOP = 8;
 const PLOT_HEIGHT = 128;
 const X_LABEL_TOP = PLOT_TOP + PLOT_HEIGHT + 6;
@@ -65,6 +66,7 @@ export function DashboardChart({
     calendar,
     locale,
     accessibilitySummary,
+    testID = "dash-chart",
 }: {
     readonly window: DashboardWindow;
     readonly metric: DashboardMetric;
@@ -73,6 +75,8 @@ export function DashboardChart({
     readonly calendar: LocalCalendar;
     readonly locale: string;
     readonly accessibilitySummary: string;
+    /** `dash-chart`; the dimmed previous-window chart uses its own ID. */
+    readonly testID?: string;
 }) {
     const { skin } = useAppAppearance();
     const [width, setWidth] = React.useState(0);
@@ -166,7 +170,7 @@ export function DashboardChart({
 
     return (
         <View
-            testID="dash-chart"
+            testID={testID}
             accessible
             accessibilityRole="image"
             accessibilityLabel={accessibilitySummary}

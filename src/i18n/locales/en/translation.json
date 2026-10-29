@@ -431,7 +431,15 @@
     },
     "DASHBOARD_LOADING_I18N": {
         "string": "Loading activity…",
-        "developer_comment": "Shown in place of the Dashboard chart while its data loads."
+        "developer_comment": "Accessibility label of the Dashboard chart while the data for a newly selected period loads (the previous chart stays on screen, dimmed)."
+    },
+    "DASHBOARD_LOADING_DASHBOARD_I18N": {
+        "string": "Loading dashboard",
+        "developer_comment": "Accessibility label of the Dashboard loading placeholder (skeleton), announced once while the page waits for its first data."
+    },
+    "DASHBOARD_ERROR_DEVICE_BODY_I18N": {
+        "string": "Couldn’t read This Device’s activity. Try again.",
+        "developer_comment": "Shown in place of the Dashboard chart when This Device’s activity did not arrive in time. “This Device” is the name of the station running on this phone."
     },
     "DASHBOARD_ERROR_BODY_I18N": {
         "string": "Couldn’t load your Cloud activity. Check your connection and try again.",
