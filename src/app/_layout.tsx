@@ -47,6 +47,11 @@ i18nService.initI18n();
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
+// Hand-off to the JS startup loader (src/app/index.tsx): the flat purple
+// native splash fades out over the loader, whose wordmark GIF starts on empty
+// frames and draws the C in beneath the fade. Android already fades 400 ms by
+// default; this makes iOS match instead of cutting.
+SplashScreen.setOptions({ duration: 400, fade: true });
 
 const queryClient = createAppQueryClient();
 
