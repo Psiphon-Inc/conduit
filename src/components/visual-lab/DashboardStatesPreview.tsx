@@ -36,10 +36,10 @@ import {
     parseDashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
-    buildCloudConduitRows,
-    buildThisDeviceConduitRows,
+    buildDashboardConduitRows,
+    conduitRowsWaiting,
     liveDataByProxyId,
-    skeletonConduitRowCount,
+    skeletonConduitRowKinds,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import { DASHBOARD_SKELETON_TIMEOUT_MS } from "@/src/hosted/dashboard/dashboardLoadState";
 import {
@@ -61,6 +61,7 @@ import {
     toDashboardLiveData,
     toDashboardRecentData,
 } from "@/src/hosted/dashboard/transforms";
+import { useConduitRowsSkeleton } from "@/src/hosted/dashboard/useConduitRowsSkeleton";
 import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
@@ -536,24 +537,57 @@ export function DashboardStatesPreview() {
                       : undefined,
               );
     // YOUR CONDUITS through the route's row builders: one row per ID.
+    // YOUR CONDUITS through the route's builders: every conduit whatever
+    // the selector — LOCAL unless this "device"
+    // is unsupported, CLOUD unless there is no Cloud / signed out. Cloud
+    // live counts arrive with the first Cloud load (`dashCloud=loading`).
+    const hasLocal = deviceMode !== "unsupported";
+    const cloudListed = cloudMode !== "none" && cloudMode !== "signed-out";
+    const cloudLiveArrived =
+        params.cloud !== "loading" || cloudLoadedWindows.length > 0;
     const conduits = React.useMemo(
         () =>
-            station === "this-device"
-                ? buildThisDeviceConduitRows({
-                      id:
-                          params.rows === "unknown"
-                              ? null
-                              : LAB_PROXY_IDS.local,
-                      running: deviceRunning,
-                      personalConnected: 4,
-                      publicConnected: 18,
-                  })
-                : buildCloudConduitRows({
-                      conduits: labCloudConduits(params.rows),
-                      accountLive: labCloudAccountLive(params.rows, nowMs),
-                      liveByProxyId: labCloudLiveById(params.rows, nowMs),
-                  }),
-        [deviceRunning, nowMs, params.rows, station],
+            buildDashboardConduitRows({
+                local: hasLocal
+                    ? {
+                          id:
+                              params.rows === "unknown"
+                                  ? null
+                                  : LAB_PROXY_IDS.local,
+                          running: deviceRunning,
+                          personalConnected: 4,
+                          publicConnected: 18,
+                      }
+                    : null,
+                cloud: cloudListed
+                    ? {
+                          conduits: labCloudConduits(params.rows),
+                          accountLive: cloudLiveArrived
+                              ? labCloudAccountLive(params.rows, nowMs)
+                              : null,
+                          liveByProxyId: cloudLiveArrived
+                              ? labCloudLiveById(params.rows, nowMs)
+                              : new Map(),
+                      }
+                    : null,
+            }),
+        [
+            cloudListed,
+            cloudLiveArrived,
+            deviceRunning,
+            hasLocal,
+            nowMs,
+            params.rows,
+        ],
+    );
+    const conduitsSkeleton = useConduitRowsSkeleton(
+        conduitRowsWaiting({
+            rows: conduits,
+            localStatusKnown: deviceLoaded,
+            cloudResolving: false,
+            cloudLiveExpected: true,
+        }),
+        params.skeletonTimeoutMs,
     );
     const onRetry = React.useCallback(() => setLastAction("retry"), []);
     const load = useDashboardLoad({
@@ -585,12 +619,18 @@ export function DashboardStatesPreview() {
                     load={load.state}
                     previousChart={load.previousChart}
                     conduits={conduits}
-                    skeletonConduitRows={skeletonConduitRowCount({
-                        station,
-                        cloudConduitIds: labCloudConduits(params.rows).map(
-                            (conduit) => conduit.proxy_id,
-                        ),
-                    })}
+                    conduitsSkeleton={
+                        conduitsSkeleton
+                            ? skeletonConduitRowKinds({
+                                  hasLocal,
+                                  cloudConduitIds: cloudListed
+                                      ? labCloudConduits(params.rows).map(
+                                            (conduit) => conduit.proxy_id,
+                                        )
+                                      : [],
+                              })
+                            : null
+                    }
                     nowMs={nowMs}
                     calendar={calendar}
                     locale={params.locale ?? i18n.language}

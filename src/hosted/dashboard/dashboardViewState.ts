@@ -109,8 +109,6 @@ export interface DashboardViewState {
     /** Total, status, windows, metric and legend are shown in the Data card. */
     readonly showDataCard: boolean;
     readonly body: DashboardBody;
-    /** YOUR CONDUITS is shown only beside a real chart. */
-    readonly showConduits: boolean;
 }
 
 function standAlone(empty: DashboardEmptyKind): DashboardViewState {
@@ -119,7 +117,6 @@ function standAlone(empty: DashboardEmptyKind): DashboardViewState {
         totalBytes: null,
         showDataCard: false,
         body: { kind: "empty", empty },
-        showConduits: false,
     };
 }
 
@@ -134,14 +131,12 @@ function withSeries(
               totalBytes: series.totalBytes,
               showDataCard: true,
               body: { kind: "chart", series },
-              showConduits: true,
           }
         : {
               status,
               totalBytes: 0,
               showDataCard: true,
               body: { kind: "empty", empty: noData },
-              showConduits: false,
           };
 }
 
@@ -166,7 +161,6 @@ export function resolveThisDeviceView(
                 totalBytes: null,
                 showDataCard: true,
                 body: { kind: "loading" },
-                showConduits: false,
             };
     }
 }
@@ -187,7 +181,6 @@ export function resolveCloudView(
                 totalBytes: null,
                 showDataCard: true,
                 body: { kind: "loading" },
-                showConduits: false,
             };
         case "owned":
             break;
@@ -200,7 +193,6 @@ export function resolveCloudView(
                 totalBytes: null,
                 showDataCard: true,
                 body: { kind: "loading" },
-                showConduits: false,
             };
         case "provisioning":
             // Not a request (it can last minutes), so never a skeleton: the
@@ -211,7 +203,6 @@ export function resolveCloudView(
                 totalBytes: 0,
                 showDataCard: true,
                 body: { kind: "empty", empty: "cloud-no-data" },
-                showConduits: false,
             };
         case "no-targets":
             return standAlone("cloud-unavailable");
@@ -228,7 +219,6 @@ export function resolveCloudView(
                 totalBytes: null,
                 showDataCard: true,
                 body: { kind: "error" },
-                showConduits: false,
             };
         case "ready": {
             const stale =

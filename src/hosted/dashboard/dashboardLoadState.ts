@@ -86,7 +86,6 @@ const TIMED_OUT_VIEW: DashboardViewState = {
     totalBytes: null,
     showDataCard: true,
     body: { kind: "error" },
-    showConduits: false,
 };
 
 export function resolveDashboardLoad(input: DashboardLoadInput): DashboardLoad {
@@ -118,11 +117,10 @@ export function resolveDashboardLoad(input: DashboardLoadInput): DashboardLoad {
                     ? input.retainedChart
                     : null;
             if (retained) {
-                // Only the chart region waits: YOUR CONDUITS (live counts,
-                // not per window) stays where it was.
+                // Only the chart region waits.
                 return {
                     state: { kind: "refreshing", previousChart: true },
-                    view: { ...view, showConduits: true },
+                    view,
                     previousChart: retained,
                 };
             }

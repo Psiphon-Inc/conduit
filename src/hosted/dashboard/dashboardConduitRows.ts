@@ -252,19 +252,57 @@ export function liveDataByProxyId(
     return map;
 }
 
-/** Cloud placeholder rows when no Conduit ID is known yet (a purchase deploys two). */
-export const DASHBOARD_SKELETON_CLOUD_ROWS = 2;
+/**
+ * YOUR CONDUITS lists **all** of the user's conduits whatever the This
+ * Device / Cloud selector shows: the LOCAL row
+ * first (only where this device runs a local station), then every Cloud row
+ * in display order (only with a hosted session). The selector drives the
+ * Data shared card only.
+ */
+export function buildDashboardConduitRows(input: {
+    readonly local: Parameters<typeof buildThisDeviceConduitRows>[0] | null;
+    readonly cloud: Parameters<typeof buildCloudConduitRows>[0] | null;
+}): DashboardConduitRow[] {
+    return [
+        ...(input.local ? buildThisDeviceConduitRows(input.local) : []),
+        ...(input.cloud ? buildCloudConduitRows(input.cloud) : []),
+    ];
+}
 
 /**
- * YOUR CONDUITS placeholder rows while the station loads: one per
- * known Conduit ID, as the real rows will be — This Device is one ID; Cloud
- * one per distinct conduit `proxy_id` of the snapshot, else two.
+ * YOUR CONDUITS placeholder rows, one per row the list will show:
+ * LOCAL (when this device has a local station) then one CLOUD per distinct
+ * Cloud conduit ID — the same count and order as the real rows.
  */
-export function skeletonConduitRowCount(input: {
-    readonly station: DashboardStation;
+export function skeletonConduitRowKinds(input: {
+    readonly hasLocal: boolean;
     readonly cloudConduitIds: readonly string[];
-}): number {
-    if (input.station === "this-device") return 1;
-    const distinct = new Set(input.cloudConduitIds).size;
-    return distinct > 0 ? distinct : DASHBOARD_SKELETON_CLOUD_ROWS;
+}): DashboardStation[] {
+    return [
+        ...(input.hasLocal ? (["this-device"] as const) : []),
+        ...Array.from(new Set(input.cloudConduitIds), () => "cloud" as const),
+    ];
+}
+
+/**
+ * YOUR CONDUITS waits (skeleton) only while **no** row has any data: the
+ * LOCAL row has data once the native status is known; a CLOUD row once its
+ * count is known or known to be unavailable, or at once when no Cloud live
+ * data can arrive (stats disabled). With no rows yet, it waits while the
+ * hosted session is still resolving (Cloud rows may follow).
+ */
+export function conduitRowsWaiting(input: {
+    readonly rows: readonly DashboardConduitRow[];
+    readonly localStatusKnown: boolean;
+    readonly cloudResolving: boolean;
+    readonly cloudLiveExpected: boolean;
+}): boolean {
+    if (input.rows.length === 0) return input.cloudResolving;
+    return !input.rows.some((row) =>
+        row.station === "this-device"
+            ? input.localStatusKnown
+            : !input.cloudLiveExpected ||
+              row.connected !== null ||
+              row.unavailable !== null,
+    );
 }

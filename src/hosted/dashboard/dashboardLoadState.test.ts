@@ -16,7 +16,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { skeletonConduitRowCount } from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
     type DashboardLoadInput,
     type DashboardRetainedChart,
@@ -120,8 +119,6 @@ describe("resolveDashboardLoad", () => {
         );
         expect(load.state).toEqual({ kind: "refreshing", previousChart: true });
         expect(load.previousChart).toBe(CLOUD_CHART);
-        // Only the chart waits: YOUR CONDUITS stays.
-        expect(load.view.showConduits).toBe(true);
         expect(dashboardControlsDisabled(load.state)).toBe(false);
         // Even past the timeout, the dimmed chart stays (it is not a skeleton).
         expect(
@@ -149,7 +146,6 @@ describe("resolveDashboardLoad", () => {
             totalBytes: null,
             showDataCard: true,
             body: { kind: "error" },
-            showConduits: false,
         });
         expect(dashboardControlsDisabled(load.state)).toBe(false);
     });
@@ -220,25 +216,4 @@ describe("resolveDashboardLoad", () => {
         expect(load.view).toBe(view);
         expect(load.previousChart).toBeNull();
     });
-});
-
-test("skeleton YOUR CONDUITS rows: one per known Conduit ID, else two", () => {
-    expect(
-        skeletonConduitRowCount({
-            station: "this-device",
-            cloudConduitIds: ["a", "b", "c"],
-        }),
-    ).toBe(1);
-    expect(
-        skeletonConduitRowCount({ station: "cloud", cloudConduitIds: [] }),
-    ).toBe(2);
-    expect(
-        skeletonConduitRowCount({
-            station: "cloud",
-            cloudConduitIds: ["a", "b", "a", "c"],
-        }),
-    ).toBe(3);
-    expect(
-        skeletonConduitRowCount({ station: "cloud", cloudConduitIds: ["a"] }),
-    ).toBe(1);
 });

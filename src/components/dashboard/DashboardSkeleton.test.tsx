@@ -27,7 +27,7 @@ import {
 } from "@/src/components/dashboard/DashboardContent";
 import { DASHBOARD_PENDING_CHART_OPACITY } from "@/src/components/dashboard/dashboardLayout";
 import { createLocalCalendar } from "@/src/hosted/dashboard/dashboardChart";
-import { buildThisDeviceConduitRows } from "@/src/hosted/dashboard/dashboardConduitRows";
+import { buildDashboardConduitRows } from "@/src/hosted/dashboard/dashboardConduitRows";
 import { resolveDashboardLoad } from "@/src/hosted/dashboard/dashboardLoadState";
 import type { DashboardStationSeries } from "@/src/hosted/dashboard/dashboardSources";
 import {
@@ -36,6 +36,7 @@ import {
     resolveCloudView,
     resolveThisDeviceView,
 } from "@/src/hosted/dashboard/dashboardViewState";
+import type { DashboardLiveData } from "@/src/hosted/dashboard/transforms";
 import translationEN from "@/src/i18n/locales/en/translation.json";
 
 jest.mock("@/src/components/Identicon", () => ({
@@ -68,6 +69,53 @@ function series(): DashboardStationSeries {
     return { connected: empty, data: empty, totalBytes: 1, hasHistory: true };
 }
 
+function accountLive(): DashboardLiveData {
+    const segment = (connectedUsers: number) => ({
+        connectedUsers,
+        connectingUsers: 0,
+        bytesUpTotal: 0,
+        bytesDownTotal: 0,
+    });
+    return {
+        generatedAt: "2026-10-26T13:28:00Z",
+        stationId: "OBGEfixture",
+        announcing: 0,
+        segments: {
+            personal: segment(35),
+            public: segment(52),
+            total: segment(87),
+        },
+        personalRegionActivity: [],
+        publicRegionActivity: [],
+    };
+}
+
+function chartView(station: DashboardStation): DashboardViewState {
+    return station === "this-device"
+        ? resolveThisDeviceView({
+              kind: "supported",
+              status: "RUNNING",
+              series: series(),
+              updatedAtMs: NOW,
+          })
+        : resolveCloudView(
+              {
+                  kind: "owned",
+                  running: true,
+                  stats: {
+                      kind: "ready",
+                      series: series(),
+                      generatedAtMs: NOW,
+                      receivedAtMs: NOW,
+                      fetching: false,
+                  },
+              },
+              NOW,
+          );
+}
+
+const ALL_SKELETON_ROWS = ["this-device", "cloud", "cloud"] as const;
+
 const LOADING = resolveCloudView(
     { kind: "owned", running: true, stats: { kind: "loading" } },
     NOW,
@@ -78,7 +126,7 @@ function render(input: {
     readonly view: DashboardViewState;
     readonly timedOut?: boolean;
     readonly retained?: boolean;
-    readonly skeletonConduitRows?: number;
+    readonly conduitsSkeleton?: readonly DashboardStation[] | null;
 }) {
     const station = input.station ?? "cloud";
     const load = resolveDashboardLoad({
@@ -97,13 +145,34 @@ function render(input: {
         view: load.view,
         load: load.state,
         previousChart: load.previousChart,
-        conduits: buildThisDeviceConduitRows({
-            id: "LABD3V1CE0000000000000000000000000000000000",
-            running: true,
-            personalConnected: 4,
-            publicConnected: 18,
+        // Every conduit, whatever the selector.
+        conduits: buildDashboardConduitRows({
+            local: {
+                id: "LABD3V1CE0000000000000000000000000000000000",
+                running: true,
+                personalConnected: 4,
+                publicConnected: 18,
+            },
+            cloud: {
+                conduits: [
+                    {
+                        conduit_id: "c1",
+                        proxy_id: "OBGEfixture",
+                        traffic_scope: "personal",
+                        status: "active",
+                    },
+                    {
+                        conduit_id: "c2",
+                        proxy_id: "TTAZfixture",
+                        traffic_scope: "public",
+                        status: "active",
+                    },
+                ],
+                accountLive: accountLive(),
+                liveByProxyId: new Map(),
+            },
         }),
-        skeletonConduitRows: input.skeletonConduitRows ?? 2,
+        conduitsSkeleton: input.conduitsSkeleton ?? null,
         nowMs: NOW,
         calendar: createLocalCalendar("America/Toronto"),
         locale: "en",
@@ -177,7 +246,10 @@ function accessibleLabels(renderer: ReactTestRenderer): string[] {
 
 describe("skeleton (load state `loading`)", () => {
     test("announced once as “Loading dashboard”; every block hidden and unfocusable", () => {
-        const { renderer } = render({ view: LOADING });
+        const { renderer } = render({
+            view: LOADING,
+            conduitsSkeleton: ALL_SKELETON_ROWS,
+        });
         const announcer = byTestID(renderer, "dash-skeleton");
         expect(announcer).toHaveLength(1);
         expect(announcer[0].props.accessible).toBe(true);
@@ -223,7 +295,10 @@ describe("skeleton (load state `loading`)", () => {
     });
 
     test("skeletonises total, status, legend, chart and YOUR CONDUITS only", () => {
-        const { renderer } = render({ view: LOADING, skeletonConduitRows: 3 });
+        const { renderer } = render({
+            view: LOADING,
+            conduitsSkeleton: ALL_SKELETON_ROWS,
+        });
         const ids = hostTestIDs(renderer);
         for (const id of [
             "dash-skeleton-total",
@@ -259,7 +334,7 @@ describe("skeleton (load state `loading`)", () => {
         );
     });
 
-    test("This Device: one LOCAL placeholder row with the scope line", () => {
+    test("placeholder rows follow the real order: LOCAL (with the scope line), then CLOUD", () => {
         const view = resolveThisDeviceView({
             kind: "supported",
             status: "UNKNOWN",
@@ -269,20 +344,69 @@ describe("skeleton (load state `loading`)", () => {
         const { renderer } = render({
             station: "this-device",
             view,
-            skeletonConduitRows: 1,
+            conduitsSkeleton: ALL_SKELETON_ROWS,
         });
-        const row = byTestID(renderer, "dash-skeleton-conduit-1")[0];
-        // kind, ID and the Personal · Public line, as the real LOCAL row.
-        expect(
-            row.findAll(
+        const ghostLines = (testID: string) =>
+            byTestID(renderer, testID)[0].findAll(
                 (node) =>
                     typeof node.type === "string" &&
                     node.props["aria-hidden"] === true &&
                     StyleSheet.flatten(node.props.style)?.alignSelf ===
                         "flex-start",
+            ).length;
+        // kind, ID and the Personal · Public line, as the real LOCAL row;
+        // CLOUD rows have kind and ID only.
+        expect(ghostLines("dash-skeleton-conduit-1")).toBe(3);
+        expect(ghostLines("dash-skeleton-conduit-2")).toBe(2);
+        expect(ghostLines("dash-skeleton-conduit-3")).toBe(2);
+        expect(byTestID(renderer, "dash-skeleton-conduit-4")).toHaveLength(0);
+    });
+
+    test("rows skeleton alone (Data card loaded): one “Loading activity…” for the card", () => {
+        const { renderer } = render({
+            view: chartView("cloud"),
+            conduitsSkeleton: ALL_SKELETON_ROWS,
+        });
+        expect(
+            accessibleLabels(renderer).filter((label) =>
+                /loading/i.test(label),
             ),
-        ).toHaveLength(3);
-        expect(byTestID(renderer, "dash-skeleton-conduit-2")).toHaveLength(0);
+        ).toEqual(["Loading activity…"]);
+        expect(hostTestIDs(renderer)).not.toContain("dash-skeleton");
+    });
+});
+
+describe("YOUR CONDUITS lists every conduit, whatever the selector (2026-10-29)", () => {
+    test.each(["this-device", "cloud"] as const)(
+        "%s selected: LOCAL and both CLOUD rows, each with its own value",
+        (station) => {
+            const { renderer } = render({ station, view: chartView(station) });
+            expect(
+                accessibleLabels(renderer).filter((label) =>
+                    /^(Local|Cloud), ID/.test(label),
+                ),
+            ).toEqual([
+                "Local, ID LABD, 22 connected: Personal 4, Public 18",
+                "Cloud, ID OBGE, 35 connected",
+                "Cloud, ID TTAZ, 52 connected",
+            ]);
+        },
+    );
+
+    test("the rows stay beside the selected card's empty state", () => {
+        const { renderer } = render({
+            station: "this-device",
+            view: resolveThisDeviceView({
+                kind: "supported",
+                status: "STOPPED",
+                series: { ...series(), hasHistory: false },
+                updatedAtMs: null,
+            }),
+        });
+        const ids = hostTestIDs(renderer);
+        expect(ids).toContain("dash-empty-device-off");
+        expect(ids).toContain("dash-conduit-local");
+        expect(ids).toContain("dash-conduit-hosted-2");
     });
 });
 

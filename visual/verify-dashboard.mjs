@@ -107,13 +107,15 @@ const SKELETON_PAIRS = [
     ["dash-skeleton", "dash-chart"],
     ["dash-data-card", "dash-data-card"],
 ];
-const SKELETON_ROWS = {
-    "this-device": [["dash-skeleton-conduit-1", "dash-conduit-local"]],
-    cloud: [
-        ["dash-skeleton-conduit-1", "dash-conduit-hosted-1"],
-        ["dash-skeleton-conduit-2", "dash-conduit-hosted-2"],
-    ],
-};
+/**
+ * YOUR CONDUITS lists every conduit whatever the selector (decision
+ * 2026-10-29): LOCAL first, then each Cloud ID — placeholders in that order.
+ */
+const SKELETON_ROWS = [
+    ["dash-skeleton-conduit-1", "dash-conduit-local"],
+    ["dash-skeleton-conduit-2", "dash-conduit-hosted-1"],
+    ["dash-skeleton-conduit-3", "dash-conduit-hosted-2"],
+];
 /** Geometry tolerance (px) between a placeholder and its content. */
 const SKELETON_TOLERANCE = 1;
 const GATED_TEXT = [
@@ -415,7 +417,9 @@ async function assertChartLabels(
 }
 
 /**
- * YOUR CONDUITS: one row per Conduit ID with its
+ * YOUR CONDUITS: every conduit, whatever the
+ * This Device / Cloud selector — LOCAL first, then each Cloud ID; one row per
+ * Conduit ID with its
  * Personal and Public scopes merged — This Device one row
  * (`dash-conduit-local`), each Cloud conduit one row
  * (`dash-conduit-hosted-{n}`; the lab's purchase has two). Each row shows the
@@ -426,33 +430,39 @@ async function assertChartLabels(
  * conduit, account live response Personal 35 / Public 52 — HCB sums the
  * account per scope, so each row is its scope's sum (35, 52).
  */
-const EXPECTED_CONDUIT_ROWS = {
-    "this-device": [
-        {
-            testId: "dash-conduit-local",
-            kind: "LOCAL",
-            connected: "22",
-            scopes: "Personal 4 · Public 18",
-            label: /^Local, ID LABD, 22 connected: Personal 4, Public 18$/,
-        },
-    ],
-    cloud: [
-        {
-            testId: "dash-conduit-hosted-1",
-            kind: "CLOUD",
-            connected: "35",
-            scopes: null,
-            label: /^Cloud, ID OBGE, 35 connected$/,
-        },
-        {
-            testId: "dash-conduit-hosted-2",
-            kind: "CLOUD",
-            connected: "52",
-            scopes: null,
-            label: /^Cloud, ID TTAZ, 52 connected$/,
-        },
-    ],
-};
+const EXPECTED_CONDUIT_ROWS = [
+    {
+        testId: "dash-conduit-local",
+        kind: "LOCAL",
+        connected: "22",
+        scopes: "Personal 4 · Public 18",
+        label: /^Local, ID LABD, 22 connected: Personal 4, Public 18$/,
+    },
+    {
+        testId: "dash-conduit-hosted-1",
+        kind: "CLOUD",
+        connected: "35",
+        scopes: null,
+        label: /^Cloud, ID OBGE, 35 connected$/,
+    },
+    {
+        testId: "dash-conduit-hosted-2",
+        kind: "CLOUD",
+        connected: "52",
+        scopes: null,
+        label: /^Cloud, ID TTAZ, 52 connected$/,
+    },
+];
+
+/** Test IDs of the YOUR CONDUITS rows, in order. */
+function conduitRowIds(page) {
+    return page
+        .getByTestId("dash-your-conduits")
+        .locator('[data-testid^="dash-conduit-"][aria-label]')
+        .evaluateAll((elements) =>
+            elements.map((element) => element.dataset.testid),
+        );
+}
 
 /** Accessible names of the Cloud rows, in order. */
 function cloudRowLabels(page) {
@@ -464,8 +474,8 @@ function cloudRowLabels(page) {
         );
 }
 
-async function assertConduitRows(page, label, station) {
-    const expected = EXPECTED_CONDUIT_ROWS[station];
+async function assertConduitRows(page, label) {
+    const expected = EXPECTED_CONDUIT_ROWS;
     const rows = await page
         .getByTestId("dash-your-conduits")
         .locator('[data-testid^="dash-conduit-"][aria-label]')
@@ -715,7 +725,8 @@ try {
                         `${tag}: newest bucket (today) measured (${newestX.toFixed(3)})`,
                     );
                     await page.getByTestId("dash-your-conduits").waitFor();
-                    await assertConduitRows(page, tag, station);
+                    // Same rows whatever the selected station.
+                    await assertConduitRows(page, tag);
                     report.matrix.push({ tag, total, status });
                     await page.screenshot({
                         path: join(output, `matrix-${tag}.png`),
@@ -837,10 +848,18 @@ try {
                     0,
                     "Empty state replaces the chart",
                 );
+                // YOUR CONDUITS still lists every conduit (2026-10-29); the
+                // stopped LOCAL station has 0 connected.
+                assert.deepEqual(await conduitRowIds(page), [
+                    "dash-conduit-local",
+                    "dash-conduit-hosted-1",
+                    "dash-conduit-hosted-2",
+                ]);
                 assert.equal(
-                    await page.getByTestId("dash-your-conduits").count(),
-                    0,
-                    "Cards below hidden",
+                    await page
+                        .getByTestId("dash-conduit-local")
+                        .getAttribute("aria-label"),
+                    "Local, ID LABD, 0 connected: Personal 0, Public 0",
                 );
             },
         },
@@ -932,10 +951,7 @@ try {
                     )
                     .waitFor();
                 assert.equal(await page.getByTestId("dash-chart").count(), 0);
-                assert.equal(
-                    await page.getByTestId("dash-your-conduits").count(),
-                    0,
-                );
+                await assertConduitRows(page, "cloud-no-data");
             },
         },
         {
@@ -956,6 +972,10 @@ try {
                     0,
                     "No fake chart",
                 );
+                // No Cloud: YOUR CONDUITS lists only the LOCAL row.
+                assert.deepEqual(await conduitRowIds(page), [
+                    "dash-conduit-local",
+                ]);
                 await page
                     .getByRole("button", { name: "Set up Conduit Cloud" })
                     .click();
@@ -979,6 +999,11 @@ try {
                     0,
                     "No invented local history",
                 );
+                // No local station: YOUR CONDUITS lists only Cloud rows.
+                assert.deepEqual(await conduitRowIds(page), [
+                    "dash-conduit-hosted-1",
+                    "dash-conduit-hosted-2",
+                ]);
             },
         },
         {
@@ -1037,7 +1062,13 @@ try {
                         `cloud-loading: ${id} replaced by the skeleton`,
                     );
                 }
-                await page.getByTestId("dash-your-conduits-skeleton").waitFor();
+                // The LOCAL row has data, so the rows are real; the Cloud
+                // rows read “–” until the Cloud live response arrives.
+                await page.getByTestId("dash-your-conduits").waitFor();
+                assert.deepEqual(await cloudRowLabels(page), [
+                    "Cloud, ID OBGE, – connected",
+                    "Cloud, ID TTAZ, – connected",
+                ]);
             },
         },
         {
@@ -1045,14 +1076,14 @@ try {
             params: { dashStation: "this-device", dashDevice: "loading" },
             check: async (page) => {
                 await page.getByTestId("dash-skeleton").waitFor();
+                // Cloud rows have data: the rows are real, not a skeleton.
                 assert.equal(
                     await page
                         .getByTestId("dash-your-conduits-skeleton")
-                        .locator('[data-testid^="dash-skeleton-conduit-"]')
                         .count(),
-                    1,
-                    "device-loading: one placeholder row (one Conduit ID)",
+                    0,
                 );
+                await assertConduitRows(page, "device-loading");
             },
         },
         {
@@ -1201,7 +1232,7 @@ try {
             height: 1200,
             params: { dashStation: station },
         });
-        await assertConduitRows(narrow.page, `rows-320-${station}`, station);
+        await assertConduitRows(narrow.page, `rows-320-${station}`);
         const overflow = await narrow.page
             .getByTestId("dash-your-conduits")
             .evaluate((root) => root.scrollWidth - root.clientWidth);
@@ -1393,11 +1424,12 @@ try {
         );
     const resolveLab = (page) =>
         page.evaluate(() => window.__dashboardLabResolve());
+    // Both stations loading: the selected card and every YOUR CONDUITS row
+    // (LOCAL + Cloud, listed whatever the selection) have no data yet.
     const loadingParams = (station, extra = {}) => ({
         dashStation: station,
-        ...(station === "cloud"
-            ? { dashCloud: "loading" }
-            : { dashDevice: "loading" }),
+        dashCloud: "loading",
+        dashDevice: "loading",
         ...extra,
     });
 
@@ -1475,7 +1507,7 @@ try {
                     path: join(skeletonOutput, `${tag}.png`),
                 });
                 // Geometry: placeholder tops/heights vs the loaded content.
-                const pairs = [...SKELETON_PAIRS, ...SKELETON_ROWS[station]];
+                const pairs = [...SKELETON_PAIRS, ...SKELETON_ROWS];
                 const before = {};
                 for (const [placeholder] of pairs)
                     before[placeholder] = await box(page, placeholder);
@@ -1720,6 +1752,47 @@ try {
         }
         assert.deepEqual(errors, [], "window-switch: no page errors");
         report.skeleton.push({ tag: "window-switch", dim });
+        await context.close();
+    }
+
+    // YOUR CONDUITS ignores the selector: the
+    // same rows, values and order on both stations; after the first data
+    // the selector never re-skeletons them.
+    {
+        const { page, context, errors } = await open(browser, {
+            params: loadingParams("this-device"),
+        });
+        await page.getByTestId("dash-your-conduits-skeleton").waitFor();
+        await resolveLab(page);
+        await page.getByTestId("dash-your-conduits").waitFor();
+        const labels = async () =>
+            page
+                .getByTestId("dash-your-conduits")
+                .locator('[data-testid^="dash-conduit-"][aria-label]')
+                .evaluateAll((elements) =>
+                    elements.map((element) => [
+                        element.dataset.testid,
+                        element.getAttribute("aria-label"),
+                    ]),
+                );
+        const onDevice = await labels();
+        await assertConduitRows(page, "selector-this-device");
+        await page.getByTestId("dash-station-hosted").click();
+        await page.getByTestId("dash-chart").waitFor();
+        assert.equal(
+            await page.getByTestId("dash-your-conduits-skeleton").count(),
+            0,
+            "Selector switch never re-skeletons YOUR CONDUITS",
+        );
+        assert.deepEqual(await labels(), onDevice, "Same rows on Cloud");
+        await assertConduitRows(page, "selector-cloud");
+        await page.getByTestId("dash-station-local").click();
+        assert.deepEqual(await labels(), onDevice, "Same rows back");
+        await page.screenshot({
+            path: join(skeletonOutput, "rows-all-conduits-cloud.png"),
+        });
+        assert.deepEqual(errors, [], "selector rows: no page errors");
+        report.skeleton.push({ tag: "rows-ignore-selector", rows: onDevice });
         await context.close();
     }
 

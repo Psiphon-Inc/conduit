@@ -93,9 +93,14 @@ export interface DashboardContentProps {
     readonly load: DashboardLoadState;
     /** The station's previous-window chart, dimmed while this window loads. */
     readonly previousChart: DashboardRetainedChart | null;
+    /** YOUR CONDUITS: every conduit (LOCAL, then CLOUD), whatever `station`. */
     readonly conduits: readonly DashboardConduitRow[];
-    /** YOUR CONDUITS placeholder rows while loading (`skeletonConduitRowCount`). */
-    readonly skeletonConduitRows: number;
+    /**
+     * YOUR CONDUITS placeholder rows (`skeletonConduitRowKinds`) while no
+     * row has data yet (`useConduitRowsSkeleton`); `null` = the real rows.
+     * Independent of the selected station's load state.
+     */
+    readonly conduitsSkeleton: readonly DashboardStation[] | null;
     readonly nowMs: number;
     readonly calendar: LocalCalendar;
     readonly locale: string;
@@ -137,17 +142,20 @@ export function formatDashboardTime(ms: number, locale: string): string {
 
 /**
  * Dashboard v1 page content (one scrolling page; the route or lab owns the
- * scroll view). Station selection switches everything below it.
+ * scroll view). Station selection switches the Data shared card; YOUR
+ * CONDUITS always lists every conduit.
  */
 export function DashboardContent(props: DashboardContentProps) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
     const { view, load } = props;
     const skeleton = load.kind === "loading";
-    const showConduits =
-        skeleton || (view.showConduits && props.conduits.length > 0);
+    const conduitsSkeleton = props.conduitsSkeleton;
+    const showConduits = conduitsSkeleton
+        ? conduitsSkeleton.length > 0
+        : props.conduits.length > 0;
     return (
-        <SkeletonPulse active={skeleton}>
+        <SkeletonPulse active={skeleton || conduitsSkeleton !== null}>
             <View
                 testID="dashboard-content"
                 style={{ paddingHorizontal: 16, gap: 16 }}
@@ -197,12 +205,14 @@ export function DashboardContent(props: DashboardContentProps) {
                 ) : null}
                 {showConduits ? (
                     <DashboardCrossfade
-                        contentKey={skeleton ? "skeleton" : "content"}
+                        contentKey={conduitsSkeleton ? "skeleton" : "content"}
                     >
-                        {skeleton ? (
+                        {conduitsSkeleton ? (
                             <DashboardYourConduitsSkeleton
-                                station={props.station}
-                                count={props.skeletonConduitRows}
+                                rows={conduitsSkeleton}
+                                // One announcement: the Data card's skeleton
+                                // says “Loading dashboard” when it shows.
+                                announce={!skeleton}
                             />
                         ) : (
                             <DashboardYourConduits rows={props.conduits} />

@@ -45,7 +45,10 @@ export const DASHBOARD_LIVE_POLL_MS = 10_000;
  * Cloud queries for Dashboard v1: the stats session, the recent series for
  * the selected window (chart and total; every 60 s, Live every 10 s), and
  * live counts (YOUR CONDUITS). Polling runs only while the Dashboard is
- * focused, the app is foregrounded and Cloud is the selected station.
+ * focused and the app is foregrounded; the recent series polls only while
+ * Cloud is the selected station (`polling`), the live counts whenever
+ * YOUR CONDUITS lists Cloud rows (`livePolling`; decision:
+ * the rows list every conduit whatever the selection).
  *
  * YOUR CONDUITS shows one row per Cloud Conduit ID. For a hosted target the
  * stats API sums every active Cloud conduit of the account by scope
@@ -63,8 +66,13 @@ export const DASHBOARD_LIVE_POLL_MS = 10_000;
 export function useHostedDashboardStatsQueries(input: {
     enabled: boolean;
     isFocused: boolean;
-    /** Poll only while Cloud is the selected station. */
+    /** Poll the recent series (chart) only while Cloud is selected. */
     polling: boolean;
+    /**
+     * Poll the live counts (YOUR CONDUITS Cloud rows); defaults to
+     * `polling`. Same focus/foreground gates and stats owner rules.
+     */
+    livePolling?: boolean;
     window: DashboardWindow;
     /**
      * Cloud conduit `proxy_id`s that need their own live query (`per-proxy`
@@ -92,6 +100,8 @@ export function useHostedDashboardStatsQueries(input: {
     );
     const appIsActive = useAppIsActive();
     const shouldPoll = input.isFocused && appIsActive && input.polling;
+    const shouldPollLive =
+        input.isFocused && appIsActive && (input.livePolling ?? input.polling);
     const statsEnabled = input.enabled && Boolean(config.baseUrl);
     const statsSessionQuery = useHostedStatsSessionQuery(
         statsDeps,
@@ -112,7 +122,7 @@ export function useHostedDashboardStatsQueries(input: {
         statsDeps,
         statsSessionQuery.data,
         statsEnabled,
-        shouldPoll ? DASHBOARD_LIVE_POLL_MS : false,
+        shouldPollLive ? DASHBOARD_LIVE_POLL_MS : false,
     );
 
     // Every other Cloud Conduit ID: the owner's per-ID live queries (token
@@ -123,7 +133,7 @@ export function useHostedDashboardStatsQueries(input: {
         statsSessionQuery.data,
         input.conduitProxyIds ?? [],
         statsEnabled,
-        shouldPoll ? DASHBOARD_LIVE_POLL_MS : false,
+        shouldPollLive ? DASHBOARD_LIVE_POLL_MS : false,
     );
     // Refresh on open: the route refetches every Cloud row's live count.
     // Stable identity, so a token refresh or a re-polled snapshot does not

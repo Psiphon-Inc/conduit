@@ -19,9 +19,12 @@
 import type { ConduitView } from "@/src/hosted/contracts";
 import {
     buildCloudConduitRows,
+    buildDashboardConduitRows,
     buildThisDeviceConduitRows,
+    conduitRowsWaiting,
     liveDataByProxyId,
     resolveCloudLiveAttribution,
+    skeletonConduitRowKinds,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import type { DashboardLiveData } from "@/src/hosted/dashboard/transforms";
 
@@ -340,6 +343,121 @@ describe("Cloud rows", () => {
                 liveByProxyId: new Map(),
             }),
         ).toEqual([]);
+    });
+});
+
+describe("all conduits, whatever the selector", () => {
+    const LOCAL = {
+        id: LOCAL_ID,
+        running: true,
+        personalConnected: 4,
+        publicConnected: 18,
+    };
+    const CLOUD = {
+        conduits: [
+            conduit("cloud-a", { traffic_scope: "personal" as const }),
+            conduit("cloud-b", { traffic_scope: "public" as const }),
+        ],
+        accountLive: live("cloud-a", 35, 52),
+        liveByProxyId: new Map<string, DashboardLiveData>(),
+    };
+
+    test("LOCAL first, then every Cloud ID in display order, each with its own value", () => {
+        expect(
+            buildDashboardConduitRows({ local: LOCAL, cloud: CLOUD }).map(
+                (row) => [row.testID, row.connected],
+            ),
+        ).toEqual([
+            ["dash-conduit-local", 22],
+            ["dash-conduit-hosted-1", 35],
+            ["dash-conduit-hosted-2", 52],
+        ]);
+    });
+
+    test("signed out / no Cloud: only LOCAL; no local station (web/iOS): only CLOUD", () => {
+        expect(
+            buildDashboardConduitRows({ local: LOCAL, cloud: null }).map(
+                (row) => row.testID,
+            ),
+        ).toEqual(["dash-conduit-local"]);
+        expect(
+            buildDashboardConduitRows({ local: null, cloud: CLOUD }).map(
+                (row) => row.testID,
+            ),
+        ).toEqual(["dash-conduit-hosted-1", "dash-conduit-hosted-2"]);
+    });
+
+    test("skeleton rows: LOCAL + one per distinct Cloud ID, in the real order", () => {
+        expect(
+            skeletonConduitRowKinds({
+                hasLocal: true,
+                cloudConduitIds: ["a", "b", "a"],
+            }),
+        ).toEqual(["this-device", "cloud", "cloud"]);
+        expect(
+            skeletonConduitRowKinds({ hasLocal: false, cloudConduitIds: [] }),
+        ).toEqual([]);
+        expect(
+            skeletonConduitRowKinds({ hasLocal: true, cloudConduitIds: [] }),
+        ).toEqual(["this-device"]);
+    });
+
+    test("rows wait only while no row has any data", () => {
+        const pending = buildDashboardConduitRows({
+            local: LOCAL,
+            cloud: { ...CLOUD, accountLive: null },
+        });
+        const base = {
+            rows: pending,
+            localStatusKnown: false,
+            cloudResolving: false,
+            cloudLiveExpected: true,
+        };
+        expect(conduitRowsWaiting(base)).toBe(true);
+        // The LOCAL status alone is data: Cloud rows read “–” until theirs.
+        expect(conduitRowsWaiting({ ...base, localStatusKnown: true })).toBe(
+            false,
+        );
+        // One Cloud row with a count is data.
+        expect(
+            conduitRowsWaiting({
+                ...base,
+                rows: buildDashboardConduitRows({ local: LOCAL, cloud: CLOUD }),
+            }),
+        ).toBe(false);
+        // A row known to be unavailable is data too.
+        expect(
+            conduitRowsWaiting({
+                ...base,
+                rows: buildDashboardConduitRows({
+                    local: null,
+                    cloud: {
+                        ...CLOUD,
+                        accountLive: null,
+                        conduits: [
+                            conduit("u", { traffic_scope: "public" }),
+                            conduit("v", { traffic_scope: "public" }),
+                        ],
+                    },
+                }),
+            }),
+        ).toBe(false);
+        // No Cloud stats can arrive: Cloud rows do not hold the skeleton.
+        expect(
+            conduitRowsWaiting({
+                ...base,
+                rows: buildDashboardConduitRows({
+                    local: null,
+                    cloud: { ...CLOUD, accountLive: null },
+                }),
+                cloudLiveExpected: false,
+            }),
+        ).toBe(false);
+        // No rows yet: wait while the hosted session resolves.
+        expect(
+            conduitRowsWaiting({ ...base, rows: [], cloudResolving: true }),
+        ).toBe(true);
+        expect(conduitRowsWaiting({ ...base, rows: [] })).toBe(false);
     });
 });
 

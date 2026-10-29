@@ -48,7 +48,6 @@ describe("This Device", () => {
             totalBytes: 0,
             showDataCard: true,
             body: { kind: "empty", empty: "device-off" },
-            showConduits: false,
         });
     });
 
@@ -62,7 +61,6 @@ describe("This Device", () => {
         expect(view.status).toEqual({ kind: "off" });
         expect(view.totalBytes).toBe(42);
         expect(view.body.kind).toBe("chart");
-        expect(view.showConduits).toBe(true);
     });
 
     test("running shows Running · updated with the snapshot time", () => {
@@ -100,7 +98,6 @@ describe("This Device", () => {
             totalBytes: null,
             showDataCard: false,
             body: { kind: "empty", empty: "device-unsupported" },
-            showConduits: false,
         });
     });
 });
@@ -134,7 +131,6 @@ describe("Cloud", () => {
         expect(view.totalBytes).toBe(0);
         expect(view.status).toEqual({ kind: "running", updatedAtMs: NOW });
         expect(view.body).toEqual({ kind: "empty", empty: "cloud-no-data" });
-        expect(view.showConduits).toBe(false);
     });
 
     test("Live is out of date after one minute without a refresh", () => {
@@ -254,7 +250,6 @@ describe("Cloud", () => {
             totalBytes: 0,
             showDataCard: true,
             body: { kind: "empty", empty: "cloud-no-data" },
-            showConduits: false,
         });
     });
 

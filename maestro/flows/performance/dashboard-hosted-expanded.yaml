@@ -1,6 +1,5 @@
 # Performance setup: preserve the existing signed-in hosted state and show the
-# Cloud Dashboard (Data card; chart and YOUR CONDUITS when history exists —
-# v1 has no expand control).
+# Cloud Dashboard (Data card and YOUR CONDUITS — v1 has no expand control).
 appId: ${APP_ID}
 ---
 - launchApp:
@@ -29,13 +28,8 @@ appId: ${APP_ID}
       notVisible:
           id: "dash-skeleton"
       timeout: 30000
-# YOUR CONDUITS is shown only beside a real chart (not in the no-data state).
-- runFlow:
-      when:
-          visible:
-              id: "dash-chart"
-      commands:
-          - extendedWaitUntil:
-                visible:
-                    id: "dash-your-conduits"
-                timeout: 60000
+# YOUR CONDUITS lists every conduit whatever the selection (2026-10-29).
+- extendedWaitUntil:
+      visible:
+          id: "dash-your-conduits"
+      timeout: 60000

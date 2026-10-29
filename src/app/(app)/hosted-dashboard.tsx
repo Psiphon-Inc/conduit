@@ -38,10 +38,10 @@ import {
 import { resolveCloudInput } from "@/src/hosted/dashboard/dashboardCloudInput";
 import {
     type DashboardConduitRow,
-    buildCloudConduitRows,
-    buildThisDeviceConduitRows,
+    buildDashboardConduitRows,
+    conduitRowsWaiting,
     resolveCloudLiveAttribution,
-    skeletonConduitRowCount,
+    skeletonConduitRowKinds,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
     type DashboardStationSeries,
@@ -56,6 +56,7 @@ import {
     resolveThisDeviceView,
 } from "@/src/hosted/dashboard/dashboardViewState";
 import { useHostedDashboardStatsQueries } from "@/src/hosted/dashboard/hooks";
+import { useConduitRowsSkeleton } from "@/src/hosted/dashboard/useConduitRowsSkeleton";
 import { useDashboardClock } from "@/src/hosted/dashboard/useDashboardClock";
 import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
 import { useDashboardPreferences } from "@/src/hosted/dashboard/useDashboardPreferences";
@@ -201,29 +202,29 @@ export default function HostedDashboardScreen() {
     } = useHostedDashboardStatsQueries({
         enabled: preferences !== null && cloudOwned,
         isFocused,
+        // The chart's recent series polls only for the selected Cloud card;
+        // live counts poll whenever YOUR CONDUITS lists Cloud rows (every
+        // conduit is listed whatever the selection, decision
+        // 2026-10-29).
         polling: cloudSelected,
+        livePolling: conduits.length > 0,
         window,
         conduitProxyIds: perProxyLiveIds,
     });
 
     // Refresh on open: focusing the page (or switching to Cloud) refetches
-    // the Cloud series and counts.
+    // the Cloud series; focusing refetches the Cloud rows' live counts.
     const refetchRecent = recentQuery.refetch;
     const sessionReady = Boolean(statsSessionQuery.data);
+    const statsReady = statsEnabled && sessionReady;
     React.useEffect(() => {
-        if (!isFocused || !cloudSelected || !statsEnabled || !sessionReady) {
-            return;
-        }
+        if (!isFocused || !cloudSelected || !statsReady) return;
         void refetchRecent();
+    }, [cloudSelected, isFocused, refetchRecent, statsReady]);
+    React.useEffect(() => {
+        if (!isFocused || !statsReady) return;
         void refetchLive();
-    }, [
-        cloudSelected,
-        isFocused,
-        refetchLive,
-        refetchRecent,
-        sessionReady,
-        statsEnabled,
-    ]);
+    }, [isFocused, refetchLive, statsReady]);
 
     // Memoised on the facts it reads so `view.body.series` keeps its identity
     // between unrelated renders (and the chart does not re-plan).
@@ -321,17 +322,34 @@ export default function HostedDashboardScreen() {
                       : DASHBOARD_STALE_AFTER_MS,
               );
 
-    // YOUR CONDUITS: one row per Conduit ID, Personal and Public merged.
+    // YOUR CONDUITS: every conduit whatever the selector (decision
+    // 2026-10-29) — LOCAL (where this device runs a station), then each
+    // Cloud ID (with a hosted session); one row per Conduit ID.
     const localRunning = localStatus.data === "RUNNING";
-    const conduitRows: DashboardConduitRow[] =
-        station === "this-device"
-            ? buildThisDeviceConduitRows({
+    const cloudRowsListed = hasHostedSession && conduits.length > 0;
+    const conduitRows: DashboardConduitRow[] = buildDashboardConduitRows({
+        local: thisDeviceSupported
+            ? {
                   id: localProxyId,
                   running: localRunning,
                   personalConnected: localPersonalConnected.data,
                   publicConnected: localCommonConnected.data,
-              })
-            : buildCloudConduitRows({ conduits, accountLive, liveByProxyId });
+              }
+            : null,
+        cloud: cloudRowsListed
+            ? { conduits, accountLive, liveByProxyId }
+            : null,
+    });
+    // Skeleton only until any row has data; never again after (switching
+    // the selector neither re-skeletons nor reorders the rows).
+    const conduitsSkeleton = useConduitRowsSkeleton(
+        conduitRowsWaiting({
+            rows: conduitRows,
+            localStatusKnown: localStatus.data !== "UNKNOWN",
+            cloudResolving: !initialSessionResolved,
+            cloudLiveExpected: cloudOwned,
+        }),
+    );
 
     // : skeleton only while the selected station has nothing to show
     // (no cache); a cached station shows at once and refreshes silently.
@@ -377,10 +395,16 @@ export default function HostedDashboardScreen() {
                             load={load.state}
                             previousChart={load.previousChart}
                             conduits={conduitRows}
-                            skeletonConduitRows={skeletonConduitRowCount({
-                                station,
-                                cloudConduitIds: conduitProxyIds,
-                            })}
+                            conduitsSkeleton={
+                                conduitsSkeleton
+                                    ? skeletonConduitRowKinds({
+                                          hasLocal: thisDeviceSupported,
+                                          cloudConduitIds: cloudRowsListed
+                                              ? conduitProxyIds
+                                              : [],
+                                      })
+                                    : null
+                            }
                             nowMs={nowMs}
                             calendar={calendar}
                             locale={i18n.language}
