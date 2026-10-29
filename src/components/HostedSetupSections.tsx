@@ -79,8 +79,9 @@ export function HostedPlanSelection({
     const { t } = useTranslation();
     return (
         <View style={[ss.column]}>
-            {/* : left-aligned bold title in the 44px title row of
-                the other screens (28/36), with more room before the plans. */}
+            {/* : the other screens' title convention (ScreenHeader,
+                Figma `1453:6048`): Jura Regular 28/36, left-aligned in a
+                44px title row, with more room before the plans. */}
             <View
                 testID="hosted-plan-title-row"
                 style={{
@@ -93,7 +94,7 @@ export function HostedPlanSelection({
                     testID="hosted-plan-title"
                     accessibilityRole="header"
                     style={{
-                        fontFamily: "JuraBold",
+                        fontFamily: "JuraRegular",
                         fontSize: 28,
                         lineHeight: 36,
                         textAlign: "left",

@@ -245,7 +245,7 @@ describe.each(["current", "classic-dark"] as const)(
             await act(async () => root.unmount());
         });
 
-        it("Choose a plan: bold left-aligned title with room before the plans, Restore outlined in the text colour", async () => {
+        it("Choose a plan: the screens' title convention with room before the plans, Restore outlined in the text colour", async () => {
             const restore = jest.fn();
             const i18n = createInstance();
             await i18n.init({
@@ -293,8 +293,9 @@ describe.each(["current", "classic-dark"] as const)(
                     .style,
             );
             expect(title).toMatchObject({
-                fontFamily: "JuraBold",
+                fontFamily: "JuraRegular",
                 fontSize: 28,
+                lineHeight: 36,
                 textAlign: "left",
                 color: skin.text,
             });
