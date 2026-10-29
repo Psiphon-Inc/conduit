@@ -172,19 +172,40 @@ build_android_mock() {
   log "Android mock APK ready: $APK_MOCK_OUT"
 }
 
+# The iOS project name comes from app.json `expo.name` via prebuild ("Conduit"
+# since ; "conduit" before). Derive it from the one generated
+# workspace instead of hard-coding it: prebuild names the workspace, the app
+# scheme and the PRODUCT_NAME (.app) identically, and exact-case names work on
+# case-sensitive and case-insensitive disks alike.
+ios_project_name() {
+  local workspaces=()
+  local workspace
+  for workspace in "$PROJECT_DIR"/ios/*.xcworkspace; do
+    [ -d "$workspace" ] && workspaces+=("$workspace")
+  done
+  if [ "${#workspaces[@]}" -ne 1 ]; then
+    echo "Expected exactly one ios/*.xcworkspace, found ${#workspaces[@]}" >&2
+    exit 1
+  fi
+  basename "${workspaces[0]}" .xcworkspace
+}
+
 build_ios() {
   log "Building iOS simulator .app"
   "$SCRIPT_DIR/prepare-ios-rncore-release.sh"
+  local ios_name
+  ios_name="$(ios_project_name)"
+  log "iOS project: $ios_name"
   NODE_ENV=production EXPO_PUBLIC_E2E=true EXPO_PUBLIC_E2E_REDUCED_MOTION= xcodebuild \
-    -workspace "$PROJECT_DIR/ios/conduit.xcworkspace" \
-    -scheme conduit \
+    -workspace "$PROJECT_DIR/ios/$ios_name.xcworkspace" \
+    -scheme "$ios_name" \
     -configuration Release \
     -sdk iphonesimulator \
     -derivedDataPath "$PROJECT_DIR/ios/build" \
     -destination 'generic/platform=iOS Simulator' \
     build
 
-  local app_path="$PROJECT_DIR/ios/build/Build/Products/Release-iphonesimulator/conduit.app"
+  local app_path="$PROJECT_DIR/ios/build/Build/Products/Release-iphonesimulator/$ios_name.app"
   [ -d "$app_path" ] || { echo ".app not found at $app_path" >&2; exit 1; }
   rm -f "$IOS_ZIP_OUT"
   ( cd "$(dirname "$app_path")" && ditto -c -k --keepParent "$(basename "$app_path")" "$IOS_ZIP_OUT" )
