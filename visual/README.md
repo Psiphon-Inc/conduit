@@ -211,11 +211,15 @@ slider/link) is `disabled`/`aria-disabled`, never any disabled container;
 `verify-home.mjs` and `verify-settings.mjs` now also record `apcaMin` (lowest
 Lc per measured state) in their reports.
 Classic Light text drawn straight on the sub-page backdrop (the
-`sub-page-backdrop-current` `ScreenGradient`, no painted surface in between;
-never Home or onboarding) needs only Lc 55 (decision,
+`sub-page-backdrop-current` `ScreenGradient`, with no painted surface in
+between: no painting ancestor, and no absolutely positioned painted layer
+under the text such as `BlurGlass`'s fill/blur sibling; never Home or
+onboarding) needs only Lc 55 (decision,
 `classifyLightSubPageBackdrop` in `lib.mjs`). Settings, Account, Personal
 Pairing, Quiet hours and Dashboard log how many samples used it and their
 lowest Lc, and store that as `subPageBackdropException` in `report.json`.
+`node --test visual/sub-page-backdrop-classifier.test.mjs` pins the
+classifier against synthetic DOMs in headless Chromium; it needs no server.
 
 - Goldens are captured on macOS Chromium at `deviceScaleFactor: 1`. Other
   OS/GPU stacks may rasterize differently; recapture baselines rather than

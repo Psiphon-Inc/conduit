@@ -151,7 +151,9 @@ export const APCA_CONTROL_SELECTOR = [
  * at acceptance: 57.5). Classic Light only, and only on the backdrop itself:
  * the text's container chain up to the element that holds the
  * `ScreenGradient` marker paints no surface (glass card, modal, toast,
- * filled button, notice…). Never on Home or onboarding.
+ * filled button, notice…), neither itself nor through an absolutely
+ * positioned painted layer under the text (`BlurGlass`). Never on Home or
+ * onboarding.
  */
 export const SUB_PAGE_BACKDROP_FLOOR = 55;
 export const SUB_PAGE_BACKDROP_EXCEPTION = "light-sub-page-backdrop";
@@ -162,15 +164,21 @@ const NEVER_SUB_PAGE_BACKDROP =
 /**
  * Browser-side classifier (pass to `handle.evaluate`): true when `element`
  * is text drawn straight on the Classic Light sub-page backdrop. Walks up
- * from the text: the first ancestor holding the backdrop marker as a direct
- * child decides “on backdrop”; any element on the way that paints a
- * background colour, image or backdrop blur makes it “on a surface”.
- * Classified by structure, never by the measured colour.
+ * from the text; at each ancestor, in order:
+ * 1. an absolutely/fixed positioned child subtree off the text's path (not
+ *    the marker) that paints a background colour, image or backdrop blur
+ *    under the text's centre makes it “on a surface” (the `BlurGlass`
+ *    pattern: fill and blur live in a sibling layer, not in an ancestor);
+ * 2. holding the backdrop marker as a direct child makes it “on backdrop”;
+ * 3. painting a background colour, image or blur itself makes it “on a
+ *    surface”.
+ * Classified by structure, never by the measured colour. Pinned by
+ * `visual/sub-page-backdrop-classifier.test.mjs`.
  */
 export function classifyLightSubPageBackdrop(element, { marker, never }) {
     if (element.closest(never)) return false;
-    const path = window.location.pathname;
-    if (path === "/" || path.startsWith("/onboarding")) return false;
+    const route = window.location.pathname;
+    if (route === "/" || route.startsWith("/onboarding")) return false;
     const paintsSurface = (node) => {
         const style = getComputedStyle(node);
         const match = /rgba?\(([^)]+)\)/.exec(style.backgroundColor);
@@ -182,18 +190,51 @@ export function classifyLightSubPageBackdrop(element, { marker, never }) {
             Boolean(blur && blur !== "none")
         );
     };
+    const box = element.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const covers = (node) => {
+        const rect = node.getBoundingClientRect();
+        return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            x >= rect.left &&
+            x <= rect.right &&
+            y >= rect.top &&
+            y <= rect.bottom
+        );
+    };
+    const paintedLayerUnderText = (child) => {
+        const position = getComputedStyle(child).position;
+        if (position !== "absolute" && position !== "fixed") return false;
+        return [child, ...child.querySelectorAll("*")].some(
+            (node) => paintsSurface(node) && covers(node),
+        );
+    };
+    let onPath = element;
     for (
         let node = element;
         node && node !== document.body;
-        node = node.parentElement
+        onPath = node, node = node.parentElement
     ) {
-        if (
-            node !== element &&
-            Array.from(node.children).some(
-                (child) => child.getAttribute("data-testid") === marker,
+        if (node !== element) {
+            const children = Array.from(node.children);
+            if (
+                children.some(
+                    (child) =>
+                        child !== onPath &&
+                        child.getAttribute("data-testid") !== marker &&
+                        paintedLayerUnderText(child),
+                )
             )
-        )
-            return true;
+                return false;
+            if (
+                children.some(
+                    (child) => child.getAttribute("data-testid") === marker,
+                )
+            )
+                return true;
+        }
         if (paintsSurface(node)) return false;
     }
     return false;
