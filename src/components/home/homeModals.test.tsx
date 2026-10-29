@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BackHandler, Platform, Text } from "react-native";
+import { BackHandler, Platform, StyleSheet, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
@@ -209,6 +209,63 @@ test.each([true, false])(
         }
     },
 );
+
+/**
+ * Effective vertical touch target of the pressable carrying `testID` (the
+ * one with a style, not a wrapper component): minHeight plus vertical hitSlop.
+ */
+function verticalTarget(renderer: ReactTestRenderer, testID: string): number {
+    const node = renderer.root.findAll(
+        (candidate) =>
+            candidate.props.testID === testID &&
+            typeof candidate.props.onPress === "function" &&
+            candidate.props.style != null &&
+            typeof candidate.props.style !== "function",
+    )[0];
+    expect(node).toBeDefined();
+    const style = StyleSheet.flatten(node.props.style) as {
+        minHeight?: number;
+        height?: number;
+    };
+    const slop = node.props.hitSlop;
+    const slopY =
+        typeof slop === "number"
+            ? 2 * slop
+            : (slop?.top ?? 0) + (slop?.bottom ?? 0);
+    return Math.max(style.minHeight ?? 0, style.height ?? 0) + slopY;
+}
+
+test("pairing modal Copy and Share have 48 dp targets, and Copy keeps the modal open", async () => {
+    let modal: ReturnType<typeof useModal> | undefined;
+    function Probe() {
+        modal = useModal();
+        return null;
+    }
+    const h = await mountWithProviders(<Probe />);
+    try {
+        await act(async () =>
+            modal?.openModal(
+                <PersonalPairingShareModal personalCompartmentId="jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g" />,
+            ),
+        );
+        for (const id of ["pairing-modal-copy", "pairing-modal-share"]) {
+            expect(verticalTarget(h.renderer, id)).toBeGreaterThanOrEqual(48);
+        }
+
+        await act(async () =>
+            control(h.renderer, "pairing-modal-copy")?.props.onPress(),
+        );
+        // Past the 350 ms close morph: Copy must not have started a close.
+        await act(async () => jest.advanceTimersByTime(500));
+        expect(texts(h.renderer)).toContain(
+            translation.PAIRING_LINK_COPIED_I18N.string,
+        );
+        expect(modal?.isOpen).toBe(true);
+        expect(control(h.renderer, "pairing-modal-copy")).toBeDefined();
+    } finally {
+        await h.dispose();
+    }
+});
 
 test("useModal stays usable after a pairing modal closes", async () => {
     let modal: ReturnType<typeof useModal> | undefined;
