@@ -16,466 +16,357 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import React from "react";
 import { useTranslation } from "react-i18next";
 import {
+    AccessibilityInfo,
     BackHandler,
-    LayoutChangeEvent,
     Platform,
+    ScrollView,
+    StyleSheet,
     Text,
     View,
     useWindowDimensions,
 } from "react-native";
-import {
-    Gesture,
-    GestureDetector,
-    GestureHandlerRootView,
-} from "react-native-gesture-handler";
 import Animated, {
-    runOnJS,
     useAnimatedStyle,
     useSharedValue,
     withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-    useAppAppearance,
-    useAppearanceStyles,
-} from "@/src/appearance/AppAppearance";
-import { drawBigFont } from "@/src/common/utils";
-import { ExternalTextLink } from "@/src/components/ExternalTextLink";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { toErrorString } from "@/src/common/errors";
+import { timedLog } from "@/src/common/utils";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
-import { SkyBox } from "@/src/components/SkyBox";
-import { OnboardingScene } from "@/src/components/canvas/OnboardingScene";
+import { HomeSky } from "@/src/components/home/HomeSky";
+import { OnboardingOrb } from "@/src/components/onboarding/OnboardingOrb";
+import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
+import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
+import { Button } from "@/src/components/ui/Button";
+import { APP_MAX_CONTENT_WIDTH, PRIVACY_POLICY_URL } from "@/src/constants";
 import {
-    APP_MAX_CONTENT_WIDTH,
-    ASYNCSTORAGE_HAS_ONBOARDED_KEY,
-    LEARN_MORE_URL,
-    PRIVACY_POLICY_URL,
-} from "@/src/constants";
-import { useNotificationsPermissions } from "@/src/hooks";
-import { palette } from "@/src/styles";
+    useNotificationsPermissions,
+    useReducedMotionPreference,
+} from "@/src/hooks";
+import { loadAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
 
+type OnboardingPage = "privacy" | "notifications";
+
+const PAGE_FADE_MS = 200;
+const PAGE_REDUCED_FADE_MS = 150;
+
+/**
+ * first launch (Figma S1 `1469:6624`): Your privacy (Accept and
+ * continue is required) → Stay up to date (Turn on notifications / Not now;
+ * skipped when notifications need no prompt) → Home, where the Home tour
+ * starts (`HomeTour`). Full-screen: the bottom nav is hidden on this route
+ * (`navigationPolicy.ts`). Persistence and resume rules:
+ * `components/onboarding/onboardingState.ts`.
+ */
 export default function OnboardingScreen() {
-    const ss = useAppearanceStyles();
+    const router = useRouter();
+    const { t } = useTranslation();
     const { skin } = useAppAppearance();
     const win = useWindowDimensions();
-    const insets = useSafeAreaInsets();
-    const { t, i18n } = useTranslation();
-    const isRTL = i18n.dir() === "rtl" ? true : false;
-    const notificationPermissions = useNotificationsPermissions();
-    const router = useRouter();
+    const reducedMotion = useReducedMotionPreference();
+    const permissions = useNotificationsPermissions();
+    const [page, setPage] = React.useState<OnboardingPage>("privacy");
+    const [busy, setBusy] = React.useState(false);
+    const notificationsStep = resolveNotificationsStep(permissions.data);
+    const pageCount = notificationsStep === "skip" ? 1 : 2;
+    const titleRef = React.useRef<Text>(null);
 
-    const isIOS = Platform.OS === "ios";
+    const opacity = useSharedValue(0);
+    const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+    React.useEffect(() => {
+        opacity.value = 0;
+        opacity.value = withTiming(1, {
+            duration: reducedMotion ? PAGE_REDUCED_FADE_MS : PAGE_FADE_MS,
+        });
+        // Screen readers start each page at its title.
+        if (Platform.OS !== "web" && titleRef.current)
+            AccessibilityInfo.sendAccessibilityEvent(titleRef.current, "focus");
+        // Only page changes fade (Reduce Motion is read at that moment).
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page]);
 
-    const [shouldAskForNotifications, setShouldAskForNotifications] =
-        useState(false);
-
-    useEffect(() => {
-        if (
-            notificationPermissions.data &&
-            notificationPermissions.data === "NOT_GRANTED_CAN_ASK"
-        ) {
-            setShouldAskForNotifications(true);
-        }
-    }, [notificationPermissions]);
-
-    // Derive usable dimensions from an absolutely positioned View
-    // https://github.com/facebook/react-native/issues/47080
-    const [totalUsableWidth, setTotalUsableWidth] = useState(win.width);
-    const [totalUsableHeight, setTotalUsableHeight] = useState(win.height);
-
-    function onScreenLayout(event: LayoutChangeEvent) {
-        setTotalUsableWidth(
-            Math.min(event.nativeEvent.layout.width, APP_MAX_CONTENT_WIDTH),
-        );
-        setTotalUsableHeight(
-            event.nativeEvent.layout.height - (insets.top + insets.bottom),
-        );
-    }
-
-    const hostedConduitView = {
-        // HOSTED CONDUIT
-        headerText: t("ONBOARDING_HOSTED_HEADER_I18N.string"),
-        bodyText: isIOS
-            ? t("ONBOARDING_HOSTED_BODY_IOS_I18N.string")
-            : t("ONBOARDING_HOSTED_BODY_I18N.string"),
-        buttonText: t("ONBOARDING_HOSTED_BUTTON_I18N.string"),
-        beforeNext: undefined,
-    };
-
-    const views = [
-        {
-            // WELCOME
-            headerText: t("ONBOARDING_WELCOME_HEADER_I18N.string"),
-            bodyText: isIOS
-                ? t("ONBOARDING_WELCOME_BODY_IOS_I18N.string")
-                : t("ONBOARDING_WELCOME_BODY_I18N.string"),
-            buttonText: t("ONBOARDING_WELCOME_BUTTON_I18N.string"),
-            beforeNext: undefined,
-        },
-        {
-            // INFO_1
-            headerText: t("ONBOARDING_INFO_1_HEADER_I18N.string"),
-            bodyText: isIOS
-                ? t("ONBOARDING_INFO_1_BODY_IOS_I18N.string")
-                : t("ONBOARDING_INFO_1_BODY_I18N.string"),
-            buttonText: t("ONBOARDING_INFO_1_BUTTON_I18N.string"),
-            beforeNext: undefined,
-        },
-        ...(isIOS ? [] : [hostedConduitView]),
-        {
-            // PRIVACY POLICY
-            headerText: t("ONBOARDING_PRIVACY_POLICY_HEADER_I18N.string"),
-            bodyText: isIOS
-                ? t("ONBOARDING_PRIVACY_POLICY_BODY_IOS_I18N.string")
-                : t("ONBOARDING_PRIVACY_POLICY_BODY_I18N.string"),
-            buttonText: t("ONBOARDING_PRIVACY_POLICY_BUTTON_I18N.string"),
-            beforeNext: undefined,
-        },
-        {
-            // PERMISSIONS
-            headerText: t("ONBOARDING_PERMISSIONS_HEADER_I18N.string"),
-            bodyText: isIOS
-                ? t("ONBOARDING_PERMISSIONS_BODY_IOS_I18N.string")
-                : t("ONBOARDING_PERMISSIONS_BODY_I18N.string"),
-            buttonText: isIOS
-                ? t("ONBOARDING_PERMISSIONS_BUTTON_IOS_I18N.string")
-                : t("ONBOARDING_PERMISSIONS_BUTTON_I18N.string"),
-            beforeNext: async () => {
-                if (shouldAskForNotifications) {
-                    await Notifications.requestPermissionsAsync();
-                }
-            },
-        },
-    ];
-    const privacyPolicyViewIndex = isIOS ? 2 : 3;
-
-    // The scene children react to this on the UI thread; the screen's own
-    // text and dots render from plain state.
-    const sceneCurrentView = useSharedValue(0);
-    const [viewIndex, setViewIndex] = useState(0);
-
-    function sceneIndexForView(index: number) {
-        return isIOS && index >= privacyPolicyViewIndex ? index + 1 : index;
-    }
-
-    function updateCurrentView(newIndex: number) {
-        sceneCurrentView.value = sceneIndexForView(newIndex);
-        setViewIndex(newIndex);
-    }
-
-    const currentViewContent = views[viewIndex];
-
-    // header takes up the first 12% of usableHeight
-    const headerTransform = [
-        { translateY: totalUsableHeight * 0.05 },
-        { translateX: totalUsableWidth * 0.02 },
-    ];
-    const headerSize = {
-        width: totalUsableWidth * 0.96,
-    };
-    // image takes up the next 28% of usableHeight (40% total)
-    const sceneTransform = [{ translateY: totalUsableHeight * 0.12 }];
-    const sceneSize = {
-        width: totalUsableWidth,
-        height: totalUsableHeight * 0.25,
-    };
-    // body takes up the next 36% of usableHeight (76% total)
-    const bodyTransform = [
-        { translateY: totalUsableHeight * 0.4 },
-        { translateX: totalUsableWidth * 0.06 },
-    ];
-    const bodySize = {
-        width: totalUsableWidth * 0.88,
-        height: totalUsableHeight * 0.36,
-    };
-    // indicator dots take up the next 3% of usableHeight (78% total)
-    const dotWidth = 24;
-    const dotsTransform = [
-        { translateY: totalUsableHeight * 0.77 },
-        {
-            translateX:
-                totalUsableWidth * 0.5 - (dotWidth * (views.length - 1)) / 2,
-        },
-    ];
-    // button claims the next 8% of usableHeight (90% total)
-    const buttonTransform = [
-        { translateY: totalUsableHeight * 0.81 },
-        { translateX: totalUsableWidth * 0.06 },
-    ];
-    const buttonSize = {
-        width: totalUsableWidth * 0.88,
-        height: totalUsableHeight * 0.08,
-    };
-    const buttonBorderRadius = 15;
-    const privacyPolicyHeight = totalUsableHeight * 0.05;
-    // 10% of usable height is left for the Privacy Policy link to appear in
-
-    const bigFontSize = drawBigFont(win) ? 34 : 24;
-    const fontSize = drawBigFont(win) ? 20 : 16;
-
-    // Take over "Back" Navigation from the system, we'll use gestures below
-    useEffect(() => {
-        const backListener = BackHandler.addEventListener(
+    // Android Back: Stay up to date returns to Your privacy; on Your privacy
+    // the system default applies (leave the app).
+    React.useEffect(() => {
+        if (page !== "notifications") return;
+        const subscription = BackHandler.addEventListener(
             "hardwareBackPress",
             () => {
-                // when this callback returns false, the hardware back is
-                // actuated, when it returns true the hardware back is ignored.
-                if (viewIndexRef.current === 0) {
-                    return false; // allow hardware back from first view only
-                } else {
-                    return true;
-                }
+                setPage("privacy");
+                return true;
             },
         );
+        return () => subscription.remove();
+    }, [page]);
 
-        return () => {
-            backListener.remove();
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    // Ref mirror so the stable BackHandler callback sees the latest index.
-    const viewIndexRef = { current: viewIndex };
-    viewIndexRef.current = viewIndex;
-
-    const everythingOpacity = useSharedValue(0);
-
-    function replaceOrGoBack() {
-        // this will be called in an animation callback using runOnJS, need to
-        // encapsulate so we can consume the output of a synchronous function.
-        if (router.canGoBack()) {
-            router.back();
-        } else {
-            router.replace("/(app)");
-        }
+    function goHome(): void {
+        router.replace("/(app)");
     }
 
-    async function goToNext() {
-        const beforeNext = views[viewIndex].beforeNext;
-        if (beforeNext) {
-            await beforeNext();
+    async function onAccept(): Promise<void> {
+        if (busy) return;
+        setBusy(true);
+        try {
+            // `hasOnboarded` marks an install that ran before; the local
+            // pairing ID derived on this first start must be settled first
+            // (serialized identity load), so it is never counted as used.
+            await loadAndroidPersonalCompartmentId().catch(() => null);
+            await acceptPrivacy();
+        } catch (error) {
+            // Never trap the user here: continue; a later launch shows Your
+            // privacy again if the acceptance was not stored.
+            timedLog(
+                `onboarding: privacy acceptance not stored: ${toErrorString(error)}`,
+            );
         }
-        if (viewIndex < views.length - 1) {
-            // continue onboarding
-            updateCurrentView(viewIndex + 1);
-        } else {
-            // onboarding done, record completion and fade to main view
-            await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
-            everythingOpacity.value = withTiming(0, { duration: 500 }, () => {
-                runOnJS(replaceOrGoBack)();
-            });
-        }
+        const status =
+            permissions.data ??
+            (await permissions.refetch().catch(() => undefined))?.data;
+        setBusy(false);
+        if (resolveNotificationsStep(status) === "skip") goHome();
+        else setPage("notifications");
     }
 
-    const buttonGesture = Gesture.Tap().onEnd(goToNext).runOnJS(true);
-
-    const anywhereGesture = Gesture.Pan()
-        .onEnd(async (event) => {
-            if (event.translationX < -totalUsableWidth * 0.1) {
-                // when user swipes over 10% to the right, move view forward
-                goToNext();
-            } else if (event.translationX > totalUsableWidth * 0.1) {
-                // when user swipes over 10% to the left, move view backwards
-                if (viewIndex > 0) {
-                    updateCurrentView(viewIndex - 1);
-                }
+    async function onEnableNotifications(): Promise<void> {
+        if (busy) return;
+        setBusy(true);
+        try {
+            if (Platform.OS !== "web") {
+                if (notificationsStep === "settings")
+                    await Linking.openSettings();
+                else await Notifications.requestPermissionsAsync();
             }
-        })
-        .runOnJS(true);
+        } catch (error) {
+            timedLog(
+                `onboarding: notification permission: ${toErrorString(error)}`,
+            );
+        }
+        void permissions.refetch().catch(() => undefined);
+        setBusy(false);
+        goHome();
+    }
 
-    useEffect(() => {
-        everythingOpacity.value = withTiming(1, { duration: 1000 });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    const everythingStyle = useAnimatedStyle(
-        () => ({ opacity: everythingOpacity.value }),
-        [everythingOpacity],
+    const privacy = page === "privacy";
+    const illustrationHeight = Math.round(
+        Math.min(268, Math.max(132, win.height * 0.3)),
     );
+    const pageIndex = privacy ? 0 : 1;
 
     return (
-        <GestureHandlerRootView>
-            <View onLayout={onScreenLayout} style={[ss.absoluteFill]} />
-            <SkyBox />
+        <View style={styles.fill}>
+            <HomeSky />
+            <View
+                pointerEvents="none"
+                style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: skin.firstRun.pageVeil },
+                ]}
+            />
             <SafeAreaView>
-                <View
-                    style={{
-                        flex: 1,
-                        width: "100%",
-                        maxWidth: APP_MAX_CONTENT_WIDTH,
-                        alignSelf: "center",
-                    }}
+                <Animated.View
+                    testID={
+                        privacy
+                            ? "onboarding-privacy"
+                            : "onboarding-notifications"
+                    }
+                    style={[styles.column, fadeStyle]}
                 >
-                    <Animated.View
-                        style={[ss.absoluteFill, everythingStyle]}
-                        pointerEvents="none"
+                    <ScrollView
+                        style={styles.fill}
+                        contentContainerStyle={styles.scrollContent}
+                        showsVerticalScrollIndicator={false}
                     >
                         <View
+                            accessible={false}
+                            importantForAccessibility="no-hide-descendants"
+                            aria-hidden={true}
                             style={{
-                                position: "absolute",
-                                transform: headerTransform,
-                                width: headerSize.width,
-                            }}
-                        >
-                            <Text
-                                style={{
-                                    fontFamily: "JuraRegular",
-                                    fontSize: bigFontSize,
-                                    letterSpacing: 0.5,
-                                    color: skin.text,
-                                    textAlign: "center",
-                                    fontWeight: "500",
-                                }}
-                            >
-                                {currentViewContent.headerText}
-                            </Text>
-                        </View>
-                        <View
-                            style={{
-                                position: "absolute",
-                                transform: sceneTransform,
-                            }}
-                        >
-                            <OnboardingScene
-                                currentView={sceneCurrentView}
-                                sceneWidth={sceneSize.width}
-                                sceneHeight={sceneSize.height}
-                            />
-                        </View>
-                        <View
-                            style={{
-                                position: "absolute",
-                                transform: bodyTransform,
-                                width: bodySize.width,
-                                height: bodySize.height,
-                            }}
-                        >
-                            <Text
-                                style={{
-                                    fontFamily: "Rajdhani",
-                                    fontSize: fontSize,
-                                    letterSpacing: fontSize * 0.05,
-                                    color: skin.text,
-                                    textAlign: isRTL ? "right" : "left",
-                                    writingDirection: isRTL ? "rtl" : "ltr",
-                                }}
-                            >
-                                {currentViewContent.bodyText}
-                            </Text>
-                        </View>
-                        <View
-                            style={{
-                                position: "absolute",
-                                transform: dotsTransform,
-                                flexDirection: "row",
-                            }}
-                        >
-                            {views.map((_, index) => (
-                                <View
-                                    key={`dot-${index}`}
-                                    style={{
-                                        width: dotWidth / 2,
-                                        height: dotWidth / 2,
-                                        marginRight: dotWidth / 2,
-                                        borderRadius: dotWidth / 4,
-                                        borderWidth: 1,
-                                        borderColor: skin.accent,
-                                        backgroundColor:
-                                            viewIndex >= index
-                                                ? skin.accent
-                                                : palette.transparent,
-                                    }}
-                                />
-                            ))}
-                        </View>
-                        <View
-                            style={{
-                                position: "absolute",
-                                transform: buttonTransform,
-                                width: buttonSize.width,
-                                height: buttonSize.height,
-                                borderRadius: buttonBorderRadius,
-                                borderWidth: 3,
-                                borderColor: skin.accent,
-                                backgroundColor: skin.background,
+                                height: illustrationHeight,
+                                borderRadius: 28,
+                                borderWidth: 1,
+                                borderColor: skin.firstRun.illustrationBorder,
+                                backgroundColor:
+                                    skin.firstRun.illustrationSurface,
                                 alignItems: "center",
                                 justifyContent: "center",
+                                overflow: "hidden",
+                            }}
+                        >
+                            <OnboardingOrb
+                                size={Math.round(
+                                    Math.min(150, illustrationHeight * 0.56),
+                                )}
+                            />
+                        </View>
+                        <Text
+                            ref={titleRef}
+                            testID="onboarding-title"
+                            accessibilityRole="header"
+                            style={[styles.title, { color: skin.home.text }]}
+                        >
+                            {privacy
+                                ? t("ONBOARDING_PRIVACY_TITLE_I18N.string")
+                                : t(
+                                      "ONBOARDING_NOTIFICATIONS_TITLE_I18N.string",
+                                  )}
+                        </Text>
+                        <View
+                            style={{
+                                marginTop: 8,
+                                padding: 16,
+                                borderRadius: 24,
+                                borderWidth: 0.5,
+                                borderColor: skin.firstRun.bodyBorder,
+                                backgroundColor: skin.firstRun.bodySurface,
                             }}
                         >
                             <Text
-                                style={{
-                                    fontFamily: "JuraRegular",
-                                    fontSize: bigFontSize * 0.8,
-                                    letterSpacing: bigFontSize * 0.05,
-                                    color: skin.accent,
-                                    textAlign: "center",
-                                }}
+                                testID="onboarding-body"
+                                style={[styles.body, { color: skin.home.text }]}
                             >
-                                {currentViewContent.buttonText}
+                                {privacy
+                                    ? t("ONBOARDING_PRIVACY_BODY_I18N.string")
+                                    : t(
+                                          "ONBOARDING_NOTIFICATIONS_BODY_I18N.string",
+                                      )}
                             </Text>
                         </View>
-                    </Animated.View>
-                    <GestureDetector gesture={anywhereGesture}>
-                        <Animated.View
-                            accessible={true}
-                            accessibilityLabel={t(
-                                "ONBOARDING_INFO_ACCESSIBILITY_I18N.string",
-                            )}
-                            accessibilityRole={"text"}
-                            aria-valuetext={currentViewContent.bodyText}
-                            style={{
-                                position: "absolute",
-                                width: totalUsableWidth,
-                                height: totalUsableHeight,
-                            }}
-                        />
-                    </GestureDetector>
-                    <GestureDetector gesture={buttonGesture}>
-                        <Animated.View
-                            testID="onboarding-next"
-                            accessible={true}
-                            accessibilityLabel={currentViewContent.buttonText}
-                            accessibilityRole={"button"}
-                            style={{
-                                position: "absolute",
-                                borderRadius: buttonBorderRadius,
-                                transform: buttonTransform,
-                                width: buttonSize.width,
-                                height: buttonSize.height,
-                            }}
-                        />
-                    </GestureDetector>
-                    <Animated.View
-                        style={[ss.absoluteFill, everythingStyle]}
-                        pointerEvents="box-none"
-                    >
-                        {viewIndex === 1 ? (
-                            <ExternalTextLink
-                                url={LEARN_MORE_URL}
-                                labelKey="LEARN_MORE_I18N.string"
-                                accessibilityLabelKey="LINK_TO_INFO_WEBSITE_ACCESSIBILITY_I18N.string"
-                                textStyle={{ ...ss.boldFont, ...ss.purpleText }}
-                                containerHeight={privacyPolicyHeight}
-                            />
+                    </ScrollView>
+                    <View style={styles.footer}>
+                        {pageCount > 1 ? (
+                            <View
+                                testID="onboarding-dots"
+                                accessible={true}
+                                accessibilityLabel={t(
+                                    "ONBOARDING_PAGE_POSITION_I18N.string",
+                                    {
+                                        current: pageIndex + 1,
+                                        total: pageCount,
+                                    },
+                                )}
+                                style={styles.dots}
+                            >
+                                {[0, 1].map((index) => (
+                                    <View
+                                        key={index}
+                                        style={[
+                                            styles.dot,
+                                            {
+                                                backgroundColor:
+                                                    index === pageIndex
+                                                        ? skin.firstRun
+                                                              .dotActive
+                                                        : skin.firstRun.dotIdle,
+                                            },
+                                        ]}
+                                    />
+                                ))}
+                            </View>
                         ) : null}
-                        {viewIndex === privacyPolicyViewIndex ? (
-                            <ExternalTextLink
-                                url={PRIVACY_POLICY_URL}
-                                labelKey="PRIVACY_POLICY_I18N.string"
-                                accessibilityLabelKey="LINK_TO_PRIVACY_POLICY_ACCESSIBILITY_I18N.string"
-                                textStyle={{ ...ss.boldFont, ...ss.purpleText }}
-                                containerHeight={privacyPolicyHeight}
-                            />
-                        ) : null}
-                    </Animated.View>
-                </View>
+                        {privacy ? (
+                            <>
+                                <Button
+                                    testID="onboarding-privacy-accept"
+                                    label={t(
+                                        "ONBOARDING_PRIVACY_ACCEPT_I18N.string",
+                                    )}
+                                    loading={busy}
+                                    onPress={() => void onAccept()}
+                                />
+                                <Button
+                                    testID="onboarding-privacy-policy"
+                                    variant="text"
+                                    // APCA on the veiled sky (Figma's purple
+                                    // link measures Lc 54–66 there).
+                                    textColor={skin.home.text}
+                                    label={t("PRIVACY_POLICY_I18N.string")}
+                                    accessibilityLabel={t(
+                                        "LINK_TO_PRIVACY_POLICY_ACCESSIBILITY_I18N.string",
+                                    )}
+                                    onPress={() =>
+                                        void Linking.openURL(
+                                            PRIVACY_POLICY_URL,
+                                        ).catch(() => undefined)
+                                    }
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <Button
+                                    testID="onboarding-notifications-enable"
+                                    label={t(
+                                        "ONBOARDING_NOTIFICATIONS_ENABLE_I18N.string",
+                                    )}
+                                    loading={busy}
+                                    onPress={() => void onEnableNotifications()}
+                                />
+                                <Button
+                                    testID="onboarding-notifications-not-now"
+                                    variant="text"
+                                    textColor={skin.home.text}
+                                    label={t(
+                                        "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N.string",
+                                    )}
+                                    disabled={busy}
+                                    onPress={goHome}
+                                />
+                            </>
+                        )}
+                    </View>
+                </Animated.View>
             </SafeAreaView>
-        </GestureHandlerRootView>
+        </View>
     );
 }
+
+const styles = StyleSheet.create({
+    fill: {
+        flex: 1,
+    },
+    column: {
+        flex: 1,
+        width: "100%",
+        maxWidth: APP_MAX_CONTENT_WIDTH,
+        alignSelf: "center",
+        paddingHorizontal: 16,
+    },
+    scrollContent: {
+        paddingTop: 36,
+        paddingBottom: 16,
+    },
+    title: {
+        marginTop: 24,
+        fontFamily: "JuraRegular",
+        fontSize: 28,
+        lineHeight: 36,
+    },
+    body: {
+        fontFamily: "JuraMedium",
+        fontSize: 16,
+        lineHeight: 24,
+    },
+    footer: {
+        paddingTop: 16,
+        paddingBottom: 8,
+        gap: 4,
+    },
+    dots: {
+        flexDirection: "row",
+        gap: 8,
+        alignSelf: "center",
+        marginBottom: 12,
+    },
+    dot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+    },
+});
