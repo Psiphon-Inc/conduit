@@ -161,6 +161,10 @@ afterEach(() => {
     jest.useRealTimers();
 });
 
+// Each test resets modules and re-requires the startup route, so the first one
+// pays the cold import; allow for that on a loaded machine.
+jest.setTimeout(20_000);
+
 describe("startup loader", () => {
     it("plays the play-once wordmark and holds it 2000 ms from onLoad before fading to Home", async () => {
         const harness = await mountLoader();
