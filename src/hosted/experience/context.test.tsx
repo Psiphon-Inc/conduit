@@ -2488,7 +2488,7 @@ describe("hosted experience context", () => {
         await waitFor(() => {
             expect(contextValue!.state.revenuecatPhase).toBe("ready");
             expect(contextValue!.state.revenuecatError).toBe(
-                "Purchase restored. Waiting for backend entitlement confirmation. Retry in a few moments.",
+                "Purchase restored. We are still confirming your Conduit Cloud subscription. Try again in a few moments.",
             );
         });
     });

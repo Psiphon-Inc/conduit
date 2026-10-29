@@ -289,11 +289,11 @@ export default function HostedSetupScreen() {
     const offeringIdentifier =
         activatePlansQuery.data?.offeringIdentifier ?? null;
     const offeringsError = activatePlansQuery.error
-        ? `Unable to load hosted plan catalog: ${toErrorString(activatePlansQuery.error)}`
+        ? `Unable to load Conduit Cloud plans: ${toErrorString(activatePlansQuery.error)}`
         : catalogBlockingError
           ? catalogBlockingError
           : activatePlansQuery.isSuccess && planOptions.length === 0
-            ? "Fatal configuration mismatch: no intersecting plans between Hosted Conduit catalog and current RevenueCat offering. Retry after backend catalog/offering configuration is fixed."
+            ? "Fatal configuration mismatch: no intersecting plans between the Conduit Cloud catalog and current RevenueCat offering. Retry after backend catalog/offering configuration is fixed."
             : null;
     const offeringsLoading = activatePlansQuery.isPending;
     const selectedPlan = React.useMemo(() => {
@@ -541,7 +541,7 @@ export default function HostedSetupScreen() {
         !showPlanSelectionScreen && onboarding.primaryAction === "sign_in";
     const promotion = useHostedPromotion();
     const bootstrapRefreshError = bootstrapConduitsQuery.error
-        ? `Failed to refresh hosted setup status: ${toErrorString(bootstrapConduitsQuery.error)}`
+        ? `Failed to refresh Conduit Cloud status: ${toErrorString(bootstrapConduitsQuery.error)}`
         : null;
     const currentStatusError = isOffline
         ? (state.authError ??

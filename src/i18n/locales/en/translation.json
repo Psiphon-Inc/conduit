@@ -8,7 +8,7 @@
         "developer_comment": "Accessible label and delayed hover tooltip for the OAT navigation button."
     },
     "DISMISS_HOSTED_PROMOTION_I18N": {
-        "string": "Dismiss hosting promotion for 60 days",
+        "string": "Dismiss Conduit Cloud promotion for 60 days",
         "developer_comment": "Accessible close button for optional hosted promotions, shared across app placements."
     },
     "SETTINGS_APPEARANCE_I18N": {
@@ -292,8 +292,8 @@
         "developer_comment": "Settings row subtitle explaining the browser action path for adding the web app to the home screen."
     },
     "ADD_TO_HOME_SCREEN_MODAL_TITLE_I18N": {
-        "string": "Welcome to Hosted Conduit",
-        "developer_comment": "Title for the first-run web app install prompt. The app name Conduit should not be translated."
+        "string": "Welcome to Conduit Cloud",
+        "developer_comment": "Title for the first-run web app install prompt. Conduit Cloud is the product name and should not be translated."
     },
     "ADD_TO_HOME_SCREEN_MODAL_BODY_I18N": {
         "string": "For the best experience, add Conduit to your Home Screen:",
@@ -558,7 +558,8 @@
         "developer_comment": "Chart notice shown when the local dashboard has no cached history because the local conduit is stopped."
     },
     "HOST_A_STATION_I18N": {
-        "string": "Host a Conduit"
+        "string": "Set up Conduit Cloud",
+        "developer_comment": "Web Home button that opens Conduit Cloud setup after the promotion card was dismissed. Conduit Cloud is the product name."
     },
     "HOST_A_STATION_IOS_I18N": {
         "string": "Create a Hosted Conduit",
@@ -600,8 +601,8 @@
         "developer_comment": "Description text shown in the Personal Pairing share modal."
     },
     "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "My hosted conduit",
-        "developer_comment": "Default fallback name for a hosted conduit station."
+        "string": "My Conduit station",
+        "developer_comment": "Fallback name shown for a station (this device or a Cloud station) that has no name yet."
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "Personal pairing is not ready yet.",
@@ -796,7 +797,7 @@
         "developer_comment": "Confirmation shown after refreshing subscription status."
     },
     "RENEW_SUBSCRIPTION_DESCRIPTION_I18N": {
-        "string": "Your Hosted Conduit will turn off at {{ expiresAt }}",
+        "string": "Your Cloud station will turn off at {{ expiresAt }}",
         "developer_comment": "Subtitle shown on the home screen renew button when the subscription is canceled but not yet expired."
     },
     "RENEWS_EXPIRES_I18N": {
@@ -840,7 +841,7 @@
         "developer_comment": "Label for the personal scope of a hosted conduit compartment."
     },
     "HOSTED_PERSONAL_SCOPE_I18N": {
-        "string": "Hosted Personal",
+        "string": "Cloud Personal",
         "developer_comment": "Label for the hosted personal conduit scope on Android."
     },
     "SCOPE_COMMON_I18N": {
@@ -848,23 +849,23 @@
         "developer_comment": "Label for the common/public scope of a hosted conduit compartment."
     },
     "HOSTED_PUBLIC_SCOPE_I18N": {
-        "string": "Hosted Public",
+        "string": "Cloud Public",
         "developer_comment": "Label for the hosted public conduit scope on Android."
     },
     "HOSTED_CONDUIT_FALLBACK_I18N": {
-        "string": "Hosted Conduit",
-        "developer_comment": "Fallback display name for a hosted conduit."
+        "string": "Cloud station",
+        "developer_comment": "Fallback label for a Cloud station conduit whose personal/public scope is unknown."
     },
     "LOADING_HOSTED_STATUS_I18N": {
-        "string": "Loading hosted status...",
+        "string": "Loading Conduit Cloud status...",
         "developer_comment": "Text shown while hosted conduit status is loading."
     },
     "RESTORE_YOUR_CONDUIT_I18N": {
-        "string": "Restore your Conduit",
+        "string": "Restore your Cloud station",
         "developer_comment": "Title for the restore conduit action card."
     },
     "RESTORE_CONDUIT_DESCRIPTION_I18N": {
-        "string": "Reconnect your hosted subscription and recover your secure infrastructure.",
+        "string": "Reconnect your Conduit Cloud subscription to get your Cloud station back.",
         "developer_comment": "Description for the restore conduit action card."
     },
     "CONDUIT_ALIAS_VALIDATION_ERROR_I18N": {
@@ -980,7 +981,7 @@
         "developer_comment": "Generic loading message shown while a feature is preparing."
     },
     "CONNECTING_TO_YOUR_HOSTED_CONDUIT_I18N": {
-        "string": "Connecting to your Hosted Conduit...",
+        "string": "Connecting to Conduit Cloud...",
         "developer_comment": "Loading message shown while the initial hosted session and conduits snapshot are being loaded."
     },
     "SETTING_UP_INFRASTRUCTURE_I18N": {
@@ -1040,8 +1041,8 @@
         "developer_comment": "Button label to restore previous in-app purchases."
     },
     "CONTINUE_RETRY_INFRA_CHECK_I18N": {
-        "string": "Continue: retry infrastructure check",
-        "developer_comment": "Button label to retry infrastructure verification."
+        "string": "Check my Cloud station again",
+        "developer_comment": "Button that checks the Cloud station status again when an existing setup needs attention. A Cloud station is the person's station running in Conduit Cloud."
     },
     "MANAGE_SETUP_DETAILS_I18N": {
         "string": "Manage setup details",
@@ -1096,11 +1097,11 @@
         "developer_comment": "Hosted onboarding step title for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_SIGN_IN_HELPER_I18N": {
-        "string": "Use your account so we can keep your hosted setup private and recoverable.",
+        "string": "Use your account so we can keep your Conduit Cloud setup private and recoverable.",
         "developer_comment": "Hosted onboarding step helper for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_TITLE_I18N": {
-        "string": "Activate hosted access",
+        "string": "Activate Conduit Cloud",
         "developer_comment": "Hosted onboarding step title for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_HELPER_I18N": {
@@ -1108,11 +1109,11 @@
         "developer_comment": "Hosted onboarding step helper for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_TITLE_I18N": {
-        "string": "Prepare your secure infrastructure",
+        "string": "Set up your Cloud station",
         "developer_comment": "Hosted onboarding step title for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_HELPER_I18N": {
-        "string": "We create and verify your hosted conduit, then you can share it.",
+        "string": "We create and check your Cloud station, then you can share it.",
         "developer_comment": "Hosted onboarding step helper for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_OFFLINE_HEADLINE_I18N": {
@@ -1128,11 +1129,11 @@
         "developer_comment": "Hosted onboarding helper shown when the device is offline."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HEADLINE_I18N": {
-        "string": "Sign in to view your hosted conduit",
+        "string": "Sign in to Conduit Cloud",
         "developer_comment": "Hosted onboarding headline for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_DETAIL_I18N": {
-        "string": "We'll reconnect you to your existing hosted setup and current account state.",
+        "string": "We'll reconnect you to your Conduit Cloud account and any Cloud station.",
         "developer_comment": "Hosted onboarding detail for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HELPER_I18N": {
@@ -1140,23 +1141,23 @@
         "developer_comment": "Hosted onboarding helper for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N": {
-        "string": "Sign in to start your hosted setup",
+        "string": "Sign in to set up Conduit Cloud",
         "developer_comment": "Hosted onboarding headline for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N": {
-        "string": "Sign in to manage your hosted conduit from any device.",
+        "string": "Sign in so your Cloud station is linked to your account.",
         "developer_comment": "Hosted onboarding detail for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HELPER_I18N": {
-        "string": "Your account links your conduit so you can monitor, configure, and share it across devices.",
+        "string": "You can then check on it, change it and share it from any device.",
         "developer_comment": "Hosted onboarding helper for new signed-out users."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HEADLINE_I18N": {
-        "string": "Your hosted setup needs attention",
+        "string": "Your Cloud station needs attention",
         "developer_comment": "Hosted onboarding headline when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_DETAIL_I18N": {
-        "string": "Restore access to keep your hosted conduit available.",
+        "string": "Restore access to keep your Cloud station available.",
         "developer_comment": "Hosted onboarding detail when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HELPER_I18N": {
@@ -1164,11 +1165,11 @@
         "developer_comment": "Hosted onboarding helper when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HEADLINE_I18N": {
-        "string": "Reactivate your hosted plan to continue",
+        "string": "Reactivate Conduit Cloud to continue",
         "developer_comment": "Hosted onboarding headline when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_DETAIL_I18N": {
-        "string": "Your conduit is still linked to this account, but access is paused until your plan is active again.",
+        "string": "Your Cloud station is still linked to this account, but access is paused until your plan is active again.",
         "developer_comment": "Hosted onboarding detail when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HELPER_I18N": {
@@ -1176,7 +1177,7 @@
         "developer_comment": "Hosted onboarding helper when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_WAIT_HEADLINE_I18N": {
-        "string": "Preparing your infrastructure",
+        "string": "Preparing your Cloud station",
         "developer_comment": "Hosted onboarding headline while setup is in progress."
     },
     "HOSTED_ONBOARDING_WAIT_DETAIL_I18N": {
@@ -1188,11 +1189,11 @@
         "developer_comment": "Hosted onboarding helper while setup is in progress."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HEADLINE_I18N": {
-        "string": "Activate your hosted plan to continue",
+        "string": "Activate Conduit Cloud to continue",
         "developer_comment": "Hosted onboarding headline for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_DETAIL_I18N": {
-        "string": "Activation unlocks your hosted conduit so you can support open internet access.",
+        "string": "Activation unlocks your Cloud station so you can support open internet access.",
         "developer_comment": "Hosted onboarding detail for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HELPER_I18N": {

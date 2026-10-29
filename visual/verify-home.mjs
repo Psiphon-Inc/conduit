@@ -998,7 +998,7 @@ try {
             await dismissed.page
                 .getByTestId("home-hosted-promotion")
                 .waitFor({ state: "detached" });
-            await dismissed.page.getByText("Host a Conduit").waitFor();
+            await dismissed.page.getByText("Set up Conduit Cloud").waitFor();
             await dismissed.page.screenshot({
                 path: join(output, `lab-promotion-dismissed-${tag}.png`),
             });

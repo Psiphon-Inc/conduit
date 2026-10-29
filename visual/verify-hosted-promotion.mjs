@@ -26,7 +26,7 @@ async function assertHomeActionUsable(page, { plain = true } = {}) {
     assert.equal(await action.getAttribute("role"), "button");
     assert.equal(await action.isEnabled(), true);
     if (plain) {
-        assert.equal(await action.innerText(), "Host a Conduit");
+        assert.equal(await action.innerText(), "Set up Conduit Cloud");
         assert.equal(
             await page.getByTestId("home-hosted-promotion").count(),
             0,
@@ -80,7 +80,7 @@ try {
     const home = page.getByTestId("home-hosted-promotion");
     const hero = page.getByTestId("hosted-setup-promotion");
     const close = page.getByRole("button", {
-        name: "Dismiss hosting promotion for 60 days",
+        name: "Dismiss Conduit Cloud promotion for 60 days",
     });
     const setupAction = page.getByTestId("signin-google");
     async function navigate(path) {

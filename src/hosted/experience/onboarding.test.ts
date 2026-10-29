@@ -35,8 +35,51 @@ describe("hosted onboarding view model", () => {
             t: testT,
         });
 
-        expect(viewModel.headline).toBe("Sign in to view your hosted conduit");
-        expect(viewModel.detail).toContain("existing hosted setup");
+        expect(viewModel.headline).toBe("Sign in to Conduit Cloud");
+        expect(viewModel.detail).toContain("Conduit Cloud account");
+    });
+
+    it("names the product Conduit Cloud and the station a Cloud station", () => {
+        const states: Parameters<typeof makeState>[0][] = [
+            {},
+            { authPhase: "authenticated", conduitsSnapshot: null },
+            {
+                authPhase: "authenticated",
+                entitlementSnapshot: "active",
+                stationPhase: "suspended",
+            },
+            {
+                authPhase: "authenticated",
+                entitlementSnapshot: "inactive",
+                stationPhase: "active",
+            },
+            {
+                authPhase: "authenticated",
+                entitlementSnapshot: "inactive",
+                conduitsSnapshot: {
+                    entitlement: { status: "inactive" },
+                    conduits: [],
+                },
+            },
+        ];
+        for (const hasRecentSignIn of [false, true]) {
+            for (const partial of states) {
+                const viewModel = createHostedOnboardingViewModel(
+                    makeState(partial),
+                    { hasRecentSignIn, t: testT },
+                );
+                const copy = [
+                    viewModel.headline,
+                    viewModel.detail,
+                    viewModel.helper,
+                    ...viewModel.steps.flatMap((step) => [
+                        step.title,
+                        step.helper,
+                    ]),
+                ].join(" ");
+                expect(copy).not.toMatch(/\bhost(ed|ing)?\b|infrastructure/i);
+            }
+        }
     });
 
     it("maps offline state to the dedicated offline screen", () => {

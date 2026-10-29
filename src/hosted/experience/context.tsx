@@ -556,7 +556,7 @@ function HostedExperienceProviderInner(
                 setPurchaseInflight(false);
                 setPurchaseNeedsFreshEntitlement(false);
                 setRevenuecatNotice(
-                    "Purchase succeeded. Waiting for backend entitlement confirmation. Retry in a few moments.",
+                    "Purchase complete. We are still confirming your Conduit Cloud subscription. Try again in a few moments.",
                 );
             }
         },
@@ -625,7 +625,7 @@ function HostedExperienceProviderInner(
             if (!confirmed) {
                 setRestoreInflight(false);
                 setRevenuecatNotice(
-                    "Purchase restored. Waiting for backend entitlement confirmation. Retry in a few moments.",
+                    "Purchase restored. We are still confirming your Conduit Cloud subscription. Try again in a few moments.",
                 );
             }
         },
@@ -686,7 +686,7 @@ function HostedExperienceProviderInner(
     // Keep revenuecatPhase as "purchase_pending" / "restore_pending"
     // until the entitlement is actually confirmed, not just while the
     // mutation is running.  This prevents the home screen from flashing
-    // stale UI (e.g. "Restore your Conduit") while the backend is still
+    // stale UI (e.g. "Restore your Cloud station") while the backend is still
     // processing the webhook after a successful purchase.
     const entitlementConfirmed = isEntitlementAllowed(currentEntitlementStatus);
     const purchaseFullyConfirmed =
