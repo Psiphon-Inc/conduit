@@ -157,3 +157,20 @@ export function liveDataByProxyId(
     }
     return map;
 }
+
+/** Cloud placeholder rows when no Conduit ID is known yet (a purchase deploys two). */
+export const DASHBOARD_SKELETON_CLOUD_ROWS = 2;
+
+/**
+ * YOUR CONDUITS placeholder rows while the station loads: one per
+ * known Conduit ID, as the real rows will be — This Device is one ID; Cloud
+ * one per distinct conduit `proxy_id` of the snapshot, else two.
+ */
+export function skeletonConduitRowCount(input: {
+    readonly station: DashboardStation;
+    readonly cloudConduitIds: readonly string[];
+}): number {
+    if (input.station === "this-device") return 1;
+    const distinct = new Set(input.cloudConduitIds).size;
+    return distinct > 0 ? distinct : DASHBOARD_SKELETON_CLOUD_ROWS;
+}

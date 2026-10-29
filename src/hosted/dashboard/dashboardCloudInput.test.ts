@@ -91,9 +91,9 @@ test.each<[string, Partial<DashboardCloudFacts>, unknown]>([
         { kind: "none" },
     ],
     [
-        "station provisioning",
+        "station provisioning (no stats to request: never a skeleton)",
         { cloudOwned: false, provisioning: true, statsEnabled: false },
-        { kind: "owned", running: false, stats: { kind: "loading" } },
+        { kind: "owned", running: false, stats: { kind: "provisioning" } },
     ],
     [
         "stats backend not configured",

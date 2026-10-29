@@ -50,6 +50,8 @@ export type ThisDeviceInput =
 
 export type CloudStatsInput =
     | { readonly kind: "loading" }
+    /** Bought, still being set up: no stats yet and nothing to request. */
+    | { readonly kind: "provisioning" }
     | { readonly kind: "no-targets" }
     | {
           readonly kind: "error";
@@ -198,6 +200,17 @@ export function resolveCloudView(
                 totalBytes: null,
                 showDataCard: true,
                 body: { kind: "loading" },
+                showConduits: false,
+            };
+        case "provisioning":
+            // Not a request (it can last minutes), so never a skeleton: the
+            // station truthfully has no data yet. No status line: it is
+            // neither running nor refreshing.
+            return {
+                status: null,
+                totalBytes: 0,
+                showDataCard: true,
+                body: { kind: "empty", empty: "cloud-no-data" },
                 showConduits: false,
             };
         case "no-targets":

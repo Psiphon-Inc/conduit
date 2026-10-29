@@ -94,7 +94,7 @@ function seriesFor(
 export function resolveCloudStats(facts: DashboardCloudFacts): CloudStatsInput {
     if (!facts.statsEnabled) {
         return facts.provisioning
-            ? { kind: "loading" }
+            ? { kind: "provisioning" }
             : { kind: "no-targets" };
     }
     if (facts.session.isSuccess && facts.session.data === null) {
@@ -136,7 +136,11 @@ export function resolveCloudInput(facts: DashboardCloudFacts): CloudInput {
         };
     }
     if (facts.provisioning) {
-        return { kind: "owned", running: false, stats: { kind: "loading" } };
+        return {
+            kind: "owned",
+            running: false,
+            stats: { kind: "provisioning" },
+        };
     }
     if (!facts.hasHostedSession && facts.rememberedSignIn) {
         return { kind: "signed-out" };

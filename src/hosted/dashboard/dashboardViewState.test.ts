@@ -239,6 +239,25 @@ describe("Cloud", () => {
         expect(failedRefresh.totalBytes).toBe(9);
     });
 
+    test("a provisioning station has no data yet: empty, not loading", () => {
+        expect(
+            resolveCloudView(
+                {
+                    kind: "owned",
+                    running: false,
+                    stats: { kind: "provisioning" },
+                },
+                NOW,
+            ),
+        ).toEqual({
+            status: null,
+            totalBytes: 0,
+            showDataCard: true,
+            body: { kind: "empty", empty: "cloud-no-data" },
+            showConduits: false,
+        });
+    });
+
     test("an account without readable stats targets is unavailable, not zero", () => {
         expect(
             resolveCloudView(
