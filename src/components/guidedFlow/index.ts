@@ -1,0 +1,38 @@
+/*
+ * Copyright (c) 2026, Psiphon Inc.
+ * All rights reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+export {
+    GuidedFlow,
+    GUIDED_FLOW_PRESENT_TIMEOUT_MS,
+} from "@/src/components/guidedFlow/GuidedFlow";
+export type { GuidedFlowProps } from "@/src/components/guidedFlow/GuidedFlow";
+export {
+    HighlightTargetProvider,
+    useHighlightTarget,
+    useRemeasureHighlightTargets,
+} from "@/src/components/guidedFlow/targetRegistry";
+export {
+    GuidedFlowPresenceProvider,
+    useGuidedFlowPresence,
+} from "@/src/components/guidedFlow/presence";
+export type {
+    GuidedFlowEndReason,
+    GuidedFlowHandle,
+    GuidedFlowPersistence,
+    GuidedFlowStep,
+    TargetRectangle,
+} from "@/src/components/guidedFlow/types";
