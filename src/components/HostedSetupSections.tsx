@@ -38,7 +38,7 @@ import {
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
 import { isE2E } from "@/src/common/e2e";
-import { Button } from "@/src/components/ui/Button";
+import { BUTTON_LABEL_FONT, Button } from "@/src/components/ui/Button";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import {
     APPLE_STANDARD_EULA_URL,
@@ -54,7 +54,7 @@ import {
 } from "@/src/hosted/planUtils";
 import { palette } from "@/src/styles";
 
-type ActionButtonVariant = "primary" | "secondary";
+type ActionButtonVariant = "primary" | "secondary" | "outline";
 
 const APPLE_SIGN_IN_ICON = require("@/assets/images/apple.png");
 
@@ -75,12 +75,34 @@ export function HostedPlanSelection({
     onRetry: () => void;
 }) {
     const ss = useAppearanceStyles();
+    const { skin } = useAppAppearance();
     const { t } = useTranslation();
     return (
         <View style={[ss.column]}>
-            <Text style={[ss.extraLargeFont, ss.blackText, ss.centeredText]}>
-                {t("CHOOSE_A_PLAN_I18N.string")}
-            </Text>
+            {/* : left-aligned bold title in the 44px title row of
+                the other screens (28/36), with more room before the plans. */}
+            <View
+                testID="hosted-plan-title-row"
+                style={{
+                    minHeight: 44,
+                    justifyContent: "center",
+                    marginBottom: 14,
+                }}
+            >
+                <Text
+                    testID="hosted-plan-title"
+                    accessibilityRole="header"
+                    style={{
+                        fontFamily: "JuraBold",
+                        fontSize: 28,
+                        lineHeight: 36,
+                        textAlign: "left",
+                        color: skin.text,
+                    }}
+                >
+                    {t("CHOOSE_A_PLAN_I18N.string")}
+                </Text>
+            </View>
             {offeringsLoading ? (
                 <StatusText>Loading plan options from RevenueCat...</StatusText>
             ) : null}
@@ -566,7 +588,7 @@ export function PrimaryActionBlock({
                         authPhase !== "authenticated" ||
                         !setupReady
                     }
-                    variant="secondary"
+                    variant="outline"
                 />
                 <HostedPaywallLegalLinks />
             </View>
@@ -790,6 +812,16 @@ export function ActionButton({
     leadingIconTintColor?: string;
     testID?: string;
 }) {
+    if (variant === "outline") {
+        return (
+            <OutlineActionButton
+                label={label}
+                onPress={onPress}
+                disabled={disabled}
+                testID={testID}
+            />
+        );
+    }
     if (leadingIcon === undefined) {
         return (
             <Button
@@ -811,6 +843,67 @@ export function ActionButton({
             leadingIconTintColor={leadingIconTintColor}
             testID={testID}
         />
+    );
+}
+
+/**
+ * Figma Button “Outline” on Choose a plan (, `1453:6048`): 48px,
+ * radius 12, control surface, 1.5px border in the skin text colour so it
+ * matches its label in both skins (`skin.text`; the shared secondary
+ * `Button` draws an accent border). Shared hover 8% / press 12% paint and
+ * 2px accent focus ring; disabled keeps the label and dashes the border.
+ */
+function OutlineActionButton({
+    label,
+    onPress,
+    disabled = false,
+    testID,
+}: {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+    testID?: string;
+}) {
+    const { skin } = useAppAppearance();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
+    return (
+        <Pressable
+            {...interaction}
+            testID={testID}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            onPress={() => {
+                if (!disabled) onPress();
+            }}
+            style={({ pressed }) => [
+                {
+                    minHeight: 48,
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderWidth: 1.5,
+                    borderStyle: disabled ? "dashed" : "solid",
+                    borderColor: skin.text,
+                    backgroundColor:
+                        !disabled && pressed
+                            ? skin.bottomNav.pressed
+                            : !disabled && hovered
+                              ? skin.bottomNav.hover
+                              : skin.controlSurface,
+                },
+                focusStyle,
+            ]}
+        >
+            <Text style={[BUTTON_LABEL_FONT, { color: skin.text }]}>
+                {label}
+            </Text>
+        </Pressable>
     );
 }
 

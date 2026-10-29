@@ -245,6 +245,99 @@ describe.each(["current", "classic-dark"] as const)(
             await act(async () => root.unmount());
         });
 
+        it("Choose a plan: bold left-aligned title with room before the plans, Restore outlined in the text colour", async () => {
+            const restore = jest.fn();
+            const i18n = createInstance();
+            await i18n.init({
+                lng: "en",
+                resources: { en: { translation: translationEN } },
+            });
+            let root!: ReturnType<typeof create>;
+            await act(async () => {
+                root = create(
+                    <AppSkinPreview skinId={skinId}>
+                        <I18nextProvider i18n={i18n}>
+                            <HostedPlanSelection
+                                offeringsLoading={false}
+                                offeringsError={null}
+                                offeringIdentifier="default"
+                                options={[]}
+                                selectedPlanKey={null}
+                                onSelectPlan={() => {}}
+                                onRetry={() => {}}
+                            />
+                            <PrimaryActionBlock
+                                onboardingAction="activate_or_restore"
+                                setupReady
+                                authReadiness={{ status: "ready" }}
+                                authPhase="authenticated"
+                                actionPending={false}
+                                activatePlan={null}
+                                activateOfferingsLoading={false}
+                                activateOfferingsError={null}
+                                onSignInGoogle={() => {}}
+                                onSignInApple={() => {}}
+                                onSignInEmailCode={() => {}}
+                                onPurchase={() => {}}
+                                onRestorePurchases={restore}
+                                onRecoverAccess={() => {}}
+                                recoverActionPending={false}
+                                onOpenManage={() => {}}
+                            />
+                        </I18nextProvider>
+                    </AppSkinPreview>,
+                );
+            });
+            const title = StyleSheet.flatten(
+                root.root.findByProps({ testID: "hosted-plan-title" }).props
+                    .style,
+            );
+            expect(title).toMatchObject({
+                fontFamily: "JuraBold",
+                fontSize: 28,
+                textAlign: "left",
+                color: skin.text,
+            });
+            expect(
+                root.root.findByProps({ testID: "hosted-plan-title" }).props
+                    .accessibilityRole,
+            ).toBe("header");
+            const row = StyleSheet.flatten(
+                root.root.findByProps({ testID: "hosted-plan-title-row" }).props
+                    .style,
+            );
+            // Title row + 14 + the column's 10 gap = 24 before the plans.
+            expect(row.minHeight).toBe(44);
+            expect(row.marginBottom).toBe(14);
+
+            const restoreButton = root.root.find(
+                (node) =>
+                    node.props.testID === "hosted-restore" &&
+                    typeof node.props.style === "function",
+            );
+            const paint = (pressed = false) =>
+                StyleSheet.flatten(restoreButton.props.style({ pressed }));
+            const label = restoreButton.findByType(Text);
+            expect(label.props.children).toBe("Restore purchases");
+            const labelColor = StyleSheet.flatten(label.props.style).color;
+            expect(labelColor).toBe(skin.text);
+            expect(paint().borderColor).toBe(labelColor);
+            expect(paint().borderWidth).toBe(1.5);
+            expect(paint().borderColor).not.toBe(skin.accent);
+            expect(paint().backgroundColor).toBe(skin.controlSurface);
+            expect(paint(true).backgroundColor).toBe(skin.bottomNav.pressed);
+            const page = parseColor(skin.background).rgb;
+            expect(
+                apcaLc(
+                    parseColor(labelColor).rgb,
+                    over(skin.controlSurface, page),
+                ),
+            ).toBeGreaterThan(75);
+            await act(async () => restoreButton.props.onPress());
+            expect(restore).toHaveBeenCalledTimes(1);
+            await act(async () => root.unmount());
+        });
+
         it("Back uses the primary text token with hover 8% / press 12% paint", async () => {
             let root!: ReturnType<typeof create>;
             await act(async () => {
