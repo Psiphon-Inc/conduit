@@ -16,37 +16,24 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { ScrollView, View, useWindowDimensions } from "react-native";
+import { ScrollView, View } from "react-native";
 
-import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { HostedConduitAccountPage } from "@/src/components/HostedConduitAccountPage";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
 import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 
 export default function AccountScreen() {
-    const { skin } = useAppAppearance();
-    const win = useWindowDimensions();
     const scrollRef = React.useRef<ScrollView>(null);
     const scroll = useNavigationScroll(scrollRef);
     const padding = useNavigationScrollPadding();
 
     return (
         <View style={{ flex: 1 }}>
-            <LinearGradient
-                style={{
-                    position: "absolute",
-                    width: win.width,
-                    height: win.height,
-                }}
-                start={{ x: 0, y: 1 }}
-                end={{ x: 0, y: 0 }}
-                colors={skin.screenGradient}
-                locations={[0.08, 0.19, 0.33, 0.78]}
-            />
+            <ScreenGradient fill="window" />
             <SafeAreaView includeBottomInset={false}>
                 <ScrollView
                     ref={scrollRef}

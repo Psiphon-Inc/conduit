@@ -1,0 +1,49 @@
+import { LinearGradient } from "expo-linear-gradient";
+import { StyleSheet, useWindowDimensions } from "react-native";
+
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import type { AppSkinTokens } from "@/src/appearance/appSkins";
+
+/**
+ * Sub-page backdrop: `skin.screenGradient` bottom → top at
+ * `skin.screenGradientLocations` (light: the Home sky under a 40% white
+ * veil). Rendered absolutely behind the page content.
+ *
+ * `fill="window"` sizes it to the window from the parent's top-left (the
+ * Settings/Account/Personal Pairing geometry, so the backdrop does not
+ * rescale when the page's own frame changes); `"container"` fills the parent.
+ * `skin` overrides the active skin (the appearance crossfade paints the
+ * previous skin).
+ */
+export function ScreenGradient({
+    fill = "container",
+    skin: skinOverride,
+    testID,
+}: {
+    readonly fill?: "container" | "window";
+    readonly skin?: AppSkinTokens;
+    readonly testID?: string;
+}) {
+    const { skin: activeSkin } = useAppAppearance();
+    const window = useWindowDimensions();
+    const skin = skinOverride ?? activeSkin;
+    return (
+        <LinearGradient
+            testID={testID}
+            pointerEvents="none"
+            style={
+                fill === "window"
+                    ? {
+                          position: "absolute",
+                          width: window.width,
+                          height: window.height,
+                      }
+                    : StyleSheet.absoluteFill
+            }
+            start={{ x: 0, y: 1 }}
+            end={{ x: 0, y: 0 }}
+            colors={skin.screenGradient}
+            locations={skin.screenGradientLocations}
+        />
+    );
+}

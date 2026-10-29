@@ -226,3 +226,41 @@ test.each(["current", "classic-dark"] as const)(
             expect(orb).not.toHaveProperty(key);
     },
 );
+
+// Figma light sub-pages (Settings `1406:20860`, Dashboard `1485:11151`,
+// Account `1427:9534`, Choose a plan `1453:6048`, Quiet hours `1463:6645`,
+// Personal Pairing `1440:8584`) fill the frame with Home's sky plus SOLID
+// #FFFFFF at 40%. A uniform veil commutes with linear interpolation, so the
+// backdrop is each sky stop mixed 40% with white, at the sky's own stops.
+test("Classic Light sub-page backdrop is the Home sky under a 40% white veil", () => {
+    const skin = APP_SKINS.current;
+    expect(skin.screenGradient).toEqual(["#F9C5B6", "#D6B8CE", "#C4B3DF"]);
+    expect(skin.screenGradientLocations).toEqual(skin.home.skyLocations);
+    skin.home.sky.forEach((stop, index) => {
+        const veiled = over("rgba(255,255,255,0.4)", parseColor(stop).rgb);
+        const { rgb } = parseColor(skin.screenGradient[index]);
+        rgb.forEach((channel, c) =>
+            expect(Math.abs(channel - veiled[c])).toBeLessThanOrEqual(0.5),
+        );
+    });
+});
+
+test("Classic Dark keeps its 2.5 sub-page backdrop (no shipped dark frame in Figma)", () => {
+    const skin = APP_SKINS["classic-dark"];
+    expect(skin.screenGradient).toEqual(["#1b131e", "#0b181e", "#000000"]);
+    expect(skin.screenGradientLocations).toEqual([0.08, 0.19, 0.33]);
+});
+
+test.each(["current", "classic-dark"] as const)(
+    "%s sub-page backdrop stops are opaque and ascend within [0, 1]",
+    (id) => {
+        const skin = APP_SKINS[id];
+        for (const stop of skin.screenGradient)
+            expect(parseColor(stop).alpha).toBe(1);
+        const locations = skin.screenGradientLocations;
+        expect(locations).toHaveLength(skin.screenGradient.length);
+        expect(locations[0]).toBeGreaterThanOrEqual(0);
+        expect(locations[locations.length - 1]).toBeLessThanOrEqual(1);
+        expect([...locations].sort((a, b) => a - b)).toEqual([...locations]);
+    },
+);

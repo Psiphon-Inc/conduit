@@ -16,7 +16,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import React from "react";
@@ -27,6 +26,7 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useConduitKeyPair } from "@/src/auth/hooks";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { orderedConduitsForDisplay } from "@/src/hosted/conduitDisplay";
 import {
@@ -354,19 +354,7 @@ export default function HostedDashboardScreen() {
 
     return (
         <View style={{ flex: 1 }}>
-            <LinearGradient
-                style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                }}
-                start={{ x: 0, y: 1 }}
-                end={{ x: 0, y: 0 }}
-                colors={skin.screenGradient}
-                locations={[0.08, 0.19, 0.33, 0.78]}
-            />
+            <ScreenGradient />
             <SafeAreaView includeBottomInset={false}>
                 {/* Until the stored station/window/metric are read
                 (AsyncStorage, a few ms) the selectors' values are unknown,

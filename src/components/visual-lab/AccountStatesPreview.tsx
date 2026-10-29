@@ -1,11 +1,7 @@
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
-import {
-    AppSkinPreview,
-    useAppAppearance,
-} from "@/src/appearance/AppAppearance";
+import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import {
@@ -20,6 +16,7 @@ import {
     AccountDeletionBlockedError,
     useAccountConfirmations,
 } from "@/src/components/account/useAccountConfirmations";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import type { HostedAccountSignInMethod } from "@/src/hosted/auth/accountIdentity";
@@ -126,7 +123,6 @@ function AccountStatesPreview() {
 }
 
 function AccountLabContent({ params }: { readonly params: AccountLabParams }) {
-    const { skin } = useAppAppearance();
     const [signedIn, setSignedIn] = React.useState(
         params.state === "signed-in",
     );
@@ -164,13 +160,7 @@ function AccountLabContent({ params }: { readonly params: AccountLabParams }) {
     };
     return (
         <View style={{ flex: 1 }}>
-            <LinearGradient
-                style={StyleSheet.absoluteFill}
-                start={{ x: 0, y: 1 }}
-                end={{ x: 0, y: 0 }}
-                colors={skin.screenGradient}
-                locations={[0.08, 0.19, 0.33, 0.78]}
-            />
+            <ScreenGradient />
             <ScrollView
                 contentContainerStyle={{
                     width: "100%",

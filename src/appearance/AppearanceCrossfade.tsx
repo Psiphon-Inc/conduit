@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Animated, Platform, StyleSheet } from "react-native";
 
@@ -8,6 +7,7 @@ import {
     appearanceCrossfadeMs,
     isSnapshotTransitionActive,
 } from "@/src/appearance/appearanceTransition";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /**
@@ -56,13 +56,7 @@ export function AppearanceCrossfade() {
             importantForAccessibility="no-hide-descendants"
             style={[StyleSheet.absoluteFill, { opacity }]}
         >
-            <LinearGradient
-                style={StyleSheet.absoluteFill}
-                start={{ x: 0, y: 1 }}
-                end={{ x: 0, y: 0 }}
-                colors={fading.screenGradient}
-                locations={[0.08, 0.19, 0.33, 0.78]}
-            />
+            <ScreenGradient skin={fading} />
         </Animated.View>
     );
 }

@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import {
     Pressable,
@@ -27,6 +26,7 @@ import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { Button } from "@/src/components/ui/Button";
 import { GlassSurface } from "@/src/components/ui/GlassSurface";
 import { ListRow } from "@/src/components/ui/ListRow";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import { SegmentedControl } from "@/src/components/ui/SegmentedControl";
 import { ToastProvider, useToast } from "@/src/components/ui/Toast";
@@ -140,10 +140,7 @@ function FoundationsContent() {
     return (
         <View style={{ flex: 1 }} testID="ux-foundations">
             <BlurGlassScope overlay={navigation}>
-                <LinearGradient
-                    colors={skin.screenGradient}
-                    style={StyleSheet.absoluteFill}
-                />
+                <ScreenGradient />
                 <ScrollView
                     ref={scrollRef}
                     contentContainerStyle={[

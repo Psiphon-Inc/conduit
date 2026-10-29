@@ -17,14 +17,10 @@
  *
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
-import {
-    AppSkinPreview,
-    useAppAppearance,
-} from "@/src/appearance/AppAppearance";
+import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
 import {
     ModalHost,
@@ -38,6 +34,7 @@ import {
     type PersonalPairingIdentityChoiceView,
 } from "@/src/components/identity/PersonalPairingIdentityChoiceModal";
 import { PersonalPairingScreen } from "@/src/components/pairing/PersonalPairingScreen";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     APP_MAX_CONTENT_WIDTH,
@@ -185,7 +182,6 @@ function PairingStatesPreview() {
 }
 
 function PairingLabContent({ params }: { readonly params: PairingLabParams }) {
-    const { skin } = useAppAppearance();
     const [id, setId] = React.useState<string | null>(
         params.state === "acknowledged" ? LAB_OLD_ID : null,
     );
@@ -209,13 +205,7 @@ function PairingLabContent({ params }: { readonly params: PairingLabParams }) {
     }, [params.reset]);
     return (
         <View style={{ flex: 1 }}>
-            <LinearGradient
-                style={StyleSheet.absoluteFill}
-                start={{ x: 0, y: 1 }}
-                end={{ x: 0, y: 0 }}
-                colors={skin.screenGradient}
-                locations={[0.08, 0.19, 0.33, 0.78]}
-            />
+            <ScreenGradient />
             <ScrollView
                 contentContainerStyle={{
                     width: "100%",

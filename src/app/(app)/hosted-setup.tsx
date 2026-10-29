@@ -58,7 +58,7 @@ import {
     appStackRouteNames,
     planTabSwitch,
 } from "@/src/components/nav/navigationPolicy";
-import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
@@ -96,7 +96,17 @@ import { recordVisibleClientError } from "@/src/telemetry/clientEvents";
 
 const NO_NETWORK_ICON = require("@/assets/images/icons/no-network.svg");
 
-export default function HostedSetupScreen() {
+/** Cloud setup on the shared sub-page backdrop (Figma `1453:6029`, `1453:6048`, `1507:8957`). */
+export default function HostedSetupRoute() {
+    return (
+        <View style={{ flex: 1 }}>
+            <ScreenGradient fill="window" />
+            <HostedSetupScreen />
+        </View>
+    );
+}
+
+function HostedSetupScreen() {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t, i18n } = useTranslation();
@@ -754,18 +764,15 @@ export default function HostedSetupScreen() {
     }
 
     if (showProvisioningScreen) {
-        // : full-screen task on the Settings backdrop, no nav. Go to
+        // : full-screen task on the route's sub-page backdrop, no nav. Go to
         // Home only navigates; setup carries on and the global readiness
         // owner toasts on Home when the station is on.
         return (
-            <View style={{ flex: 1 }}>
-                <SettingsBackdrop />
-                <SafeAreaView>
-                    <View style={[ss.flex, centeredContentStyle]}>
-                        <HostedSetupSettingUp onGoHome={goToHomeTab} />
-                    </View>
-                </SafeAreaView>
-            </View>
+            <SafeAreaView>
+                <View style={[ss.flex, centeredContentStyle]}>
+                    <HostedSetupSettingUp onGoHome={goToHomeTab} />
+                </View>
+            </SafeAreaView>
         );
     }
 

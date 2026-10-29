@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { hexToRgbChannels } from "@/src/common/colorUtils";
 import { palette } from "@/src/styles";
 
 /** Stable skin IDs stored independently of account or tunnel state. */
@@ -216,7 +217,15 @@ export interface AppSkinTokens {
         readonly activeBottomRightShadow: string;
         readonly rim: string;
     };
-    readonly screenGradient: readonly [string, string, string, string];
+    /**
+     * Sub-page backdrop (Settings and its sub-pages, Account, Personal
+     * Pairing, Dashboard, Appearance crossfade), drawn bottom → top at
+     * `screenGradientLocations` (0 = bottom) by `ScreenGradient`. Light is
+     * Figma's Home sky under a uniform 40% white veil (`1406:20860`,
+     * `1485:11151`, `1427:9534`, `1453:6048`, `1463:6645`, `1440:8584`).
+     */
+    readonly screenGradient: readonly [string, string, string];
+    readonly screenGradientLocations: readonly [number, number, number];
     readonly skyGradients: readonly [string, string, string][];
     readonly orb: {
         /** Pastel evolution tables remain the original renderer compatibility profile. */
@@ -230,6 +239,36 @@ export interface AppSkinTokens {
         readonly light: string;
         readonly particle: string;
     };
+}
+
+/** Light Home sky (Figma `1406:20720`/`1406:20719`), bottom → top. */
+const LIGHT_SKY: readonly [string, string, string] = [
+    "#F59F86",
+    "#BB89AD",
+    "#9C81C9",
+];
+const LIGHT_SKY_LOCATIONS: readonly [number, number, number] = [
+    0.08435, 0.47045, 0.78815,
+];
+
+/**
+ * Figma's light sub-pages fill the frame with the Home sky plus a SOLID
+ * `#FFFFFF` layer at 40%. A uniform veil commutes with linear interpolation,
+ * so the backdrop is the sky's own stops each mixed 40% with white.
+ */
+const SUB_PAGE_WHITE_VEIL = 0.4;
+
+/** Opaque `#rrggbb` of `hex` seen through a white layer of opacity `veil`. */
+function veilWithWhite(hex: string, veil: number): string {
+    const { r, g, b } = hexToRgbChannels(hex);
+    return `#${[r, g, b]
+        .map((channel) =>
+            Math.round(channel + (255 - channel) * veil)
+                .toString(16)
+                .padStart(2, "0"),
+        )
+        .join("")
+        .toUpperCase()}`;
 }
 
 const classicOrbColors = {
@@ -347,8 +386,8 @@ export const APP_SKINS: {
             modalSurface: "rgba(255,255,255,0.96)",
             scrim: "rgba(26,15,48,0.24)",
             errorText: "#6B0F0F",
-            sky: ["#F59F86", "#BB89AD", "#9C81C9"],
-            skyLocations: [0.08435, 0.47045, 0.78815],
+            sky: LIGHT_SKY,
+            skyLocations: LIGHT_SKY_LOCATIONS,
             orb: {
                 body: "#FFFFFF",
                 bodyOpacity: 0.6,
@@ -443,7 +482,13 @@ export const APP_SKINS: {
             activeBottomRightShadow: palette.peach,
             rim: palette.deepMauve,
         },
-        screenGradient: ["#FCDFD7", "#F0E0EB", "#E8DFF2", "#FFFFFF"],
+        // #F9C5B6 / #D6B8CE / #C4B3DF (appSkins.test.ts).
+        screenGradient: [
+            veilWithWhite(LIGHT_SKY[0], SUB_PAGE_WHITE_VEIL),
+            veilWithWhite(LIGHT_SKY[1], SUB_PAGE_WHITE_VEIL),
+            veilWithWhite(LIGHT_SKY[2], SUB_PAGE_WHITE_VEIL),
+        ],
+        screenGradientLocations: LIGHT_SKY_LOCATIONS,
         skyGradients: [
             [palette.mauve, palette.fadedMauve, palette.white],
             [palette.peach, palette.mauve, palette.fadedMauve],
@@ -662,7 +707,10 @@ export const APP_SKINS: {
             activeBottomRightShadow: classicOrbColors.purple,
             rim: classicOrbColors.rim,
         },
-        screenGradient: ["#1b131e", "#0b181e", "#000000", "#000000"],
+        // No shipped Classic Dark sub-page frame in Figma: the 2.5 backdrop is
+        // kept (its old fourth stop repeated the third, black to the top).
+        screenGradient: ["#1b131e", "#0b181e", "#000000"],
+        screenGradientLocations: [0.08, 0.19, 0.33],
         skyGradients: [
             ["#09060a", "#000000", "#000000"],
             ["#1b131e", "#0b181e", "#000000"],
