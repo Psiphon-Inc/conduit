@@ -144,41 +144,68 @@ export const APCA_CONTROL_SELECTOR = [
 ].join(", ");
 
 /**
- * Light sub-page backdrop exception (decision, “exception for
- * everything”, `app-appearance.md`). Figma's light sub-page backdrop (Home
- * sky + 40% white) cannot carry Lc 75 for small text in any colour, so text
- * drawn straight on it needs only `SUB_PAGE_BACKDROP_FLOOR` (lowest measured
- * at acceptance: 57.5). Classic Light only, and only on the backdrop itself:
- * the text's container chain up to the element that holds the
- * `ScreenGradient` marker paints no surface (glass card, modal, toast,
- * filled button, notice…), neither itself nor through an absolutely
- * positioned painted layer under the text (`BlurGlass`). Never on Home or
- * onboarding.
+ * Classic Light APCA surface exceptions (decision`app-appearance.md`).
+ * Both are structural (decided by the DOM, never by the measured colour),
+ * Classic Light only, and floor at `SUB_PAGE_BACKDROP_FLOOR` (Lc 55) for
+ * body and titles alike (never raising a lower threshold):
+ *
+ * - `light-sub-page-backdrop` (2026-10-28, “exception for everything”):
+ *   Figma's light sub-page backdrop (Home sky + 40% white) cannot carry Lc 75
+ *   for small text in any colour. Text whose container chain up to the
+ *   element holding the `ScreenGradient` marker paints no surface. Never on
+ *   Home or onboarding.
+ * - `light-glass-card` (2026-10-29, “cards match Figma's glass — white 40%
+ *   everywhere”): text whose nearest painted surface is a card marked by
+ *   `glassCardMarker` (`data-glass-card="current"`), looking through inner
+ *   tiles marked by `glassCardTintMarker`. Tracks, filled buttons, chips,
+ *   modals, toasts, the nav and the tour callout paint themselves, so their
+ *   text is not on the card; dialogs, toasts and the nav are also refused
+ *   outright.
  */
 export const SUB_PAGE_BACKDROP_FLOOR = 55;
 export const SUB_PAGE_BACKDROP_EXCEPTION = "light-sub-page-backdrop";
-const SUB_PAGE_BACKDROP_MARKER = "sub-page-backdrop-current";
-const NEVER_SUB_PAGE_BACKDROP =
-    '[data-testid="home-screen"], [data-testid="home-lab"], [data-testid^="onboarding"]';
+export const GLASS_CARD_EXCEPTION = "light-glass-card";
+const SURFACE_EXCEPTION_OPTIONS = {
+    backdropMarker: "sub-page-backdrop-current",
+    neverBackdrop:
+        '[data-testid="home-screen"], [data-testid="home-lab"], [data-testid^="onboarding"]',
+    neverCard:
+        '[role="dialog"], [aria-modal="true"], [data-testid="floating-bottom-nav"], [data-testid="toast-region"], [data-testid="toast-alert-region"], [data-testid="toast-message"]',
+    backdropException: SUB_PAGE_BACKDROP_EXCEPTION,
+    cardException: GLASS_CARD_EXCEPTION,
+};
 
 /**
- * Browser-side classifier (pass to `handle.evaluate`): true when `element`
- * is text drawn straight on the Classic Light sub-page backdrop. Walks up
- * from the text; at each ancestor, in order:
+ * Browser-side classifier (pass to `handle.evaluate`): the Classic Light
+ * surface exception `element`'s text is drawn on, or null. Walks up from the
+ * text to its nearest painted surface; at each ancestor, in order:
  * 1. an absolutely/fixed positioned child subtree off the text's path (not
- *    the marker) that paints a background colour, image or backdrop blur
- *    under the text's centre makes it “on a surface” (the `BlurGlass`
- *    pattern: fill and blur live in a sibling layer, not in an ancestor);
- * 2. holding the backdrop marker as a direct child makes it “on backdrop”;
- * 3. painting a background colour, image or blur itself makes it “on a
- *    surface”.
- * Classified by structure, never by the measured colour. Pinned by
- * `visual/sub-page-backdrop-classifier.test.mjs`.
+ *    the backdrop marker) that paints a background colour, image or
+ *    backdrop blur under the text's centre is the nearest surface (the
+ *    `BlurGlass` pattern: fill and blur live in a sibling layer, not in an
+ *    ancestor) — a glass card only if that painting node is a marked card;
+ * 2. holding the backdrop marker as a direct child: the sub-page backdrop
+ *    (unless on Home or onboarding);
+ * 3. painting a background colour, image or blur itself: a glass card when
+ *    marked `data-glass-card="current"`, otherwise no exception — except a
+ *    `data-glass-card-tint="current"` inner tile (`glassCardTintMarker`),
+ *    which is looked through to the surface beneath it.
+ * Pinned by `visual/sub-page-backdrop-classifier.test.mjs`.
  */
-export function classifyLightSubPageBackdrop(element, { marker, never }) {
-    if (element.closest(never)) return false;
+export function classifyLightSurfaceException(element, options) {
+    const {
+        backdropMarker,
+        neverBackdrop,
+        neverCard,
+        backdropException,
+        cardException,
+    } = options;
     const route = window.location.pathname;
-    if (route === "/" || route.startsWith("/onboarding")) return false;
+    const backdropAllowed =
+        !element.closest(neverBackdrop) &&
+        route !== "/" &&
+        !route.startsWith("/onboarding");
+    const cardAllowed = !element.closest(neverCard);
     const paintsSurface = (node) => {
         const style = getComputedStyle(node);
         const match = /rgba?\(([^)]+)\)/.exec(style.backgroundColor);
@@ -190,6 +217,10 @@ export function classifyLightSubPageBackdrop(element, { marker, never }) {
             Boolean(blur && blur !== "none")
         );
     };
+    const surfaceOf = (node) =>
+        cardAllowed && node.getAttribute("data-glass-card") === "current"
+            ? cardException
+            : null;
     const box = element.getBoundingClientRect();
     const x = box.left + box.width / 2;
     const y = box.top + box.height / 2;
@@ -206,9 +237,11 @@ export function classifyLightSubPageBackdrop(element, { marker, never }) {
     };
     const paintedLayerUnderText = (child) => {
         const position = getComputedStyle(child).position;
-        if (position !== "absolute" && position !== "fixed") return false;
-        return [child, ...child.querySelectorAll("*")].some(
-            (node) => paintsSurface(node) && covers(node),
+        if (position !== "absolute" && position !== "fixed") return null;
+        return (
+            [child, ...child.querySelectorAll("*")].find(
+                (node) => paintsSurface(node) && covers(node),
+            ) ?? null
         );
     };
     let onPath = element;
@@ -219,104 +252,118 @@ export function classifyLightSubPageBackdrop(element, { marker, never }) {
     ) {
         if (node !== element) {
             const children = Array.from(node.children);
+            for (const child of children) {
+                if (
+                    child === onPath ||
+                    child.getAttribute("data-testid") === backdropMarker
+                )
+                    continue;
+                const layer = paintedLayerUnderText(child);
+                if (layer) return surfaceOf(layer);
+            }
             if (
                 children.some(
                     (child) =>
-                        child !== onPath &&
-                        child.getAttribute("data-testid") !== marker &&
-                        paintedLayerUnderText(child),
+                        child.getAttribute("data-testid") === backdropMarker,
                 )
             )
-                return false;
-            if (
-                children.some(
-                    (child) => child.getAttribute("data-testid") === marker,
-                )
-            )
-                return true;
+                return backdropAllowed ? backdropException : null;
         }
-        if (paintsSurface(node)) return false;
+        // A light glass-card tint (inner tile) is part of the card: look
+        // through it to the surface beneath.
+        if (node.getAttribute("data-glass-card-tint") === "current") continue;
+        if (paintsSurface(node)) return surfaceOf(node);
     }
-    return false;
+    return null;
 }
 
-/** `classifyLightSubPageBackdrop` for a Playwright element handle. */
-export function isOnLightSubPageBackdrop(handle) {
-    return handle.evaluate(classifyLightSubPageBackdrop, {
-        marker: SUB_PAGE_BACKDROP_MARKER,
-        never: NEVER_SUB_PAGE_BACKDROP,
-    });
+/** `classifyLightSurfaceException` for a Playwright element handle. */
+export function lightSurfaceException(handle) {
+    return handle.evaluate(
+        classifyLightSurfaceException,
+        SURFACE_EXCEPTION_OPTIONS,
+    );
+}
+
+/** True when the handle's text is on the light sub-page backdrop. */
+export async function isOnLightSubPageBackdrop(handle) {
+    return (
+        (await lightSurfaceException(handle)) === SUB_PAGE_BACKDROP_EXCEPTION
+    );
 }
 
 /**
  * PRD APCA thresholds (open item 4): Lc 75 for body/small text, 45 for
  * titles 24px and larger, 30 for disabled text — text whose nearest
  * interactive ancestor (`APCA_CONTROL_SELECTOR`) is disabled (`disabled` or
- * `aria-disabled="true"`). Text on the Classic Light sub-page backdrop
- * (`onLightSubPageBackdrop`) needs at most `SUB_PAGE_BACKDROP_FLOOR`; it
- * never raises a lower threshold.
+ * `aria-disabled="true"`). Text under a Classic Light surface exception
+ * (`surfaceException`, see `classifyLightSurfaceException`) needs at most
+ * `SUB_PAGE_BACKDROP_FLOOR`; it never raises a lower threshold.
  */
 export function apcaRequirement({
     fontSize,
     disabled = false,
-    onLightSubPageBackdrop = false,
+    surfaceException = null,
 }) {
     const normal = disabled ? 30 : fontSize >= 24 ? 45 : 75;
-    return onLightSubPageBackdrop
+    return surfaceException
         ? Math.min(normal, SUB_PAGE_BACKDROP_FLOOR)
         : normal;
 }
 
 /**
- * APCA entry fields for the backdrop exception: `required` (what the entry
- * must reach), `normalRequired` (the threshold without the exception) and
- * `exception` (`SUB_PAGE_BACKDROP_EXCEPTION` when it lowered the threshold,
- * else null).
+ * APCA entry fields for the surface exceptions: `required` (what the entry
+ * must reach), `normalRequired` (the threshold without an exception) and
+ * `exception` (the exception id when it lowered the threshold, else null).
  */
 export function apcaRequirementFields(info) {
     const required = apcaRequirement(info);
     const normalRequired = apcaRequirement({
         ...info,
-        onLightSubPageBackdrop: false,
+        surfaceException: null,
     });
     return {
         required,
         normalRequired,
-        exception:
-            required < normalRequired ? SUB_PAGE_BACKDROP_EXCEPTION : null,
+        exception: required < normalRequired ? info.surfaceException : null,
     };
 }
 
 /**
- * Backdrop-exception summary for a verifier's APCA entries: `samples` that
- * used the exception (threshold lowered), how many of them are `belowNormal`
+ * Exception summary for a verifier's APCA entries, per exception id:
+ * `samples` that used it (threshold lowered), how many are `belowNormal`
  * (would have failed without it), and the `lowest` such Lc.
  */
-export function summarizeSubPageBackdropException(entries) {
-    const used = entries.filter(
-        (entry) => entry.exception === SUB_PAGE_BACKDROP_EXCEPTION,
-    );
-    const lowest = used.reduce(
-        (min, entry) =>
-            !min || entry.lc < min.lc
-                ? { lc: entry.lc, text: entry.text, state: entry.state }
-                : min,
-        null,
-    );
-    return {
-        floor: SUB_PAGE_BACKDROP_FLOOR,
-        samples: used.length,
-        belowNormal: used.filter((entry) => entry.lc < entry.normalRequired)
-            .length,
-        lowest,
-    };
+export function summarizeApcaExceptions(entries) {
+    const summary = { floor: SUB_PAGE_BACKDROP_FLOOR };
+    for (const id of [SUB_PAGE_BACKDROP_EXCEPTION, GLASS_CARD_EXCEPTION]) {
+        const used = entries.filter((entry) => entry.exception === id);
+        summary[id] = {
+            samples: used.length,
+            belowNormal: used.filter((entry) => entry.lc < entry.normalRequired)
+                .length,
+            lowest: used.reduce(
+                (min, entry) =>
+                    !min || entry.lc < min.lc
+                        ? { lc: entry.lc, text: entry.text, state: entry.state }
+                        : min,
+                null,
+            ),
+        };
+    }
+    return summary;
 }
 
-/** One-line log of `summarizeSubPageBackdropException` for a verifier. */
-export function describeSubPageBackdropException(summary) {
-    return summary.samples === 0
-        ? `light sub-page backdrop exception unused`
-        : `light sub-page backdrop exception (floor Lc ${summary.floor}): ${summary.samples} samples, ${summary.belowNormal} below their normal threshold, lowest Lc ${summary.lowest.lc} (“${summary.lowest.text}”${summary.lowest.state ? `, ${summary.lowest.state}` : ""})`;
+/** Log lines (one per exception) for `summarizeApcaExceptions`. */
+export function describeApcaExceptions(summary) {
+    return [SUB_PAGE_BACKDROP_EXCEPTION, GLASS_CARD_EXCEPTION]
+        .map((id) => {
+            const used = summary[id];
+            return used.samples === 0
+                ? `${id} exception unused`
+                : `${id} exception (floor Lc ${summary.floor}): ${used.samples} samples, ${used.belowNormal} below their normal threshold, lowest Lc ${used.lowest.lc} (“${used.lowest.text}”${used.lowest.state ? `, ${used.lowest.state}` : ""})`;
+        })
+        .join("\n");
 }
 
 /**
@@ -325,8 +372,8 @@ export function describeSubPageBackdropException(summary) {
  * the text hidden. Returns entries `{text, fontSize, color, background, lc,
  * required, normalRequired, exception, opacity, alpha, disabled}`; callers
  * assert `lc ≥ required` (`apcaRequirement`: 75 below 24px, 45 at 24px+, 30
- * when disabled; at most 55 on the Classic Light sub-page backdrop, see
- * `classifyLightSubPageBackdrop`).
+ * when disabled; at most 55 on the Classic Light sub-page backdrop or glass
+ * cards, see `classifyLightSurfaceException`).
  *
  * `options.occluders` lists selectors of pinned overlays (the floating nav,
  * Home cards): text outside them that currently sits beneath one is skipped,
@@ -429,7 +476,7 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             };
         }, filters);
         if (!info.text || !info.visible || info.occluded || info.skip) continue;
-        info.onLightSubPageBackdrop = await isOnLightSubPageBackdrop(handle);
+        info.surfaceException = await lightSurfaceException(handle);
         const match = /rgba?\(([^)]+)\)/.exec(info.color);
         if (!match) throw new Error(`Unparseable colour ${info.color}`);
         const [r, g, b, a = "1"] = match[1].split(",").map((p) => p.trim());

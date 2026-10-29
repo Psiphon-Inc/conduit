@@ -215,9 +215,14 @@ Classic Light text drawn straight on the sub-page backdrop (the
 between: no painting ancestor, and no absolutely positioned painted layer
 under the text such as `BlurGlass`'s fill/blur sibling; never Home or
 onboarding) needs only Lc 55 (decision,
-`classifyLightSubPageBackdrop` in `lib.mjs`). Settings, Account, Personal
+`classifyLightSurfaceException` in `lib.mjs`). Settings, Account, Personal
 Pairing, Quiet hours and Dashboard log how many samples used it and their
-lowest Lc, and store that as `subPageBackdropException` in `report.json`.
+lowest Lc, and store that as `apcaExceptions` in `report.json`. Classic
+Light text whose nearest painted surface is a glass card (`glassCardMarker`,
+`data-glass-card="current"`, looking through `data-glass-card-tint` inner
+tiles) has the same Lc 55 floor. Home applies it
+too, and every verifier above plus `verify-home.mjs` reports it as
+`apcaExceptions["light-glass-card"]`.
 `node --test visual/sub-page-backdrop-classifier.test.mjs` pins the
 classifier against synthetic DOMs in headless Chromium; it needs no server.
 

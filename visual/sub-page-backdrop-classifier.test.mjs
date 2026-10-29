@@ -1,12 +1,18 @@
-// Pins `classifyLightSubPageBackdrop` (the approved Lc 55 floor for text
-// drawn straight on the Classic Light sub-page backdrop) against synthetic
-// DOMs in headless Chromium. No app server needed:
+// Pins `classifyLightSurfaceException` (the approved Lc 55 floors for
+// text drawn straight on the Classic Light sub-page backdrop and on Classic
+// Light glass cards) against synthetic DOMs in headless Chromium. No app
+// server needed:
 //   node --test visual/sub-page-backdrop-classifier.test.mjs
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 
-import { isOnLightSubPageBackdrop } from "./lib.mjs";
+import {
+    GLASS_CARD_EXCEPTION,
+    SUB_PAGE_BACKDROP_EXCEPTION,
+    isOnLightSubPageBackdrop,
+    lightSurfaceException,
+} from "./lib.mjs";
 
 const MARKER =
     '<div data-testid="sub-page-backdrop-current" style="position:absolute;inset:0;background-image:linear-gradient(#C4B3DF,#F9C5B6)"></div>';
@@ -104,5 +110,136 @@ test("text with no backdrop marker above it does not qualify", async () => {
     assert.equal(
         await classify(`<div><span id="t">Plain page</span></div>`),
         false,
+    );
+});
+
+// Glass cards (, decision): the nearest painted surface
+// must be a card marked `data-glass-card="current"`.
+const CARD = (inner, skin = "current") =>
+    `<div style="position:relative;height:844px"><div data-glass-card="${skin}" style="background-color:rgba(255,255,255,0.4);margin-top:100px;padding:16px">${inner}</div></div>`;
+
+async function surface(body) {
+    await page.setContent(
+        `<!doctype html><body style="margin:0">${body}</body>`,
+    );
+    return lightSurfaceException(await page.$("#t"));
+}
+
+test("text straight on a light glass card gets the card exception (Home included)", async () => {
+    assert.equal(
+        await surface(CARD(`<div><span id="t">This Device</span></div>`)),
+        GLASS_CARD_EXCEPTION,
+    );
+    assert.equal(
+        await surface(
+            `<div data-testid="home-lab">${CARD(`<span id="t">Station</span>`)}</div>`,
+        ),
+        GLASS_CARD_EXCEPTION,
+    );
+});
+
+test("text on an inner tile, filled button or chip inside a card is not on the card", async () => {
+    assert.equal(
+        await surface(
+            CARD(
+                `<div style="background-color:rgba(47,32,71,0.05)"><span id="t">35</span></div>`,
+            ),
+        ),
+        null,
+    );
+    assert.equal(
+        await surface(
+            CARD(
+                `<div role="button" style="background-color:#4E3677"><span id="t">Share link</span></div>`,
+            ),
+        ),
+        null,
+    );
+});
+
+test("a transparent text button on a card is on the card", async () => {
+    assert.equal(
+        await surface(
+            CARD(
+                `<div role="button"><span id="t">See all countries</span></div>`,
+            ),
+        ),
+        GLASS_CARD_EXCEPTION,
+    );
+});
+
+test("an unmarked painted panel, a Classic Dark card, a dialog or a toast never gets the card exception", async () => {
+    assert.equal(
+        await surface(
+            `<div style="background-color:rgba(255,255,255,0.4)"><span id="t">Panel</span></div>`,
+        ),
+        null,
+    );
+    assert.equal(
+        await surface(CARD(`<span id="t">Dark</span>`, "classic-dark")),
+        null,
+    );
+    assert.equal(
+        await surface(
+            `<div role="dialog">${CARD(`<span id="t">Modal copy</span>`)}</div>`,
+        ),
+        null,
+    );
+    assert.equal(
+        await surface(
+            `<div data-testid="toast-region">${CARD(`<span id="t">Saved</span>`)}</div>`,
+        ),
+        null,
+    );
+});
+
+test("BlurGlass-style absolute layer inside a card is the nearest surface, not the card", async () => {
+    assert.equal(
+        await surface(
+            CARD(`<div style="position:relative;height:60px">
+                <div style="position:absolute;inset:0"><div style="position:absolute;inset:0;background-color:rgba(255,255,255,0.88)"></div></div>
+                <span id="t">Overlay label</span>
+            </div>`),
+        ),
+        null,
+    );
+});
+
+test("a card on the sub-page backdrop takes precedence over the backdrop", async () => {
+    assert.equal(
+        await surface(
+            `<div style="position:relative;height:844px">${MARKER}<div data-glass-card="current" style="background-color:rgba(255,255,255,0.4);margin-top:100px"><span id="t">Account</span></div><div><span id="u">General</span></div></div>`,
+        ),
+        GLASS_CARD_EXCEPTION,
+    );
+    assert.equal(
+        await lightSurfaceException(await page.$("#u")),
+        SUB_PAGE_BACKDROP_EXCEPTION,
+    );
+});
+
+test("a marked light tint (inner tile) inside a card is looked through to the card", async () => {
+    assert.equal(
+        await surface(
+            CARD(
+                `<div data-glass-card-tint="current" style="background-color:rgba(47,32,71,0.05)"><span id="t">Public</span></div>`,
+            ),
+        ),
+        GLASS_CARD_EXCEPTION,
+    );
+    // Outside a card it confers nothing; a dark tint is never looked through.
+    assert.equal(
+        await surface(
+            `<div style="background-color:#fff"><div data-glass-card-tint="current" style="background-color:rgba(47,32,71,0.05)"><span id="t">Public</span></div></div>`,
+        ),
+        null,
+    );
+    assert.equal(
+        await surface(
+            CARD(
+                `<div data-glass-card-tint="classic-dark" style="background-color:rgba(47,32,71,0.05)"><span id="t">Public</span></div>`,
+            ),
+        ),
+        null,
     );
 });

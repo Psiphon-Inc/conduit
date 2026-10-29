@@ -27,11 +27,11 @@ import {
     PROJECT_ROOT,
     READY_SELECTOR,
     apcaRequirementFields,
-    describeSubPageBackdropException,
+    describeApcaExceptions,
     ensureDir,
-    isOnLightSubPageBackdrop,
     labUrl,
-    summarizeSubPageBackdropException,
+    lightSurfaceException,
+    summarizeApcaExceptions,
 } from "./lib.mjs";
 
 /** APCA-W3 0.0.98G contrast (Lc), opaque sRGB `[r, g, b]` text on background. */
@@ -181,7 +181,7 @@ async function measureApca(page, root, label) {
             };
         });
         if (!info.text || !info.visible || info.opacity < 0.01) continue;
-        const onLightSubPageBackdrop = await isOnLightSubPageBackdrop(handle);
+        const surfaceException = await lightSurfaceException(handle);
         const foreground = parseCssColor(info.color);
         await handle.evaluate((element) => {
             element.dataset.apcaColor = element.style.color;
@@ -204,10 +204,10 @@ async function measureApca(page, root, label) {
         });
         const lc = Math.abs(apcaContrast(foreground.rgb, background));
         // 75 below 24px, 45 at 24px+; at most 55 on the Classic Light
-        // sub-page backdrop.
+        // sub-page backdrop or glass cards (decisionlib.mjs).
         const requirement = apcaRequirementFields({
             fontSize: info.fontSize,
-            onLightSubPageBackdrop,
+            surfaceException,
         });
         const { required } = requirement;
         const entry = {
@@ -1847,12 +1847,8 @@ try {
             await context.close();
         }
     }
-    report.subPageBackdropException = summarizeSubPageBackdropException(
-        report.apca,
-    );
-    console.log(
-        describeSubPageBackdropException(report.subPageBackdropException),
-    );
+    report.apcaExceptions = summarizeApcaExceptions(report.apca);
+    console.log(describeApcaExceptions(report.apcaExceptions));
 } finally {
     await browser.close();
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));

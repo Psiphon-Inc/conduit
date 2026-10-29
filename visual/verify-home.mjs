@@ -9,10 +9,13 @@ import {
     BASE_URL,
     PACKAGE_EVIDENCE_ROOT,
     READY_SELECTOR,
-    apcaRequirement,
+    apcaRequirementFields,
+    describeApcaExceptions,
     ensureDir,
     labUrl,
+    lightSurfaceException,
     summarizeApca,
+    summarizeApcaExceptions,
 } from "./lib.mjs";
 
 // Home state matrix. The real web Home is verified directly (header, logo,
@@ -131,6 +134,9 @@ async function measureApca(page, rootSelector, label) {
             };
         }, APCA_CONTROL_SELECTOR);
         if (!info.text || !info.visible || info.insideNav) continue;
+        // Classic Light glass cards carry the approved Lc 55 floor
+        // (lib.mjs); the sub-page backdrop exception never applies on Home.
+        info.surfaceException = await lightSurfaceException(handle);
         const foreground = hexToRgb(info.color);
         await handle.evaluate((element) => {
             element.dataset.apcaColor = element.style.color;
@@ -149,7 +155,8 @@ async function measureApca(page, rootSelector, label) {
             element.style.color = element.dataset.apcaColor ?? "";
         });
         const lc = Math.abs(apca(foreground.rgb, background));
-        const required = apcaRequirement(info);
+        const requirement = apcaRequirementFields(info);
+        const { required } = requirement;
         const entry = {
             state: label,
             text: info.text.slice(0, 48),
@@ -157,7 +164,7 @@ async function measureApca(page, rootSelector, label) {
             color: info.color,
             background: `rgb(${background.join(", ")})`,
             lc: Math.round(lc * 10) / 10,
-            required,
+            ...requirement,
         };
         results.push(entry);
         report.apca.push(entry);
@@ -1574,6 +1581,8 @@ try {
         }
     }
 
+    report.apcaExceptions = summarizeApcaExceptions(report.apca);
+    console.log(describeApcaExceptions(report.apcaExceptions));
     const minimum = report.apca.reduce(
         (lowest, entry) =>
             entry.required === 75 && entry.lc < lowest.lc ? entry : lowest,

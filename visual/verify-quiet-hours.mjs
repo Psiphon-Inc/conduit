@@ -6,12 +6,12 @@ import { chromium } from "playwright";
 import {
     BASE_URL,
     READY_SELECTOR,
-    describeSubPageBackdropException,
+    describeApcaExceptions,
     ensureDir,
     labUrl,
     measureTextApca,
     packageEvidenceRoot,
-    summarizeSubPageBackdropException,
+    summarizeApcaExceptions,
 } from "./lib.mjs";
 
 // daily Quiet hours (, Figma `1463:6853`, S8 `1469:6644`). The lab
@@ -524,12 +524,8 @@ try {
         await context.close();
     }
 
-    report.subPageBackdropException = summarizeSubPageBackdropException(
-        report.apca,
-    );
-    console.log(
-        describeSubPageBackdropException(report.subPageBackdropException),
-    );
+    report.apcaExceptions = summarizeApcaExceptions(report.apca);
+    console.log(describeApcaExceptions(report.apcaExceptions));
     const minimum = report.apca.reduce((low, entry) =>
         entry.lc < low.lc ? entry : low,
     );
