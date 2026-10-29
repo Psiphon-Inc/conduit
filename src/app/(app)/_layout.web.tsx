@@ -10,6 +10,7 @@ import { WebAddToHomeScreenPromptController } from "@/src/components/WebAddToHom
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
+import { CloudStationReadyToast } from "@/src/hosted/experience/CloudStationReadyToast";
 import { HostedExperienceProvider } from "@/src/hosted/experience/context";
 import { RevenueCatProvider } from "@/src/hosted/revenuecatContext";
 import { InproxyProvider } from "@/src/inproxy/context";
@@ -37,6 +38,7 @@ export default function AppLayout() {
                         >
                             <ConduitActionsProvider>
                                 <SoundTriggers />
+                                <CloudStationReadyToast />
                                 <ModalHost />
                                 <WebAddToHomeScreenPromptController
                                     disabled={suppressAddToHomeScreenPrompt}

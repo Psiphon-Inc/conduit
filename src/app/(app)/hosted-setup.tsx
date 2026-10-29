@@ -59,7 +59,6 @@ import {
     planTabSwitch,
 } from "@/src/components/nav/navigationPolicy";
 import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
-import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
@@ -101,7 +100,6 @@ export default function HostedSetupScreen() {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t, i18n } = useTranslation();
-    const { showToast } = useToast();
     const router = useRouter();
     const rootNavigationState = useRootNavigationState();
     const { intent } = useLocalSearchParams<{ intent?: string }>();
@@ -376,15 +374,14 @@ export default function HostedSetupScreen() {
                 (await resolveFirstHostedPackage(
                     activatePlansQuery.data?.options ?? [],
                 ));
+            // No toast here: a completed purchase (or an unconfirmed
+            // activation timeout) is not a ready station. The global
+            // `CloudStationReadyToast` announces the observed transition.
             await actions.purchasePackage(selected);
         },
         onMutate: () => {
             setActionError(null);
             setActionNotice(null);
-        },
-        onSuccess: () => {
-            // Completed purchase only; the root toast survives the redirect Home.
-            showToast(t("HOSTED_CLOUD_ON_TOAST_I18N.string"));
         },
         onError: (error) => {
             const message = toErrorString(error);
