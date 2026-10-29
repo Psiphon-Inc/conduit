@@ -22,6 +22,7 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
 import { PAIRING_LANGUAGE_OPTIONS } from "@/src/components/pairing/usePairingShare";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardTintMarker } from "@/src/components/ui/glassCard";
 
 /** Inline share-language radio list (no stacked modal), shared by the pairing modal and page. */
 export function PairingLanguageList({
@@ -34,6 +35,7 @@ export function PairingLanguageList({
     const { skin } = useAppAppearance();
     return (
         <View
+            {...glassCardTintMarker(skin.id)}
             accessibilityRole="radiogroup"
             style={{
                 borderRadius: 12,

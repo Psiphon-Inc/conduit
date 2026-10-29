@@ -24,6 +24,7 @@ import {
     useQuietHoursClock,
 } from "@/src/components/quietHours/quietHoursClock";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardTintMarker } from "@/src/components/ui/glassCard";
 import {
     INPROXY_MAX_CLIENTS_MAX,
     INPROXY_MAX_CLIENTS_TOTAL_MAX,
@@ -316,6 +317,7 @@ export function ThisDeviceSettings({
     return (
         <>
             <View
+                {...glassCardTintMarker(skin.id)}
                 style={{
                     backgroundColor: skin.home.tileSurface,
                     borderRadius: 14,

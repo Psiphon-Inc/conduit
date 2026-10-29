@@ -9,7 +9,10 @@ import {
     capacityFraction,
 } from "@/src/components/home/homeStationModel";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
-import { glassCardMarker } from "@/src/components/ui/glassCard";
+import {
+    glassCardMarker,
+    glassCardTintMarker,
+} from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 export const STATION_CARD_HEIGHT_MS = 250;
@@ -431,6 +434,7 @@ export function ConnectionStat({
     return (
         <View
             testID={testID}
+            {...glassCardTintMarker(skin.id)}
             accessible
             accessibilityLabel={`${label} ${pending ? "…" : pool.connected} / ${pool.cap}`}
             style={{
