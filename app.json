@@ -104,9 +104,13 @@
             [
                 "expo-splash-screen",
                 {
-                    "backgroundColor": "#FEFEFE",
-                    "image": "./assets/images/conduit-launcher.png",
-                    "imageWidth": 200
+                    "backgroundColor": "#4E3677",
+                    "image": "./assets/images/splash-icon.png",
+                    "imageWidth": 200,
+                    "dark": {
+                        "backgroundColor": "#4E3677",
+                        "image": "./assets/images/splash-icon.png"
+                    }
                 }
             ],
             "expo-asset",
