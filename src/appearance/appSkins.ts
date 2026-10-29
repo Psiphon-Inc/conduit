@@ -91,6 +91,15 @@ export interface AppSkinTokens {
         readonly surface: string;
         readonly text: string;
     };
+    /**
+     * Figma `surface/skeleton` (, primitive `1181:90`): loading
+     * placeholder paint. `color` is opaque; `opacity` is the token alpha,
+     * applied as view opacity so the pulse can raise it (to 1.6×).
+     */
+    readonly skeleton: {
+        readonly color: string;
+        readonly opacity: number;
+    };
     readonly navigationDivider: string;
     readonly disabledPrimarySurface: string;
     readonly bottomNav: {
@@ -283,6 +292,10 @@ export const APP_SKINS: {
         chartNoticeButton: {
             surface: "rgba(255, 255, 255, 0.78)",
             text: palette.midGrey,
+        },
+        skeleton: {
+            color: "#191224",
+            opacity: 0.08,
         },
         navigationDivider: palette.thinPurple,
         disabledPrimarySurface: "#C8BAE1",
@@ -491,6 +504,10 @@ export const APP_SKINS: {
         chartNoticeButton: {
             surface: classicOrbColors.deepBlue,
             text: classicOrbColors.rim,
+        },
+        skeleton: {
+            color: "#C4D7DF",
+            opacity: 0.24,
         },
         navigationDivider: "rgba(196,215,223,0.24)",
         disabledPrimarySurface: "#34434E",
