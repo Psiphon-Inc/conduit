@@ -15,7 +15,8 @@ purchases and Clerk **email-code** sign-in for auth.
 maestro/
   config.yaml          # appId, flow order, shared env defaults
   flows/
-    smoke/             # cold-launch reaches an interactive shell
+    smoke/             # cold-launch reaches an interactive shell;
+                       # startup-sequence records splash → loader → Home
     onboarding/        # first-run onboarding
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
@@ -161,6 +162,9 @@ environment to your Maestro Cloud project ID.
   browser/native account state, consent prompts, and provider-side security
   checks.
 - `android` / `ios` — platform-specific entry flows.
+- `startup` — `smoke/startup-sequence.yaml`, device evidence of the cold-start
+  sequence (below). Not tagged `smoke`, so `e2e:smoke` skips it; a
+  whole-workspace run includes it (it is self-sufficient).
 - `slow` — long waits (e.g. `local/quiet-hours-boundary.yaml`, ~4 min across a
   Quiet hours boundary); never part of the safe suites, which list flows
   explicitly.
@@ -274,6 +278,30 @@ expected assertions and the unsupported/gated items are in
 - `p7-diagnostics` (mock only: on the real APK Send uploads real logs) —
   confirm, Back/Cancel, Send → result toast. Hard-gated: run with
   `-e ALLOW_DIAGNOSTICS_SEND=1` (the app has no mock-only marker to check).
+
+### Startup sequence evidence (`flows/smoke/startup-sequence.yaml`)
+
+Device evidence for (contract: `.opencode/api/app-layout.md`
+“Startup sequence”). It launches without clearing state, finishes onboarding
+only if this install has not (no-op otherwise), then `stopApp` + `launchApp`
+for a cold start of an onboarded app, inside `startRecording` /
+`stopRecording` (`startup-sequence.mp4`) with screenshots
+`startup-1-launch` (native splash or loader), `startup-2-loader`,
+`startup-3-handoff` and `startup-4-home`. Review the recording: flat purple
+splash with the white C, fade to the loader, the wordmark drawing the C and
+typing “Conduit” once, the full logo held, a short fade and Home — never a
+replay, a cut-off word, or the bottom nav before Home.
+
+- Use the **real** E2E build (it animates). The mock build shows the static
+  final frame with no minimum, so it only proves the hand-off.
+- The native splash comes from `app.json` and needs a fresh native build;
+  dev builds and Expo Go do not show it.
+- Screenshot timing on device is approximate (each capture takes a few
+  hundred ms); the flow asserts only that the loader leaves and Home is
+  ready. Slow startup, startup errors, the missing-`onLoad` timeout, Reduce
+  Motion and routing are Jest-only
+  (`src/components/canvas/startupLoader.test.tsx`).
+- `stopApp`/`launchApp` force-stop the package: run it with the station off.
 
 ## Cross-platform handling (Android <-> iOS)
 
