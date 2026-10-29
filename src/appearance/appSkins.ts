@@ -447,7 +447,8 @@ export const APP_SKINS: {
         panelSurface: "rgba(255, 255, 255, 0.42)",
         statusSurface: palette.whiteHighlight,
         metricsText: "rgba(35, 30, 40, 0.78)",
-        aliasPlaceholder: palette.peachyMauve,
+        // Fallback name on glass over the light sub-page backdrop: Lc ≥ 75.
+        aliasPlaceholder: "#583B68",
         setupButtons: {
             selectedPlanSurface: "#7E5CB8",
             selectedPlanShadow: "#7E5CB8",

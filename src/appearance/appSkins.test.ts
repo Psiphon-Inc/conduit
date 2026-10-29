@@ -37,7 +37,13 @@ test("Current keeps original native control and navigation paint roles", () => {
     const skin = APP_SKINS.current;
     expect(skin.switchActiveTrack).toBe(palette.purple);
     expect(skin.navigationDivider).toBe(palette.thinPurple);
-    expect(skin.aliasPlaceholder).toBe(palette.peachyMauve);
+    // Darker than 2.5's peachy mauve: the fallback name sits on glass over the
+    // more saturated sub-page backdrop and must keep Lc 75 there.
+    for (const card of ["#F3EBF2", "#F5ECF1"])
+        expect(
+            apcaLc(parseColor(skin.aliasPlaceholder).rgb, parseColor(card).rgb),
+        ).toBeGreaterThanOrEqual(75);
+    expect(skin.aliasPlaceholder).not.toBe(skin.text);
     expect(skin.navigationMode).toBe("default");
     expect(skin.background).toBe(palette.white);
 });
