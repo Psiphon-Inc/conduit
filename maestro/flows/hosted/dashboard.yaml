@@ -26,6 +26,13 @@ tags:
       visible:
           id: "dash-data-card"
       timeout: 60000
+# : until the station's first load the Data card shows a skeleton with
+# the window/metric controls disabled; it is replaced by content, an empty
+# state or the error state (bounded at 10 s).
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-skeleton"
+      timeout: 30000
 - tapOn:
       id: "dash-window-5m"
 - assertVisible:
@@ -44,6 +51,12 @@ tags:
       id: "dash-total"
 - assertVisible:
       id: "dash-status"
+# A window without data yet keeps the previous chart dimmed
+# (`dash-chart-pending`) until its data (or an error) arrives.
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-chart-pending"
+      timeout: 30000
 - runFlow:
       when:
           visible:

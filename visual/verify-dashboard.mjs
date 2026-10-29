@@ -84,7 +84,34 @@ const report = {
     states: [],
     route: [],
     crossfade: null,
+    skeleton: [],
 };
+// skeleton evidence (its own folder; inside the dashboard evidence
+// when a sweep sets CONDUIT_EVIDENCE_ROOT).
+const skeletonOutput = ensureDir(
+    process.env.CONDUIT_EVIDENCE_ROOT
+        ? join(process.env.CONDUIT_EVIDENCE_ROOT, "dashboard", "skeleton")
+        : join(PROJECT_ROOT, "artifacts", "conduit-2.6", "skeleton", "web"),
+);
+/** Skeleton piece → the real element that replaces it (same geometry). */
+const SKELETON_PAIRS = [
+    ["dash-skeleton-total", "dash-total"],
+    ["dash-skeleton-status", "dash-status"],
+    ["dash-window", "dash-window"],
+    ["dash-metric", "dash-metric"],
+    ["dash-skeleton-legend", "dash-legend"],
+    ["dash-skeleton", "dash-chart"],
+    ["dash-data-card", "dash-data-card"],
+];
+const SKELETON_ROWS = {
+    "this-device": [["dash-skeleton-conduit-1", "dash-conduit-local"]],
+    cloud: [
+        ["dash-skeleton-conduit-1", "dash-conduit-hosted-1"],
+        ["dash-skeleton-conduit-2", "dash-conduit-hosted-2"],
+    ],
+};
+/** Geometry tolerance (px) between a placeholder and its content. */
+const SKELETON_TOLERANCE = 1;
 const GATED_TEXT = [
     /who you.?re helping/i,
     /see all countries/i,
@@ -122,12 +149,18 @@ async function measureApca(page, root, label) {
                 opacity *= Number(getComputedStyle(node).opacity);
             }
             const hidden = Boolean(element.closest('[aria-hidden="true"]'));
+            // Disabled controls (window/metric while loading) are
+            // exempt from contrast minimums (WCAG 1.4.3 “inactive”).
+            const inactive = Boolean(
+                element.closest('.conduit-segment[data-blocked="true"]'),
+            );
             return {
                 text: own,
                 color: style.color,
                 fontSize: Number.parseFloat(style.fontSize),
                 visible:
                     !hidden &&
+                    !inactive &&
                     rect.width > 0 &&
                     rect.height > 0 &&
                     rect.bottom > 0 &&
@@ -964,19 +997,39 @@ try {
             },
         },
         {
+            // : no data yet → layout-matched skeleton, not a spinner.
             id: "cloud-loading",
             params: { dashStation: "cloud", dashCloud: "loading" },
             check: async (page) => {
-                assert.equal(await text(page, "dash-status"), "Updating…");
-                assert.equal(await text(page, "dash-total"), "– last 30 days");
+                await page.getByTestId("dash-skeleton").waitFor();
+                for (const id of [
+                    "dash-total",
+                    "dash-status",
+                    "dash-chart",
+                    "dash-loading",
+                ]) {
+                    assert.equal(
+                        await page.getByTestId(id).count(),
+                        0,
+                        `cloud-loading: ${id} replaced by the skeleton`,
+                    );
+                }
+                await page.getByTestId("dash-your-conduits-skeleton").waitFor();
+            },
+        },
+        {
+            id: "device-loading",
+            params: { dashStation: "this-device", dashDevice: "loading" },
+            check: async (page) => {
+                await page.getByTestId("dash-skeleton").waitFor();
                 assert.equal(
                     await page
-                        .getByTestId("dash-total")
-                        .getAttribute("aria-label"),
-                    "Data shared, last 30 days: loading",
-                    "Placeholder total is announced as loading, not “–”",
+                        .getByTestId("dash-your-conduits-skeleton")
+                        .locator('[data-testid^="dash-skeleton-conduit-"]')
+                        .count(),
+                    1,
+                    "device-loading: one placeholder row (one Conduit ID)",
                 );
-                await page.getByTestId("dash-loading").waitFor();
             },
         },
         {
@@ -1224,6 +1277,399 @@ try {
         }
     }
 
+    // --- loading skeleton --------------------------------------------
+    // Lab loading fixtures (`dashDevice=loading` / `dashCloud=loading`) hold
+    // the skeleton until `window.__dashboardLabResolve()` delivers the live
+    // fixture, so placeholder and content geometry are compared in place.
+    const box = (page, testID) =>
+        page
+            .getByTestId(testID)
+            .first()
+            .evaluate((element) => {
+                const rect = element.getBoundingClientRect();
+                return { top: rect.top, height: rect.height };
+            });
+    const skeletonA11y = (page) =>
+        page.getByTestId("dashboard-content").evaluate((root) => {
+            const visibleToAt = (element) =>
+                !element.closest('[aria-hidden="true"]');
+            const labelled = [...root.querySelectorAll("[aria-label]")]
+                .filter(visibleToAt)
+                .map((element) => element.getAttribute("aria-label"))
+                .filter((label) => /loading/i.test(label));
+            const blocks = [
+                ...root.querySelectorAll(
+                    '[data-testid^="dash-skeleton-"], [data-testid="dash-your-conduits-skeleton"] [data-testid^="dash-skeleton-conduit-"]',
+                ),
+            ];
+            const focusable = [
+                ...root.querySelectorAll(
+                    'a, button, input, [tabindex]:not([tabindex="-1"])',
+                ),
+            ].filter((element) =>
+                element.closest(
+                    '[data-testid^="dash-skeleton"], [data-testid="dash-your-conduits-skeleton"]',
+                ),
+            );
+            const announcer = root.querySelector(
+                '[data-testid="dash-skeleton"]',
+            );
+            return {
+                labelled,
+                role: announcer?.getAttribute("role"),
+                busy: announcer?.getAttribute("aria-busy"),
+                blocks: blocks.length,
+                exposedBlocks: blocks.filter(visibleToAt).length,
+                focusable: focusable.length,
+            };
+        });
+    const controlStates = (page) =>
+        page.evaluate(() =>
+            Object.fromEntries(
+                [
+                    ...document.querySelectorAll(
+                        '[data-testid^="dash-window-"], [data-testid^="dash-metric-"], [data-testid^="dash-station-"]',
+                    ),
+                ]
+                    .filter((element) => element.tagName === "INPUT")
+                    .map((element) => [
+                        element.dataset.testid,
+                        element.disabled,
+                    ]),
+            ),
+        );
+    const resolveLab = (page) =>
+        page.evaluate(() => window.__dashboardLabResolve());
+    const loadingParams = (station, extra = {}) => ({
+        dashStation: station,
+        ...(station === "cloud"
+            ? { dashCloud: "loading" }
+            : { dashDevice: "loading" }),
+        ...extra,
+    });
+
+    for (const skin of SKINS) {
+        for (const width of [320, 390]) {
+            for (const station of ["this-device", "cloud"]) {
+                const tag = `skeleton-${station}-${skin}-${width}`;
+                const { page, context, errors } = await open(browser, {
+                    skin,
+                    width,
+                    height: 1000,
+                    params: loadingParams(station),
+                });
+                await page.getByTestId("dash-skeleton").waitFor();
+                await assertGatedSectionsHidden(page, tag);
+                // A11y: one “Loading dashboard”, blocks hidden, unfocusable.
+                const a11y = await skeletonA11y(page);
+                assert.deepEqual(
+                    a11y.labelled,
+                    ["Loading dashboard"],
+                    `${tag}: announced once as “Loading dashboard”`,
+                );
+                assert.equal(a11y.role, "progressbar", `${tag}: role`);
+                assert(a11y.blocks >= 5, `${tag}: skeleton blocks present`);
+                assert.equal(a11y.exposedBlocks, 0, `${tag}: blocks hidden`);
+                assert.equal(a11y.focusable, 0, `${tag}: nothing focusable`);
+                // No placeholders for gated country / impact sections.
+                assert.equal(
+                    await page
+                        .locator(
+                            '[data-testid*="countr"], [data-testid*="impact"]',
+                        )
+                        .count(),
+                    0,
+                    `${tag}: no country/impact placeholders`,
+                );
+                // Chrome real; window/metric disabled (not hidden).
+                const controls = await controlStates(page);
+                for (const window of WINDOWS)
+                    assert.equal(
+                        controls[`dash-window-${window}`],
+                        true,
+                        `${tag}: window ${window} disabled`,
+                    );
+                for (const metric of METRICS)
+                    assert.equal(
+                        controls[`dash-metric-${metric}`],
+                        true,
+                        `${tag}: metric ${metric} disabled`,
+                    );
+                assert.equal(controls["dash-station-local"], false);
+                assert.equal(controls["dash-station-hosted"], false);
+                await page.getByTestId("dash-header").waitFor();
+                // Token paint (opaque colour; opacity is the token alpha).
+                const paint = await page
+                    .getByTestId("dash-skeleton-chart")
+                    .evaluate((element) => ({
+                        color: getComputedStyle(element).backgroundColor,
+                        opacity: Number(getComputedStyle(element).opacity),
+                    }));
+                assert.equal(
+                    paint.color,
+                    skin === "current"
+                        ? "rgb(25, 18, 36)"
+                        : "rgb(196, 215, 223)",
+                    `${tag}: surface/skeleton colour`,
+                );
+                assert(
+                    Math.abs(
+                        paint.opacity - (skin === "current" ? 0.08 : 0.24),
+                    ) < 0.001,
+                    `${tag}: surface/skeleton opacity ${paint.opacity}`,
+                );
+                await page.screenshot({
+                    path: join(skeletonOutput, `${tag}.png`),
+                });
+                // Geometry: placeholder tops/heights vs the loaded content.
+                const pairs = [...SKELETON_PAIRS, ...SKELETON_ROWS[station]];
+                const before = {};
+                for (const [placeholder] of pairs)
+                    before[placeholder] = await box(page, placeholder);
+                await resolveLab(page);
+                await page.getByTestId("dash-chart").waitFor();
+                await page.getByTestId("dash-your-conduits").waitFor();
+                assert.equal(
+                    await page
+                        .locator('[data-testid^="dash-skeleton"]')
+                        .count(),
+                    0,
+                    `${tag}: Reduce Motion swaps instantly`,
+                );
+                const deltas = [];
+                for (const [placeholder, real] of pairs) {
+                    const after = await box(page, real);
+                    const dTop = after.top - before[placeholder].top;
+                    const dHeight = after.height - before[placeholder].height;
+                    deltas.push({ placeholder, real, dTop, dHeight });
+                    assert(
+                        Math.abs(dTop) <= SKELETON_TOLERANCE &&
+                            Math.abs(dHeight) <= SKELETON_TOLERANCE,
+                        `${tag}: ${placeholder} → ${real} shifts (top ${dTop.toFixed(1)}, height ${dHeight.toFixed(1)})`,
+                    );
+                }
+                const controlsAfter = await controlStates(page);
+                assert(
+                    Object.values(controlsAfter).every((disabled) => !disabled),
+                    `${tag}: controls enabled after the first load`,
+                );
+                await page.screenshot({
+                    path: join(skeletonOutput, `${tag}-loaded.png`),
+                });
+                assert.deepEqual(errors, [], `${tag}: no page errors`);
+                report.skeleton.push({ tag, a11y, paint, deltas });
+                await context.close();
+            }
+        }
+    }
+
+    // Pulse 1.4 s between the token opacity and 1.6× it; none under
+    // Reduce Motion. Sampled in real time over most of a cycle.
+    for (const skin of SKINS) {
+        const base = skin === "current" ? 0.08 : 0.24;
+        for (const reduced of [false, true]) {
+            const { page, context } = await open(browser, {
+                skin,
+                reduced,
+                params: loadingParams("cloud"),
+            });
+            await page.getByTestId("dash-skeleton").waitFor();
+            const samples = await page.evaluate(async () => {
+                const element = document.querySelector(
+                    '[data-testid="dash-skeleton-chart"]',
+                );
+                const values = [];
+                for (let i = 0; i < 24; i++) {
+                    values.push(Number(getComputedStyle(element).opacity));
+                    await new Promise((resolve) => setTimeout(resolve, 60));
+                }
+                return values;
+            });
+            const min = Math.min(...samples);
+            const max = Math.max(...samples);
+            const tag = `pulse-${skin}-${reduced ? "reduced" : "motion"}`;
+            assert(
+                min >= base - 0.001,
+                `${tag}: never below the token (${min})`,
+            );
+            assert(
+                max <= base * 1.6 + 0.001,
+                `${tag}: never above 1.6× the token (${max})`,
+            );
+            if (reduced)
+                assert(max - min < 0.001, `${tag}: no pulse (${min}…${max})`);
+            else
+                assert(
+                    max - min > base * 0.3,
+                    `${tag}: pulses (${min.toFixed(3)}…${max.toFixed(3)})`,
+                );
+            report.skeleton.push({ tag, min, max });
+            await context.close();
+        }
+    }
+
+    // Skeleton → content crossfades 200 ms (fake clock, as the chart rule).
+    {
+        const { page, context } = await open(browser, {
+            reduced: false,
+            fakeClock: true,
+            params: loadingParams("cloud"),
+        });
+        await page.getByTestId("dash-skeleton").waitFor();
+        await page.clock.pauseAt(
+            (await page.evaluate(() => Date.now())) + 1000,
+        );
+        await resolveLab(page);
+        await page.getByTestId("dash-chart").waitFor();
+        const outgoing = await page.evaluate(() => {
+            const element = document.querySelector(
+                '[aria-hidden="true"] [data-testid="dash-skeleton"]',
+            );
+            if (!element) return null;
+            let opacity = 1;
+            for (let node = element; node; node = node.parentElement)
+                opacity *= Number(getComputedStyle(node).opacity);
+            return opacity;
+        });
+        assert(
+            outgoing !== null,
+            "Skeleton fades out over the content (crossfade)",
+        );
+        await page.clock.runFor(250);
+        const deadline = Date.now() + 5000;
+        while (
+            (await page.getByTestId("dash-skeleton").count()) > 0 &&
+            Date.now() < deadline
+        )
+            await new Promise((resolve) => setTimeout(resolve, 25));
+        assert.equal(
+            await page.getByTestId("dash-skeleton").count(),
+            0,
+            "Skeleton gone after the 200 ms crossfade",
+        );
+        report.skeleton.push({ tag: "crossfade", outgoingAtStart: outgoing });
+        await context.close();
+    }
+
+    // Error replaces the skeleton (timeout shortened for the lab); Retry
+    // brings the skeleton back with a fresh timeout. Real request errors
+    // (`cloud-error` above) never show a skeleton.
+    for (const station of ["this-device", "cloud"]) {
+        for (const skin of SKINS) {
+            const tag = `skeleton-timeout-${station}-${skin}`;
+            const { page, context } = await open(browser, {
+                skin,
+                params: loadingParams(station, { dashSkeletonTimeout: 1500 }),
+            });
+            await page.getByTestId("dash-skeleton").waitFor();
+            await page.getByTestId("dash-error").waitFor({ timeout: 10_000 });
+            assert.equal(
+                await page.locator('[data-testid^="dash-skeleton"]').count(),
+                0,
+                `${tag}: no skeleton left on screen`,
+            );
+            assert.equal(await text(page, "dash-status"), "Couldn’t update");
+            await page
+                .getByText(
+                    station === "cloud"
+                        ? "Couldn’t load your Cloud activity. Check your connection and try again."
+                        : "Couldn’t read This Device’s activity. Try again.",
+                    { exact: true },
+                )
+                .waitFor();
+            const controls = await controlStates(page);
+            assert.equal(
+                controls["dash-window-48h"],
+                false,
+                `${tag}: controls enabled with the error`,
+            );
+            await measureApca(page, '[data-testid="dashboard-content"]', tag);
+            await page.screenshot({ path: join(skeletonOutput, `${tag}.png`) });
+            await page.getByTestId("dash-retry").click();
+            await page.getByTestId("dash-skeleton").waitFor();
+            assert.equal(
+                await page
+                    .getByTestId("dashboard-lab-action")
+                    .getAttribute("aria-label"),
+                "retry",
+            );
+            await page.getByTestId("dash-error").waitFor({ timeout: 10_000 });
+            report.skeleton.push({ tag });
+            await context.close();
+        }
+    }
+
+    // Window/metric switching never re-skeletons: the previous chart stays,
+    // dimmed to 60%, until the new window's data crossfades in. Station
+    // switches: uncached → skeleton, back to a cached station → data at once.
+    {
+        const { page, context, errors } = await open(browser, {
+            params: {
+                dashStation: "cloud",
+                dashWindowLoad: "manual",
+                dashDevice: "loading",
+            },
+        });
+        await page.getByTestId("dash-chart").waitFor();
+        await page.getByTestId("dash-window-7d").click();
+        const pending = page.getByTestId("dash-chart-pending");
+        await pending.waitFor();
+        const dim = await pending.evaluate((element) => {
+            let opacity = 1;
+            for (let node = element; node; node = node.parentElement)
+                opacity *= Number(getComputedStyle(node).opacity);
+            return opacity;
+        });
+        assert(Math.abs(dim - 0.6) < 0.01, `Previous chart dimmed (${dim})`);
+        assert.equal(
+            await pending.getAttribute("aria-label"),
+            "Loading activity…",
+        );
+        assert.equal(
+            await page.getByTestId("dash-skeleton").count(),
+            0,
+            "Window switch never shows the skeleton",
+        );
+        await page.getByTestId("dash-your-conduits").waitFor();
+        assert.equal(
+            (await controlStates(page))["dash-window-48h"],
+            false,
+            "Controls stay enabled while a window loads",
+        );
+        await page.getByTestId("dash-metric-connected").click();
+        assert.equal(await page.getByTestId("dash-skeleton").count(), 0);
+        await page.screenshot({
+            path: join(skeletonOutput, "window-switch-dimmed.png"),
+        });
+        // This Device has nothing cached (loading fixture) → skeleton.
+        await page.getByTestId("dash-station-local").click();
+        await page.getByTestId("dash-skeleton").waitFor();
+        // Back to Cloud: its own chart (dimmed, the window still loads).
+        await page.getByTestId("dash-station-hosted").click();
+        await pending.waitFor();
+        assert.equal(await page.getByTestId("dash-skeleton").count(), 0);
+        await resolveLab(page);
+        await page.getByTestId("dash-chart").waitFor();
+        assert.equal(
+            await pending.count(),
+            0,
+            "New chart replaces the dim one",
+        );
+        // Both stations cached now: switching shows data at once.
+        for (const option of ["dash-station-local", "dash-station-hosted"]) {
+            await page.getByTestId(option).click();
+            await page.getByTestId("dash-chart").waitFor();
+            assert.equal(
+                await page.getByTestId("dash-skeleton").count(),
+                0,
+                `${option}: cached station shows data at once`,
+            );
+        }
+        assert.deepEqual(errors, [], "window-switch: no page errors");
+        report.skeleton.push({ tag: "window-switch", dim });
+        await context.close();
+    }
+
     // --- Real web route: truthful browser states, 600 clamp, gated sections --
     for (const width of [320, 390, 1280]) {
         for (const skin of SKINS) {
@@ -1278,7 +1724,11 @@ try {
 } finally {
     await browser.close();
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
+    writeFileSync(
+        join(skeletonOutput, "report.json"),
+        JSON.stringify(report.skeleton, null, 2),
+    );
 }
 console.log(
-    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,
+    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, ${report.skeleton.length} skeleton checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,
 );

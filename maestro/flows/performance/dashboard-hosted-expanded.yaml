@@ -22,6 +22,13 @@ appId: ${APP_ID}
       visible:
           id: "dash-data-card"
       timeout: 60000
+# : until the station's first load the Data card shows a skeleton with
+# the window/metric controls disabled; it is replaced by content, an empty
+# state or the error state (bounded at 10 s).
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-skeleton"
+      timeout: 30000
 # YOUR CONDUITS is shown only beside a real chart (not in the no-data state).
 - runFlow:
       when:
