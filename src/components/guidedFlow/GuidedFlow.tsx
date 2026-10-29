@@ -54,6 +54,7 @@ import type {
     GuidedFlowStep,
 } from "@/src/components/guidedFlow/types";
 import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary";
+import { useToastHold } from "@/src/components/ui/Toast";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /** Overlay fade when the flow ends (Reduce Motion: 150ms). */
@@ -364,6 +365,10 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
         }
         const displayLayout = active ? (layout ?? lastLayoutRef.current) : null;
         const visible = displayLayout !== null;
+
+        // Nothing toasts over the tour (e.g. “Conduit Cloud is on”): toasts
+        // requested meanwhile wait until it ends.
+        useToastHold(visible);
 
         // Android Back (and the back gesture) skips the tour — only while it
         // is on screen. While its targets still measure nothing is visible:

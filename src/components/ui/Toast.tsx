@@ -38,6 +38,14 @@ interface ToastActions {
     readonly dismissToast: () => void;
 }
 const ToastContext = React.createContext<ToastActions | null>(null);
+/**
+ * Holds toasts while a full-screen guided flow (the Home tour) is on
+ * screen: returns its release. Default: no provider, nothing to hold.
+ */
+const ToastHoldContext = React.createContext<() => () => void>(
+    () => () => undefined,
+);
+type ShowToastOptions = Parameters<ToastActions["showToast"]>[1];
 
 /** One completed-action message: 4s standard / 6s actionable, 200ms in / 150ms out. */
 export function ToastProvider({
@@ -73,8 +81,8 @@ export function ToastProvider({
     const [exiting, setExiting] = React.useState(false);
     const sequence = React.useRef(0);
     const dismissToast = React.useCallback(() => setExiting(true), []);
-    const showToast = React.useCallback<ToastActions["showToast"]>(
-        (message, options) => {
+    const present = React.useCallback(
+        (message: string, options: ShowToastOptions) => {
             const fallback = options?.action ? 6000 : 4000;
             const requested = options?.durationMs ?? fallback;
             const duration = Number.isFinite(requested)
@@ -91,6 +99,40 @@ export function ToastProvider({
         },
         [],
     );
+    // While held, the latest request waits (replacing an earlier one, as a
+    // visible toast would be replaced) and shows when the last hold ends; a
+    // toast already up when a hold starts is dismissed so it never sits over
+    // the flow.
+    const holds = React.useRef(0);
+    const pending = React.useRef<{
+        message: string;
+        options: ShowToastOptions;
+    } | null>(null);
+    const showToast = React.useCallback<ToastActions["showToast"]>(
+        (message, options) => {
+            if (holds.current > 0) {
+                pending.current = { message, options };
+                return;
+            }
+            present(message, options);
+        },
+        [present],
+    );
+    const hold = React.useCallback(() => {
+        holds.current += 1;
+        if (holds.current === 1) setExiting(true);
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            holds.current -= 1;
+            const waiting = pending.current;
+            if (holds.current === 0 && waiting) {
+                pending.current = null;
+                present(waiting.message, waiting.options);
+            }
+        };
+    }, [present]);
     React.useEffect(() => {
         if (!toast) return;
         if (Platform.OS !== "web")
@@ -250,31 +292,43 @@ export function ToastProvider({
     } as const;
     return (
         <ToastContext.Provider value={value}>
-            <ToastLayerContext.Provider value={layer}>
-                {children}
-                {hostEnabled && (
-                    <ToastLayer>
-                        <View
-                            pointerEvents="box-none"
-                            accessibilityLiveRegion="polite"
-                            role="status"
-                            testID="toast-region"
-                            style={regionStyle}
-                        >
-                            {isError ? null : toastView}
-                        </View>
-                        <View
-                            pointerEvents="box-none"
-                            testID="toast-alert-region"
-                            style={regionStyle}
-                        >
-                            {isError ? toastView : null}
-                        </View>
-                    </ToastLayer>
-                )}
-            </ToastLayerContext.Provider>
+            <ToastHoldContext.Provider value={hold}>
+                <ToastLayerContext.Provider value={layer}>
+                    {children}
+                    {hostEnabled && (
+                        <ToastLayer>
+                            <View
+                                pointerEvents="box-none"
+                                accessibilityLiveRegion="polite"
+                                role="status"
+                                testID="toast-region"
+                                style={regionStyle}
+                            >
+                                {isError ? null : toastView}
+                            </View>
+                            <View
+                                pointerEvents="box-none"
+                                testID="toast-alert-region"
+                                style={regionStyle}
+                            >
+                                {isError ? toastView : null}
+                            </View>
+                        </ToastLayer>
+                    )}
+                </ToastLayerContext.Provider>
+            </ToastHoldContext.Provider>
         </ToastContext.Provider>
     );
+}
+
+/**
+ * Holds every toast while `active` (e.g. the Home tour is visible): requests
+ * made meanwhile — the first-on toast, “Conduit Cloud is on” — show once it
+ * ends. No-op without a `ToastProvider`.
+ */
+export function useToastHold(active: boolean): void {
+    const hold = React.useContext(ToastHoldContext);
+    React.useEffect(() => (active ? hold() : undefined), [active, hold]);
 }
 
 /** Root-mounted nonmodal toast; never substitutes for an inline destructive failure. */

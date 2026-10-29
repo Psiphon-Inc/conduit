@@ -28,7 +28,11 @@ import { GlassSurface } from "@/src/components/ui/GlassSurface";
 import { ListRow } from "@/src/components/ui/ListRow";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import { SegmentedControl } from "@/src/components/ui/SegmentedControl";
-import { ToastProvider, useToast } from "@/src/components/ui/Toast";
+import {
+    ToastProvider,
+    useToast,
+    useToastHold,
+} from "@/src/components/ui/Toast";
 import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
 
 const mounted: ReactTestRenderer[] = [];
@@ -687,3 +691,53 @@ test.each(["current", "classic-dark"] as const)(
         expect(glyph?.props.style.color).toBe(APP_SKINS[skinId].home.errorText);
     },
 );
+
+test("toasts wait while held (Home tour visible) and show when the hold ends", async () => {
+    jest.useFakeTimers();
+    function Holder({ active }: { active: boolean }) {
+        useToastHold(active);
+        return null;
+    }
+    function FeatureActions() {
+        const { showToast } = useToast();
+        return (
+            <>
+                <Button
+                    label="Show first"
+                    onPress={() => showToast("Before")}
+                />
+                <Button
+                    label="Show second"
+                    onPress={() => showToast("Conduit Cloud is on")}
+                />
+            </>
+        );
+    }
+    const tree = (active: boolean) => (
+        <ToastProvider>
+            <Holder active={active} />
+            <FeatureActions />
+        </ToastProvider>
+    );
+    const renderer = await render(tree(false));
+    const messages = () =>
+        renderer.root.findAllByType(Text).map((node) => node.props.children);
+
+    // A toast already up when the tour appears is dismissed.
+    await act(async () => controls(renderer)[0].props.onPress());
+    expect(messages()).toContain("Before");
+    await act(async () => renderer.update(tree(true)));
+    await act(async () => jest.advanceTimersByTime(150));
+    expect(messages()).not.toContain("Before");
+
+    // Requested during the tour: held, not shown...
+    await act(async () => controls(renderer)[1].props.onPress());
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(messages()).not.toContain("Conduit Cloud is on");
+
+    // ...then shown once the tour ends, for its full duration.
+    await act(async () => renderer.update(tree(false)));
+    expect(messages()).toContain("Conduit Cloud is on");
+    await act(async () => jest.advanceTimersByTime(3999));
+    expect(messages()).toContain("Conduit Cloud is on");
+});
