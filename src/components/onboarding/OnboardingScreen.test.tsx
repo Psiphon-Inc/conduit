@@ -35,10 +35,12 @@ jest.mock("@/src/personalCompartmentId", () => ({
 }));
 
 let mockPermission: string | undefined = "NOT_GRANTED_CAN_ASK";
+let mockPermissionError = false;
 jest.mock("@/src/hooks", () => ({
     ...jest.requireActual("@/src/hooks"),
     useNotificationsPermissions: () => ({
         data: mockPermission,
+        isError: mockPermissionError,
         refetch: async () => ({ data: mockPermission }),
     }),
 }));
@@ -53,6 +55,7 @@ beforeEach(async () => {
     jest.mocked(Notifications.requestPermissionsAsync).mockClear();
     jest.mocked(Linking.openSettings).mockClear();
     mockPermission = "NOT_GRANTED_CAN_ASK";
+    mockPermissionError = false;
     Object.defineProperty(Platform, "OS", {
         configurable: true,
         value: "android",
@@ -67,14 +70,18 @@ afterEach(async () => {
     });
 });
 
+let client = new QueryClient();
+/** A fresh element each call, so an update re-renders with new mock data. */
+const tree = () => (
+    <QueryClientProvider client={client}>
+        <OnboardingScreen />
+    </QueryClientProvider>
+);
+
 async function mount(): Promise<ReactTestRenderer> {
-    const client = new QueryClient();
+    client = new QueryClient();
     await act(async () => {
-        renderer = create(
-            <QueryClientProvider client={client}>
-                <OnboardingScreen />
-            </QueryClientProvider>,
-        );
+        renderer = create(tree());
     });
     return renderer!;
 }
@@ -226,4 +233,51 @@ test("storage failure never traps the user on Your privacy", async () => {
     await toPrivacy(r);
     await press(r, "onboarding-privacy-accept");
     expect(title(r)).toBe("Stay up to date");
+});
+
+test("the pager waits for the notification status: no pager while pending, then 3 (granted) or 4 (undetermined) — in the same space", async () => {
+    mockPermission = undefined;
+    const r = await mount();
+    const pending = () =>
+        r.root.findAll(
+            (node) =>
+                node.props.testID === "onboarding-dots-pending" &&
+                typeof node.type === "string",
+        );
+    expect(dots(r)).toBeUndefined();
+    expect(pending()).toHaveLength(1);
+    const reserved = [pending()[0].props.style].flat();
+
+    // Resolved granted: Stay up to date will be skipped → 3 pages.
+    mockPermission = "GRANTED";
+    await act(async () => renderer!.update(tree()));
+    expect(pending()).toHaveLength(0);
+    expect(dots(r)).toBe("Page 1 of 3");
+    const shown = [
+        r.root.findAll(
+            (node) =>
+                node.props.testID === "onboarding-dots" &&
+                typeof node.type === "string",
+        )[0].props.style,
+    ].flat();
+    // The placeholder reserves the dots row's height and margin.
+    const height = (styles: object[]) =>
+        Object.assign({}, ...styles.filter(Boolean)) as {
+            height?: number;
+            marginBottom?: number;
+        };
+    expect(height(reserved).marginBottom).toBe(height(shown).marginBottom);
+    expect(height(reserved).height).toBe(8);
+
+    // Resolved undetermined → 4 pages.
+    mockPermission = "NOT_GRANTED_CAN_ASK";
+    await act(async () => renderer!.update(tree()));
+    expect(dots(r)).toBe("Page 1 of 4");
+});
+
+test("a failed notification check still shows the pager (4 pages)", async () => {
+    mockPermission = undefined;
+    mockPermissionError = true;
+    const r = await mount();
+    expect(dots(r)).toBe("Page 1 of 4");
 });

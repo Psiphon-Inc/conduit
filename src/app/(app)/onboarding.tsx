@@ -82,6 +82,12 @@ export default function OnboardingScreen() {
     const [busy, setBusy] = React.useState(false);
     const notificationsStep = resolveNotificationsStep(permissions.data);
     const pageCount = notificationsStep === "skip" ? 3 : 4;
+    // The page count depends on the notification status, which resolves a
+    // moment after mount: until then the pager's space is kept empty, so a
+    // granted device never shows a fourth dot that then disappears. A failed
+    // check counts as known (Stay up to date shows and asks).
+    const pageCountKnown =
+        permissions.data !== undefined || permissions.isError === true;
     const pageIndex = PAGES.indexOf(page);
     const titleRef = React.useRef<Text>(null);
     // The 2.5 scene follows the page: 0 Welcome, 1 explanation.
@@ -280,7 +286,15 @@ export default function OnboardingScreen() {
                         </View>
                     </ScrollView>
                     <View style={styles.footer}>
-                        {pageCount > 1 ? (
+                        {!pageCountKnown ? (
+                            <View
+                                testID="onboarding-dots-pending"
+                                accessible={false}
+                                importantForAccessibility="no-hide-descendants"
+                                aria-hidden={true}
+                                style={[styles.dots, styles.dotsPending]}
+                            />
+                        ) : pageCount > 1 ? (
                             <View
                                 testID="onboarding-dots"
                                 accessible={true}
@@ -432,6 +446,10 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
+    },
+    /** Same footprint as the dots row while the page count is unknown. */
+    dotsPending: {
+        height: 8,
     },
     actionSpacer: {
         minHeight: 48,
