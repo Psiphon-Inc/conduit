@@ -77,14 +77,59 @@ try {
                 assert(label.width <= label.available + 1);
                 targets.push({ id, width: rect.width });
             }
-            const blur = await page
-                .getByTestId("nav-pill")
-                .evaluate((el) =>
-                    [...el.querySelectorAll("div")]
-                        .map((node) => getComputedStyle(node).backdropFilter)
-                        .find((value) => value === "blur(20px)"),
-                );
-            assert.equal(blur, "blur(20px)");
+            // Figma nav glass (, `appSkins.ts` `bottomNav`): BlurGlass
+            // paints blur and fill in layers under the glass root that
+            // carries the `data-nav-glass` marker (pill + Ryve button).
+            const glass = await page.evaluate(() =>
+                [...document.querySelectorAll("[data-nav-glass]")].map(
+                    (root) => {
+                        const layers = [...root.querySelectorAll("div")].map(
+                            (node) => getComputedStyle(node),
+                        );
+                        return {
+                            skin: root.getAttribute("data-nav-glass"),
+                            pill:
+                                root.getAttribute("data-testid") === "nav-pill",
+                            ryve: Boolean(
+                                root.querySelector('[data-testid="nav-ryve"]'),
+                            ),
+                            blur: layers
+                                .map((style) => style.backdropFilter)
+                                .filter((value) => value && value !== "none"),
+                            fill: layers
+                                .map((style) => style.backgroundColor)
+                                .filter((value) => value.startsWith("rgba(")),
+                        };
+                    },
+                ),
+            );
+            const pillGlass = glass.find((entry) => entry.pill);
+            const ryveGlass = glass.find((entry) => entry.ryve);
+            assert(pillGlass && ryveGlass, "both nav glass roots are marked");
+            assert.equal(pillGlass.skin, skin);
+            assert.equal(ryveGlass.skin, skin);
+            // CSS blur = Figma ÷ 2: pill 20 → 10px, Ryve 8 → 4px (both skins).
+            assert.deepEqual(pillGlass.blur, ["blur(10px)"]);
+            assert.deepEqual(ryveGlass.blur, ["blur(4px)"]);
+            // Light: Figma 40% / 30% white; Classic Dark: its 80% / 70%.
+            const expectedFill =
+                skin === "current"
+                    ? {
+                          pill: "rgba(255, 255, 255, 0.4)",
+                          ryve: "rgba(255, 255, 255, 0.3)",
+                      }
+                    : {
+                          pill: "rgba(16, 22, 28, 0.8)",
+                          ryve: "rgba(16, 22, 28, 0.7)",
+                      };
+            assert(
+                pillGlass.fill.includes(expectedFill.pill),
+                `nav pill fill ${pillGlass.fill.join(", ")}`,
+            );
+            assert(
+                ryveGlass.fill.includes(expectedFill.ryve),
+                `Ryve glass fill ${ryveGlass.fill.join(", ")}`,
+            );
             await page.getByTestId("nav-dashboard").focus();
             assert.equal(
                 await page
