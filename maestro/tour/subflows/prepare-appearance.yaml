@@ -11,7 +11,8 @@
 # `ca.psiphon.conduit://onboarding` (route `/(app)/onboarding`,
 # open-onboarding-link.yaml).
 # Notifications are still not allowed (Not now never asks the system), so
-# the pages show Your privacy and then Stay up to date again.
+# the pages show Welcome, What is Conduit?, Your privacy and then Stay up
+# to date again.
 #
 # The replay is a test path, not a product entry: Accept and continue
 # rewrites the onboarding record (`conduit/onboarding:v1`) and leaves Home;

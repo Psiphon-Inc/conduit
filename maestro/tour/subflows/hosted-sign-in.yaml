@@ -11,8 +11,9 @@
 # deletes that same account at the end of the pass.
 #
 # Signed in without a subscription, setup moves to the plan step
-# “Choose a plan” (`hosted-plan-title`, `hosted-purchase`, `hosted-restore`,
-# `plan-*`): 330 captures it WITHOUT
+# “Choose a plan” (step 2 of 2; `hosted-plan-title`, glass plan radios
+# `plan-*` in `hosted-plan-options`, Continue `hosted-purchase`, Restore
+# purchases `hosted-restore`): 330 captures it WITHOUT
 # tapping anything. hosted-purchase.yaml (default) or
 # hosted-paywall-leave.yaml (TOUR_SKIP_PURCHASE=1) continues from there.
 #
@@ -49,6 +50,18 @@ appId: ca.psiphon.conduit
                 timeout: 60000
           - assertNotVisible:
                 id: "nav-home"
+          # Figma S3 frame: “Step 1 of 2” pill, close ×, title “Set up
+          # Conduit Cloud”, glass explanation card, Sign in with Google.
+          - assertVisible:
+                text: "Step 1 of 2"
+          - assertVisible:
+                text: "Set up Conduit Cloud"
+          - assertVisible:
+                id: "hosted-setup-close"
+          - assertVisible:
+                id: "hosted-setup-explanation"
+          - assertVisible:
+                id: "signin-google"
           - waitForAnimationToEnd:
                 timeout: 3000
           - runFlow:
@@ -106,16 +119,19 @@ appId: ca.psiphon.conduit
                 notVisible:
                     id: "e2e-signin-submit"
                 timeout: 120000
+          # Choose a plan (step 2 of 2): title and glass plan radios at the
+          # top; Continue (`hosted-purchase`) and Restore purchases sit
+          # below the plans and may be under the fold, so they are not
+          # asserted here (hosted-purchase.yaml scrolls to Continue).
           - extendedWaitUntil:
                 visible:
-                    id: "hosted-purchase"
+                    id: "hosted-plan-title"
+                    text: "Choose a plan"
                 timeout: 120000
           - assertVisible:
-                id: "hosted-restore"
-          # Choose a plan title (, `hosted-plan-title`).
+                text: "Step 2 of 2"
           - assertVisible:
-                id: "hosted-plan-title"
-                text: "Choose a plan"
+                id: "hosted-plan-options"
           - waitForAnimationToEnd:
                 timeout: 3000
           - runFlow:

@@ -1,8 +1,8 @@
 # Classic Dark pass only (no screenshots): after the cold start in Classic
 # Dark (prepare-appearance.yaml, startup-shots.yaml), reopen the first-launch
 # pages with the deep link `ca.psiphon.conduit://onboarding` (route
-# `/(app)/onboarding`). A test path, not a product entry: see
-# prepare-appearance.yaml.
+# `/(app)/onboarding`), which opens on Welcome. A test path, not a product
+# entry: see prepare-appearance.yaml.
 appId: ca.psiphon.conduit
 ---
 - runFlow: ../../subflows/wait-for-ready.yaml
@@ -17,5 +17,5 @@ appId: ca.psiphon.conduit
 - openLink: "ca.psiphon.conduit://onboarding"
 - extendedWaitUntil:
       visible:
-          id: "onboarding-privacy-accept"
+          id: "onboarding-welcome-next"
       timeout: 30000

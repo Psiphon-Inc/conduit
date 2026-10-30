@@ -37,6 +37,13 @@ appId: ca.psiphon.conduit
                 commands:
                     - tapOn:
                           id: "plan-${PLAN}"
+          # Continue sits below the glass plan cards (setup frame scrolls;
+          # no sliders, so scrollUntilVisible is safe).
+          - scrollUntilVisible:
+                element:
+                    id: "hosted-purchase"
+                direction: DOWN
+                timeout: 30000
           - tapOn:
                 id: "hosted-purchase"
           - extendedWaitUntil:
@@ -59,9 +66,19 @@ appId: ca.psiphon.conduit
                 notVisible:
                     text: "(?i)test valid purchase"
                 timeout: 15000
+          # 5b: the plan step shows “Purchase cancelled. You haven’t
+          # been charged.” (`hosted-setup-notice`) when the store reports
+          # the cancel; waited for, not required.
           - extendedWaitUntil:
                 visible:
+                    id: "hosted-setup-notice"
+                timeout: 10000
+                optional: true
+                label: "Catch the purchase-cancelled notice"
+          - scrollUntilVisible:
+                element:
                     id: "hosted-purchase"
+                direction: DOWN
                 timeout: 30000
           - waitForAnimationToEnd:
                 timeout: 2000
@@ -75,6 +92,13 @@ appId: ca.psiphon.conduit
       when:
           true: ${output.tourStopped != "1"}
       commands:
+          # Continue sits below the glass plan cards (setup frame scrolls;
+          # no sliders, so scrollUntilVisible is safe).
+          - scrollUntilVisible:
+                element:
+                    id: "hosted-purchase"
+                direction: DOWN
+                timeout: 30000
           - tapOn:
                 id: "hosted-purchase"
           - extendedWaitUntil:
