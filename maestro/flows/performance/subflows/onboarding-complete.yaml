@@ -1,6 +1,6 @@
 # Performance builds: complete the first launch and land on Home
 # (mirror of maestro/subflows/onboarding-complete.yaml for the perf app id):
-# Accept and continue → Not now (when shown) → Skip tour.
+# Next → Next → Accept and continue → Not now (when shown) → Skip tour.
 appId: ca.psiphon.conduit.perf
 ---
 - extendedWaitUntil:
@@ -9,6 +9,24 @@ appId: ca.psiphon.conduit.perf
       timeout: 180000
 - waitForAnimationToEnd:
       timeout: 3000
+# Pages 1–2 (the 2.5 animated Welcome and explanation): Next, Next.
+- runFlow:
+      when:
+          visible:
+              id: "onboarding-welcome-next"
+      commands:
+          - tapOn:
+                id: "onboarding-welcome-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-explanation-next"
+                timeout: 10000
+          - tapOn:
+                id: "onboarding-explanation-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-privacy-accept"
+                timeout: 10000
 - runFlow:
       when:
           visible:

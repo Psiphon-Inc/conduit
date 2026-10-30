@@ -1,19 +1,18 @@
-# Performance setup: destructive fresh-state second first-launch page (Stay
-# up to date). The old phone/info carousel page is gone; this is
-# the page after Your privacy, shown while notifications are not allowed.
+# Performance setup: destructive fresh-state second first-launch page (What
+# is Conduit?, the 2.5 phone/connection-light animation).
 appId: ${APP_ID}
 ---
 - clearState
 - launchApp:
       permissions:
-          notifications: deny
+          all: allow
 - extendedWaitUntil:
       visible:
-          id: "onboarding-privacy-accept"
+          id: "onboarding-welcome-next"
       timeout: 180000
 - tapOn:
-      id: "onboarding-privacy-accept"
+      id: "onboarding-welcome-next"
 - waitForAnimationToEnd:
       timeout: 5000
 - assertVisible:
-      id: "onboarding-notifications-not-now"
+      id: "onboarding-explanation-next"

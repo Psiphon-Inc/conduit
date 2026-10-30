@@ -1,5 +1,7 @@
 # Reusable subflow: complete the first launch and land on Home.
 #
+#   Welcome → Next (`onboarding-welcome-next`)
+#   What is Conduit? → Next (`onboarding-explanation-next`)
 #   Your privacy → Accept and continue (`onboarding-privacy-accept`)
 #   Stay up to date → Not now (`onboarding-notifications-not-now`), only when
 #     shown: reset-app/launch grant every permission, so the page is skipped
@@ -23,6 +25,24 @@ appId: ca.psiphon.conduit
       timeout: 180000
 - waitForAnimationToEnd:
       timeout: 3000
+# Pages 1–2 (the 2.5 animated Welcome and explanation): Next, Next.
+- runFlow:
+      when:
+          visible:
+              id: "onboarding-welcome-next"
+      commands:
+          - tapOn:
+                id: "onboarding-welcome-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-explanation-next"
+                timeout: 10000
+          - tapOn:
+                id: "onboarding-explanation-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-privacy-accept"
+                timeout: 10000
 - runFlow:
       when:
           visible:
