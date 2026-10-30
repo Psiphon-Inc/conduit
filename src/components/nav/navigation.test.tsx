@@ -184,13 +184,15 @@ test("long labels at 320 shrink together onto one line, never below 75%", async 
         expect(label(id).props.numberOfLines).toBe(1);
         expect(label(id).props.style.lineHeight).toBe(14);
     });
-    // The measuring copies stay out of the accessibility tree.
-    ids.forEach((id) =>
-        expect(
-            renderer.root.findByProps({ testID: `${id}-label-measure` }).props
-                .accessible,
-        ).toBe(false),
-    );
+    // The measuring copies stay out of the accessibility tree and carry the
+    // visible labels' colour (a contrast sampler must never read black).
+    ids.forEach((id) => {
+        const measure = renderer.root.findByProps({
+            testID: `${id}-label-measure`,
+        });
+        expect(measure.props.accessible).toBe(false);
+        expect(measure.props.style.color).toBe(label(id).props.style.color);
+    });
     await act(async () => renderer.unmount());
     mockViewportWidth = 390;
 });

@@ -282,6 +282,12 @@ export function FloatingBottomNav({
                         fontFamily: "JuraBold",
                         fontSize: NAV_LABEL_FONT_SIZE,
                         lineHeight: 14,
+                        // The visible labels' paint, so a contrast sampler
+                        // that ever reads this copy sees the real colour.
+                        color:
+                            item.tab === activeTab
+                                ? skin.bottomNav.active
+                                : skin.bottomNav.idle,
                     }}
                 >
                     {item.label}
