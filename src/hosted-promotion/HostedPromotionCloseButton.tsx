@@ -28,9 +28,11 @@ export function HostedPromotionCloseButton() {
             onPress={dismiss}
             style={({ pressed }) => [
                 {
+                    // Figma `1453:6014`: a 24px × flush with the card's 16px
+                    // padding, level with the title row; 44px target.
                     position: "absolute",
-                    top: 2,
-                    right: 2,
+                    top: 6,
+                    right: 6,
                     width: 44,
                     height: 44,
                     borderRadius: 22,
@@ -46,7 +48,11 @@ export function HostedPromotionCloseButton() {
                 focusStyle,
             ]}
         >
-            <CloseGlyph testID="dismiss-hosted-promotion-glyph" size={16} />
+            <CloseGlyph
+                testID="dismiss-hosted-promotion-glyph"
+                size={24}
+                strokeWidth={1.75}
+            />
         </Pressable>
     );
 }

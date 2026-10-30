@@ -258,8 +258,8 @@ function HomeCard({
                     fontSize: 18,
                     lineHeight: 23,
                     color: skin.home.text,
-                    // Reserve the 44px dismissal target beside the title.
-                    paddingRight: dismissible ? 40 : 0,
+                    // Reserve the × beside the title (Figma: 24 + gap 8).
+                    paddingRight: dismissible ? 32 : 0,
                 }}
             >
                 {title}
