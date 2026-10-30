@@ -45,16 +45,51 @@ const report = {
     choice: [],
     sharingFrom: [],
 };
-// “Sharing from” row screenshots (390, both skins; unnamed, named,
-// editing) for the user review.
+// “Sharing from” row screenshots (both skins; unnamed at 320/390 and
+// en-XA 320, named and editing at 390) for the user review.
 const sharingFromOutput = ensureDir(
     join(PROJECT_ROOT, "artifacts", "conduit-2.6", "rc4-sharing-from", "web"),
 );
-/** `home.attention` per skin (the unnamed row's call to action). */
-const ATTENTION = {
-    current: "rgb(78, 54, 119)",
-    "classic-dark": "rgb(192, 233, 255)",
+/** Primary button fill / label per skin: the unnamed row's chip. */
+const CHIP = {
+    current: { fill: "rgb(78, 54, 119)", text: "rgb(255, 255, 255)" },
+    "classic-dark": { fill: "rgb(35, 73, 90)", text: "rgb(241, 248, 252)" },
 };
+
+/** The chip and its label fit: inside the row and the viewport, no clipping. */
+async function assertChipFits(page, prefix, label) {
+    const chip = page.getByTestId(`${prefix}-name-needed`);
+    const row = await page.getByTestId(`${prefix}-sharing-from`).boundingBox();
+    const box = await chip.boundingBox();
+    assert(
+        box.x >= row.x - 1 &&
+            box.x + box.width <= row.x + row.width + 1 &&
+            box.y >= row.y - 1 &&
+            box.y + box.height <= row.y + row.height + 1,
+        `${label}: chip inside the row`,
+    );
+    assert(
+        box.x + box.width <= page.viewportSize().width,
+        `${label}: chip inside the viewport`,
+    );
+    const text = await chip
+        .locator("[dir=auto]")
+        .last()
+        .evaluate((el) => ({
+            width: el.scrollWidth,
+            available: el.clientWidth,
+            height: el.scrollHeight,
+            availableHeight: el.clientHeight,
+            ellipsis: getComputedStyle(el).textOverflow,
+        }));
+    assert(
+        text.width <= text.available + 1 &&
+            text.height <= text.availableHeight + 1 &&
+            text.ellipsis !== "ellipsis",
+        `${label}: chip text not clipped (${JSON.stringify(text)})`,
+    );
+    return box;
+}
 
 const TEXT = {
     intro: "Share this link with friends and family and they will connect to your Conduit station. They will need to paste this link into the Psiphon app.",
@@ -205,10 +240,11 @@ async function revealQr(page, prefix, label) {
 
 async function labPage(
     browser,
-    { width, height = 844, skin, reduced = false, params = {} },
+    { width, height = 844, skin, reduced = false, params = {}, locale },
 ) {
     const context = await browser.newContext({
         viewport: { width, height },
+        ...(locale ? { locale } : {}),
         reducedMotion: reduced ? "reduce" : "no-preference",
         serviceWorkers: "block",
     });
@@ -1283,11 +1319,12 @@ try {
 
     // --- “Sharing from” row ----------------
     // Modal and page share SharingFromRow: one row (44px modal / 56px page),
-    // the same shape named and unnamed; unnamed reads “Name your station” in
-    // `home.attention` with an exclamation icon; tapping edits in place (the
+    // the same height named and unnamed; unnamed is a filled chip “! Name
+    // your station” in the primary button colours (no pencil), named shows
+    // the name and a pencil; tapping edits in place (the
     // glass Station name field), Escape cancels without closing the modal,
     // Enter saves and the row (and Copy) pick up the name.
-    for (const width of [320, 390]) {
+    for (const width of [320, 360, 390]) {
         for (const skin of SKINS) {
             for (const surface of ["page", "modal"]) {
                 const prefix = `pairing-${surface}`;
@@ -1340,18 +1377,49 @@ try {
                         `Sharing from, ${name === "named" ? "Example Station" : "Name your station"}`,
                         `${tag}-${name}: accessible name`,
                     );
+                    assert.equal(
+                        await page.getByTestId(`${prefix}-name-pencil`).count(),
+                        name === "named" ? 1 : 0,
+                        `${tag}-${name}: pencil only when named`,
+                    );
                     if (name === "unnamed") {
-                        const cta = page
-                            .getByTestId(`${prefix}-name-needed`)
-                            .getByText("Name your station", { exact: true });
-                        const color = await cta.evaluate(
-                            (element) => getComputedStyle(element).color,
+                        const chip = page.getByTestId(`${prefix}-name-needed`);
+                        const cta = chip.getByText("Name your station", {
+                            exact: true,
+                        });
+                        assert.equal(
+                            await chip.evaluate(
+                                (element) =>
+                                    getComputedStyle(element).backgroundColor,
+                            ),
+                            CHIP[skin].fill,
+                            `${tag}: chip in the primary button fill`,
                         );
                         assert.equal(
-                            color,
-                            ATTENTION[skin],
-                            `${tag}: call to action in home.attention`,
+                            await cta.evaluate(
+                                (element) => getComputedStyle(element).color,
+                            ),
+                            CHIP[skin].text,
+                            `${tag}: chip label in the primary button text colour`,
                         );
+                        const chipBox = await assertChipFits(page, prefix, tag);
+                        // en never wraps inside the chip; from 360px the
+                        // chip sits beside the label in the unchanged row.
+                        assert(
+                            chipBox.height <= 30,
+                            `${tag}: chip text on one line (${chipBox.height})`,
+                        );
+                        if (width >= 360)
+                            assert(
+                                Math.abs(
+                                    box.height - (surface === "page" ? 56 : 44),
+                                ) <= 1,
+                                `${tag}: row height unchanged (${box.height})`,
+                            );
+                        report.sharingFrom.push({
+                            state: `${tag}-chip`,
+                            chip: chipBox,
+                        });
                         assert.equal(
                             await disabled(page, `${prefix}-copy`),
                             true,
@@ -1364,11 +1432,11 @@ try {
                         `${tag}-${name}`,
                     );
                     const shot = (state) =>
-                        width === 390
+                        width === 390 || (state === "unnamed" && width === 320)
                             ? page.screenshot({
                                   path: join(
                                       sharingFromOutput,
-                                      `${surface}-${state}-390-${skin}.png`,
+                                      `${surface}-${state}-${width}-${skin}.png`,
                                   ),
                               })
                             : null;
@@ -1439,14 +1507,67 @@ try {
                     assert.deepEqual(lab.errors, [], `${tag}-${name}: errors`);
                     await lab.context.close();
                 }
-                // Named and unnamed rows have the same shape and place.
-                assert(
-                    Math.abs(rows.named.y - rows.unnamed.y) <= 1 &&
-                        Math.abs(rows.named.height - rows.unnamed.height) <=
-                            1 &&
-                        Math.abs(rows.named.width - rows.unnamed.width) <= 1,
-                    `${tag}: same row shape named/unnamed (${JSON.stringify(rows)})`,
-                );
+                // en-XA pseudo-locale at 320: the longer label and call to
+                // action still fit (the chip wraps rather than truncates).
+                if (width === 320) {
+                    const xa = await labPage(browser, {
+                        width,
+                        skin,
+                        locale: "en-XA",
+                        params: {
+                            pairingName: "unnamed",
+                            ...(surface === "modal"
+                                ? { pairingSurface: "modal" }
+                                : {}),
+                        },
+                    });
+                    await xa.page
+                        .getByTestId(`${prefix}-name-needed`)
+                        .waitFor();
+                    if (surface === "modal") await xa.page.waitForTimeout(450);
+                    assert.notEqual(
+                        (
+                            await xa.page
+                                .getByTestId(`${prefix}-name-needed`)
+                                .innerText()
+                        ).trim(),
+                        "Name your station",
+                        `${tag}: en-XA strings loaded`,
+                    );
+                    const xaChip = await assertChipFits(
+                        xa.page,
+                        prefix,
+                        `${tag}-en-xa`,
+                    );
+                    report.sharingFrom.push({
+                        state: `${tag}-en-xa-chip`,
+                        chip: xaChip,
+                    });
+                    await apca(
+                        xa.page,
+                        `[data-testid="${prefix}-sharing-from"]`,
+                        `${tag}-en-xa`,
+                    );
+                    await xa.page.screenshot({
+                        path: join(
+                            sharingFromOutput,
+                            `${surface}-unnamed-320-en-xa-${skin}.png`,
+                        ),
+                    });
+                    assert.deepEqual(xa.errors, [], `${tag}-en-xa: errors`);
+                    await xa.context.close();
+                }
+                // Named and unnamed rows have the same height and place
+                // (below 360px the unnamed chip moves under the label).
+                if (width >= 360)
+                    assert(
+                        Math.abs(rows.named.y - rows.unnamed.y) <= 1 &&
+                            Math.abs(rows.named.height - rows.unnamed.height) <=
+                                1 &&
+                            Math.abs(rows.named.width - rows.unnamed.width) <=
+                                1,
+                        `${tag}: same row shape named/unnamed (${JSON.stringify(rows)})`,
+                    );
                 report.sharingFrom.push({ state: tag, rows });
             }
             console.log(`PASS: Sharing from row ${width}-${skin}`);
