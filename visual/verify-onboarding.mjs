@@ -15,7 +15,8 @@ import {
 
 // first launch + Home tour (web). : four
 // first-launch pages — Welcome and What is Conduit? with the 2.5 animations
-// (rendered, static under Reduce Motion, moving otherwise), then Your
+// (rendered, static under Reduce Motion, moving otherwise; page 2's orb
+// fully inside the panel between the bands, logo inside), then Your
 // privacy and Stay up to date. Web never had onboarding: it
 // gets no first-launch pages, no automatic tour, and Settings › Support ›
 // More Info keeps opening Learn more (the tour is native only; maintainers
@@ -228,6 +229,37 @@ async function assertSpotlight(page, step, label) {
     };
 }
 
+/** Explanation-scene boxes once the orb has stopped moving (≤ 8 s). */
+async function explanationGeometry(page) {
+    const read = () =>
+        page.getByTestId("onboarding-scene").evaluate((scene) => {
+            const box = (element) => {
+                const r = element.getBoundingClientRect();
+                return { x: r.x, y: r.y, width: r.width, height: r.height };
+            };
+            const byId = (id) => scene.querySelector(`[data-testid="${id}"]`);
+            return {
+                panel: box(scene.parentElement),
+                orb: box(byId("onboarding-scene-orb")),
+                left: box(byId("onboarding-scene-band-left")),
+                right: box(byId("onboarding-scene-band-right")),
+                logo: box(scene.querySelector('img[src*="psiphon-logo"]')),
+            };
+        });
+    let previous = await read();
+    for (let i = 0; i < 27; i++) {
+        await page.waitForTimeout(300);
+        const next = await read();
+        if (
+            Math.abs(next.orb.x - previous.orb.x) < 0.5 &&
+            Math.abs(next.orb.width - previous.orb.width) < 0.5
+        )
+            return next;
+        previous = next;
+    }
+    return previous;
+}
+
 async function switchChecked(page) {
     return page.getByTestId("home-station-switch").getAttribute("aria-checked");
 }
@@ -341,11 +373,49 @@ try {
                         scene.panel.y >= 0,
                     `${tag}: ${step} panel fits`,
                 );
-                if (step === "explanation")
+                if (step === "explanation") {
                     assert(
                         scene.logoOpacity > 0.9,
                         `${tag}: the phone / Psiphon scene shows (${scene.logoOpacity})`,
                     );
+                    // The orb springs from its Welcome size: once it rests,
+                    // the whole story fits the panel — orb between the
+                    // bands with margin, logo inside.
+                    const fit = await explanationGeometry(page);
+                    const tol = 0.5;
+                    const { orb, left, right, logo, panel } = fit;
+                    assert(
+                        orb.x >= panel.x + 4 - tol &&
+                            orb.y >= panel.y + 4 - tol &&
+                            orb.x + orb.width <=
+                                panel.x + panel.width - 4 + tol &&
+                            orb.y + orb.height <=
+                                panel.y + panel.height - 4 + tol,
+                        `${tag}: orb inside the panel ${JSON.stringify(fit)}`,
+                    );
+                    assert(
+                        orb.x >= left.x + left.width - tol &&
+                            orb.x + orb.width <= right.x + tol,
+                        `${tag}: orb between the bands ${JSON.stringify(fit)}`,
+                    );
+                    assert(
+                        logo.x >= right.x - tol &&
+                            logo.x + logo.width <=
+                                panel.x + panel.width + tol &&
+                            logo.y >= panel.y - tol &&
+                            logo.y + logo.height <=
+                                panel.y + panel.height + tol,
+                        `${tag}: logo inside the panel ${JSON.stringify(fit)}`,
+                    );
+                    assert(
+                        orb.height >= panel.height * 0.4,
+                        `${tag}: the orb is still the hero (${orb.height} of ${panel.height})`,
+                    );
+                    report.geometry = [
+                        ...(report.geometry ?? []),
+                        { tag, ...fit },
+                    ];
+                }
                 // Reduce Motion: a static frame. Full motion: it moves.
                 const clip = scene.panel;
                 const first = await page.screenshot({ clip });
