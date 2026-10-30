@@ -18,11 +18,12 @@
  */
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
@@ -205,9 +206,11 @@ export function CloudSetupCloseButton({
 }
 
 /**
- * Setup glass card (Figma `1515:26` “Glass card · why sign in”): the  * card glass (`home.cardSurface`, white 40% light), 0.5px `cardBorder`,
- * radius 24, padding 16, 14px web blur, with the APCA `glassCardMarker`.
- * Text inside is Jura Medium 16/24 (`CloudSetupCardText`).
+ * Setup glass card (Figma `1515:26` “Glass card · why sign in”): the  * card glass through `useGlassCardSurface(24)` (white 40% light, real
+ * backdrop blur where the screen has a `CardBlurScope` — the setup route
+ * does — governed by `CARD_BACKDROP_BLUR_ENABLED`), 0.5px `cardBorder`,
+ * radius 24, padding 16, with the APCA `glassCardMarker`. Text inside is
+ * Jura Medium 16/24 (`CloudSetupCardText`).
  */
 export function CloudSetupCard({
     children,
@@ -217,22 +220,21 @@ export function CloudSetupCard({
     readonly testID?: string;
 }) {
     const { skin } = useAppAppearance();
+    const card = useGlassCardSurface(24);
     return (
         <View
             {...glassCardMarker(skin.id)}
             testID={testID}
             style={{
-                backgroundColor: skin.home.cardSurface,
+                ...card.surfaceStyle,
                 borderColor: skin.home.cardBorder,
                 borderWidth: 0.5,
                 borderRadius: 24,
                 padding: 16,
                 gap: 8,
-                ...(Platform.OS === "web"
-                    ? { backdropFilter: "blur(14px)" }
-                    : null),
             }}
         >
+            {card.backdrop}
             {children}
         </View>
     );

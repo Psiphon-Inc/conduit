@@ -309,10 +309,30 @@ describe.each(["current", "classic-dark"] as const)(
                 root.root.find(
                     (node) =>
                         node.props.testID === "plan-yearly" &&
-                        typeof node.props.style === "function",
+                        typeof node.props.children === "function",
                 );
-            const paint = (pressed = false) =>
-                StyleSheet.flatten(pressable().props.style({ pressed }));
+            const paint = () => StyleSheet.flatten(pressable().props.style);
+            /** The wash layer the card renders for a press state. */
+            const washFor = async (pressed: boolean) => {
+                let tree!: ReturnType<typeof create>;
+                await act(async () => {
+                    tree = create(
+                        <AppSkinPreview skinId={skinId}>
+                            {pressable().props.children({ pressed })}
+                        </AppSkinPreview>,
+                    );
+                });
+                const wash = tree.root.findAll(
+                    (node) =>
+                        node.props.testID === "plan-yearly-wash" &&
+                        typeof node.type !== "string",
+                );
+                const color = wash.length
+                    ? StyleSheet.flatten(wash[0].props.style).backgroundColor
+                    : null;
+                await act(async () => tree.unmount());
+                return color;
+            };
             const page = parseColor(skin.background).rgb;
             const textOn = (surface: string) =>
                 pressable()
@@ -338,10 +358,15 @@ describe.each(["current", "classic-dark"] as const)(
             expect(Math.min(...textOn(skin.home.cardSurface))).toBeGreaterThan(
                 75,
             );
-            expect(paint(true).backgroundColor).toBe(skin.bottomNav.pressed);
+            // : the glass goes through `useGlassCardSurface(24)`; press
+            // 12% / hover 8% are a wash layer over it, the fill unchanged.
+            expect(await washFor(false)).toBeNull();
+            expect(await washFor(true)).toBe(skin.bottomNav.pressed);
             await act(async () => pressable().props.onHoverIn());
-            expect(paint().backgroundColor).toBe(skin.bottomNav.hover);
+            expect(await washFor(false)).toBe(skin.bottomNav.hover);
+            expect(paint().backgroundColor).toBe(skin.home.cardSurface);
             await act(async () => pressable().props.onHoverOut());
+            expect(await washFor(false)).toBeNull();
             await act(async () => pressable().props.onPress());
             expect(selections).toEqual(["yearly-package"]);
 

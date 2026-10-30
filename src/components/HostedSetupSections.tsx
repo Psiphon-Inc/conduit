@@ -46,6 +46,7 @@ import {
     CloudSetupSmallPrint,
 } from "@/src/components/CloudSetupFrame";
 import { BUTTON_LABEL_FONT, Button } from "@/src/components/ui/Button";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 import {
@@ -143,13 +144,15 @@ export function HostedPlanOptionButton({
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
+    const card = useGlassCardSurface(24);
     const textColor = skin.home.text;
     const price = splitHostedPlanPrice(option);
+    const testID = `plan-${option.matchedPlanId ?? option.key}`;
     return (
         <Pressable
             {...interaction}
             {...glassCardMarker(skin.id)}
-            testID={`plan-${option.matchedPlanId ?? option.key}`}
+            testID={testID}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
             // react-native-web drops `accessibilityState.checked` for radios.
@@ -157,26 +160,71 @@ export function HostedPlanOptionButton({
             onPress={() => {
                 onSelect(option);
             }}
-            style={({ pressed }) => [
+            style={[
                 {
+                    ...card.surfaceStyle,
                     borderWidth: selected ? 2 : 0.5,
                     // Selection must not move the content: 1.5px less padding.
                     padding: selected ? 14.5 : 16,
                     borderColor: selected ? skin.accent : skin.home.cardBorder,
                     borderRadius: 24,
-                    backgroundColor: pressed
-                        ? skin.bottomNav.pressed
-                        : hovered
-                          ? skin.bottomNav.hover
-                          : skin.home.cardSurface,
                     gap: 6,
-                    ...(Platform.OS === "web"
-                        ? { backdropFilter: "blur(14px)" }
-                        : null),
                 },
                 focusStyle,
             ]}
         >
+            {({ pressed }) => (
+                <>
+                    {card.backdrop}
+                    {pressed || hovered ? (
+                        // Hover 8% / press 12% wash over the glass (the
+                        // native blur backdrop paints above the view's own
+                        // background, so the wash is a layer, not a fill).
+                        <View
+                            testID={`${testID}-wash`}
+                            pointerEvents="none"
+                            style={{
+                                position: "absolute",
+                                top: 0,
+                                right: 0,
+                                bottom: 0,
+                                left: 0,
+                                borderRadius: 24,
+                                backgroundColor: pressed
+                                    ? skin.bottomNav.pressed
+                                    : skin.bottomNav.hover,
+                            }}
+                        />
+                    ) : null}
+                    <PlanCardContent
+                        option={option}
+                        selected={selected}
+                        textColor={textColor}
+                        price={price}
+                        testID={testID}
+                    />
+                </>
+            )}
+        </Pressable>
+    );
+}
+
+function PlanCardContent({
+    option,
+    selected,
+    textColor,
+    price,
+    testID,
+}: {
+    readonly option: HostedPlanOption;
+    readonly selected: boolean;
+    readonly textColor: string;
+    readonly price: ReturnType<typeof splitHostedPlanPrice>;
+    readonly testID: string;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <>
             <View
                 style={{
                     flexDirection: "row",
@@ -219,7 +267,7 @@ export function HostedPlanOptionButton({
                 ) : null}
             </View>
             <View
-                testID={`plan-${option.matchedPlanId ?? option.key}-price`}
+                testID={`${testID}-price`}
                 style={{
                     flexDirection: "row",
                     alignItems: "baseline",
@@ -263,7 +311,7 @@ export function HostedPlanOptionButton({
                     {feature}
                 </Text>
             ))}
-        </Pressable>
+        </>
     );
 }
 
