@@ -6,6 +6,7 @@
         "orientation": "portrait",
         "scheme": "ca.psiphon.conduit",
         "userInterfaceStyle": "automatic",
+        "primaryColor": "#4E3677",
         "ios": {
             "supportsTablet": true,
             "bundleIdentifier": "ca.psiphon.conduit",
@@ -126,6 +127,7 @@
                 }
             ],
             "./plugins/withConduitAndroid.js",
+            "./plugins/withConduitAndroidAccent.js",
             "./plugins/withRevenueCatSwiftCompatibility.js",
             "./plugins/withConduitIosScenes.js"
         ],
