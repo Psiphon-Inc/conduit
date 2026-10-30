@@ -2,18 +2,26 @@ import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
-import { AccessibilityInfo, Animated, StyleSheet, Text } from "react-native";
+import {
+    AccessibilityInfo,
+    Animated,
+    Platform,
+    StyleSheet,
+    Text,
+} from "react-native";
 import { act, create } from "react-test-renderer";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { apcaLc, over, parseColor } from "@/src/appearance/apcaContrast";
 import { APP_SKINS } from "@/src/appearance/appSkins";
+import { CloudSetupCloseButton } from "@/src/components/CloudSetupFrame";
 import {
     CLOUD_SETUP_SPINNER_TURN_MS,
     HostedPlanOptionButton,
     HostedPlanSelection,
-    HostedSetupBackButton,
+    HostedSetupPlanStep,
     HostedSetupSettingUp,
+    HostedSetupSignInStep,
     PrimaryActionBlock,
 } from "@/src/components/HostedSetupSections";
 import {
@@ -22,6 +30,119 @@ import {
 } from "@/src/hosted/auth/types";
 import type { HostedPlanOption } from "@/src/hosted/planUtils";
 import translationEN from "@/src/i18n/locales/en/translation.json";
+
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }),
+}));
+
+async function englishI18n() {
+    const i18n = createInstance();
+    await i18n.init({
+        lng: "en",
+        resources: { en: { translation: translationEN } },
+    });
+    return i18n;
+}
+
+/** No-op action handlers for the step components. */
+const ACTIONS = {
+    setupReady: true,
+    authReadiness: { status: "ready" } as HostedAuthReadiness,
+    authPhase: "signed_out",
+    actionPending: false,
+    activatePlan: null,
+    activateOfferingsLoading: false,
+    activateOfferingsError: null,
+    onSignInGoogle: () => {},
+    onSignInApple: () => {},
+    onSignInEmailCode: () => {},
+    onPurchase: () => {},
+    onRestorePurchases: () => {},
+    onRecoverAccess: () => {},
+    recoverActionPending: false,
+    onOpenManage: () => {},
+};
+
+describe("Sign in (S3 step 2, Figma 1453:6029)", () => {
+    const originalOs = Platform.OS;
+    beforeEach(() => {
+        Platform.OS = "android";
+    });
+    afterEach(() => {
+        Platform.OS = originalOs;
+    });
+
+    async function renderSignIn(step: number | null, onClose = jest.fn()) {
+        const i18n = await englishI18n();
+        let root!: ReturnType<typeof create>;
+        await act(async () => {
+            root = create(
+                <I18nextProvider i18n={i18n}>
+                    <HostedSetupSignInStep
+                        step={step}
+                        headline={
+                            translationEN
+                                .HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N
+                                .string
+                        }
+                        body={`${translationEN.HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N.string} ${translationEN.HOSTED_ONBOARDING_SIGN_IN_NEW_HELPER_I18N.string}`}
+                        onClose={onClose}
+                        setupIncomplete={false}
+                        statusMessages={[]}
+                        actions={ACTIONS}
+                    />
+                </I18nextProvider>,
+            );
+        });
+        return root;
+    }
+
+    it("shows the Figma copy in order: step pill, title, glass card, Sign in with Google, privacy note", async () => {
+        const onClose = jest.fn();
+        const root = await renderSignIn(1, onClose);
+        expect(
+            root.root.findAllByType(Text).map((text) => text.props.children),
+        ).toEqual([
+            "Step 1 of 2",
+            "Set up Conduit Cloud",
+            "Sign in so your Cloud station is linked to your account. You can then check on it, change it and share it from any device.",
+            "Sign in with Google",
+            "Conduit only uses your account to link your Cloud station. It never sees what people do online.",
+        ]);
+        expect(
+            root.root.findByProps({ testID: "hosted-setup-explanation" }).props
+                .children,
+        ).toContain("Sign in so your Cloud station");
+        await act(async () =>
+            root.root
+                .find(
+                    (node) =>
+                        node.props.testID === "hosted-setup-close" &&
+                        typeof node.props.onPress === "function",
+                )
+                .props.onPress(),
+        );
+        expect(onClose).toHaveBeenCalledTimes(1);
+        await act(async () => root.unmount());
+    });
+
+    it("iOS also offers Sign in with Apple", async () => {
+        Platform.OS = "ios";
+        const root = await renderSignIn(1);
+        expect(
+            root.root.findAllByType(Text).map((text) => text.props.children),
+        ).toContain("Sign in with Apple");
+        await act(async () => root.unmount());
+    });
+
+    it("a returning sign-in has no step pill", async () => {
+        const root = await renderSignIn(null);
+        expect(
+            root.root.findAllByProps({ testID: "cloud-setup-step" }),
+        ).toEqual([]);
+        await act(async () => root.unmount());
+    });
+});
 
 it("keeps SDK loading/failure recoverable and enables sign-in only when ready", async () => {
     const i18n = createInstance();
@@ -147,7 +268,7 @@ describe.each(["current", "classic-dark"] as const)(
             expect(paint().borderRadius).toBe(12);
             expect(paint().borderWidth).toBe(0);
             const label = pressable.findByType(Text);
-            expect(label.props.children).toBe("Sign In with Google");
+            expect(label.props.children).toBe("Sign in with Google");
             expect(StyleSheet.flatten(label.props.style).color).toBe(
                 skin.home.onActionPrimary,
             );
@@ -209,9 +330,14 @@ describe.each(["current", "classic-dark"] as const)(
             expect(pressable().props.accessibilityState).toEqual({
                 checked: false,
             });
-            expect(paint().borderColor).toBe(skin.subtleBorder);
-            expect(paint().backgroundColor).toBe(skin.background);
-            expect(Math.min(...textOn(skin.background))).toBeGreaterThan(75);
+            // Figma `1453:6067`: the setup glass card, 0.5px card border.
+            expect(paint().borderColor).toBe(skin.home.cardBorder);
+            expect(paint().borderWidth).toBe(0.5);
+            expect(paint().borderRadius).toBe(24);
+            expect(paint().backgroundColor).toBe(skin.home.cardSurface);
+            expect(Math.min(...textOn(skin.home.cardSurface))).toBeGreaterThan(
+                75,
+            );
             expect(paint(true).backgroundColor).toBe(skin.bottomNav.pressed);
             await act(async () => pressable().props.onHoverIn());
             expect(paint().backgroundColor).toBe(skin.bottomNav.hover);
@@ -223,71 +349,96 @@ describe.each(["current", "classic-dark"] as const)(
             expect(pressable().props.accessibilityState).toEqual({
                 checked: true,
             });
+            // Figma `1453:6057`: 2px accent border, same glass; the padding
+            // shrinks by the border growth so nothing moves.
             expect(paint().borderColor).toBe(skin.accent);
             expect(paint().borderWidth).toBe(2);
-            expect(paint().backgroundColor).toBe(skin.controlSurface);
+            expect(paint().padding).toBe(14.5);
+            expect(paint().backgroundColor).toBe(skin.home.cardSurface);
             // The old selected fill (`#7E5CB8` + `#E0E0E0`) measured Lc ≈ 60.
-            expect(Math.min(...textOn(skin.controlSurface))).toBeGreaterThan(
+            expect(Math.min(...textOn(skin.home.cardSurface))).toBeGreaterThan(
                 75,
             );
-            const badge = StyleSheet.flatten(
-                pressable()
-                    .findAllByType(Text)
-                    .find((text) => text.props.children === option.badge)?.props
-                    .style,
+            // Price split as in Figma: “$99.99” + “/ year”.
+            const texts = pressable()
+                .findAllByType(Text)
+                .map((text) => text.props.children);
+            expect(texts).toEqual(
+                expect.arrayContaining([
+                    "Friends & Family · Yearly",
+                    "$99.99",
+                    ["/ ", "year"],
+                    "Private connections for up to 99 people",
+                ]),
+            );
+            const badgeText = pressable()
+                .findAllByType(Text)
+                .find((text) => text.props.children === option.badge);
+            const badgeColor = StyleSheet.flatten(badgeText?.props.style).color;
+            const badgePill = StyleSheet.flatten(
+                badgeText?.parent?.props.style,
             );
             expect(
                 apcaLc(
-                    parseColor(badge.color).rgb,
-                    parseColor(badge.backgroundColor).rgb,
+                    parseColor(badgeColor).rgb,
+                    parseColor(badgePill.backgroundColor).rgb,
                 ),
             ).toBeGreaterThan(75);
             await act(async () => root.unmount());
         });
 
-        it("Choose a plan: the screens' title convention with room before the plans, Restore outlined in the text colour", async () => {
+        it("Choose a plan (S3 step 4): Step 2 of 2, the screens' title convention with room before the plans, Restore outlined in the text colour", async () => {
             const restore = jest.fn();
-            const i18n = createInstance();
-            await i18n.init({
-                lng: "en",
-                resources: { en: { translation: translationEN } },
-            });
+            const i18n = await englishI18n();
             let root!: ReturnType<typeof create>;
             await act(async () => {
                 root = create(
                     <AppSkinPreview skinId={skinId}>
                         <I18nextProvider i18n={i18n}>
-                            <HostedPlanSelection
-                                offeringsLoading={false}
-                                offeringsError={null}
-                                offeringIdentifier="default"
-                                options={[]}
-                                selectedPlanKey={null}
-                                onSelectPlan={() => {}}
-                                onRetry={() => {}}
-                            />
-                            <PrimaryActionBlock
-                                onboardingAction="activate_or_restore"
-                                setupReady
-                                authReadiness={{ status: "ready" }}
-                                authPhase="authenticated"
-                                actionPending={false}
-                                activatePlan={null}
-                                activateOfferingsLoading={false}
-                                activateOfferingsError={null}
-                                onSignInGoogle={() => {}}
-                                onSignInApple={() => {}}
-                                onSignInEmailCode={() => {}}
-                                onPurchase={() => {}}
-                                onRestorePurchases={restore}
-                                onRecoverAccess={() => {}}
-                                recoverActionPending={false}
-                                onOpenManage={() => {}}
+                            <HostedSetupPlanStep
+                                step={2}
+                                onClose={() => {}}
+                                selection={{
+                                    offeringsLoading: false,
+                                    offeringsError: null,
+                                    offeringIdentifier: "default",
+                                    options: [],
+                                    selectedPlanKey: null,
+                                    onSelectPlan: () => {},
+                                    onRetry: () => {},
+                                }}
+                                setupIncomplete={false}
+                                statusMessages={[
+                                    {
+                                        text: translationEN
+                                            .CLOUD_SETUP_PURCHASE_CANCELLED_I18N
+                                            .string,
+                                    },
+                                ]}
+                                actions={{
+                                    ...ACTIONS,
+                                    authPhase: "authenticated",
+                                    onRestorePurchases: restore,
+                                }}
                             />
                         </I18nextProvider>
                     </AppSkinPreview>,
                 );
             });
+            const copy = root.root
+                .findAllByType(Text)
+                .map((text) => text.props.children);
+            expect(copy).toEqual(
+                expect.arrayContaining([
+                    "Step 2 of 2",
+                    "Choose a plan",
+                    "Purchase cancelled. You haven’t been charged.",
+                    "Continue",
+                    "Restore purchases",
+                    "Terms of Use",
+                    "Privacy Policy",
+                ]),
+            );
             const title = StyleSheet.flatten(
                 root.root.findByProps({ testID: "hosted-plan-title" }).props
                     .style,
@@ -297,7 +448,7 @@ describe.each(["current", "classic-dark"] as const)(
                 fontSize: 28,
                 lineHeight: 36,
                 textAlign: "left",
-                color: skin.text,
+                color: skin.home.text,
             });
             expect(
                 root.root.findByProps({ testID: "hosted-plan-title" }).props
@@ -307,9 +458,7 @@ describe.each(["current", "classic-dark"] as const)(
                 root.root.findByProps({ testID: "hosted-plan-title-row" }).props
                     .style,
             );
-            // Title row + 14 + the column's 10 gap = 24 before the plans.
             expect(row.minHeight).toBe(44);
-            expect(row.marginBottom).toBe(14);
 
             const restoreButton = root.root.find(
                 (node) =>
@@ -321,7 +470,7 @@ describe.each(["current", "classic-dark"] as const)(
             const label = restoreButton.findByType(Text);
             expect(label.props.children).toBe("Restore purchases");
             const labelColor = StyleSheet.flatten(label.props.style).color;
-            expect(labelColor).toBe(skin.text);
+            expect(labelColor).toBe(skin.home.text);
             expect(paint().borderColor).toBe(labelColor);
             expect(paint().borderWidth).toBe(1.5);
             expect(paint().borderColor).not.toBe(skin.accent);
@@ -339,30 +488,37 @@ describe.each(["current", "classic-dark"] as const)(
             await act(async () => root.unmount());
         });
 
-        it("Back uses the primary text token with hover 8% / press 12% paint", async () => {
+        it("close × is a 44px “Close” button with the text-colour glyph and hover 8% / press 12% paint", async () => {
+            const close = jest.fn();
+            const i18n = await englishI18n();
             let root!: ReturnType<typeof create>;
             await act(async () => {
                 root = create(
                     <AppSkinPreview skinId={skinId}>
-                        <HostedSetupBackButton onPress={() => {}} />
+                        <I18nextProvider i18n={i18n}>
+                            <CloudSetupCloseButton onPress={close} />
+                        </I18nextProvider>
                     </AppSkinPreview>,
                 );
             });
-            const back = root.root.find(
+            const button = root.root.find(
                 (node) =>
-                    node.props.accessibilityLabel === "Back" &&
+                    node.props.testID === "hosted-setup-close" &&
                     typeof node.props.style === "function",
             );
+            expect(button.props.accessibilityLabel).toBe("Close");
             const paint = (pressed: boolean) =>
-                StyleSheet.flatten(back.props.style({ pressed }))
-                    .backgroundColor;
-            expect(
-                StyleSheet.flatten(back.findByType(Text).props.style).color,
-            ).toBe(skin.home.text);
-            expect(paint(false)).toBe("transparent");
-            expect(paint(true)).toBe(skin.bottomNav.pressed);
-            await act(async () => back.props.onHoverIn());
-            expect(paint(false)).toBe(skin.bottomNav.hover);
+                StyleSheet.flatten(button.props.style({ pressed }));
+            expect(paint(false)).toMatchObject({
+                width: 44,
+                height: 44,
+                backgroundColor: "transparent",
+            });
+            expect(paint(true).backgroundColor).toBe(skin.bottomNav.pressed);
+            await act(async () => button.props.onHoverIn());
+            expect(paint(false).backgroundColor).toBe(skin.bottomNav.hover);
+            await act(async () => button.props.onPress());
+            expect(close).toHaveBeenCalledTimes(1);
             await act(async () => root.unmount());
         });
     },

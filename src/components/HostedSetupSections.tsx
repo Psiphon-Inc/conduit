@@ -38,8 +38,16 @@ import {
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
 import { isE2E } from "@/src/common/e2e";
+import {
+    CloudSetupCard,
+    CloudSetupCardText,
+    CloudSetupFrame,
+    CloudSetupNotice,
+    CloudSetupSmallPrint,
+} from "@/src/components/CloudSetupFrame";
 import { BUTTON_LABEL_FONT, Button } from "@/src/components/ui/Button";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { glassCardMarker } from "@/src/components/ui/glassCard";
 import {
     APPLE_STANDARD_EULA_URL,
     PRIVACY_POLICY_URL,
@@ -48,16 +56,19 @@ import {
 import { useReducedMotionPreference } from "@/src/hooks";
 import type { HostedAuthReadiness } from "@/src/hosted/auth/types";
 import { HostedOnboardingPrimaryAction } from "@/src/hosted/experience/onboarding";
-import {
-    HostedPlanOption,
-    formatHostedPlanPrice,
-} from "@/src/hosted/planUtils";
+import { HostedPlanOption, splitHostedPlanPrice } from "@/src/hosted/planUtils";
 import { palette } from "@/src/styles";
 
 type ActionButtonVariant = "primary" | "secondary" | "outline";
 
 const APPLE_SIGN_IN_ICON = require("@/assets/images/apple.png");
 
+/**
+ * Choose a plan content (Figma `1453:6048`, step 2 of 2): the plan radios
+ * (gap 12) inside `CloudSetupFrame`, whose title row carries “Choose a
+ * plan” (`hosted-plan-title`). Loading and catalog errors show as inline
+ * notices with Retry.
+ */
 export function HostedPlanSelection({
     offeringsLoading,
     offeringsError,
@@ -74,36 +85,9 @@ export function HostedPlanSelection({
     onSelectPlan: (option: HostedPlanOption) => void;
     onRetry: () => void;
 }) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
     const { t } = useTranslation();
     return (
-        <View style={[ss.column]}>
-            {/* : the other screens' title convention (ScreenHeader,
-                Figma `1453:6048`): Jura Regular 28/36, left-aligned in a
-                44px title row, with more room before the plans. */}
-            <View
-                testID="hosted-plan-title-row"
-                style={{
-                    minHeight: 44,
-                    justifyContent: "center",
-                    marginBottom: 14,
-                }}
-            >
-                <Text
-                    testID="hosted-plan-title"
-                    accessibilityRole="header"
-                    style={{
-                        fontFamily: "JuraRegular",
-                        fontSize: 28,
-                        lineHeight: 36,
-                        textAlign: "left",
-                        color: skin.text,
-                    }}
-                >
-                    {t("CHOOSE_A_PLAN_I18N.string")}
-                </Text>
-            </View>
+        <View style={{ gap: 12 }}>
             {offeringsLoading ? (
                 <StatusText>Loading plan options from RevenueCat...</StatusText>
             ) : null}
@@ -112,7 +96,7 @@ export function HostedPlanSelection({
                     testID="hosted-plan-options"
                     accessibilityRole="radiogroup"
                     accessibilityLabel={t("CHOOSE_A_PLAN_I18N.string")}
-                    style={[ss.column]}
+                    style={{ gap: 12 }}
                 >
                     {options.map((option) => (
                         <HostedPlanOptionButton
@@ -129,7 +113,7 @@ export function HostedPlanSelection({
                 <ActionButton
                     label={t("RETRY_PLAN_LOAD_I18N.string")}
                     onPress={onRetry}
-                    variant="secondary"
+                    variant="outline"
                 />
             ) : null}
         </View>
@@ -137,12 +121,14 @@ export function HostedPlanSelection({
 }
 
 /**
- * Plan card (Figma choose-a-plan `1453:6048`), a radio in the plan
- * `radiogroup` (the design draws a radio, `1453:6059`): checked is the control surface
- * with a 2px `border-strong` (accent) outline and primary text, not the old
- * `#7E5CB8` fill whose `#E0E0E0` text measured APCA Lc ≈ 60; the badge is the
- * action pill (`home.onActionPrimary` on `home.actionPrimary`). Shared hover
- * 8% / press 12% paint and accent focus ring.
+ * Plan card (Figma `1453:6057`/`1453:6067`), a radio in the plan
+ * `radiogroup`: the setup glass card (`home.cardSurface`, radius 24,
+ * padding 16, gap 6) with a 0.5px `cardBorder`, or a 2px accent border when
+ * checked; header = 20px radio glyph (filled when checked), Jura Bold 16
+ * title and the action-pill badge (Bold 12, `home.onActionPrimary` on
+ * `home.actionPrimary`); price Jura Bold 26 with its period Medium 12, 30px
+ * in; the catalog features as Medium 14/20 text. Shared hover 8% / press
+ * 12% paint and accent focus ring; `glassCardMarker` for the APCA floor.
  */
 export function HostedPlanOptionButton({
     option,
@@ -153,15 +139,16 @@ export function HostedPlanOptionButton({
     selected: boolean;
     onSelect: (option: HostedPlanOption) => void;
 }) {
-    const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
-    const textColor = skin.text;
+    const textColor = skin.home.text;
+    const price = splitHostedPlanPrice(option);
     return (
         <Pressable
             {...interaction}
+            {...glassCardMarker(skin.id)}
             testID={`plan-${option.matchedPlanId ?? option.key}`}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
@@ -170,19 +157,20 @@ export function HostedPlanOptionButton({
             }}
             style={({ pressed }) => [
                 {
-                    borderWidth: 2,
-                    borderColor: selected ? skin.accent : skin.subtleBorder,
-                    borderRadius: 14,
-                    paddingHorizontal: 14,
-                    paddingVertical: 12,
+                    borderWidth: selected ? 2 : 0.5,
+                    // Selection must not move the content: 1.5px less padding.
+                    padding: selected ? 14.5 : 16,
+                    borderColor: selected ? skin.accent : skin.home.cardBorder,
+                    borderRadius: 24,
                     backgroundColor: pressed
                         ? skin.bottomNav.pressed
                         : hovered
                           ? skin.bottomNav.hover
-                          : selected
-                            ? skin.controlSurface
-                            : skin.background,
+                          : skin.home.cardSurface,
                     gap: 6,
+                    ...(Platform.OS === "web"
+                        ? { backdropFilter: "blur(14px)" }
+                        : null),
                 },
                 focusStyle,
             ]}
@@ -190,62 +178,116 @@ export function HostedPlanOptionButton({
             <View
                 style={{
                     flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    gap: 8,
+                    alignItems: "center",
+                    gap: 10,
                 }}
             >
+                <PlanRadioGlyph selected={selected} />
                 <Text
-                    style={[ss.bodyFont, { color: textColor, flexShrink: 1 }]}
+                    style={{
+                        flex: 1,
+                        fontFamily: "JuraBold",
+                        fontSize: 16,
+                        lineHeight: 19,
+                        color: textColor,
+                    }}
                 >
                     {option.title}
                 </Text>
                 {option.badge ? (
-                    <Text
-                        style={[
-                            ss.tinyFont,
-                            {
-                                color: skin.home.onActionPrimary,
-                                backgroundColor: skin.home.actionPrimary,
-                                borderRadius: 9,
-                                overflow: "hidden",
-                                paddingHorizontal: 8,
-                                paddingVertical: 2,
-                            },
-                        ]}
+                    <View
+                        style={{
+                            backgroundColor: skin.home.actionPrimary,
+                            borderRadius: 99,
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                        }}
                     >
-                        {option.badge}
+                        <Text
+                            style={{
+                                fontFamily: "JuraBold",
+                                fontSize: 12,
+                                lineHeight: 14,
+                                color: skin.home.onActionPrimary,
+                            }}
+                        >
+                            {option.badge}
+                        </Text>
+                    </View>
+                ) : null}
+            </View>
+            <View
+                testID={`plan-${option.matchedPlanId ?? option.key}-price`}
+                style={{
+                    flexDirection: "row",
+                    alignItems: "baseline",
+                    gap: 4,
+                    paddingLeft: 30,
+                }}
+            >
+                <Text
+                    style={{
+                        fontFamily: "JuraBold",
+                        fontSize: 26,
+                        lineHeight: 31,
+                        color: textColor,
+                    }}
+                >
+                    {price.amount}
+                </Text>
+                {price.period ? (
+                    <Text
+                        style={{
+                            fontFamily: "JuraMedium",
+                            fontSize: 12,
+                            lineHeight: 14,
+                            color: textColor,
+                        }}
+                    >
+                        / {price.period}
                     </Text>
                 ) : null}
             </View>
             {option.features.map((feature) => (
                 <Text
                     key={`${option.key}-${feature}`}
-                    style={[ss.bodyFont, { fontSize: 16, color: textColor }]}
+                    style={{
+                        fontFamily: "JuraMedium",
+                        fontSize: 14,
+                        lineHeight: 20,
+                        color: textColor,
+                    }}
                 >
-                    - {feature}
+                    {feature}
                 </Text>
             ))}
-            <View
-                style={{
-                    width: "100%",
-                    justifyContent: "flex-end",
-                    alignItems: "flex-end",
-                }}
-            >
-                <Text style={[ss.bodyFont, { color: textColor }]}>
-                    {formatHostedPlanPrice(option)}
-                </Text>
-            </View>
         </Pressable>
+    );
+}
+
+/** Figma radio (`1453:6059`): 20px, 2px ring, filled when checked (accent). */
+function PlanRadioGlyph({ selected }: { readonly selected: boolean }) {
+    const { skin } = useAppAppearance();
+    return (
+        <Svg width={20} height={20} viewBox="0 0 20 20" aria-hidden>
+            <Circle
+                cx={10}
+                cy={10}
+                r={9}
+                stroke={skin.accent}
+                strokeWidth={2}
+                fill={selected ? skin.accent : "none"}
+            />
+        </Svg>
     );
 }
 
 /**
  * Cloud station setting-up step (; Figma `1507:8979`, component
- * `1507:8957`): an empty 44px close row, the title, the body on a glass card
- * (white ≈40% light, opaque panel dark, radius 24) and a 56px spinner centred
- * in the remaining space, with Go to Home as the only action. Leaving never
+ * `1507:8957`, S3 step 5c): `CloudSetupFrame` with an empty close row (no
+ * step pill, no ×), the title, the body on the setup glass card and a 56px
+ * spinner centred in the remaining space, with Go to Home as the only
+ * action. Leaving never
  * cancels setup: readiness is observed globally and Home's toast says when
  * the station is on (`CloudStationReadyToast`).
  */
@@ -254,67 +296,246 @@ export function HostedSetupSettingUp({
 }: {
     readonly onGoHome: () => void;
 }) {
-    const { skin } = useAppAppearance();
     const { t } = useTranslation();
     return (
-        <View
+        <CloudSetupFrame
             testID="hosted-setup-setting-up"
-            style={{ flex: 1, gap: 8, paddingHorizontal: 16, paddingTop: 8 }}
+            title={t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
+            footer={
+                <Button
+                    testID="hosted-setup-go-home"
+                    label={t("HOSTED_SETUP_GO_TO_HOME_I18N.string")}
+                    onPress={onGoHome}
+                />
+            }
         >
-            <View style={{ height: 44 }} />
-            <Text
-                accessibilityRole="header"
-                style={{
-                    fontFamily: "JuraRegular",
-                    fontSize: 28,
-                    lineHeight: 36,
-                    color: skin.home.text,
-                }}
-            >
-                {t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
-            </Text>
-            <View
-                testID="hosted-setup-setting-up-card"
-                style={{
-                    backgroundColor: skin.panelSurface,
-                    borderColor: skin.home.cardBorder,
-                    borderWidth: 0.5,
-                    borderRadius: 24,
-                    padding: 16,
-                    ...(Platform.OS === "web"
-                        ? { backdropFilter: "blur(14px)" }
-                        : null),
-                }}
-            >
-                <Text
-                    style={{
-                        fontFamily: "JuraMedium",
-                        fontSize: 16,
-                        lineHeight: 24,
-                        color: skin.home.text,
-                    }}
-                >
+            <CloudSetupCard testID="hosted-setup-setting-up-card">
+                <CloudSetupCardText>
                     {t("PROVISIONING_LEAVE_HINT_I18N.string")}
-                </Text>
-            </View>
+                </CloudSetupCardText>
+            </CloudSetupCard>
             <View
                 style={{
-                    flex: 1,
-                    minHeight: 72,
+                    flexGrow: 1,
+                    minHeight: 96,
                     alignItems: "center",
                     justifyContent: "center",
                 }}
             >
                 <CloudSetupSpinner />
             </View>
-            <View style={{ paddingBottom: 16 }}>
-                <Button
-                    testID="hosted-setup-go-home"
-                    label={t("HOSTED_SETUP_GO_TO_HOME_I18N.string")}
-                    onPress={onGoHome}
-                />
+        </CloudSetupFrame>
+    );
+}
+
+/** One status line (error or notice) shown as an inline notice above the actions. */
+export interface HostedSetupStatusMessage {
+    readonly text: string;
+    readonly testID?: string;
+}
+
+type PrimaryActionProps = React.ComponentProps<typeof PrimaryActionBlock>;
+
+function StatusMessages({
+    messages,
+}: {
+    readonly messages: readonly HostedSetupStatusMessage[];
+}) {
+    return (
+        <>
+            {messages.map((message) => (
+                <StatusText
+                    key={`${message.testID ?? ""}:${message.text}`}
+                    testID={message.testID}
+                >
+                    {message.text}
+                </StatusText>
+            ))}
+        </>
+    );
+}
+
+/**
+ * S3 step 2 · Sign in (Figma `1453:6029`, “Step 1 of 2”): title, the
+ * explanation on the setup glass card (`hosted-setup-explanation`), then
+ * at the bottom any notices, Sign in with Google (Apple too on iOS; the E2E
+ * email/code fields in E2E builds) and the privacy small print.
+ */
+export function HostedSetupSignInStep({
+    step,
+    headline,
+    body,
+    onClose,
+    setupIncomplete,
+    statusMessages,
+    actions,
+}: {
+    readonly step: number | null;
+    readonly headline: string;
+    readonly body: string;
+    readonly onClose: () => void;
+    readonly setupIncomplete: boolean;
+    readonly statusMessages: readonly HostedSetupStatusMessage[];
+    readonly actions: Omit<PrimaryActionProps, "onboardingAction">;
+}) {
+    const { t } = useTranslation();
+    return (
+        <CloudSetupFrame
+            testID="hosted-setup-sign-in"
+            step={step}
+            onClose={onClose}
+            title={headline}
+            footer={
+                <>
+                    <StatusMessages messages={statusMessages} />
+                    <PrimaryActionBlock
+                        {...actions}
+                        onboardingAction="sign_in"
+                    />
+                </>
+            }
+        >
+            <CloudSetupCard>
+                <CloudSetupCardText testID="hosted-setup-explanation">
+                    {body}
+                </CloudSetupCardText>
+            </CloudSetupCard>
+            {setupIncomplete ? (
+                <StatusText>{t("SETUP_INCOMPLETE_I18N.string")}</StatusText>
+            ) : null}
+        </CloudSetupFrame>
+    );
+}
+
+/**
+ * S3 step 4 · Choose a plan (Figma `1453:6048`, “Step 2 of 2”; 5b adds the
+ * “Purchase cancelled…” inline notice): title, the plan radios 24px below
+ * it ('s extra room; Figma draws 8), then any notices, Continue,
+ * Restore purchases (Outline) and the legal links. Renewal hides the pill.
+ */
+export function HostedSetupPlanStep({
+    step,
+    onClose,
+    selection,
+    setupIncomplete,
+    statusMessages,
+    actions,
+}: {
+    readonly step: number | null;
+    readonly onClose: () => void;
+    readonly selection: React.ComponentProps<typeof HostedPlanSelection>;
+    readonly setupIncomplete: boolean;
+    readonly statusMessages: readonly HostedSetupStatusMessage[];
+    readonly actions: Omit<PrimaryActionProps, "onboardingAction">;
+}) {
+    const { t } = useTranslation();
+    return (
+        <CloudSetupFrame
+            testID="hosted-setup-plan"
+            step={step}
+            onClose={onClose}
+            title={t("CHOOSE_A_PLAN_I18N.string")}
+            titleTestID="hosted-plan-title"
+            titleRowTestID="hosted-plan-title-row"
+            footer={
+                <>
+                    <StatusMessages messages={statusMessages} />
+                    <PrimaryActionBlock
+                        {...actions}
+                        onboardingAction="activate_or_restore"
+                    />
+                </>
+            }
+        >
+            <View style={{ height: 16 }} />
+            <HostedPlanSelection {...selection} />
+            {setupIncomplete ? (
+                <StatusText>{t("SETUP_INCOMPLETE_I18N.string")}</StatusText>
+            ) : null}
+        </CloudSetupFrame>
+    );
+}
+
+/**
+ * Setup states S3 doesn't draw (needs attention, offline, web renewal via
+ * the billing portal, signed in and ready) in the same frame: title, the
+ * body on the setup glass card, optional extra content, then notices and
+ * the actions at the bottom.
+ */
+export function HostedSetupMessageStep({
+    testID,
+    title,
+    body,
+    onClose,
+    statusMessages = [],
+    children,
+    footer,
+}: {
+    readonly testID?: string;
+    readonly title: string;
+    readonly body?: string;
+    readonly onClose: () => void;
+    readonly statusMessages?: readonly HostedSetupStatusMessage[];
+    readonly children?: React.ReactNode;
+    readonly footer?: React.ReactNode;
+}) {
+    return (
+        <CloudSetupFrame
+            testID={testID}
+            onClose={onClose}
+            title={title}
+            footer={
+                <>
+                    <StatusMessages messages={statusMessages} />
+                    {footer}
+                </>
+            }
+        >
+            {body ? (
+                <CloudSetupCard>
+                    <CloudSetupCardText>{body}</CloudSetupCardText>
+                </CloudSetupCard>
+            ) : null}
+            {children}
+        </CloudSetupFrame>
+    );
+}
+
+/** Loading/transition states in the setup frame: close × and a centred spinner. */
+export function HostedSetupBusyStep({
+    message,
+    onClose,
+}: {
+    readonly message: string;
+    readonly onClose: () => void;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <CloudSetupFrame testID="hosted-setup-busy" onClose={onClose}>
+            <View
+                style={{
+                    flexGrow: 1,
+                    minHeight: 160,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 16,
+                }}
+            >
+                <CloudSetupSpinner />
+                <Text
+                    accessibilityLiveRegion="polite"
+                    style={{
+                        fontFamily: "JuraMedium",
+                        fontSize: 16,
+                        lineHeight: 24,
+                        textAlign: "center",
+                        color: skin.home.text,
+                    }}
+                >
+                    {message}
+                </Text>
             </View>
-        </View>
+        </CloudSetupFrame>
     );
 }
 
@@ -362,7 +583,13 @@ export function CloudSetupSpinner() {
                     cx={28}
                     cy={28}
                     r={25.5}
-                    stroke={skin.home.capacityTrack}
+                    // Figma `1507:8976`: white 55% track on the light
+                    // backdrop; dark keeps the capacity track.
+                    stroke={
+                        skin.statusBar === "dark"
+                            ? "rgba(255,255,255,0.55)"
+                            : skin.home.capacityTrack
+                    }
                     strokeWidth={5}
                     fill="none"
                 />
@@ -375,58 +602,6 @@ export function CloudSetupSpinner() {
                 />
             </Svg>
         </Animated.View>
-    );
-}
-
-/**
- * Web-only setup Back. Label and chevron use the primary text token
- * (`skin.home.text`, APCA Lc ≥ 75 on the setup background in both skins;
- * the accent label measured Lc 74.6 light / 63.5 dark — F8), with the
- * shared hover 8% / press 12% paint and 2px accent focus ring.
- */
-export function HostedSetupBackButton({ onPress }: { onPress: () => void }) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const { hovered, focusStyle, ...interaction } = useControlInteraction(
-        skin.accent,
-    );
-    return (
-        <Pressable
-            {...interaction}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={onPress}
-            hitSlop={12}
-            style={({ pressed }) => [
-                {
-                    alignSelf: "flex-start",
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    paddingHorizontal: 16,
-                    paddingVertical: 12,
-                    borderRadius: 12,
-                    backgroundColor: pressed
-                        ? skin.bottomNav.pressed
-                        : hovered
-                          ? skin.bottomNav.hover
-                          : "transparent",
-                },
-                focusStyle,
-            ]}
-        >
-            <View
-                style={{
-                    width: 12,
-                    height: 12,
-                    borderLeftWidth: 2,
-                    borderBottomWidth: 2,
-                    borderColor: skin.home.text,
-                    transform: [{ rotate: "45deg" }],
-                }}
-            />
-            <Text style={[ss.bodyFont, { color: skin.home.text }]}>Back</Text>
-        </Pressable>
     );
 }
 
@@ -466,13 +641,12 @@ export function PrimaryActionBlock({
     recoverActionPending: boolean;
     onOpenManage: () => void;
 }) {
-    const ss = useAppearanceStyles();
     const { t } = useTranslation();
     const [e2eEmail, setE2eEmail] = React.useState("");
     const [e2eCode, setE2eCode] = React.useState("");
     if (onboardingAction === "sign_in") {
         return (
-            <View style={[ss.column]}>
+            <View style={{ gap: 8 }}>
                 {authReadiness.status === "loading" ? (
                     <StatusText>{t("LOADING_SIGN_IN_I18N.string")}</StatusText>
                 ) : null}
@@ -485,7 +659,7 @@ export function PrimaryActionBlock({
                             testID="retry-signin-load"
                             label={t("RETRY_SIGN_IN_I18N.string")}
                             onPress={authReadiness.retry}
-                            variant="secondary"
+                            variant="outline"
                         />
                     </>
                 ) : null}
@@ -515,8 +689,11 @@ export function PrimaryActionBlock({
                         leadingIconTintColor={palette.black}
                     />
                 ) : null}
+                <CloudSetupSmallPrint testID="hosted-setup-privacy-note">
+                    {t("CLOUD_SETUP_PRIVACY_NOTE_I18N.string")}
+                </CloudSetupSmallPrint>
                 {isE2E() ? (
-                    <View style={[ss.column, { gap: 8 }]}>
+                    <View style={{ gap: 8 }}>
                         <E2ETextField
                             testID="e2e-email-input"
                             value={e2eEmail}
@@ -559,7 +736,7 @@ export function PrimaryActionBlock({
 
     if (onboardingAction === "activate_or_restore") {
         return (
-            <View style={[ss.column]}>
+            <View style={{ gap: 8 }}>
                 {activateOfferingsLoading ? (
                     <StatusText>Loading plans from RevenueCat...</StatusText>
                 ) : null}
@@ -606,7 +783,7 @@ export function PrimaryActionBlock({
 
     if (onboardingAction === "restore_or_manage") {
         return (
-            <View style={[ss.column]}>
+            <View style={{ gap: 8 }}>
                 <ActionButton
                     label={t("CONTINUE_RETRY_INFRA_CHECK_I18N.string")}
                     onPress={onRecoverAccess}
@@ -622,7 +799,7 @@ export function PrimaryActionBlock({
                     label={t("MANAGE_SETUP_DETAILS_I18N.string")}
                     onPress={onOpenManage}
                     disabled={actionPending}
-                    variant="secondary"
+                    variant="outline"
                 />
                 <ActionButton
                     testID="hosted-restore"
@@ -634,7 +811,7 @@ export function PrimaryActionBlock({
                         authPhase !== "authenticated" ||
                         !setupReady
                     }
-                    variant="secondary"
+                    variant="outline"
                 />
             </View>
         );
@@ -643,30 +820,26 @@ export function PrimaryActionBlock({
     return null;
 }
 
+/** Figma legal links (`1453:6094`): 12px underlined, 16 apart, centred. */
 function HostedPaywallLegalLinks() {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
     const { t } = useTranslation();
     const termsOfUseUrl =
         Platform.OS === "ios" ? APPLE_STANDARD_EULA_URL : TERMS_OF_USE_URL;
 
     return (
         <View
-            style={[
-                ss.row,
-                ss.justifyCenter,
-                ss.alignCenter,
-                ss.flexWrap,
-                { gap: 8 },
-            ]}
+            style={{
+                flexDirection: "row",
+                justifyContent: "center",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 16,
+            }}
         >
             <HostedLegalLink
                 label={t("TERMS_OF_USE_I18N.string")}
                 url={termsOfUseUrl}
             />
-            <Text style={[ss.tinyFont, { color: skin.home.secondaryText }]}>
-                |
-            </Text>
             <HostedLegalLink
                 label={t("PRIVACY_POLICY_I18N.string")}
                 url={PRIVACY_POLICY_URL}
@@ -677,7 +850,6 @@ function HostedPaywallLegalLinks() {
 
 /** Underlined primary-text link (APCA ≥ 75) with the shared 2px accent focus ring. */
 function HostedLegalLink({ label, url }: { label: string; url: string }) {
-    const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
@@ -702,13 +874,13 @@ function HostedLegalLink({ label, url }: { label: string; url: string }) {
             ]}
         >
             <Text
-                style={[
-                    ss.tinyFont,
-                    {
-                        color: skin.home.text,
-                        textDecorationLine: "underline",
-                    },
-                ]}
+                style={{
+                    fontFamily: "JuraMedium",
+                    fontSize: 12,
+                    lineHeight: 16,
+                    color: skin.home.text,
+                    textDecorationLine: "underline",
+                }}
             >
                 {label}
             </Text>
@@ -765,25 +937,14 @@ function E2ETextField({
     );
 }
 
-export function StatusText(props: React.PropsWithChildren) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
+/** Setup status, error or notice: the Figma inline notice (`CloudSetupNotice`). */
+export function StatusText(
+    props: React.PropsWithChildren<{ readonly testID?: string }>,
+) {
     return (
-        <Text
-            style={[
-                ss.tinyFont,
-                ss.blackText,
-                {
-                    borderWidth: 1,
-                    borderColor: skin.subtleBorder,
-                    borderRadius: 10,
-                    padding: 10,
-                    backgroundColor: skin.statusSurface,
-                },
-            ]}
-        >
+        <CloudSetupNotice testID={props.testID}>
             {props.children}
-        </Text>
+        </CloudSetupNotice>
     );
 }
 
@@ -849,9 +1010,10 @@ export function ActionButton({
 
 /**
  * Figma Button “Outline” on Choose a plan (, `1453:6048`): 48px,
- * radius 12, control surface, 1.5px border in the skin text colour so it
- * matches its label in both skins (`skin.text`; the shared secondary
- * `Button` draws an accent border). Shared hover 8% / press 12% paint and
+ * radius 12, control surface, 1.5px border in the setup text colour so it
+ * matches its label in both skins (`home.text`; the shared secondary
+ * `Button` draws an accent border, Figma's Outline `#4E3677` — asks
+ * for the text colour). Shared hover 8% / press 12% paint and
  * 2px accent focus ring; disabled keeps the label and dashes the border.
  */
 function OutlineActionButton({
@@ -890,7 +1052,7 @@ function OutlineActionButton({
                     justifyContent: "center",
                     borderWidth: 1.5,
                     borderStyle: disabled ? "dashed" : "solid",
-                    borderColor: skin.text,
+                    borderColor: skin.home.text,
                     backgroundColor:
                         !disabled && pressed
                             ? skin.bottomNav.pressed
@@ -901,7 +1063,7 @@ function OutlineActionButton({
                 focusStyle,
             ]}
         >
-            <Text style={[BUTTON_LABEL_FONT, { color: skin.text }]}>
+            <Text style={[BUTTON_LABEL_FONT, { color: skin.home.text }]}>
                 {label}
             </Text>
         </Pressable>

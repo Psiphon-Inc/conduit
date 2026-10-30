@@ -1066,12 +1066,20 @@
         "developer_comment": "Button to retry loading hosted sign-in controls after the SDK fails to load. On web this reloads the page; it does not submit a sign-in attempt."
     },
     "SIGN_IN_WITH_GOOGLE_I18N": {
-        "string": "Sign In with Google",
+        "string": "Sign in with Google",
         "developer_comment": "Button label for Google sign-in."
     },
     "SIGN_IN_WITH_APPLE_I18N": {
-        "string": "Sign In with Apple",
+        "string": "Sign in with Apple",
         "developer_comment": "Button label for Apple sign-in."
+    },
+    "CLOUD_SETUP_STEP_I18N": {
+        "string": "Step {{step}} of {{total}}",
+        "developer_comment": "Progress pill at the top of the Conduit Cloud setup screens, e.g. \"Step 1 of 2\" (sign in) and \"Step 2 of 2\" (choose a plan). Keep {{step}} and {{total}}."
+    },
+    "CLOUD_SETUP_PRIVACY_NOTE_I18N": {
+        "string": "Conduit only uses your account to link your Cloud station. It never sees what people do online.",
+        "developer_comment": "Small print under Sign in with Google on the Conduit Cloud setup sign-in screen. A Cloud station is the person's station running in Conduit Cloud."
     },
     "CONTINUE_I18N": {
         "string": "Continue",
@@ -1080,6 +1088,10 @@
     "RESTORE_PURCHASES_I18N": {
         "string": "Restore purchases",
         "developer_comment": "Button label to restore previous in-app purchases."
+    },
+    "CLOUD_SETUP_PURCHASE_CANCELLED_I18N": {
+        "string": "Purchase cancelled. You haven’t been charged.",
+        "developer_comment": "Inline notice on Choose a plan after the person cancels the store purchase sheet. Nothing was charged; they can try again."
     },
     "CONTINUE_RETRY_INFRA_CHECK_I18N": {
         "string": "Check my Cloud station again",
@@ -1178,7 +1190,7 @@
         "developer_comment": "Hosted onboarding helper for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N": {
-        "string": "Sign in to set up Conduit Cloud",
+        "string": "Set up Conduit Cloud",
         "developer_comment": "Hosted onboarding headline for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N": {

@@ -97,16 +97,18 @@ export function resolveHostedSelectedPlanOption({
 }
 
 /**
- * Formats a plan's price text, normalizing currency prefix and appending
- * billing window.
+ * The plan card's price parts (Figma `1453:6063`: “$99.99” + “/ year”):
+ * the store price with its currency prefix normalized, and the inferred
+ * billing window, if any.
  */
-export function formatHostedPlanPrice(option: HostedPlanOption): string {
-    const normalizedPrice = option.priceText.replace(/^[A-Z]{2,3}\$/, "$");
-    const billingWindow = inferHostedPlanBillingWindow(option);
-    if (!billingWindow) {
-        return normalizedPrice;
-    }
-    return `${normalizedPrice}/${billingWindow}`;
+export function splitHostedPlanPrice(option: HostedPlanOption): {
+    readonly amount: string;
+    readonly period: string | null;
+} {
+    return {
+        amount: option.priceText.replace(/^[A-Z]{2,3}\$/, "$"),
+        period: inferHostedPlanBillingWindow(option),
+    };
 }
 
 /**

@@ -242,7 +242,9 @@ function HomeCard({
                 borderWidth: 0.5,
                 borderRadius: 24,
                 padding: 16,
-                gap: 8,
+                // Figma `1458:6589`: Set up Cloud (the dismissible
+                // promotion) stacks at 6, the other Home cards at 8.
+                gap: dismissible ? 6 : 8,
                 // Web adds the 14px glass blur over the sky/orbs behind it.
                 ...(Platform.OS === "web"
                     ? { backdropFilter: "blur(14px)" }

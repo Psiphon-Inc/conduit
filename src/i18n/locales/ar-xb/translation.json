@@ -840,16 +840,25 @@
         "string": "‮ᴚǝʇɹʎ‬ ‮sıƃu‬-‮ıu‬"
     },
     "SIGN_IN_WITH_GOOGLE_I18N": {
-        "string": "‮Sıƃu‬ ‮Iu‬ ‮ʍıʇɥ‬ ‮פooƃʅǝ‬"
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮פooƃʅǝ‬"
     },
     "SIGN_IN_WITH_APPLE_I18N": {
-        "string": "‮Sıƃu‬ ‮Iu‬ ‮ʍıʇɥ‬ ‮∀ddʅǝ‬"
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮∀ddʅǝ‬"
+    },
+    "CLOUD_SETUP_STEP_I18N": {
+        "string": "‮Sʇǝd‬ {{step}} ‮oɟ‬ {{total}}"
+    },
+    "CLOUD_SETUP_PRIVACY_NOTE_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮ouʅʎ‬ ‮nsǝs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʇo‬ ‮ʅıuʞ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬. ‮Iʇ‬ ‮uǝʌǝɹ‬ ‮sǝǝs‬ ‮ʍɥɐʇ‬ ‮dǝodʅǝ‬ ‮po‬ ‮ouʅıuǝ‬."
     },
     "CONTINUE_I18N": {
         "string": "‮Ↄouʇıunǝ‬"
     },
     "RESTORE_PURCHASES_I18N": {
         "string": "‮ᴚǝsʇoɹǝ‬ ‮dnɹɔɥɐsǝs‬"
+    },
+    "CLOUD_SETUP_PURCHASE_CANCELLED_I18N": {
+        "string": "‮Ԁnɹɔɥɐsǝ‬ ‮ɔɐuɔǝʅʅǝp‬. ‮ʎon‬ ‮ɥɐʌǝu‬’‮ʇ‬ ‮qǝǝu‬ ‮ɔɥɐɹƃǝp‬."
     },
     "CONTINUE_RETRY_INFRA_CHECK_I18N": {
         "string": "‮Ↄɥǝɔʞ‬ ‮ɯʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ɐƃɐıu‬"
@@ -924,7 +933,7 @@
         "string": "‮Iɟ‬ ‮ʎonɹ‬ ‮sǝssıou‬ ‮ǝxdıɹǝp‬, ‮sıƃu‬ ‮qɐɔʞ‬ ‮ıu‬ ‮ʇo‬ ‮ʌıǝʍ‬ ‮ʎonɹ‬ ‮pɐsɥqoɐɹp‬, ‮ɯɐuɐƃǝ‬ ‮ʎonɹ‬ ‮dʅɐu‬, ‮oɹ‬ ‮ɔouʇıunǝ‬ ‮sǝʇnd‬."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N": {
-        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮sǝʇ‬ ‮nd‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+        "string": "‮Sǝʇ‬ ‮nd‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N": {
         "string": "‮Sıƃu‬ ‮ıu‬ ‮so‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ʅıuʞǝp‬ ‮ʇo‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬."

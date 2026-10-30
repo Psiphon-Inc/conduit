@@ -44,6 +44,10 @@ import {
 } from "@/src/components/visual-lab/AccountStatesPreview";
 import { AppearanceControlsPreview } from "@/src/components/visual-lab/AppearanceControlsPreview";
 import {
+    CLOUD_SETUP_STATES_SCENARIO_ID,
+    CloudSetupStatesLab,
+} from "@/src/components/visual-lab/CloudSetupStatesPreview";
+import {
     DASHBOARD_STATES_SCENARIO_ID,
     DashboardStatesLab,
 } from "@/src/components/visual-lab/DashboardStatesPreview";
@@ -396,6 +400,8 @@ export function VisualLabScreen() {
         return <QuietHoursStatesLab skinId={skinId} ready={ready} />;
     if (scenarioId === RYVE_HANDOFF_SCENARIO_ID)
         return <RyveHandoffLab skinId={skinId} ready={ready} />;
+    if (scenarioId === CLOUD_SETUP_STATES_SCENARIO_ID)
+        return <CloudSetupStatesLab skinId={skinId} ready={ready} />;
     if (!scenario) {
         return (
             <div style={{ ...CONTROL_STYLE, padding: 24, color: "#fff" }}>
