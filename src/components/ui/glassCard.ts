@@ -29,3 +29,15 @@ export function glassCardTintMarker(skinId: AppSkinId): ViewProps {
     if (Platform.OS !== "web") return {};
     return { dataSet: { glassCardTint: skinId } } as unknown as ViewProps;
 }
+
+/**
+ * Marks the floating nav's glass (pill and Ryve button) for the web APCA
+ * verifiers: renders `data-nav-glass="<skin id>"` on web. Labels and icons
+ * inside a `current` nav glass get the approved nav-label exception
+ * (`visual/lib.mjs`, `app-appearance.md`): Figma's 40% fill cannot keep Lc
+ * 75 over dark content scrolling beneath.
+ */
+export function navGlassMarker(skinId: AppSkinId): ViewProps {
+    if (Platform.OS !== "web") return {};
+    return { dataSet: { navGlass: skinId } } as unknown as ViewProps;
+}

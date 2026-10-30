@@ -161,10 +161,24 @@ export const APCA_CONTROL_SELECTOR = [
  *   modals, toasts, the nav and the tour callout paint themselves, so their
  *   text is not on the card; dialogs, toasts and the nav are also refused
  *   outright.
+ * - `light-nav-glass` (2026-10-30, “match Figma exactly — exact Figma 40% +
+ *   exception”): nav labels and icons inside the floating nav's glass
+ *   (`navGlassMarker`, `data-nav-glass="current"`: pill and Ryve button).
+ *   Figma's 40% fill keeps ≈ Lc 66–69 over the backdrops and cards the nav
+ *   rests on but falls to ≈ 17–30 over dark content scrolling beneath it,
+ *   which the user accepted; its floor is `NAV_GLASS_FLOOR` (Lc 15), which
+ *   only catches outright invisibility.
  */
 export const SUB_PAGE_BACKDROP_FLOOR = 55;
+export const NAV_GLASS_FLOOR = 15;
 export const SUB_PAGE_BACKDROP_EXCEPTION = "light-sub-page-backdrop";
 export const GLASS_CARD_EXCEPTION = "light-glass-card";
+export const NAV_GLASS_EXCEPTION = "light-nav-glass";
+const EXCEPTION_FLOORS = {
+    [SUB_PAGE_BACKDROP_EXCEPTION]: SUB_PAGE_BACKDROP_FLOOR,
+    [GLASS_CARD_EXCEPTION]: SUB_PAGE_BACKDROP_FLOOR,
+    [NAV_GLASS_EXCEPTION]: NAV_GLASS_FLOOR,
+};
 const SURFACE_EXCEPTION_OPTIONS = {
     backdropMarker: "sub-page-backdrop-current",
     neverBackdrop:
@@ -173,12 +187,15 @@ const SURFACE_EXCEPTION_OPTIONS = {
         '[role="dialog"], [aria-modal="true"], [data-testid="floating-bottom-nav"], [data-testid="toast-region"], [data-testid="toast-alert-region"], [data-testid="toast-message"]',
     backdropException: SUB_PAGE_BACKDROP_EXCEPTION,
     cardException: GLASS_CARD_EXCEPTION,
+    navMarker: '[data-nav-glass="current"]',
+    navException: NAV_GLASS_EXCEPTION,
 };
 
 /**
  * Browser-side classifier (pass to `handle.evaluate`): the Classic Light
- * surface exception `element`'s text is drawn on, or null. Walks up from the
- * text to its nearest painted surface; at each ancestor, in order:
+ * surface exception `element`'s text is drawn on, or null. Text inside a
+ * light nav glass (`navMarker`) is the nav exception. Otherwise it walks up
+ * from the text to its nearest painted surface; at each ancestor, in order:
  * 1. an absolutely/fixed positioned child subtree off the text's path (not
  *    the backdrop marker) that paints a background colour, image or
  *    backdrop blur under the text's centre is the nearest surface (the
@@ -199,7 +216,10 @@ export function classifyLightSurfaceException(element, options) {
         neverCard,
         backdropException,
         cardException,
+        navMarker,
+        navException,
     } = options;
+    if (navMarker && element.closest(navMarker)) return navException;
     const route = window.location.pathname;
     const backdropAllowed =
         !element.closest(neverBackdrop) &&
@@ -298,7 +318,8 @@ export async function isOnLightSubPageBackdrop(handle) {
  * interactive ancestor (`APCA_CONTROL_SELECTOR`) is disabled (`disabled` or
  * `aria-disabled="true"`). Text under a Classic Light surface exception
  * (`surfaceException`, see `classifyLightSurfaceException`) needs at most
- * `SUB_PAGE_BACKDROP_FLOOR`; it never raises a lower threshold.
+ * that exception's floor (55 backdrop/card, 15 nav glass); it never raises a
+ * lower threshold.
  */
 export function apcaRequirement({
     fontSize,
@@ -307,7 +328,10 @@ export function apcaRequirement({
 }) {
     const normal = disabled ? 30 : fontSize >= 24 ? 45 : 75;
     return surfaceException
-        ? Math.min(normal, SUB_PAGE_BACKDROP_FLOOR)
+        ? Math.min(
+              normal,
+              EXCEPTION_FLOORS[surfaceException] ?? SUB_PAGE_BACKDROP_FLOOR,
+          )
         : normal;
 }
 
@@ -336,9 +360,10 @@ export function apcaRequirementFields(info) {
  */
 export function summarizeApcaExceptions(entries) {
     const summary = { floor: SUB_PAGE_BACKDROP_FLOOR };
-    for (const id of [SUB_PAGE_BACKDROP_EXCEPTION, GLASS_CARD_EXCEPTION]) {
+    for (const id of Object.keys(EXCEPTION_FLOORS)) {
         const used = entries.filter((entry) => entry.exception === id);
         summary[id] = {
+            floor: EXCEPTION_FLOORS[id],
             samples: used.length,
             belowNormal: used.filter((entry) => entry.lc < entry.normalRequired)
                 .length,
@@ -356,12 +381,12 @@ export function summarizeApcaExceptions(entries) {
 
 /** Log lines (one per exception) for `summarizeApcaExceptions`. */
 export function describeApcaExceptions(summary) {
-    return [SUB_PAGE_BACKDROP_EXCEPTION, GLASS_CARD_EXCEPTION]
+    return Object.keys(EXCEPTION_FLOORS)
         .map((id) => {
             const used = summary[id];
             return used.samples === 0
                 ? `${id} exception unused`
-                : `${id} exception (floor Lc ${summary.floor}): ${used.samples} samples, ${used.belowNormal} below their normal threshold, lowest Lc ${used.lowest.lc} (“${used.lowest.text}”${used.lowest.state ? `, ${used.lowest.state}` : ""})`;
+                : `${id} exception (floor Lc ${used.floor}): ${used.samples} samples, ${used.belowNormal} below their normal threshold, lowest Lc ${used.lowest.lc} (“${used.lowest.text}”${used.lowest.state ? `, ${used.lowest.state}` : ""})`;
         })
         .join("\n");
 }

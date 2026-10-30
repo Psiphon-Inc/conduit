@@ -22,6 +22,7 @@ import { type NavigationTab } from "@/src/components/nav/navigationPolicy";
 import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
 import { BlurGlass } from "@/src/components/ui/BlurGlass";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { navGlassMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
 import { palette } from "@/src/styles";
 
@@ -239,7 +240,8 @@ export function FloatingBottomNav({
         >
             <BlurGlass
                 testID="nav-pill"
-                blur={20}
+                markerProps={navGlassMarker(skin.id)}
+                blurCssPx={skin.bottomNav.blurCssPx}
                 fill={skin.bottomNav.surface}
                 opaqueFill={skin.bottomNav.opaqueSurface}
                 border={skin.bottomNav.border}
@@ -315,7 +317,8 @@ export function FloatingBottomNav({
             </BlurGlass>
             <View ref={oatRef} collapsable={false}>
                 <BlurGlass
-                    blur={8}
+                    markerProps={navGlassMarker(skin.id)}
+                    blurCssPx={skin.bottomNav.oatBlurCssPx}
                     fill={skin.bottomNav.oatSurface}
                     opaqueFill={skin.bottomNav.opaqueSurface}
                     border={[

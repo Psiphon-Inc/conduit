@@ -104,8 +104,17 @@ export interface AppSkinTokens {
     readonly navigationDivider: string;
     readonly disabledPrimarySurface: string;
     readonly bottomNav: {
+        /**
+         * Nav pill glass fill. Light is Figma's `#FFFFFF` 40% (Home
+         * `1453:6103`, `Conduit Nav Bar 3`); decision “match
+         * Figma exactly” with an APCA nav-label exception (`app-appearance.md`).
+         */
         readonly surface: string;
+        /** Ryve (OAT) button glass fill: Figma `ryve-button` 30% on light. */
         readonly oatSurface: string;
+        /** Pill / Ryve backdrop blur, CSS px = Figma ÷ 2 (20 → 10, 8 → 4). */
+        readonly blurCssPx: number;
+        readonly oatBlurCssPx: number;
         readonly opaqueSurface: string;
         /** Unselected tab icon + label. */
         readonly idle: string;
@@ -408,13 +417,17 @@ export const APP_SKINS: {
         disabledPrimarySurface: "#C8BAE1",
         bottomNav: {
             // 2.6 device review: no selection pill. The selected tab is the
-            // accent purple, unselected tabs a dark grey (ΔE 38 apart). The
-            // glass is 0.88 white (was 0.8) so the purple label keeps APCA
-            // Lc ≥ 75 whatever scrolls beneath (76.2 over #1A0F30; grey
-            // 76.0); both stay ≥ 75 on the opaque (reduced transparency)
-            // surface.
-            surface: "rgba(255,255,255,0.88)",
-            oatSurface: "rgba(255,255,255,0.7)",
+            // accent purple, unselected tabs a dark grey (ΔE 38 apart).
+            // : the glass is
+            // Figma's 40% white (was 0.88 for Lc 75 over anything beneath);
+            // labels keep ≥ 55 over the backdrops/cards the nav rests on and
+            // fall to ≈ 30 over dark content scrolling beneath — the
+            // approved nav-label exception. Both stay ≥ 75 on the opaque
+            // (reduced transparency) surface.
+            surface: "rgba(255,255,255,0.4)",
+            oatSurface: "rgba(255,255,255,0.3)",
+            blurCssPx: 10,
+            oatBlurCssPx: 4,
             opaqueSurface: "#F0E9F7",
             idle: "#45434A",
             active: "#4E3677",
@@ -656,6 +669,8 @@ export const APP_SKINS: {
         bottomNav: {
             surface: "rgba(16,22,28,0.8)",
             oatSurface: "rgba(16,22,28,0.7)",
+            blurCssPx: 10,
+            oatBlurCssPx: 4,
             opaqueSurface: "#182630",
             // No selection pill: the selected tab is a light accent tint,
             // unselected tabs a muted light grey (ΔE 18; both Lc ≥ 75).

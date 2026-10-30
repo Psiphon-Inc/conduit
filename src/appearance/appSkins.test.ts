@@ -79,40 +79,85 @@ function contrastRatio(a: Rgb, b: Rgb): number {
 }
 
 // 2.6 device review: the nav has no selection pill. The selected tab's icon
-// and label are `active`, the others `idle`. Both labels (12px) keep APCA
-// Lc ≥ 75 on the glass over the darkest content that can scroll beneath it
-// (unblurred, i.e. stricter than the composited blur) and on the opaque
-// surface used with Reduce Transparency / Android < 31 / no blur target.
-// Selected and unselected must read clearly differently: ΔE*ab (CIE76) ≥ 15.
+// and label are `active`, the others `idle`. Selected and unselected must
+// read clearly differently: ΔE*ab (CIE76) ≥ 15.
+//
+// Classic Dark keeps APCA Lc ≥ 75 for both labels (12px) on the glass over
+// the darkest content that can scroll beneath it (unblurred, i.e. stricter
+// than the composited blur) and on the opaque surface (Reduce Transparency /
+// Android < 31 / no blur target).
+//
+// Classic Light (, user 2026-10-30 “match Figma exactly”): Figma's 40%
+// glass. Opaque surface ≥ 75; over what the nav rests on (Home sky bottom,
+// sub-page backdrop bottom, a glass card over them, white) ≥ 55; over dark
+// content scrolling beneath it the labels fall to ≈ 17–30, the approved
+// nav-label exception, whose verifier floor is Lc 15 (`visual/lib.mjs`).
+const NAV_REST_LIGHT = ["#F59F86", "#F9C5B6", "#FFFFFF"];
+const NAV_DARK_CONTENT_LIGHT = ["#4E3677", "#1A0F30"];
+
 test.each([
     {
-        id: "current" as const,
-        beneath: ["#4E3677", "#1A0F30", "#9C81C9", "#F59F86", "#FFFFFF"],
+        id: "classic-dark" as const,
+        tiers: [{ beneath: ["#000000", "#23495A"], floor: 75 }],
     },
-    { id: "classic-dark" as const, beneath: ["#000000", "#23495A"] },
+    {
+        id: "current" as const,
+        tiers: [
+            { beneath: NAV_REST_LIGHT, floor: 55 },
+            { beneath: NAV_DARK_CONTENT_LIGHT, floor: 15 },
+        ],
+    },
 ])(
-    "$id bottom-nav labels keep APCA Lc 75 on glass and opaque surfaces",
-    ({ id, beneath }) => {
+    "$id bottom-nav labels keep their APCA floors on glass and Lc 75 on the opaque surface",
+    ({ id, tiers }) => {
         const nav = APP_SKINS[id].bottomNav;
         expect(parseColor(nav.idle).alpha).toBe(1);
         expect(parseColor(nav.active).alpha).toBe(1);
         const surfaces = [
-            ...beneath.map((content) => ({
-                name: `glass over ${content}`,
-                rgb: over(nav.surface, parseColor(content).rgb),
-            })),
-            { name: "opaque", rgb: parseColor(nav.opaqueSurface).rgb },
+            ...tiers.flatMap(({ beneath, floor }) =>
+                beneath.flatMap((content) => {
+                    const base = parseColor(content).rgb;
+                    const onCard = over(APP_SKINS[id].home.cardSurface, base);
+                    return [
+                        {
+                            name: `glass over ${content}`,
+                            rgb: over(nav.surface, base),
+                            floor,
+                        },
+                        {
+                            name: `glass over a card over ${content}`,
+                            rgb: over(nav.surface, onCard),
+                            floor,
+                        },
+                    ];
+                }),
+            ),
+            {
+                name: "opaque",
+                rgb: parseColor(nav.opaqueSurface).rgb,
+                floor: 75,
+            },
         ];
         for (const surface of surfaces) {
             for (const role of ["idle", "active"] as const) {
                 const lc = apcaLc(parseColor(nav[role]).rgb, surface.rgb);
-                expect({ surface: surface.name, role, pass: lc >= 75 }).toEqual(
-                    { surface: surface.name, role, pass: true },
-                );
+                expect({
+                    surface: surface.name,
+                    role,
+                    pass: lc >= surface.floor,
+                }).toEqual({ surface: surface.name, role, pass: true });
             }
         }
     },
 );
+
+test("Classic Light nav glass is Figma's: pill 40% white blur 10px, Ryve 30% blur 4px", () => {
+    const nav = APP_SKINS.current.bottomNav;
+    expect(nav.surface).toBe("rgba(255,255,255,0.4)");
+    expect(nav.oatSurface).toBe("rgba(255,255,255,0.3)");
+    expect(nav.blurCssPx).toBe(10);
+    expect(nav.oatBlurCssPx).toBe(4);
+});
 
 test.each(["current", "classic-dark"] as const)(
     "%s selected and unselected nav items are distinguishable without a pill",
@@ -138,11 +183,10 @@ test("Classic Light selected nav item is the accent purple; unselected a dark gr
 
 // The OAT seed has its own `seed` token (an action, not a selection state;
 // the pre-review glyph colour): non-text contrast ≥ 3:1 on the OAT glass.
+// The OAT glyph over dark content scrolling beneath the light 30% Ryve glass
+// falls under 3:1: part of the approved nav exception.
 test.each([
-    {
-        id: "current" as const,
-        beneath: ["#4E3677", "#1A0F30", "#9C81C9", "#F59F86", "#FFFFFF"],
-    },
+    { id: "current" as const, beneath: NAV_REST_LIGHT },
     { id: "classic-dark" as const, beneath: ["#000000", "#23495A"] },
 ])("$id OAT seed keeps 3:1 on its glass", ({ id, beneath }) => {
     const nav = APP_SKINS[id].bottomNav;

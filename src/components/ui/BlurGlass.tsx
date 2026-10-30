@@ -2,14 +2,17 @@ import { BlurTargetView, BlurView } from "expo-blur";
 import React from "react";
 import {
     AccessibilityInfo,
+    PixelRatio,
     Platform,
     StyleSheet,
     View,
+    type ViewProps,
     type ViewStyle,
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { androidBlurProps } from "@/src/components/ui/blurMapping";
 
 const BlurTargetContext = React.createContext<
     React.RefObject<View | null> | undefined
@@ -68,9 +71,16 @@ export function useReduceTransparency(): boolean {
     return reduced;
 }
 
-/** Opt-in backdrop blur with separate fill and half-pixel gradient rim; GlassSurface stays unchanged. */
+/**
+ * Opt-in backdrop blur with separate fill and half-pixel gradient rim;
+ * GlassSurface stays unchanged. `blurCssPx` is a CSS `blur()` length (=
+ * Figma BACKGROUND_BLUR ÷ 2): verbatim `backdrop-filter` on web, and on
+ * Android a density-matched, tint-free expo-blur radius (`blurMapping.ts`),
+ * so blur ⊕ `fill` is exactly the token fill. `markerProps` are spread on
+ * the root view (e.g. the web APCA marker of the nav glass).
+ */
 export function BlurGlass({
-    blur,
+    blurCssPx,
     fill,
     opaqueFill,
     border,
@@ -78,8 +88,9 @@ export function BlurGlass({
     style,
     children,
     testID,
+    markerProps,
 }: {
-    readonly blur: number;
+    readonly blurCssPx: number;
     readonly fill: string;
     readonly opaqueFill: string;
     readonly border: readonly [string, string, ...string[]];
@@ -87,6 +98,7 @@ export function BlurGlass({
     readonly style?: ViewStyle;
     readonly children?: React.ReactNode;
     readonly testID?: string;
+    readonly markerProps?: ViewProps;
 }) {
     const target = React.useContext(BlurTargetContext);
     const { skin } = useAppAppearance();
@@ -102,11 +114,13 @@ export function BlurGlass({
         WebkitBackdropFilter: string;
     } = {
         ...StyleSheet.absoluteFill,
-        backdropFilter: `blur(${blur}px)`,
-        WebkitBackdropFilter: `blur(${blur}px)`,
+        backdropFilter: `blur(${blurCssPx}px)`,
+        WebkitBackdropFilter: `blur(${blurCssPx}px)`,
     };
+    const android = androidBlurProps(blurCssPx, PixelRatio.get());
     return (
         <View
+            {...markerProps}
             testID={testID}
             style={style}
             onLayout={(event) => setSize(event.nativeEvent.layout)}
@@ -124,8 +138,8 @@ export function BlurGlass({
                     ) : (
                         <BlurView
                             style={StyleSheet.absoluteFill}
-                            intensity={blur}
-                            blurReductionFactor={1}
+                            intensity={android.intensity}
+                            blurReductionFactor={android.blurReductionFactor}
                             tint={
                                 skin.navigationMode === "dark"
                                     ? "dark"

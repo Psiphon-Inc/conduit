@@ -1,9 +1,14 @@
 import { BlurTargetView, BlurView } from "expo-blur";
-import { AccessibilityInfo, Platform, Text } from "react-native";
+import { AccessibilityInfo, PixelRatio, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { BlurGlass, BlurGlassScope } from "@/src/components/ui/BlurGlass";
+import {
+    ANDROID_TINTLESS_BLUR_INTENSITY,
+    androidBlurRadius,
+    expoBlurTintAlpha,
+} from "@/src/components/ui/blurMapping";
 
 jest.mock("expo-blur", () => ({
     BlurView: "BlurView",
@@ -26,6 +31,7 @@ test("Android blur targets content only and follows Reduce Transparency", async 
         .mockResolvedValue(false);
     // Expo's preset already mocks this event adapter; preserve its subscription implementation.
     const subscribe = jest.mocked(AccessibilityInfo.addEventListener);
+    const ratio = jest.spyOn(PixelRatio, "get").mockReturnValue(2.625);
     let renderer!: ReactTestRenderer;
     try {
         await act(async () => {
@@ -33,7 +39,7 @@ test("Android blur targets content only and follows Reduce Transparency", async 
                 <BlurGlassScope
                     overlay={
                         <BlurGlass
-                            blur={20}
+                            blurCssPx={10}
                             fill="translucent"
                             opaqueFill="opaque"
                             border={["white", "white"]}
@@ -47,11 +53,19 @@ test("Android blur targets content only and follows Reduce Transparency", async 
             );
         });
         const blur = renderer.root.findByType(BlurView);
+        // Nav pill: Figma blur 20 = CSS 10px → σ 10 dp, tint-free.
         expect(blur.props).toMatchObject({
-            intensity: 20,
-            blurReductionFactor: 1,
+            intensity: ANDROID_TINTLESS_BLUR_INTENSITY,
             blurMethod: "dimezisBlurViewSdk31Plus",
         });
+        expect(blur.props.blurReductionFactor).toBeCloseTo(
+            ANDROID_TINTLESS_BLUR_INTENSITY / androidBlurRadius(10, 2.625),
+            6,
+        );
+        expect(
+            (0.57735 * 4 * androidBlurRadius(10, 2.625) + 0.5) / 2.625,
+        ).toBeCloseTo(10, 6);
+        expect(expoBlurTintAlpha(blur.props.intensity)).toBe(0);
         expect(blur.props.blurTarget).toBeDefined();
         expect(
             renderer.root.findByType(BlurTargetView).findAllByType(BlurView),
@@ -69,6 +83,7 @@ test("Android blur targets content only and follows Reduce Transparency", async 
     } finally {
         await act(async () => renderer?.unmount());
         transparency.mockRestore();
+        ratio.mockRestore();
         subscribe.mockClear();
         Object.defineProperty(Platform, "OS", {
             configurable: true,
@@ -98,7 +113,7 @@ test("Android dark glass uses dark tint; an absent blur target falls back instea
     let renderer!: ReactTestRenderer;
     const glass = (
         <BlurGlass
-            blur={8}
+            blurCssPx={4}
             fill="translucent"
             opaqueFill="opaque"
             border={["white", "white"]}
@@ -114,7 +129,10 @@ test("Android dark glass uses dark tint; an absent blur target falls back instea
                 </AppSkinPreview>,
             );
         });
-        expect(renderer.root.findByType(BlurView).props.tint).toBe("dark");
+        const dark = renderer.root.findByType(BlurView);
+        expect(dark.props.tint).toBe("dark");
+        // The dark tint's overlay is also 0 at the tint-free intensity.
+        expect(expoBlurTintAlpha(dark.props.intensity, "dark")).toBe(0);
         await act(async () =>
             renderer.update(
                 <AppSkinPreview skinId="classic-dark">{glass}</AppSkinPreview>,

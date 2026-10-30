@@ -5,15 +5,17 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { APP_SKINS, type AppSkinId } from "@/src/appearance/appSkins";
 import {
-    ANDROID_CARD_BLUR_INTENSITY,
     CARD_BACKDROP_BLUR_ENABLED,
     CardBlurScope,
-    androidCardBlurProps,
-    androidCardBlurRadius,
-    expoBlurDefaultTintAlpha,
     useGlassCardSurface,
 } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
+import {
+    ANDROID_TINTLESS_BLUR_INTENSITY as ANDROID_CARD_BLUR_INTENSITY,
+    androidBlurProps as androidCardBlurProps,
+    androidBlurRadius as androidCardBlurRadius,
+    expoBlurTintAlpha as expoBlurDefaultTintAlpha,
+} from "@/src/components/ui/blurMapping";
 
 function Card() {
     const card = useGlassCardSurface(24);

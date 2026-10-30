@@ -9,6 +9,7 @@ import { chromium } from "playwright";
 
 import {
     GLASS_CARD_EXCEPTION,
+    NAV_GLASS_EXCEPTION,
     SUB_PAGE_BACKDROP_EXCEPTION,
     isOnLightSubPageBackdrop,
     lightSurfaceException,
@@ -241,5 +242,28 @@ test("a marked light tint (inner tile) inside a card is looked through to the ca
             ),
         ),
         null,
+    );
+});
+
+// Nav glass (, user 2026-10-30): labels inside the light nav glass get
+// the nav exception regardless of what sits beneath; the dark nav never.
+test("text inside the light nav glass is the nav exception; the dark nav and other glass are not", async () => {
+    assert.equal(
+        await surface(
+            `<div data-testid="floating-bottom-nav"><div data-nav-glass="current" style="position:relative"><div style="position:absolute;inset:0;background-color:rgba(255,255,255,0.4)"></div><span id="t">Home</span></div></div>`,
+        ),
+        NAV_GLASS_EXCEPTION,
+    );
+    assert.equal(
+        await surface(
+            `<div data-testid="floating-bottom-nav"><div data-nav-glass="classic-dark" style="background-color:rgba(16,22,28,0.8)"><span id="t">Home</span></div></div>`,
+        ),
+        null,
+    );
+    assert.equal(
+        await surface(
+            CARD(`<div data-nav-glass="other"><span id="t">Card</span></div>`),
+        ),
+        GLASS_CARD_EXCEPTION,
     );
 });
