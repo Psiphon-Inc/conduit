@@ -77,6 +77,23 @@ animate), set all of `PERF_CARD_TOGGLE_X`, `PERF_CARD_TOGGLE_Y`,
 default coordinates, so a changed layout fails loudly instead of tapping the
 sky.
 
+## Card blur on the E2E build (logcat jank)
+
+When only the E2E variants can be built (device-lab `e2e-real-smoke`), compare
+the glass-card backdrop blur on and off from the job's logcat:
+
+- `maestro/flows/performance/home-scroll-blur.yaml` (real E2E build; its orbs
+  animate, the mock build is reduced-motion): fresh install → Home → station
+  ON (waits up to 90 s for `conduit-running`; if it never goes live it logs
+  that and saves `perf-scene-idle`, then continues) → This Device expanded →
+  20 slow up/down swipe pairs at x = 12% between 35% and 70% of the height,
+  bracketed by the `perf-start` / `perf-end` screenshots.
+- `scripts/perf-logcat-jank.sh <logcat.txt> [--from=… --to=…]` prints the
+  Choreographer skipped-frame events/total and the HWUI Davey count with
+  p50/p95/max, for `ca.psiphon.conduit`'s PID(s) only.
+- The OFF build is the same commit with `CARD_BACKDROP_BLUR_ENABLED = false`
+  in `src/components/ui/GlassCardBlur.tsx`.
+
 ## Interactive instrumentation
 
 For exploratory development builds, these older commands remain available:
