@@ -187,12 +187,17 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
                 overlay={
                     <View
                         pointerEvents={isOpen ? "none" : "box-none"}
+                        // As AppBottomNav: inert beneath the modal scrim, not hidden.
+                        aria-hidden={isOpen ? true : undefined}
+                        accessibilityElementsHidden={isOpen}
+                        importantForAccessibility={
+                            isOpen ? "no-hide-descendants" : "auto"
+                        }
                         style={{
                             position: "absolute",
                             bottom: 8,
                             left: 0,
                             right: 0,
-                            opacity: isOpen ? 0 : 1,
                         }}
                     >
                         <FloatingBottomNav

@@ -51,7 +51,17 @@ const tabRoutes: Record<NavigationTab, Href> = {
 /** Backstop for the in-flight tab switch guard (normally lifted by the route change). */
 const TAB_SWITCH_GUARD_MS = 1000;
 
-/** Single floating shell on all platforms; modal hiding preserves the source for focus restoration. */
+/**
+ * Single floating shell on all platforms. While a modal is open the nav
+ * stays rendered beneath it (, user 2026-10-30: “become inactive as part
+ * of the greyed out background instead of disappearing”). Every modal goes
+ * through `ModalHost`, which draws above the app shell (Android overlay
+ * zIndex/elevation 1000; RN `Modal` on iOS/web), and each modal paints its
+ * own full-screen scrim, so the nav is dimmed with the rest of the screen.
+ * It is inert meanwhile: no touches, hidden from assistive technology, Back
+ * belongs to the modal (`ModalHost`), and its clearance never changes, so
+ * nothing jumps when a modal opens or closes.
+ */
 export function AppBottomNav() {
     const path = usePathname();
     const router = useRouter();
@@ -164,12 +174,12 @@ export function AppBottomNav() {
             pointerEvents={isOpen ? "none" : "box-none"}
             accessibilityElementsHidden={isOpen}
             importantForAccessibility={isOpen ? "no-hide-descendants" : "auto"}
+            aria-hidden={isOpen ? true : undefined}
             style={{
                 position: "absolute",
                 left: 0,
                 right: 0,
                 bottom: insets.bottom + 8,
-                opacity: isOpen ? 0 : 1,
             }}
         >
             <FloatingBottomNav

@@ -173,13 +173,19 @@ try {
             await page
                 .getByRole("heading", { name: "Pending action" })
                 .waitFor();
-            assert.equal(
-                await page
-                    .getByTestId("floating-bottom-nav")
-                    .evaluate(
-                        (el) => getComputedStyle(el.parentElement).opacity,
-                    ),
-                "0",
+            // : the nav stays rendered beneath the modal's scrim, inert
+            // (no pointer events) and hidden from assistive technology.
+            assert.deepEqual(
+                await page.getByTestId("floating-bottom-nav").evaluate((el) => {
+                    const wrapper = el.parentElement;
+                    const style = getComputedStyle(wrapper);
+                    return {
+                        opacity: style.opacity,
+                        pointerEvents: style.pointerEvents,
+                        ariaHidden: wrapper.getAttribute("aria-hidden"),
+                    };
+                }),
+                { opacity: "1", pointerEvents: "none", ariaHidden: "true" },
             );
             const complete = page.getByRole("button", {
                 name: "Complete action",

@@ -150,12 +150,17 @@ test("shell switches tabs onto [Home, tab root], wires active scroll, modal hidi
         await select("settings");
         expect(mockStack).toEqual(["/settings"]);
         await act(async () => modal?.openModal(<Text>Pairing</Text>));
-        const hidden = renderer.root.findByProps({ testID: "app-bottom-nav" });
-        expect(hidden.props.pointerEvents).toBe("none");
-        expect(hidden.props.style.opacity).toBe(0);
-        expect(hidden.props.importantForAccessibility).toBe(
+        // : the nav stays rendered beneath the modal's scrim (no fade, no
+        // layout change) but is inert and hidden from assistive technology.
+        const inert = renderer.root.findByProps({ testID: "app-bottom-nav" });
+        expect(inert.props.pointerEvents).toBe("none");
+        expect(inert.props.style.opacity).toBeUndefined();
+        expect(inert.props.importantForAccessibility).toBe(
             "no-hide-descendants",
         );
+        expect(inert.props.accessibilityElementsHidden).toBe(true);
+        expect(inert.props["aria-hidden"]).toBe(true);
+        expect(nav().props.activeTab).toBe("settings");
         expect(clearance()).toBe(104);
         await act(async () => modal?.closeModal());
         expect(
