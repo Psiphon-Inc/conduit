@@ -827,13 +827,17 @@ function HostedSetupScreen() {
         );
     }
 
+    // `hosted-setup-ready` (Maestro, web verifiers) is the laid-out container
+    // of the interactive setup screen itself, so it is visible exactly when
+    // the screen is. An empty 1×1 marker was dropped from Android's view
+    // hierarchy behind the frame's ScrollView (device-lab). Not
+    // collapsable, so Android never flattens it away.
     return (
-        <View style={{ flex: 1 }}>
-            <View
-                testID="hosted-setup-ready"
-                pointerEvents="none"
-                style={{ position: "absolute", width: 1, height: 1 }}
-            />
+        <View
+            testID="hosted-setup-ready"
+            collapsable={false}
+            style={{ flex: 1 }}
+        >
             {step}
         </View>
     );

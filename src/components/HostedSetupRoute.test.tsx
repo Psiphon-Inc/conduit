@@ -199,6 +199,34 @@ function press(renderer: ReactTestRenderer, testID: string) {
     });
 }
 
+/**
+ * `hosted-setup-ready` is the real, laid-out container of the interactive
+ * screen (it holds `childTestID`), never an empty 1×1 marker that Android's
+ * hierarchy can drop (device-lab `hosted/setup.yaml`).
+ */
+function expectReadyContainer(
+    renderer: ReactTestRenderer,
+    childTestID: string,
+) {
+    const ready = renderer.root.findAll(
+        (node) =>
+            node.props.testID === "hosted-setup-ready" &&
+            typeof node.type === "string",
+    );
+    expect(ready).toHaveLength(1);
+    const style = [ready[0].props.style]
+        .flat()
+        .reduce((merged, part) => ({ ...merged, ...part }), {});
+    expect(style).toMatchObject({ flex: 1 });
+    expect(style.width).toBeUndefined();
+    expect(style.position).toBeUndefined();
+    expect(ready[0].props.pointerEvents).toBeUndefined();
+    expect(ready[0].props.collapsable).toBe(false);
+    expect(
+        ready[0].findAll((node) => node.props.testID === childTestID),
+    ).not.toHaveLength(0);
+}
+
 const originalOs = Platform.OS;
 beforeEach(() => {
     jest.clearAllMocks();
@@ -228,9 +256,7 @@ describe("hosted-setup route (Figma S3)", () => {
                 translationEN.CLOUD_SETUP_PRIVACY_NOTE_I18N.string,
             ]),
         );
-        expect(
-            route.root.findAllByProps({ testID: "hosted-setup-ready" }),
-        ).not.toHaveLength(0);
+        expectReadyContainer(route, "signin-google");
         expect(
             route.root.findAllByProps({ testID: "hosted-setup-promotion" }),
         ).toHaveLength(0);
@@ -259,6 +285,7 @@ describe("hosted-setup route (Figma S3)", () => {
 
     it("signed in without a plan: Choose a plan, step 2 of 2", async () => {
         const route = await renderRoute(SIGNED_IN);
+        expectReadyContainer(route, "hosted-purchase");
         expect(texts(route)).toEqual(
             expect.arrayContaining([
                 "Step 2 of 2",
@@ -325,6 +352,10 @@ describe("hosted-setup route (Figma S3)", () => {
             },
         });
         expect(texts(route)).toContain("Setting up your Cloud station…");
+        // Not the interactive setup screen: no ready container (as before).
+        expect(
+            route.root.findAllByProps({ testID: "hosted-setup-ready" }),
+        ).toHaveLength(0);
         expect(
             route.root.findAllByProps({ testID: "hosted-setup-close" }),
         ).toHaveLength(0);
