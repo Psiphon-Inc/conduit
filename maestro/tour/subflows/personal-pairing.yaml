@@ -119,6 +119,9 @@ appId: ca.psiphon.conduit
                 timeout: 180000
           - assertVisible:
                 id: "pairing-modal-name"
+                text: "Tour Station"
+          - assertNotVisible:
+                id: "pairing-modal-name-needed"
           - assertNotVisible:
                 id: "pairing-modal-qr-code"
           - waitForAnimationToEnd:

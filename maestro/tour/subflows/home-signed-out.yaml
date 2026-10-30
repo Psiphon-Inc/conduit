@@ -12,9 +12,14 @@
 # `home-this-device-turn-on`, in place of the count), Cloud (only when
 # owned). The header holds the LIVE/OFF switch and the PP button.
 #
-# After reset-app the station has no name, so the PP modal shows the inline
-# name field (`alias-trigger`, “Enter a station name.”) and Copy/Share are
-# disabled. Nothing is copied, shared or revealed; the QR stays hidden.
+# After the fresh install the station has no name, so the PP modal's
+# “Sharing from” row (`pairing-modal-sharing-from`) shows the filled chip
+# “Name your station” (`pairing-modal-name-needed`) and Copy/Share are
+# disabled. The row is not tapped (that would open the in-place name field;
+# the tour names the station on Settings › Station name instead). Nothing
+# is copied, shared or revealed; the QR stays hidden. While a modal is open
+# the bottom nav stays rendered, dimmed and inert under the scrim; the tour
+# never taps it then (each modal is closed before the next nav tap).
 #
 # OAT button (`nav-ryve`): every tap opens the Ryve claim modal
 # (`ryve-claim`): Open in Ryve with Ryve installed (the device-lab Pixel),
@@ -72,10 +77,14 @@ appId: ca.psiphon.conduit
                 visible:
                     id: "pairing-modal-close"
                 timeout: 10000
+          # “Sharing from” shows the filled chip “Name your station”
+          # (`pairing-modal-name-needed`); the field is not open.
           - extendedWaitUntil:
                 visible:
-                    id: "alias-trigger"
+                    id: "pairing-modal-name-needed"
                 timeout: 30000
+          - assertNotVisible:
+                id: "pairing-modal-name-input"
           - assertNotVisible:
                 id: "pairing-modal-qr-code"
           - waitForAnimationToEnd:
