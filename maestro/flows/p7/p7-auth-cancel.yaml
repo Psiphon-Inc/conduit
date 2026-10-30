@@ -8,21 +8,15 @@
 #      closed, draft read back) but never submitted → Back → Home;
 #      reopening shows sign-in again (nothing was half-submitted) and
 #      Account is still signed out;
-#   3. hosted setup → the promotion's X (60-day suppression,
-#      `hosted-promotion.md`) → Back → Home without the promotion card and
-#      without a Cloud entry on Home (native may omit it), the This Device
-#      card intact; Settings › Account still offers Sign in.
-# The promotion X (`dismiss-hosted-promotion`, HostedPromotionCloseButton)
-# has the same test ID on Home's “Set up Conduit Cloud” card. The tap is not
-# scoped: on Android the Home screen beneath hosted setup is hidden from
-# accessibility by react-native-screens (inactive screens are
-# NO_HIDE_DESCENDANTS / detached), so only setup's X is in the hierarchy —
-# the unscoped tap worked at adb581a. Maestro taps coordinates, so a tap
-# aimed at a hidden Home X would land elsewhere on setup and the
-# promotion would stay; the following `hosted-setup-promotion` notVisible
-# check therefore proves setup's own X was hit. A `childOf` scope found
-# nothing on the device although the X is the hero View's child in source
-# (the native hierarchy does not keep that parent/child link).
+#   3. hosted setup (Figma S3 sign in: “Step 1 of 2”, no promotion) → its
+#      close × (`hosted-setup-close`) → Home with the promotion card still
+#      there → the card's X (60-day suppression, `hosted-promotion.md`) →
+#      Home without the promotion card and without a Cloud entry on Home
+#      (native may omit it), the This Device card intact; Settings › Account
+#      still offers Sign in.
+# Since setup has no promotional hero, so the promotion X
+# (`dismiss-hosted-promotion`, HostedPromotionCloseButton) exists only on
+# Home's “Set up Conduit Cloud” card.
 # Never taps Sign in with Google (`signin-google`) or Account › Sign in
 # (`account-signin`): both open the system Google chooser, whose cancel path
 # is an `oauth` canary (README “OAuth canaries”): a device Google account
@@ -142,7 +136,7 @@ tags:
       timeout: 30000
 - assertNotVisible:
       id: "account-signed-in"
-# --- 3. Dismiss the promotion on setup, Back ------------------------------------
+# --- 3. Setup's close ×, then dismiss the promotion on Home ---------------------
 - runFlow:
       file: ../../subflows/go-to.yaml
       env:
@@ -158,26 +152,28 @@ tags:
       id: "hosted-cta"
 - extendedWaitUntil:
       visible:
-          id: "hosted-setup-promotion"
+          id: "hosted-setup-ready"
       timeout: 60000
-# Unscoped on purpose (see header): `childOf: hosted-setup-promotion` found
-# nothing on the device (run at 5d17d35), although the X is that View's
-# child in source.
+- assertVisible:
+      text: "Step 1 of 2"
+- assertVisible:
+      text: "Set up Conduit Cloud"
+- assertNotVisible:
+      id: "hosted-setup-promotion"
+- tapOn:
+      id: "hosted-setup-close"
+- extendedWaitUntil:
+      visible:
+          id: "home-hosted-promotion"
+      timeout: 30000
 - tapOn:
       id: "dismiss-hosted-promotion"
 - extendedWaitUntil:
       notVisible:
-          id: "hosted-setup-promotion"
+          id: "home-hosted-promotion"
       timeout: 10000
 - assertVisible:
-      id: "hosted-setup-ready"
-- pressKey: back
-- extendedWaitUntil:
-      visible:
-          id: "home-screen"
-      timeout: 30000
-- assertNotVisible:
-      id: "home-hosted-promotion"
+      id: "home-screen"
 - assertNotVisible:
       id: "hosted-cta"
 - assertVisible:

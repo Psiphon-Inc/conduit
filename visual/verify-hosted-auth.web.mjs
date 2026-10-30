@@ -32,9 +32,9 @@ async function waitForEnabled(page) {
 try {
     for (const scenario of [
         { exit: "close", delayed: true },
-        { exit: "back-button", delayed: true },
+        { exit: "close-button", delayed: true },
         { exit: "browser-back", delayed: true },
-        { exit: "back-button", delayed: false },
+        { exit: "close-button", delayed: false },
         { exit: "browser-back", delayed: false },
     ]) {
         const { exit, delayed } = scenario;
@@ -80,9 +80,10 @@ try {
                     { timeout: 30000 },
                 );
             if (exit === "close") await popup.close();
-            else if (exit === "back-button")
+            else if (exit === "close-button")
+                // S3: the setup close × (accessible name “Close”).
                 await page
-                    .getByRole("button", { name: "Back", exact: true })
+                    .getByRole("button", { name: "Close", exact: true })
                     .click();
             else await page.goBack();
             // Assert recovery BEFORE the held startup request resolves.
@@ -175,7 +176,7 @@ try {
             await popup.close();
             await waitForEnabled(page);
             await page
-                .getByRole("button", { name: "Back", exact: true })
+                .getByRole("button", { name: "Close", exact: true })
                 .click();
             await page.getByTestId("account-signed-out").waitFor();
             await page
