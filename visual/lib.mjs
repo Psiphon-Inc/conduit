@@ -194,7 +194,9 @@ const SURFACE_EXCEPTION_OPTIONS = {
 /**
  * Browser-side classifier (pass to `handle.evaluate`): the Classic Light
  * surface exception `element`'s text is drawn on, or null. Text inside a
- * light nav glass (`navMarker`) is the nav exception. Otherwise it walks up
+ * light nav glass (`navMarker`) is the nav exception unless an ancestor
+ * between it and the marker paints its own surface (then null, normal
+ * thresholds). Otherwise it walks up
  * from the text to its nearest painted surface; at each ancestor, in order:
  * 1. an absolutely/fixed positioned child subtree off the text's path (not
  *    the backdrop marker) that paints a background colour, image or
@@ -219,7 +221,6 @@ export function classifyLightSurfaceException(element, options) {
         navMarker,
         navException,
     } = options;
-    if (navMarker && element.closest(navMarker)) return navException;
     const route = window.location.pathname;
     const backdropAllowed =
         !element.closest(neverBackdrop) &&
@@ -237,6 +238,19 @@ export function classifyLightSurfaceException(element, options) {
             Boolean(blur && blur !== "none")
         );
     };
+    // Nav glass: text inside the marker gets the nav exception only when no
+    // ancestor between it and the marker paints its own surface (e.g. the
+    // OAT tooltip's opaque panel, or a hovered/pressed item's wash).
+    const navGlass = navMarker ? element.closest(navMarker) : null;
+    if (navGlass) {
+        for (
+            let node = element;
+            node && node !== navGlass;
+            node = node.parentElement
+        )
+            if (paintsSurface(node)) return null;
+        return navException;
+    }
     const surfaceOf = (node) =>
         cardAllowed && node.getAttribute("data-glass-card") === "current"
             ? cardException

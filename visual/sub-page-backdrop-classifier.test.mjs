@@ -267,3 +267,12 @@ test("text inside the light nav glass is the nav exception; the dark nav and oth
         GLASS_CARD_EXCEPTION,
     );
 });
+
+test("a surface painted between nav text and the nav glass (the OAT tooltip) cancels the nav exception", async () => {
+    assert.equal(
+        await surface(
+            `<div data-testid="floating-bottom-nav"><div data-nav-glass="current" style="position:relative"><div style="position:absolute;inset:0;background-color:rgba(255,255,255,0.3)"></div><div role="tooltip" style="position:absolute;bottom:64px;right:0;background-color:#FFFFFF;padding:8px"><span id="t">Open Ryve</span></div></div></div>`,
+        ),
+        null,
+    );
+});
