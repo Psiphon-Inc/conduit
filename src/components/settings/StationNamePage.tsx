@@ -2,17 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-    Platform,
-    Pressable,
-    TextInput,
-    type TextStyle,
-    View,
-    type ViewStyle,
-} from "react-native";
-import Svg, { Path } from "react-native-svg";
+import { Platform, TextInput, View } from "react-native";
 
-import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import {
     limitStationNameDraft,
     persistConduitAlias,
@@ -20,31 +11,15 @@ import {
 } from "@/src/common/conduitAlias";
 import { MAX_NICKNAME_LENGTH } from "@/src/common/precis";
 import { SettingsCaption } from "@/src/components/settings/SettingsRows";
+import { StationNameField } from "@/src/components/settings/StationNameField";
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
-import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
-import { useControlInteraction } from "@/src/components/ui/controlInteraction";
-import { glassCardMarker } from "@/src/components/ui/glassCard";
-import { useTextInputAccent } from "@/src/components/ui/textInputAccent";
 import { useConduitName } from "@/src/hooks";
 import {
     useHostedExperienceActions,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
 import { playSound } from "@/src/sound";
-
-/** The field card draws the focus ring; RN types lack CSS `outline-style`. */
-const WEB_INPUT_WITHOUT_OUTLINE =
-    Platform.OS === "web"
-        ? ({ outlineStyle: "none" } as unknown as TextStyle)
-        : null;
-
-/** Minimum text-field target (F6: the 32px line was the only target). */
-export const STATION_NAME_INPUT_TARGET = 44;
-
-/** RN types allow only `auto`/`pointer` cursors; the card reads as a text field. */
-const WEB_TEXT_CURSOR =
-    Platform.OS === "web" ? ({ cursor: "text" } as unknown as ViewStyle) : null;
 
 /**
  * Commits the Station name draft exactly when the page is left, never per
@@ -89,7 +64,6 @@ export function useStationNameLeaveCommit(commit: () => void): void {
  */
 export function StationNamePage() {
     const { t } = useTranslation();
-    const { skin } = useAppAppearance();
     const queryClient = useQueryClient();
     const { data: storedName, isPending } = useConduitName();
     const ready = !isPending;
@@ -102,9 +76,6 @@ export function StationNamePage() {
     const [draft, setDraft] = React.useState<string | null>(null);
     const value = draft ?? stored;
     const input = React.useRef<TextInput>(null);
-    const [focused, setFocused] = React.useState(false);
-    const card = useGlassCardSurface(24);
-    const inputAccent = useTextInputAccent();
 
     const latest = React.useRef({
         draft,
@@ -177,105 +148,25 @@ export function StationNamePage() {
                 }}
             />
             <View style={{ gap: 12, paddingTop: 8 }}>
-                <View
-                    testID="station-name-field"
-                    // The whole card focuses the field (F6); the clear ×
-                    // claims its own press first. Presses
-                    // on the input itself are left to it, so caret placement
-                    // and drag selection keep working (jest pins the target
-                    // check; typing tests drive the input directly).
-                    onStartShouldSetResponder={(event) =>
-                        event.nativeEvent.target !== (input.current as unknown)
+                <StationNameField
+                    inputRef={input}
+                    testIDs={{
+                        field: "station-name-field",
+                        input: "station-name-input",
+                        clear: "station-name-clear",
+                    }}
+                    // No visible label: the page title names it.
+                    accessibilityLabel={t("SETTINGS_STATION_NAME_I18N.string")}
+                    autoFocus={ready}
+                    editable={ready}
+                    value={value}
+                    onChangeText={(text) =>
+                        setDraft(limitStationNameDraft(text))
                     }
-                    onResponderRelease={() => input.current?.focus()}
-                    {...glassCardMarker(skin.id)}
-                    style={[
-                        WEB_TEXT_CURSOR,
-                        {
-                            // The input sits on the glass card itself.
-                            ...card.surfaceStyle,
-                            // The field's focus ring: 2px accent instead of the rim.
-                            borderColor: focused
-                                ? skin.accent
-                                : skin.home.cardBorder,
-                            borderWidth: focused ? 2 : 0.5,
-                            borderRadius: 24,
-                            paddingHorizontal: focused ? 10.5 : 12,
-                            paddingVertical: focused ? 2.5 : 4,
-                            overflow: "hidden",
-                        },
-                    ]}
-                >
-                    {card.backdrop}
-                    <View
-                        style={{
-                            minHeight: 56,
-                            paddingVertical: 4,
-                            paddingLeft: 4,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 8,
-                        }}
-                    >
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                            <TextInput
-                                ref={input}
-                                testID="station-name-input"
-                                // No visible label: the page title names it.
-                                accessibilityLabel={t(
-                                    "SETTINGS_STATION_NAME_I18N.string",
-                                )}
-                                autoFocus={ready}
-                                value={value}
-                                editable={ready}
-                                onChangeText={(text) =>
-                                    setDraft(limitStationNameDraft(text))
-                                }
-                                onFocus={() => setFocused(true)}
-                                onBlur={() => setFocused(false)}
-                                placeholder={t(
-                                    "INPUT_YOUR_CONDUIT_NAME_I18N.string",
-                                )}
-                                // Distinct from typed text (Classic Light's
-                                // mutedText equals the text colour).
-                                placeholderTextColor={skin.aliasPlaceholder}
-                                // No Android EditText underline/box behind the text.
-                                underlineColorAndroid="transparent"
-                                {...inputAccent}
-                                autoCorrect={false}
-                                autoCapitalize="words"
-                                autoComplete="off"
-                                returnKeyType="done"
-                                style={[
-                                    {
-                                        // 44px target; the negative margins
-                                        // keep the 32px line and card height.
-                                        minHeight: STATION_NAME_INPUT_TARGET,
-                                        marginVertical:
-                                            -(STATION_NAME_INPUT_TARGET - 32) /
-                                            2,
-                                        padding: 0,
-                                        backgroundColor: "transparent",
-                                        fontFamily: "JuraMedium",
-                                        fontSize: 16,
-                                        lineHeight: 24,
-                                        color: skin.home.text,
-                                    },
-                                    WEB_INPUT_WITHOUT_OUTLINE,
-                                ]}
-                            />
-                        </View>
-                        {value.length > 0 ? (
-                            <ClearButton
-                                label={t("STATION_NAME_CLEAR_I18N.string")}
-                                onPress={() => {
-                                    setDraft("");
-                                    input.current?.focus();
-                                }}
-                            />
-                        ) : null}
-                    </View>
-                </View>
+                    placeholder={t("INPUT_YOUR_CONDUIT_NAME_I18N.string")}
+                    clearLabel={t("STATION_NAME_CLEAR_I18N.string")}
+                    onClear={() => setDraft("")}
+                />
                 <SettingsCaption
                     testID="station-name-helper"
                     text={t("STATION_NAME_HELPER_I18N.string")}
@@ -296,53 +187,5 @@ export function StationNamePage() {
                 ) : null}
             </View>
         </>
-    );
-}
-
-function ClearButton({
-    label,
-    onPress,
-}: {
-    readonly label: string;
-    readonly onPress: () => void;
-}) {
-    const { skin } = useAppAppearance();
-    const { hovered, focusStyle, ...interaction } = useControlInteraction(
-        skin.accent,
-    );
-    return (
-        <Pressable
-            {...interaction}
-            testID="station-name-clear"
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            onPress={onPress}
-            style={({ pressed }) => [
-                {
-                    width: 44,
-                    height: 44,
-                    borderRadius: 22,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: pressed
-                        ? skin.bottomNav.pressed
-                        : hovered
-                          ? skin.bottomNav.hover
-                          : "transparent",
-                },
-                focusStyle,
-            ]}
-        >
-            <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
-                <Path
-                    d="M18 6 6 18M6 6l12 12"
-                    stroke={skin.home.text}
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    fill="none"
-                />
-            </Svg>
-        </Pressable>
     );
 }
