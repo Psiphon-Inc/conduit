@@ -54,9 +54,12 @@ export type SharingFromRowVariant = "modal" | "page";
  * Home Personal Pairing modal (`pairing-modal-*`, Figma `1164:11`: 14px row)
  * and the Personal Pairing page (`pairing-page-*`, Figma `1440:8663`: 56px
  * settings row). Left “Sharing from”, right the station name and a pencil.
- * Without a valid name the row keeps its shape but the value is the call to
- * action: an exclamation-in-circle and “Name your station” in
- * `skin.home.attention`, bold. Tapping the row edits the name in place: the
+ * Without a valid name the row keeps its shape and height but the value is
+ * the call to action: a filled pill chip in the
+ * primary button colours (`home.actionPrimary` fill, `home.onActionPrimary`
+ * exclamation-in-circle and “Name your station”), with no pencil — the chip
+ * is the affordance; the whole row stays the tap target. Long translations
+ * wrap inside the chip rather than truncate. Tapping the row edits the name in place: the
  * row becomes the glass `StationNameField` (no label, purple caret, clear ×)
  * with the “Anyone you share personal pairing with will see this text”
  * helper. Done/Enter, blur, the Android keyboard closing or unmounting
@@ -354,6 +357,16 @@ function SharingFromDisplay({
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 8,
+                    // Unnamed: where label and chip don't fit on one line
+                    // (en below ~350px wide), the whole chip moves under the
+                    // label, right-aligned, instead of squeezing both.
+                    ...(hasValidName
+                        ? null
+                        : {
+                              flexWrap: "wrap" as const,
+                              rowGap: 6,
+                              paddingVertical: 6,
+                          }),
                     backgroundColor: pressed
                         ? skin.bottomNav.pressed
                         : hovered
@@ -364,11 +377,12 @@ function SharingFromDisplay({
             ]}
         >
             <Text
-                style={[labelStyle, { flexShrink: 0, color: skin.home.text }]}
+                // Shrinks (wraps) only when a translation leaves no room.
+                style={[labelStyle, { flexShrink: 1, color: skin.home.text }]}
             >
                 {label}
             </Text>
-            <View style={{ flex: 1 }} />
+            {hasValidName ? <View style={{ flex: 1 }} /> : null}
             {hasValidName ? (
                 <Text
                     testID={`${testIDPrefix}-name`}
@@ -385,37 +399,65 @@ function SharingFromDisplay({
                     {name}
                 </Text>
             ) : (
-                <View
+                <NameNeededChip
                     testID={`${testIDPrefix}-name-needed`}
-                    style={{
-                        flexShrink: 1,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 6,
-                    }}
-                >
-                    <AttentionGlyph color={skin.home.attention} />
-                    <Text
-                        numberOfLines={1}
-                        style={[
-                            valueStyle,
-                            {
-                                flexShrink: 1,
-                                fontFamily: "JuraBold",
-                                color: skin.home.attention,
-                            },
-                        ]}
-                    >
-                        {callToAction}
-                    </Text>
-                </View>
+                    label={callToAction}
+                />
             )}
-            <PencilGlyph
-                color={
-                    hasValidName ? skin.home.secondaryText : skin.home.attention
-                }
-            />
+            {hasValidName ? (
+                <PencilGlyph
+                    testID={`${testIDPrefix}-name-pencil`}
+                    color={skin.home.secondaryText}
+                />
+            ) : null}
         </Pressable>
+    );
+}
+
+/**
+ * The unnamed row's call to action: a compact pill (28px+, fits the 44px
+ * modal and 56px page rows) in the primary button colours, pushed to the
+ * row's end. Text wraps instead of truncating when a translation is longer
+ * than the row.
+ */
+function NameNeededChip({
+    testID,
+    label,
+}: {
+    readonly testID: string;
+    readonly label: string;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <View
+            testID={testID}
+            style={{
+                marginLeft: "auto",
+                flexShrink: 1,
+                minHeight: 28,
+                paddingVertical: 4,
+                paddingLeft: 6,
+                paddingRight: 10,
+                borderRadius: 999,
+                backgroundColor: skin.home.actionPrimary,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+            }}
+        >
+            <AttentionGlyph color={skin.home.onActionPrimary} />
+            <Text
+                style={{
+                    flexShrink: 1,
+                    fontFamily: "JuraBold",
+                    fontSize: 14,
+                    lineHeight: 18,
+                    color: skin.home.onActionPrimary,
+                }}
+            >
+                {label}
+            </Text>
+        </View>
     );
 }
 
@@ -443,9 +485,21 @@ function AttentionGlyph({ color }: { readonly color: string }) {
 }
 
 /** Lucide `pencil` (24 viewBox) at 16px: the row edits in place. */
-function PencilGlyph({ color }: { readonly color: string }) {
+function PencilGlyph({
+    testID,
+    color,
+}: {
+    readonly testID: string;
+    readonly color: string;
+}) {
     return (
-        <Svg width={16} height={16} viewBox="0 0 24 24" aria-hidden>
+        <Svg
+            testID={testID}
+            width={16}
+            height={16}
+            viewBox="0 0 24 24"
+            aria-hidden
+        >
             <Path
                 d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
                 stroke={color}

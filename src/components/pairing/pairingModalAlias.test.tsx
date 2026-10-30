@@ -18,9 +18,10 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as SecureStore from "expo-secure-store";
-import { Pressable, Text } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
+import { APP_SKINS } from "@/src/appearance/appSkins";
 import { persistConduitAlias } from "@/src/common/conduitAlias";
 import {
     ModalHost,
@@ -188,6 +189,21 @@ test("unnamed: “Name your station” edits the name in place in the pairing mo
         expect(nodes(r, "pairing-modal-name-needed").length).toBeGreaterThan(0);
         expect(nodes(r, "pairing-modal-name")).toHaveLength(0);
         expect(texts(r)).toContain("Name your station");
+        // A filled chip in the primary button colours; the chip is the
+        // affordance, so no pencil.
+        const skin = APP_SKINS.current;
+        const chip = r.root.find(
+            (node) =>
+                node.props.testID === "pairing-modal-name-needed" &&
+                typeof node.type === "string",
+        );
+        expect(StyleSheet.flatten(chip.props.style).backgroundColor).toBe(
+            skin.home.actionPrimary,
+        );
+        expect(
+            StyleSheet.flatten(chip.findAllByType(Text)[0].props.style).color,
+        ).toBe(skin.home.onActionPrimary);
+        expect(nodes(r, "pairing-modal-name-pencil")).toHaveLength(0);
         expect(control(r, "pairing-modal-copy").props.disabled).toBe(true);
 
         await act(async () => row.props.onPress());
@@ -215,6 +231,7 @@ test("unnamed: “Name your station” edits the name in place in the pairing mo
         expect(
             control(r, "pairing-modal-sharing-from").props.accessibilityLabel,
         ).toBe("Sharing from, Roof top");
+        expect(nodes(r, "pairing-modal-name-pencil").length).toBeGreaterThan(0);
         expect(values[SECURESTORE_CONDUIT_NAME_KEY]).toBe("Roof top");
         expect(control(r, "pairing-modal-copy").props.disabled).toBe(false);
     } finally {
