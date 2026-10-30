@@ -314,7 +314,8 @@ replay, a cut-off word, or the bottom nav before Home.
 Dark and takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and
 state, starting from a cold start (000 native splash, 005 animated loader:
 real build `e2e-real-smoke` only, best-effort timing) and the first
-launch (Your privacy, Stay up to date, the four Home tour steps; Classic
+launch (Welcome, What is Conduit?, Your privacy, Stay up to date, the four
+Home tour steps; Classic
 Dark reopens the pages by deep link and replays the tour from More Info). It
 reuses the subflows above and is in `config.yaml` and the Android Cloud
 upload (`destructive`).
