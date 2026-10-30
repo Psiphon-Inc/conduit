@@ -13,7 +13,10 @@ import {
     summarizeApca,
 } from "./lib.mjs";
 
-// first launch + Home tour (web). Web never had onboarding: it
+// first launch + Home tour (web). : four
+// first-launch pages — Welcome and What is Conduit? with the 2.5 animations
+// (rendered, static under Reduce Motion, moving otherwise), then Your
+// privacy and Stay up to date. Web never had onboarding: it
 // gets no first-launch pages, no automatic tour, and Settings › Support ›
 // More Info keeps opening Learn more (the tour is native only; maintainers
 // decision). The pages are reached directly at /onboarding; the engine is
@@ -29,9 +32,9 @@ import {
 // and trapped in it, the nav inert and hidden while it shows, Reduce Motion
 // (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
 // (lib.mjs thresholds), both skins at 320 and 390. Evidence:
-// artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
+// artifacts/conduit-2.6/rc4-onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
 // under the sweep).
-const evidenceRoot = packageEvidenceRoot("onboarding");
+const evidenceRoot = packageEvidenceRoot("rc4-onboarding");
 const output = ensureDir(
     process.env.CONDUIT_EVIDENCE_ROOT
         ? join(evidenceRoot, "onboarding")
@@ -67,6 +70,14 @@ const TARGET = {
     "this-device": "home-card-this-device",
     nav: "floating-bottom-nav",
 };
+const WELCOME = [
+    "Welcome to Conduit!",
+    "Turn your device into an Internet Freedom beacon!\n\nYou can help people around the world break through restrictive networks and access the global internet securely through the Psiphon Network.",
+];
+const EXPLANATION = [
+    "What is Conduit?",
+    "Conduit is an open-source application that enables Psiphon users worldwide to bounce off your device and into the Psiphon Network.\n\nThe more Conduit Stations there are, the stronger Psiphon is and the more open the internet becomes.",
+];
 const PRIVACY_BODY =
     "We don’t collect personally identifiable information from Conduit users. All data passing through your station is encrypted and can’t be read by you or by Psiphon. People who connect can’t access your device.\n\nBy using Conduit, you accept our privacy policy.";
 const LEARN_MORE = "https://conduit.psiphon.ca/en"; // LEARN_MORE_URL
@@ -239,21 +250,140 @@ async function overlayGone(page, label) {
 
 const browser = await chromium.launch();
 try {
-    // --- 1. First-launch pages (route /onboarding; web never routes here).
-    for (const { width, height } of SIZES) {
-        for (const skin of SKINS) {
-            const tag = `${width}-${skin}`;
+    // --- 1. First-launch pages (route /onboarding; web never routes here):
+    // Welcome and What is Conduit? (the 2.5 animations), Your privacy, Stay
+    // up to date. Reduce Motion everywhere, plus one full-motion pass.
+    const pageCases = [];
+    for (const { width, height } of SIZES)
+        for (const skin of SKINS)
+            pageCases.push({ width, height, skin, motion: false });
+    pageCases.push({ width: 390, height: 844, skin: "current", motion: true });
+    for (const { width, height, skin, motion } of pageCases) {
+        {
+            const tag = `${width}-${skin}${motion ? "-motion" : ""}`;
             const { context, page, errors } = await newPage(browser, {
                 width,
                 height,
                 skin,
-                reducedMotion: true,
+                reducedMotion: !motion,
             });
             await page.goto(new URL("/onboarding", BASE_URL).toString());
+            const animated = [];
+            for (const [step, [title, body], next] of [
+                ["welcome", WELCOME, "onboarding-welcome-next"],
+                ["explanation", EXPLANATION, "onboarding-explanation-next"],
+            ]) {
+                await page.getByTestId(next).waitFor({ timeout: 120000 });
+                // Let the page fade and the scene's entry settle (the phone
+                // fades in 1.4–2.2 s after the chains break).
+                await page.waitForTimeout(motion ? 2600 : 600);
+                assert.equal(
+                    await page.getByTestId("onboarding-title").innerText(),
+                    title,
+                    `${tag}: ${step} title`,
+                );
+                assert.equal(
+                    await page.getByTestId("onboarding-body").innerText(),
+                    body,
+                    `${tag}: ${step} body`,
+                );
+                assert.equal(await page.getByTestId(next).innerText(), "Next");
+                assert.equal(
+                    await page
+                        .getByTestId("onboarding-dots")
+                        .getAttribute("aria-label"),
+                    `Page ${step === "welcome" ? 1 : 2} of 4`,
+                    `${tag}: ${step} pager`,
+                );
+                assert.equal(
+                    await page.getByTestId("floating-bottom-nav").count(),
+                    0,
+                    `${tag}: no bottom nav on ${step}`,
+                );
+                await inViewport(page, next, `${tag} ${step}`);
+                await noHorizontalOverflow(page, `${tag} ${step}`);
+                // The 2.5 animation renders inside the illustration panel.
+                const scene = await page
+                    .getByTestId("onboarding-scene")
+                    .evaluate((element) => {
+                        const panel = element.parentElement;
+                        const box = panel.getBoundingClientRect();
+                        const logo = element.querySelector(
+                            'img[src*="psiphon-logo"]',
+                        );
+                        let logoOpacity = 0;
+                        if (logo) {
+                            logoOpacity = 1;
+                            for (
+                                let n = logo;
+                                n && n !== element;
+                                n = n.parentElement
+                            )
+                                logoOpacity *= Number(
+                                    getComputedStyle(n).opacity,
+                                );
+                        }
+                        return {
+                            svgs: element.querySelectorAll("svg").length,
+                            panel: {
+                                x: box.x,
+                                y: box.y,
+                                width: box.width,
+                                height: box.height,
+                            },
+                            logoOpacity,
+                        };
+                    });
+                assert(scene.svgs >= 3, `${tag}: ${step} scene drawn`);
+                assert(
+                    scene.panel.x >= 0 &&
+                        scene.panel.x + scene.panel.width <= width + 0.5 &&
+                        scene.panel.y >= 0,
+                    `${tag}: ${step} panel fits`,
+                );
+                if (step === "explanation")
+                    assert(
+                        scene.logoOpacity > 0.9,
+                        `${tag}: the phone / Psiphon scene shows (${scene.logoOpacity})`,
+                    );
+                // Reduce Motion: a static frame. Full motion: it moves.
+                const clip = scene.panel;
+                const first = await page.screenshot({ clip });
+                await page.waitForTimeout(700);
+                const second = await page.screenshot({ clip });
+                const moved = !first.equals(second);
+                assert.equal(
+                    moved,
+                    motion,
+                    `${tag}: ${step} ${motion ? "animates" : "is static under Reduce Motion"}`,
+                );
+                const apca = await measureTextApca(
+                    page,
+                    `[data-testid="onboarding-${step}"]`,
+                );
+                recordApca(apca, `${step}-${tag}`);
+                animated.push({ step, moved, ...summarizeApca(apca) });
+                await page.screenshot({
+                    path: join(output, `${step}-${tag}.png`),
+                });
+                await page.getByTestId(next).click();
+            }
             await page
                 .getByTestId("onboarding-privacy-accept")
                 .waitFor({ timeout: 120000 });
             await page.waitForTimeout(400);
+            assert.equal(
+                await page
+                    .getByTestId("onboarding-dots")
+                    .getAttribute("aria-label"),
+                "Page 3 of 4",
+                `${tag}: privacy pager`,
+            );
+            assert.equal(
+                await page.evaluate(() => localStorage.getItem("hasOnboarded")),
+                null,
+                `${tag}: nothing stored before Your privacy`,
+            );
             assert.equal(
                 await page.getByTestId("floating-bottom-nav").count(),
                 0,
@@ -315,6 +445,13 @@ try {
                 0,
                 `${tag}: no bottom nav on Stay up to date`,
             );
+            assert.equal(
+                await page
+                    .getByTestId("onboarding-dots")
+                    .getAttribute("aria-label"),
+                "Page 4 of 4",
+                `${tag}: notifications pager`,
+            );
             await inViewport(page, "onboarding-notifications-enable", tag);
             await inViewport(page, "onboarding-notifications-not-now", tag);
             await noHorizontalOverflow(page, `${tag} notifications`);
@@ -345,6 +482,7 @@ try {
             assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
             report.pages.push({
                 tag,
+                animated,
                 privacy: summarizeApca(privacyApca),
                 notifications: summarizeApca(notificationsApca),
             });
@@ -620,5 +758,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );
