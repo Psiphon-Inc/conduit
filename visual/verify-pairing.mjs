@@ -37,7 +37,24 @@ const output = ensureDir(
 );
 const WIDTHS = [320, 390, 1280];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [], qr: [], choice: [] };
+const report = {
+    apca: [],
+    geometry: [],
+    states: [],
+    qr: [],
+    choice: [],
+    sharingFrom: [],
+};
+// “Sharing from” row screenshots (390, both skins; unnamed, named,
+// editing) for the user review.
+const sharingFromOutput = ensureDir(
+    join(PROJECT_ROOT, "artifacts", "conduit-2.6", "rc4-sharing-from", "web"),
+);
+/** `home.attention` per skin (the unnamed row's call to action). */
+const ATTENTION = {
+    current: "rgb(78, 54, 119)",
+    "classic-dark": "rgb(192, 233, 255)",
+};
 
 const TEXT = {
     intro: "Share this link with friends and family and they will connect to your Conduit station. They will need to paste this link into the Psiphon app.",
@@ -1262,6 +1279,178 @@ try {
         console.log(
             "PASS: identity Choice outcomes (409, 404/405, 429, success)",
         );
+    }
+
+    // --- “Sharing from” row ----------------
+    // Modal and page share SharingFromRow: one row (44px modal / 56px page),
+    // the same shape named and unnamed; unnamed reads “Name your station” in
+    // `home.attention` with an exclamation icon; tapping edits in place (the
+    // glass Station name field), Escape cancels without closing the modal,
+    // Enter saves and the row (and Copy) pick up the name.
+    for (const width of [320, 390]) {
+        for (const skin of SKINS) {
+            for (const surface of ["page", "modal"]) {
+                const prefix = `pairing-${surface}`;
+                const tag = `sharing-from-${surface}-${width}-${skin}`;
+                const rows = {};
+                for (const name of ["named", "unnamed"]) {
+                    const lab = await labPage(browser, {
+                        width,
+                        skin,
+                        params: {
+                            pairingName: name,
+                            ...(surface === "modal"
+                                ? { pairingSurface: "modal" }
+                                : {}),
+                        },
+                    });
+                    const { page } = lab;
+                    const row = page.getByTestId(`${prefix}-sharing-from`);
+                    await row.waitFor();
+                    if (surface === "modal") await page.waitForTimeout(450);
+                    const box = await row.boundingBox();
+                    assert(
+                        box.height >= (surface === "page" ? 56 : 44) &&
+                            box.width >= 44,
+                        `${tag}-${name}: row target ${box.width}×${box.height}`,
+                    );
+                    // Place within its group (the page's link description
+                    // above legitimately differs when unnamed).
+                    const group = await page
+                        .getByTestId(
+                            surface === "page"
+                                ? "pairing-page-details"
+                                : "pairing-modal-content",
+                        )
+                        .boundingBox();
+                    rows[name] = { ...box, y: box.y - group.y };
+                    assert.equal(
+                        await page.getByTestId(`${prefix}-name`).count(),
+                        name === "named" ? 1 : 0,
+                        `${tag}-${name}: name shown only when named`,
+                    );
+                    assert.equal(
+                        await page.getByTestId(`${prefix}-name-needed`).count(),
+                        name === "named" ? 0 : 1,
+                        `${tag}-${name}: call to action only when unnamed`,
+                    );
+                    const label = await row.getAttribute("aria-label");
+                    assert.equal(
+                        label,
+                        `Sharing from, ${name === "named" ? "Example Station" : "Name your station"}`,
+                        `${tag}-${name}: accessible name`,
+                    );
+                    if (name === "unnamed") {
+                        const cta = page
+                            .getByTestId(`${prefix}-name-needed`)
+                            .getByText("Name your station", { exact: true });
+                        const color = await cta.evaluate(
+                            (element) => getComputedStyle(element).color,
+                        );
+                        assert.equal(
+                            color,
+                            ATTENTION[skin],
+                            `${tag}: call to action in home.attention`,
+                        );
+                        assert.equal(
+                            await disabled(page, `${prefix}-copy`),
+                            true,
+                            `${tag}: Copy disabled while unnamed`,
+                        );
+                    }
+                    await apca(
+                        page,
+                        `[data-testid="${prefix}-sharing-from"]`,
+                        `${tag}-${name}`,
+                    );
+                    const shot = (state) =>
+                        width === 390
+                            ? page.screenshot({
+                                  path: join(
+                                      sharingFromOutput,
+                                      `${surface}-${state}-390-${skin}.png`,
+                                  ),
+                              })
+                            : null;
+                    await shot(name);
+
+                    // Edit in place; Escape cancels and keeps the modal.
+                    await row.click();
+                    const input = page.getByTestId(`${prefix}-name-input`);
+                    await input.waitFor();
+                    await page.waitForTimeout(200);
+                    assert.equal(
+                        await activeTestId(page),
+                        `${prefix}-name-input`,
+                        `${tag}-${name}: field focused`,
+                    );
+                    assert.equal(
+                        await input.getAttribute("placeholder"),
+                        "Input your Conduit name",
+                    );
+                    await page
+                        .getByText(
+                            "Anyone you share personal pairing with will see this text",
+                            { exact: true },
+                        )
+                        .first()
+                        .waitFor();
+                    await apca(
+                        page,
+                        `[data-testid="${prefix}-name-editor"]`,
+                        `${tag}-${name}-editing`,
+                    );
+                    if (name === "named")
+                        await page
+                            .getByTestId(`${prefix}-name-clear`)
+                            .waitFor();
+                    await shot(`${name}-editing`);
+                    await page.keyboard.press("Escape");
+                    await row.waitFor();
+                    if (surface === "modal")
+                        assert.equal(
+                            await page.getByTestId("pairing-modal").count(),
+                            1,
+                            `${tag}-${name}: Escape cancels the edit, not the modal`,
+                        );
+                    assert.equal(
+                        await page.getByTestId(`${prefix}-name-needed`).count(),
+                        name === "named" ? 0 : 1,
+                        `${tag}-${name}: Escape kept the name`,
+                    );
+
+                    // Enter saves; the row and Copy pick up the new name.
+                    if (name === "unnamed") {
+                        await row.click();
+                        await input.waitFor();
+                        await page.waitForTimeout(200);
+                        await input.fill("Lab Station");
+                        await page.keyboard.press("Enter");
+                        await page
+                            .getByTestId(`${prefix}-name`)
+                            .getByText("Lab Station", { exact: true })
+                            .waitFor();
+                        assert.equal(
+                            await disabled(page, `${prefix}-copy`),
+                            false,
+                            `${tag}: Copy enabled once named`,
+                        );
+                    }
+                    assert.deepEqual(lab.errors, [], `${tag}-${name}: errors`);
+                    await lab.context.close();
+                }
+                // Named and unnamed rows have the same shape and place.
+                assert(
+                    Math.abs(rows.named.y - rows.unnamed.y) <= 1 &&
+                        Math.abs(rows.named.height - rows.unnamed.height) <=
+                            1 &&
+                        Math.abs(rows.named.width - rows.unnamed.width) <= 1,
+                    `${tag}: same row shape named/unnamed (${JSON.stringify(rows)})`,
+                );
+                report.sharingFrom.push({ state: tag, rows });
+            }
+            console.log(`PASS: Sharing from row ${width}-${skin}`);
+        }
     }
 
     // --- Real web route: pushed sub-page, nav visible, signed out ---------
