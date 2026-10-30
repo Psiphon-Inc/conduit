@@ -234,7 +234,9 @@ export function StationNamePage() {
                                 placeholder={t(
                                     "INPUT_YOUR_CONDUIT_NAME_I18N.string",
                                 )}
-                                placeholderTextColor={skin.mutedText}
+                                // Distinct from typed text (Classic Light's
+                                // mutedText equals the text colour).
+                                placeholderTextColor={skin.aliasPlaceholder}
                                 // No Android EditText underline/box behind the text.
                                 underlineColorAndroid="transparent"
                                 selectionColor={skin.home.outlineBorder}

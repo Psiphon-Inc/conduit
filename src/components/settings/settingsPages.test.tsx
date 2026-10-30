@@ -307,6 +307,13 @@ describe("Station name page", () => {
         expect(field.props.accessibilityLabel).toBe("Station name");
         expect(field.props.accessibilityLabelledBy).toBeUndefined();
         expect(field.props.underlineColorAndroid).toBe("transparent");
+        // The hint must not read as a typed name (light mutedText = text).
+        expect(field.props.placeholderTextColor).toBe(
+            APP_SKINS.current.aliasPlaceholder,
+        );
+        expect(field.props.placeholderTextColor).not.toBe(
+            APP_SKINS.current.home.text,
+        );
         expect(field.props.style[0].backgroundColor).toBe("transparent");
         const card = renderer.root.find(
             (node) =>

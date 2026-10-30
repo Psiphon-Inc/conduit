@@ -349,3 +349,31 @@ test.each(["current", "classic-dark"] as const)(
         }
     },
 );
+
+// review: the Station name placeholder (“Input your Conduit name”) uses
+// `aliasPlaceholder` so an empty field never reads as a typed name. It sits
+// on the glass card (40% white) over the sub-page backdrop: light needs
+// the glass-card floor Lc 55 (≈ 67.4 at the darkest stop), dark keeps Lc 75.
+test.each([
+    ["current", 55],
+    ["classic-dark", 75],
+] as const)(
+    "%s Station name placeholder is distinct from text and readable on the card",
+    (id, floor) => {
+        const skin = APP_SKINS[id];
+        expect(skin.aliasPlaceholder).not.toBe(skin.home.text);
+        for (const stop of skin.screenGradient) {
+            const card = over(skin.home.cardSurface, parseColor(stop).rgb);
+            expect(
+                apcaLc(parseColor(skin.aliasPlaceholder).rgb, card),
+            ).toBeGreaterThanOrEqual(floor);
+            // Visibly lighter/dimmer than the typed text on the same card.
+            expect(
+                Math.abs(
+                    apcaLc(parseColor(skin.home.text).rgb, card) -
+                        apcaLc(parseColor(skin.aliasPlaceholder).rgb, card),
+                ),
+            ).toBeGreaterThanOrEqual(10);
+        }
+    },
+);
