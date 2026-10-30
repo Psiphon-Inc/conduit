@@ -406,7 +406,9 @@ export function describeApcaExceptions(summary) {
 }
 
 /**
- * APCA for every visible text element under `rootSelector`: the computed
+ * APCA for every visibly rendered text element under `rootSelector` (text
+ * with a fully transparent, `visibility: hidden`, `display: none` or
+ * `aria-hidden="true"` self or ancestor is skipped): the computed
  * text colour against the median of its composited background pixels with
  * the text hidden. Returns entries `{text, fontSize, color, background, lc,
  * required, normalRequired, exception, opacity, alpha, disabled}`; callers
@@ -443,8 +445,23 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             const style = getComputedStyle(element);
             const rect = element.getBoundingClientRect();
             let opacity = 1;
-            for (let node = element; node; node = node.parentElement)
-                opacity *= Number(getComputedStyle(node).opacity);
+            // Not rendered visibly: self or an ancestor is fully transparent,
+            // hidden, not displayed or aria-hidden (e.g. the nav's invisible
+            // label-measuring copies). Its computed colour is not what anyone
+            // sees, so it is not a contrast sample.
+            let unrendered = false;
+            for (let node = element; node; node = node.parentElement) {
+                const nodeStyle = getComputedStyle(node);
+                opacity *= Number(nodeStyle.opacity);
+                if (
+                    Number(nodeStyle.opacity) === 0 ||
+                    nodeStyle.visibility === "hidden" ||
+                    nodeStyle.visibility === "collapse" ||
+                    nodeStyle.display === "none" ||
+                    node.getAttribute("aria-hidden") === "true"
+                )
+                    unrendered = true;
+            }
             const control = element.closest(filters.controlSelector);
             const disabled = Boolean(
                 control &&
@@ -497,6 +514,7 @@ export async function measureTextApca(page, rootSelector, options = {}) {
                 color: style.color,
                 fontSize: Number.parseFloat(style.fontSize),
                 visible:
+                    !unrendered &&
                     rect.width > 0 &&
                     rect.height > 0 &&
                     style.visibility !== "hidden" &&
