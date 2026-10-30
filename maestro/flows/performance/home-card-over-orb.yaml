@@ -1,7 +1,8 @@
 # Device proof for the glass-card backdrop blur (, `GlassCardBlur.tsx`):
-# screenshots of the Home feed's top glass card sitting over the centre orb,
-# with the station off and on, plus one at rest. Compare the card's pixels
-# over the orb between builds (this head vs the composed head 496f981):
+# screenshots of the Home feed's top glass card with its upper half over the
+# centre orb, with the station off and on, plus one at rest each. Compare the
+# card's pixels over the orb between builds (fix head vs 496f981, the
+# `a throwaway branch` branch runs this identical flow there):
 # - a soft, recognisable peach/white orb blob under a 40% white veil →
 #   the native blur samples the orb scene (expected after the fix);
 # - a crisp orb edge under the veil → the blur is not running (no target);
@@ -13,14 +14,22 @@
 # Destructive: wipes app state. Not in config.yaml's suite (flows/performance
 # is never listed), so whole-workspace runs skip it.
 #
-# Geometry (Pixel 7, 412 × 915 dp; percent coordinates): the orb stage sits
-# under the 64 dp header (stage height 253 dp at scale 1, centre orb centre
-# ≈ 28% and its disc ≈ 18–38% of the height); the feed's first card (the
-# “Keep your station on 24/7” Cloud card on a fresh install) starts ≈ 39%.
-# A slow 18% swipe lifts the card's top to ≈ 21%, over the centre orb; a
-# further 8% covers the orb's upper half. Swipes run at x = 7%, the left
-# content margin (clear of the edge-back zone and of every card control;
-# see maestro/subflows/swipe-to-end.yaml).
+# On a fresh Pixel 7 Home the feed fits the screen and cannot scroll (device
+# run (device-lab run)), so the flow first opens This Device's
+# Station settings (home-open-station-settings.yaml) to make the feed tall
+# enough. Geometry (Pixel 7, 412 × 915 dp; screenshots 900 × 2000 px): the
+# centre orb's disc spans ≈ 19–38% of the height (centre ≈ 28.5%); the feed's
+# first card (“Keep your station on 24/7”, `home-hosted-promotion`, ≈ 19%
+# tall) starts ≈ 37.7%. A slow 15% swipe lifts its top to ≈ 24%, so its
+# upper half covers the orb's centre; a further 4% covers more of the orb.
+# Swipes run in the 7% left-margin lane (clear of edge-back and of every
+# card control and slider; swipe-to-end.yaml).
+#
+# Geometry assertion: Maestro's relational selectors compare top edges only
+# (`below`: element top > anchor top). After each scroll the flow asserts
+# the card's top is still below the centre orb's top (`orb-primary` is the
+# orb's disc), i.e. the card was not scrolled past the orb; the screenshots
+# show how far it covers it.
 appId: ca.psiphon.conduit
 tags:
     - performance
@@ -32,30 +41,34 @@ tags:
 - runFlow: ../../subflows/wait-for-ready.yaml
 - extendedWaitUntil:
       visible:
-          id: "home-station-switch"
-      timeout: 60000
-- extendedWaitUntil:
-      visible:
           id: "orb-primary"
       timeout: 60000
-- waitForAnimationToEnd:
-      timeout: 5000
-# --- At rest: feed at the top, cards below the orbs ---------------------------
+- runFlow: ../../subflows/home-open-station-settings.yaml
+- assertVisible:
+      id: "home-hosted-promotion"
+# --- Station off ---------------------------------------------------------------
 - takeScreenshot: card-over-orb-rest
-# --- Station off: top card over the centre orb --------------------------------
 - swipe:
       start: 7%, 60%
-      end: 7%, 42%
+      end: 7%, 45%
       duration: 2000
 - waitForAnimationToEnd:
       timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
 - takeScreenshot: card-over-orb-off
 - swipe:
       start: 7%, 60%
-      end: 7%, 52%
+      end: 7%, 56%
       duration: 1500
 - waitForAnimationToEnd:
       timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
 - takeScreenshot: card-over-orb-off-deeper
 # --- Station on (the header switch stays reachable while scrolled) -------------
 - tapOn:
@@ -72,28 +85,30 @@ tags:
               id: "conduit-running"
       commands:
           - evalScript: ${console.log('PERF home-card-over-orb - station never went LIVE; the on shots show the off scene')}
-# Back to the feed's top, then the same two swipes.
-- repeat:
-      times: 3
-      commands:
-          - swipe:
-                start: 7%, 30%
-                end: 7%, 70%
-                duration: 400
-- waitForAnimationToEnd:
-      timeout: 3000
+# Starting may re-lay out the cards: reopen if needed and return to the top.
+- runFlow: ../../subflows/home-open-station-settings.yaml
+- assertVisible:
+      id: "home-hosted-promotion"
 - takeScreenshot: card-over-orb-on-rest
 - swipe:
       start: 7%, 60%
-      end: 7%, 42%
+      end: 7%, 45%
       duration: 2000
 - waitForAnimationToEnd:
       timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
 - takeScreenshot: card-over-orb-on
 - swipe:
       start: 7%, 60%
-      end: 7%, 52%
+      end: 7%, 56%
       duration: 1500
 - waitForAnimationToEnd:
       timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
 - takeScreenshot: card-over-orb-on-deeper

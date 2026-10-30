@@ -1,0 +1,51 @@
+# Reusable subflow (Android Home): make sure the This Device card is expanded
+# and its Station settings disclosure is open, then return the feed to its
+# top. Same guards as p7-open-home-station-settings.yaml (each disclosure is
+# only tapped when its body is absent, since tapping an open header closes
+# it) but without requiring the Quiet hours row, so it also fits flows that
+# only need the extra feed height (e.g. the card-over-orb blur proof).
+# Swipes run in the 7% left-margin lane (swipe-to-end.yaml): with Station
+# settings open the sliders' tracks start near 35dp and would take a swipe
+# at 12%.
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 60000
+- runFlow: swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-card-this-device-body"
+      commands:
+          - tapOn:
+                id: "home-card-this-device-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-card-this-device-body"
+                timeout: 10000
+          - runFlow: swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-station-settings"
+      commands:
+          - tapOn:
+                id: "home-station-settings-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-station-settings"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 2000
+# Back to the feed's top (extra swipes at the top are no-ops).
+- repeat:
+      times: 5
+      commands:
+          - swipe:
+                start: 7%, 30%
+                end: 7%, 70%
+                duration: 400
+- waitForAnimationToEnd:
+      timeout: 3000
