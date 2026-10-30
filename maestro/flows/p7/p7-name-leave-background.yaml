@@ -53,6 +53,8 @@ tags:
 - assertVisible:
       id: "station-name-input"
       text: "Draft Station"
+# Focused field: Conduit's purple cursor (useTextInputAccent, 2026-10-30).
+- takeScreenshot: p7-name-focused-input
 - pressKey: Home
 - launchApp:
       appId: ca.psiphon.conduit
