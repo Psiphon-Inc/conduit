@@ -69,7 +69,8 @@ export function Phone({
     sceneHeight,
     reducedMotion = false,
 }: PhoneProps) {
-    const paint = useAppAppearance().skin.firstRun.scene;
+    const { skin } = useAppAppearance();
+    const paint = skin.firstRun.scene;
     const phoneDestWidth = sceneWidth * 0.1;
     const phoneDestHeight =
         (phoneDestWidth / PHONE_VIEW_WIDTH) * PHONE_VIEW_HEIGHT;
@@ -246,6 +247,8 @@ export function Phone({
 
             <ExpoImage
                 source={require("@/assets/images/psiphon-logo.png")}
+                // Black on light (2.5), white on dark: the Home logo token.
+                tintColor={skin.home.logo}
                 style={{
                     position: "absolute",
                     left: sceneWidth - 50,
