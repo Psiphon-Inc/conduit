@@ -18,6 +18,12 @@ import {
     useGuidedFlowPresence,
     useHighlightTarget,
 } from "@/src/components/guidedFlow";
+import {
+    NAV_LABEL_FONT_SIZE,
+    NAV_LABEL_MIN_SCALE,
+    fitNavLabels,
+    navLabelBudget,
+} from "@/src/components/nav/navLabelFit";
 import { type NavigationTab } from "@/src/components/nav/navigationPolicy";
 import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
 import { BlurGlass } from "@/src/components/ui/BlurGlass";
@@ -181,9 +187,13 @@ export function FloatingBottomNav({
     const [layouts, setLayouts] = React.useState<
         Partial<Record<NavigationTab, LayoutRectangle>>
     >({});
-    // Shrink whitespace, never labels or targets. Long translations may wrap
-    // and increase the measured footprint rather than overflow a narrow screen.
-    const maxItemWidth = Math.max(48, (viewportWidth - 16 - 64 - 16 - 8) / 3);
+    // Shrink whitespace first, never targets. Labels stay on one line and
+    // never break mid-word: when the three natural single-line widths don't
+    // fit, they shrink together (≥ 75%), then ellipsize (navLabelFit.ts).
+    const maxItemWidth = Math.max(48, navLabelBudget(viewportWidth) / 3);
+    const [naturalWidths, setNaturalWidths] = React.useState<
+        Partial<Record<NavigationTab, number>>
+    >({});
     const itemsWidth = Object.values(layouts).reduce(
         (total, item) => total + item.width,
         0,
@@ -216,6 +226,14 @@ export function FloatingBottomNav({
             testID: "nav-settings",
         },
     ] as const;
+    const measured = items.every((item) => naturalWidths[item.tab] != null);
+    const fit = measured
+        ? fitNavLabels(
+              items.map((item) => naturalWidths[item.tab] ?? 0),
+              navLabelBudget(viewportWidth),
+          )
+        : null;
+    const labelFontSize = NAV_LABEL_FONT_SIZE * (fit?.scale ?? 1);
     return (
         <Animated.View
             ref={tourTarget.ref}
@@ -238,6 +256,37 @@ export function FloatingBottomNav({
                 opacity: tourOpacity,
             }}
         >
+            {/* Natural single-line label widths at 12px (invisible). */}
+            {items.map((item) => (
+                <Text
+                    key={`measure-${item.tab}`}
+                    testID={`${item.testID}-label-measure`}
+                    numberOfLines={1}
+                    accessible={false}
+                    importantForAccessibility="no-hide-descendants"
+                    aria-hidden={true}
+                    pointerEvents="none"
+                    onLayout={(event) => {
+                        const width = event.nativeEvent.layout.width;
+                        setNaturalWidths((previous) =>
+                            previous[item.tab] === width
+                                ? previous
+                                : { ...previous, [item.tab]: width },
+                        );
+                    }}
+                    style={{
+                        position: "absolute",
+                        left: 0,
+                        top: 0,
+                        opacity: 0,
+                        fontFamily: "JuraBold",
+                        fontSize: NAV_LABEL_FONT_SIZE,
+                        lineHeight: 14,
+                    }}
+                >
+                    {item.label}
+                </Text>
+            ))}
             <BlurGlass
                 testID="nav-pill"
                 markerProps={navGlassMarker(skin.id)}
@@ -274,7 +323,10 @@ export function FloatingBottomNav({
                                 testID={item.testID}
                                 label={item.label}
                                 selected={active}
-                                maxWidth={maxItemWidth}
+                                maxWidth={
+                                    fit?.caps[items.indexOf(item)] ??
+                                    maxItemWidth
+                                }
                                 onPress={() => onSelectTab(item.tab)}
                                 onLayout={(event) => {
                                     const layout = event.nativeEvent.layout;
@@ -299,9 +351,14 @@ export function FloatingBottomNav({
                                     color={color}
                                 />
                                 <Text
+                                    testID={`${item.testID}-label`}
+                                    numberOfLines={1}
+                                    // Native backstop for the measured fit.
+                                    adjustsFontSizeToFit={Platform.OS !== "web"}
+                                    minimumFontScale={NAV_LABEL_MIN_SCALE}
                                     style={{
                                         fontFamily: "JuraBold",
-                                        fontSize: 12,
+                                        fontSize: labelFontSize,
                                         lineHeight: 14,
                                         color,
                                         maxWidth: "100%",

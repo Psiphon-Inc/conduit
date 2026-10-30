@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import {
     BASE_URL,
     PACKAGE_EVIDENCE_ROOT,
+    PROJECT_ROOT,
     READY_SELECTOR,
     ensureDir,
     labUrl,
@@ -66,15 +67,27 @@ try {
                 const label = await button
                     .locator("[dir=auto]")
                     .last()
-                    .evaluate((el) => ({
-                        size: getComputedStyle(el).fontSize,
-                        font: getComputedStyle(el).fontFamily,
-                        width: el.scrollWidth,
-                        available: el.clientWidth,
-                    }));
+                    .evaluate(
+                        (el, measureId) => ({
+                            size: getComputedStyle(el).fontSize,
+                            font: getComputedStyle(el).fontFamily,
+                            width: el.scrollWidth,
+                            available: el.clientWidth,
+                            rendered: el.getBoundingClientRect().width,
+                            natural: document
+                                .querySelector(`[data-testid="${measureId}"]`)
+                                .getBoundingClientRect().width,
+                        }),
+                        `${id}-label-measure`,
+                    );
                 assert.equal(label.size, "12px");
                 assert.equal(label.font, "JuraBold");
                 assert(label.width <= label.available + 1);
+                // The width cap never cuts into the label (no ellipsis).
+                assert(
+                    label.rendered >= label.natural - 0.01,
+                    `${width} ${skin} ${id}: label ${label.rendered} < natural ${label.natural}`,
+                );
                 targets.push({ id, width: rect.width });
             }
             // Figma nav glass (, `appSkins.ts` `bottomNav`): BlurGlass
@@ -255,61 +268,123 @@ try {
             await context.close();
         }
     }
-    for (const skin of ["current", "classic-dark"]) {
-        const context = await browser.newContext({
-            viewport: { width: 320, height: 844 },
-            locale: "en-XA",
-            reducedMotion: "reduce",
-            serviceWorkers: "block",
-        });
-        const page = await context.newPage();
-        await page.goto(
-            labUrl({
-                scenario: "ux-foundations",
-                viewport: "fit",
-                chrome: "0",
-                skin,
-            }),
-        );
-        await page.waitForSelector(READY_SELECTOR);
-        const nav = await page.getByTestId("floating-bottom-nav").boundingBox();
-        assert(
-            nav.x >= 0 && nav.x + nav.width <= 320,
-            "Pseudo-locale navigation must fit without shrinking text/targets",
-        );
-        assert.notEqual(
-            await page.getByTestId("nav-home").getAttribute("aria-label"),
-            "Home",
-        );
-        for (const id of ["nav-home", "nav-dashboard", "nav-settings"]) {
-            const button = page.getByTestId(id);
-            const bounds = await button.boundingBox();
-            assert(bounds.width >= 48 && bounds.height >= 48);
-            const label = await button
-                .locator("[dir=auto]")
-                .last()
-                .evaluate((el) => ({
-                    width: el.scrollWidth,
-                    available: el.clientWidth,
-                    height: el.scrollHeight,
-                    availableHeight: el.clientHeight,
-                    font: getComputedStyle(el).fontSize,
-                }));
-            assert.equal(label.font, "12px");
-            assert(
-                label.width <= label.available + 1 &&
-                    label.height <= label.availableHeight + 1,
+    // Long tab labels at 320 (2.6 translations): en-XA plus the locales with
+    // the longest Home / Dashboard / Settings strings. Labels stay on one
+    // line, never break mid-word or clip, and shrink together (≥ 9px, the
+    // 75% floor) only when the natural 12px widths don't fit.
+    const navFitOutput = ensureDir(
+        join(
+            PROJECT_ROOT,
+            "artifacts",
+            "conduit-2.6",
+            "translations",
+            "nav-fit",
+        ),
+    );
+    for (const locale of [
+        "en-XA",
+        "de-DE",
+        "es-ES",
+        "pt-BR",
+        "fr-FR",
+        "vi",
+        "sw-KE",
+        "ar",
+    ]) {
+        for (const skin of ["current", "classic-dark"]) {
+            const context = await browser.newContext({
+                viewport: { width: 320, height: 844 },
+                locale,
+                reducedMotion: "reduce",
+                serviceWorkers: "block",
+            });
+            const page = await context.newPage();
+            await page.goto(
+                labUrl({
+                    scenario: "ux-foundations",
+                    viewport: "fit",
+                    chrome: "0",
+                    skin,
+                }),
             );
+            await page.waitForSelector(READY_SELECTOR);
+            const navLocator = page.getByTestId("floating-bottom-nav");
+            const nav = await navLocator.boundingBox();
+            assert(
+                nav.x >= 0 && nav.x + nav.width <= 320,
+                `${locale} ${skin}: navigation fits 320 (${nav.x}+${nav.width})`,
+            );
+            assert.equal(
+                nav.height,
+                56,
+                `${locale} ${skin}: one-line labels keep the 56px nav`,
+            );
+            assert.notEqual(
+                await page
+                    .getByTestId("nav-settings")
+                    .getAttribute("aria-label"),
+                "Settings",
+                `${locale} ${skin}: translated strings loaded`,
+            );
+            const labels = [];
+            for (const id of ["nav-home", "nav-dashboard", "nav-settings"]) {
+                const bounds = await page.getByTestId(id).boundingBox();
+                assert(bounds.width >= 48 && bounds.height >= 48);
+                const label = await page.getByTestId(`${id}-label`).evaluate(
+                    (el, measureId) => ({
+                        text: el.textContent,
+                        width: el.scrollWidth,
+                        available: el.clientWidth,
+                        rendered: el.getBoundingClientRect().width,
+                        height: el.getBoundingClientRect().height,
+                        font: parseFloat(getComputedStyle(el).fontSize),
+                        // Natural 12px single-line width.
+                        natural: document
+                            .querySelector(`[data-testid="${measureId}"]`)
+                            .getBoundingClientRect().width,
+                    }),
+                    `${id}-label-measure`,
+                );
+                assert(
+                    label.height <= 15,
+                    `${locale} ${skin} ${id}: “${label.text}” on one line (${label.height}px tall)`,
+                );
+                assert(
+                    label.width <= label.available + 1,
+                    `${locale} ${skin} ${id}: “${label.text}” not clipped (${label.width}>${label.available})`,
+                );
+                assert(
+                    label.rendered >= (label.natural * label.font) / 12 - 0.5,
+                    `${locale} ${skin} ${id}: “${label.text}” cut by its cap (${label.rendered} < ${label.natural} × ${label.font}/12)`,
+                );
+                assert(
+                    label.font >= 9 && label.font <= 12,
+                    `${locale} ${skin} ${id}: font ${label.font}px`,
+                );
+                labels.push({ id, ...label, target: bounds.width });
+            }
+            assert.equal(
+                new Set(labels.map((label) => label.font)).size,
+                1,
+                `${locale} ${skin}: the three labels share one size`,
+            );
+            const shot = `320-${locale.toLowerCase()}-${skin}.png`;
+            await navLocator.screenshot({
+                path: join(navFitOutput, `nav-${shot}`),
+            });
+            if (locale === "en-XA") {
+                await page.screenshot({ path: join(output, shot) });
+            }
+            measurements.push({
+                width: 320,
+                locale,
+                skin,
+                nav,
+                labels,
+                clearance: nav.height + 24,
+            });
+            await context.close();
         }
-        await page.screenshot({ path: join(output, `320-en-xa-${skin}.png`) });
-        measurements.push({
-            width: 320,
-            locale: "en-XA",
-            skin,
-            nav,
-            clearance: nav.height + 24,
-        });
-        await context.close();
     }
     const page = await browser.newPage({
         viewport: { width: 390, height: 480 },

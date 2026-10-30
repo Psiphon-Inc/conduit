@@ -1,4 +1,3 @@
-import { Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { APP_SKINS } from "@/src/appearance/appSkins";
@@ -21,7 +20,17 @@ jest.mock("expo-blur", () => ({
     BlurView: "BlurView",
     BlurTargetView: "BlurTargetView",
 }));
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+    __esModule: true,
+    default: () => ({
+        width: mockViewportWidth,
+        height: 844,
+        scale: 2,
+        fontScale: 1,
+    }),
+}));
 let mockReduced = false;
+let mockViewportWidth = 390;
 
 test.each([
     "/onboarding",
@@ -78,11 +87,11 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, and co
                 typeof node.props.onPress === "function",
             { deep: false },
         );
-    const labelColours = () =>
-        renderer.root
-            .findAllByType(Text)
-            .slice(0, 3)
-            .map((text) => text.props.style.color);
+    const labels = () =>
+        ["nav-home", "nav-dashboard", "nav-settings"].map((id) =>
+            renderer.root.findByProps({ testID: `${id}-label` }),
+        );
+    const labelColours = () => labels().map((text) => text.props.style.color);
     const iconColours = () =>
         renderer.root
             .findAll(
@@ -98,10 +107,12 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, and co
         minWidth: 48,
         minHeight: 48,
     });
-    expect(renderer.root.findAllByType(Text)[0].props.style).toMatchObject({
+    expect(labels()[0].props.style).toMatchObject({
         fontFamily: "JuraBold",
         fontSize: 12,
     });
+    // Labels never wrap (a mid-word break at 320 in de/es/pt).
+    labels().forEach((label) => expect(label.props.numberOfLines).toBe(1));
     // No selection pill: only the selected icon + label take the accent.
     expect(renderer.root.findAllByProps({ testID: "nav-selection" })).toEqual(
         [],
@@ -133,6 +144,55 @@ test("navigation exposes selected tabs and real OAT action, 48px targets, and co
         backgroundColor: nav.pressed,
     });
     await act(async () => renderer.unmount());
+});
+
+test("long labels at 320 shrink together onto one line, never below 75%", async () => {
+    mockViewportWidth = 320;
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+        renderer = create(
+            <FloatingBottomNav
+                activeTab="home"
+                onSelectTab={jest.fn()}
+                onOpenRyve={jest.fn()}
+            />,
+        );
+    });
+    const ids = ["nav-home", "nav-dashboard", "nav-settings"];
+    const label = (id: string) =>
+        renderer.root.findByProps({ testID: `${id}-label` });
+    // Before measuring: the default 12px.
+    expect(label("nav-settings").props.style.fontSize).toBe(12);
+    // Longer than German (66 / 64 / 87 at 12px), e.g. a long Settings word.
+    const widths = [70, 72, 110];
+    await act(async () => {
+        ids.forEach((id, i) =>
+            renderer.root
+                .findByProps({ testID: `${id}-label-measure` })
+                .props.onLayout({
+                    nativeEvent: {
+                        layout: { x: 0, y: 0, width: widths[i], height: 14 },
+                    },
+                }),
+        );
+    });
+    const sizes = ids.map((id) => label(id).props.style.fontSize);
+    expect(new Set(sizes).size).toBe(1);
+    expect(sizes[0]).toBeLessThan(12);
+    expect(sizes[0]).toBeGreaterThanOrEqual(9);
+    ids.forEach((id) => {
+        expect(label(id).props.numberOfLines).toBe(1);
+        expect(label(id).props.style.lineHeight).toBe(14);
+    });
+    // The measuring copies stay out of the accessibility tree.
+    ids.forEach((id) =>
+        expect(
+            renderer.root.findByProps({ testID: `${id}-label-measure` }).props
+                .accessible,
+        ).toBe(false),
+    );
+    await act(async () => renderer.unmount());
+    mockViewportWidth = 390;
 });
 
 test.each([
