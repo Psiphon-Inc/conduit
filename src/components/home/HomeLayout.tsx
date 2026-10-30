@@ -15,6 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
+import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import {
     ActivityIndicator,
@@ -22,7 +23,9 @@ import {
     type NativeScrollEvent,
     type NativeSyntheticEvent,
     type ScrollViewProps,
+    StyleSheet,
     View,
+    useWindowDimensions,
 } from "react-native";
 // Gesture-handler ScrollView so station sliders can block its scroll while dragging.
 import { ScrollView } from "react-native-gesture-handler";
@@ -30,7 +33,9 @@ import Animated, {
     useAnimatedStyle,
     useSharedValue,
 } from "react-native-reanimated";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import {
     HOME_HEADER_HEIGHT,
     HOME_HEADER_TOP_GAP,
@@ -44,6 +49,11 @@ import {
     type HomeOrb,
     type HomeOrbFocusTarget,
 } from "@/src/components/home/orb/homeOrbSemantics";
+import {
+    CardBlurScope,
+    CardBlurTarget,
+    useCardBlurTargetActive,
+} from "@/src/components/ui/GlassCardBlur";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 
 /** Where the orbs sit in the column: directly below the Home header. */
@@ -135,41 +145,46 @@ export function HomeLayout({
         // screens) but is clipped at the screen edges, so the page never
         // scrolls sideways. It starts at the safe-area top, above any glow
         // (the stage begins 64 below it; the glow reaches 52 above an orb).
-        <View style={{ flex: 1, overflow: "hidden" }}>
-            <View
-                testID="home-orb-layer"
-                pointerEvents="none"
-                style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    top: HOME_ORB_LAYER_TOP,
-                    alignItems: "center",
-                }}
-            >
-                {orbs ? (
-                    <HomeOrbs
-                        layer="scene"
-                        motion={motion}
-                        orbs={orbs}
-                        width={stageWidth}
-                        active={orbsActive}
-                        frozen={frozen}
-                        onFocusStation={onFocusStation}
-                    />
-                ) : (
-                    <View
-                        style={{
-                            width: stageWidth,
-                            height: stageHeight,
-                            justifyContent: "center",
-                            alignItems: "center",
-                        }}
-                    >
-                        <ActivityIndicator size="small" color={loadingColor} />
-                    </View>
-                )}
-            </View>
+        <CardBlurScope style={{ flex: 1, overflow: "hidden" }}>
+            <HomeCardBlurBackdrop>
+                <View
+                    testID="home-orb-layer"
+                    pointerEvents="none"
+                    style={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        top: HOME_ORB_LAYER_TOP,
+                        alignItems: "center",
+                    }}
+                >
+                    {orbs ? (
+                        <HomeOrbs
+                            layer="scene"
+                            motion={motion}
+                            orbs={orbs}
+                            width={stageWidth}
+                            active={orbsActive}
+                            frozen={frozen}
+                            onFocusStation={onFocusStation}
+                        />
+                    ) : (
+                        <View
+                            style={{
+                                width: stageWidth,
+                                height: stageHeight,
+                                justifyContent: "center",
+                                alignItems: "center",
+                            }}
+                        >
+                            <ActivityIndicator
+                                size="small"
+                                color={loadingColor}
+                            />
+                        </View>
+                    )}
+                </View>
+            </HomeCardBlurBackdrop>
             <View
                 testID={testID}
                 style={{
@@ -227,6 +242,47 @@ export function HomeLayout({
                     </View>
                 </ScrollView>
             </View>
-        </View>
+        </CardBlurScope>
+    );
+}
+
+/**
+ * What the Home glass cards blur: on native with card blur, a
+ * `CardBlurTarget` holding a copy of the Home sky (aligned to the window,
+ * since the real `HomeSky` sits above the safe area outside this layout)
+ * and the fixed orb scene. The feed's cards are siblings of the target, so
+ * they never sample themselves. On web (CSS `backdrop-filter`) or with blur
+ * off it renders the orb layer alone, exactly as before.
+ */
+function HomeCardBlurBackdrop({
+    children,
+}: {
+    readonly children: React.ReactNode;
+}) {
+    const active = useCardBlurTargetActive();
+    const { skin } = useAppAppearance();
+    // Context, not the hook: tests render Home without a provider.
+    const insets = React.useContext(SafeAreaInsetsContext);
+    const window = useWindowDimensions();
+    return (
+        <CardBlurTarget style={StyleSheet.absoluteFill}>
+            {active ? (
+                <LinearGradient
+                    pointerEvents="none"
+                    colors={skin.home.sky}
+                    locations={skin.home.skyLocations}
+                    start={{ x: 0.5, y: 1 }}
+                    end={{ x: 0.5, y: 0 }}
+                    style={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        top: -(insets?.top ?? 0),
+                        height: window.height,
+                    }}
+                />
+            ) : null}
+            {children}
+        </CardBlurTarget>
     );
 }

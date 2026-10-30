@@ -30,6 +30,7 @@ import {
     DASHBOARD_CONDUIT_TEXT_COLUMN,
     DASHBOARD_LEGEND_TEXT,
 } from "@/src/components/dashboard/dashboardLayout";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { SKELETON_HIDDEN_PROPS } from "@/src/components/ui/Skeleton";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
@@ -45,13 +46,14 @@ export function DashboardGlassCard({
     readonly testID?: string;
 }) {
     const { skin } = useAppAppearance();
+    const card = useGlassCardSurface(24);
     return (
         <View
             {...glassCardMarker(skin.id)}
             testID={testID}
             style={[
                 {
-                    backgroundColor: skin.home.cardSurface,
+                    ...card.surfaceStyle,
                     borderColor: skin.home.cardBorder,
                     borderWidth: 0.5,
                     borderRadius: 24,
@@ -62,6 +64,7 @@ export function DashboardGlassCard({
                 style,
             ]}
         >
+            {card.backdrop}
             {children}
         </View>
     );

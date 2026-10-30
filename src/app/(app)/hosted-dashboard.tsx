@@ -20,11 +20,12 @@ import { useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 
 import { useConduitKeyPair } from "@/src/auth/hooks";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
+import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { orderedConduitsForDisplay } from "@/src/hosted/conduitDisplay";
@@ -369,7 +370,7 @@ export default function HostedDashboardScreen() {
     });
 
     return (
-        <View style={{ flex: 1 }}>
+        <CardBlurScope style={{ flex: 1 }}>
             <ScreenGradient />
             <SafeAreaView includeBottomInset={false}>
                 {/* Until the stored station/window/metric are read
@@ -423,6 +424,6 @@ export default function HostedDashboardScreen() {
                     </ScrollView>
                 ) : null}
             </SafeAreaView>
-        </View>
+        </CardBlurScope>
     );
 }

@@ -56,6 +56,7 @@ import {
     appStackRouteNames,
     planTabSwitch,
 } from "@/src/components/nav/navigationPolicy";
+import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { readHostedClerkPublishableKey } from "@/src/hosted/auth/clerk";
@@ -95,10 +96,10 @@ import { recordVisibleClientError } from "@/src/telemetry/clientEvents";
  */
 export default function HostedSetupRoute() {
     return (
-        <View style={{ flex: 1 }}>
+        <CardBlurScope style={{ flex: 1 }}>
             <ScreenGradient fill="window" />
             <HostedSetupScreen />
-        </View>
+        </CardBlurScope>
     );
 }
 

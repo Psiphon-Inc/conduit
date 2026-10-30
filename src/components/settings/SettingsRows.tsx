@@ -1,11 +1,5 @@
 import React from "react";
-import {
-    ActivityIndicator,
-    Platform,
-    Pressable,
-    Text,
-    View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import {
@@ -13,6 +7,7 @@ import {
     SettingsIcon,
     type SettingsIconName,
 } from "@/src/components/settings/settingsIcons";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
@@ -33,6 +28,7 @@ export function SettingsGroup({
     readonly children: React.ReactNode;
 }) {
     const { skin } = useAppAppearance();
+    const card = useGlassCardSurface(24);
     return (
         <View testID={testID} style={{ gap: 6 }}>
             {heading ? (
@@ -53,18 +49,16 @@ export function SettingsGroup({
             <View
                 {...glassCardMarker(skin.id)}
                 style={{
-                    backgroundColor: skin.home.cardSurface,
+                    ...card.surfaceStyle,
                     borderColor: skin.home.cardBorder,
                     borderWidth: 0.5,
                     borderRadius: 24,
                     paddingHorizontal: 12,
                     paddingVertical: 4,
                     overflow: "hidden",
-                    ...(Platform.OS === "web"
-                        ? { backdropFilter: "blur(14px)" }
-                        : null),
                 }}
             >
+                {card.backdrop}
                 {children}
             </View>
         </View>

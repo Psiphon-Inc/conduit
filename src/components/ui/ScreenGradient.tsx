@@ -3,6 +3,7 @@ import { StyleSheet, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import type { AppSkinTokens } from "@/src/appearance/appSkins";
+import { CardBlurTarget } from "@/src/components/ui/GlassCardBlur";
 
 /**
  * Sub-page backdrop: `skin.screenGradient` bottom → top at
@@ -16,6 +17,9 @@ import type { AppSkinTokens } from "@/src/appearance/appSkins";
  * previous skin). The default `testID` is `sub-page-backdrop-<skin id>`: the
  * web verifiers grant text drawn straight on `sub-page-backdrop-current` the
  * approved APCA floor (`visual/lib.mjs`, `app-appearance.md`).
+ *
+ * Inside a `CardBlurScope` on native it is also the glass cards' blur
+ * target (`CardBlurTarget`, same geometry); on web it renders alone.
  */
 export function ScreenGradient({
     fill = "container",
@@ -29,23 +33,25 @@ export function ScreenGradient({
     const { skin: activeSkin } = useAppAppearance();
     const window = useWindowDimensions();
     const skin = skinOverride ?? activeSkin;
+    const style =
+        fill === "window"
+            ? ({
+                  position: "absolute",
+                  width: window.width,
+                  height: window.height,
+              } as const)
+            : StyleSheet.absoluteFill;
     return (
-        <LinearGradient
-            testID={testID ?? `sub-page-backdrop-${skin.id}`}
-            pointerEvents="none"
-            style={
-                fill === "window"
-                    ? {
-                          position: "absolute",
-                          width: window.width,
-                          height: window.height,
-                      }
-                    : StyleSheet.absoluteFill
-            }
-            start={{ x: 0, y: 1 }}
-            end={{ x: 0, y: 0 }}
-            colors={skin.screenGradient}
-            locations={skin.screenGradientLocations}
-        />
+        <CardBlurTarget style={style}>
+            <LinearGradient
+                testID={testID ?? `sub-page-backdrop-${skin.id}`}
+                pointerEvents="none"
+                style={style}
+                start={{ x: 0, y: 1 }}
+                end={{ x: 0, y: 0 }}
+                colors={skin.screenGradient}
+                locations={skin.screenGradientLocations}
+            />
+        </CardBlurTarget>
     );
 }

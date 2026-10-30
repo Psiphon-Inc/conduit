@@ -17,10 +17,11 @@
  *
  */
 import React from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { PersonalPairingPage } from "@/src/components/pairing/PersonalPairingPage";
+import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
@@ -33,7 +34,7 @@ export default function PersonalPairingRoute() {
     const padding = useNavigationScrollPadding();
 
     return (
-        <View style={{ flex: 1 }}>
+        <CardBlurScope style={{ flex: 1 }}>
             <ScreenGradient fill="window" />
             <SafeAreaView includeBottomInset={false}>
                 <ScrollView
@@ -50,6 +51,6 @@ export default function PersonalPairingRoute() {
                     <PersonalPairingPage />
                 </ScrollView>
             </SafeAreaView>
-        </View>
+        </CardBlurScope>
     );
 }

@@ -8,6 +8,7 @@ import {
     type PeerPool,
     capacityFraction,
 } from "@/src/components/home/homeStationModel";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import {
     glassCardMarker,
@@ -200,6 +201,7 @@ export function StationCard({
         skin.accent,
     );
     const target = useHighlightTarget(highlightTargetId);
+    const card = useGlassCardSurface(24);
     return (
         <View
             ref={target.ref}
@@ -208,7 +210,7 @@ export function StationCard({
             testID={`home-card-${id}`}
             {...glassCardMarker(skin.id)}
             style={{
-                backgroundColor: skin.home.cardSurface,
+                ...card.surfaceStyle,
                 borderColor: skin.home.cardBorder,
                 borderWidth: 0.5,
                 borderRadius: 24,
@@ -218,6 +220,7 @@ export function StationCard({
                 overflow: "hidden",
             }}
         >
+            {card.backdrop}
             {action ? (
                 <View style={{ minHeight: 56, justifyContent: "center" }}>
                     <Pressable

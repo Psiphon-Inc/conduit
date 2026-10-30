@@ -1,17 +1,12 @@
 import React from "react";
-import {
-    ActivityIndicator,
-    Platform,
-    Pressable,
-    Text,
-    View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import {
     AccountIcon,
     type AccountIconName,
 } from "@/src/components/account/accountIcons";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
@@ -33,6 +28,7 @@ export function AccountGroup({
     readonly children: React.ReactNode;
 }) {
     const { skin } = useAppAppearance();
+    const card = useGlassCardSurface(24);
     return (
         <View testID={testID} style={{ gap: 6 }}>
             {heading ? (
@@ -53,18 +49,16 @@ export function AccountGroup({
             <View
                 {...glassCardMarker(skin.id)}
                 style={{
-                    backgroundColor: skin.home.cardSurface,
+                    ...card.surfaceStyle,
                     borderColor: skin.home.cardBorder,
                     borderWidth: 0.5,
                     borderRadius: 24,
                     paddingHorizontal: 12,
                     paddingVertical: 4,
                     overflow: "hidden",
-                    ...(Platform.OS === "web"
-                        ? { backdropFilter: "blur(14px)" }
-                        : null),
                 }}
             >
+                {card.backdrop}
                 {children}
             </View>
         </View>

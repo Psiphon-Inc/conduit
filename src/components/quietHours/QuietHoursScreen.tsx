@@ -1,7 +1,7 @@
 import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import React from "react";
-import { Platform, View } from "react-native";
+import { Platform } from "react-native";
 import {
     GestureHandlerRootView,
     ScrollView,
@@ -14,6 +14,7 @@ import { useQuietHoursLeaveGuard } from "@/src/components/quietHours/quietHoursL
 import type { QuietHoursOrigin } from "@/src/components/quietHours/quietHoursModel";
 import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
+import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import { useReducedMotionPreference } from "@/src/hooks";
 import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
@@ -65,7 +66,7 @@ export function QuietHoursScreen() {
     if (Platform.OS === "ios") return <Redirect href={SETTINGS_HREF} />;
     const origin: QuietHoursOrigin = from === "home" ? "home" : "settings";
     return (
-        <View style={{ flex: 1 }}>
+        <CardBlurScope style={{ flex: 1 }}>
             <Stack.Screen options={quietHoursScreenOptions(reducedMotion)} />
             <SettingsBackdrop />
             <SafeAreaView includeBottomInset={false}>
@@ -92,6 +93,6 @@ export function QuietHoursScreen() {
                     </ScrollView>
                 </GestureHandlerRootView>
             </SafeAreaView>
-        </View>
+        </CardBlurScope>
     );
 }

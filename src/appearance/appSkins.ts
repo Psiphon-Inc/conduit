@@ -143,6 +143,14 @@ export interface AppSkinTokens {
          * `glassCardMarker` (APCA floor, `app-appearance.md`).
          */
         readonly cardSurface: string;
+        /**
+         * card backdrop blur radius (Figma BACKGROUND_BLUR, same 1:1
+         * mapping as the nav's 20): CSS `backdrop-filter` px on web, expo-blur
+         * intensity on native, under the unchanged `cardSurface` fill. 0 = no
+         * blur (Classic Dark: its 95% fill would hide it). Global kill switch:
+         * `CARD_BACKDROP_BLUR_ENABLED` (`GlassCardBlur.tsx`).
+         */
+        readonly cardBackdropBlur: number;
         readonly cardBorder: string;
         readonly tileSurface: string;
         readonly divider: string;
@@ -422,6 +430,7 @@ export const APP_SKINS: {
             text: "#1A0F30",
             secondaryText: "#1A0F30",
             cardSurface: "rgba(255,255,255,0.4)",
+            cardBackdropBlur: 28,
             cardBorder: "#FFFFFF",
             tileSurface: "rgba(47,32,71,0.05)",
             divider: "rgba(47,32,71,0.12)",
@@ -667,6 +676,7 @@ export const APP_SKINS: {
             // over the fixed, bright orbs, and rim text on a tile must keep
             // Lc ≥ 75 even over the orb's white body (appSkins.test.ts).
             cardSurface: "rgba(16,22,28,0.95)",
+            cardBackdropBlur: 0,
             cardBorder: "rgba(196,215,223,0.24)",
             tileSurface: "rgba(196,215,223,0.08)",
             divider: "rgba(196,215,223,0.16)",

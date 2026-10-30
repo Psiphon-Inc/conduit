@@ -21,11 +21,12 @@ import { View } from "react-native";
 import { ConduitSettings } from "@/src/components/ConduitSettings";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
+import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 
 export default function SettingsScreen() {
     return (
-        <View style={{ flex: 1 }}>
+        <CardBlurScope style={{ flex: 1 }}>
             <SettingsBackdrop />
             <SafeAreaView includeBottomInset={false}>
                 <View
@@ -39,6 +40,6 @@ export default function SettingsScreen() {
                     <ConduitSettings inline={true} />
                 </View>
             </SafeAreaView>
-        </View>
+        </CardBlurScope>
     );
 }

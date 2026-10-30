@@ -29,6 +29,7 @@ import {
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { BUTTON_LABEL_FONT, Button } from "@/src/components/ui/Button";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useReducedMotionPreference } from "@/src/hooks";
@@ -232,12 +233,13 @@ function HomeCard({
     readonly children: React.ReactNode;
 }) {
     const { skin } = useAppAppearance();
+    const card = useGlassCardSurface(24);
     return (
         <View
             {...glassCardMarker(skin.id)}
             testID={testID}
             style={{
-                backgroundColor: skin.home.cardSurface,
+                ...card.surfaceStyle,
                 borderColor: skin.home.cardBorder,
                 borderWidth: 0.5,
                 borderRadius: 24,
@@ -245,12 +247,9 @@ function HomeCard({
                 // Figma `1458:6589`: Set up Cloud (the dismissible
                 // promotion) stacks at 6, the other Home cards at 8.
                 gap: dismissible ? 6 : 8,
-                // Web adds the 14px glass blur over the sky/orbs behind it.
-                ...(Platform.OS === "web"
-                    ? { backdropFilter: "blur(14px)" }
-                    : null),
             }}
         >
+            {card.backdrop}
             <Text
                 accessibilityRole="header"
                 style={{
@@ -348,6 +347,7 @@ function ProvisioningStatusCard() {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
     const reducedMotion = useReducedMotionPreference();
+    const card = useGlassCardSurface(24);
     return (
         <View
             {...glassCardMarker(skin.id)}
@@ -364,9 +364,10 @@ function ProvisioningStatusCard() {
                 borderRadius: 24,
                 borderWidth: 0.5,
                 borderColor: skin.home.cardBorder,
-                backgroundColor: skin.home.cardSurface,
+                ...card.surfaceStyle,
             }}
         >
+            {card.backdrop}
             <ActivityIndicator
                 accessible={false}
                 animating={!reducedMotion}

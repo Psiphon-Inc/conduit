@@ -5,6 +5,7 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
 import { CountValue } from "@/src/components/home/StationCard";
 import { type PeerPool } from "@/src/components/home/homeStationModel";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 
@@ -26,11 +27,12 @@ export function PersonalPairingCard({
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
+    const card = useGlassCardSurface(24);
     return (
         <View
             {...glassCardMarker(skin.id)}
             style={{
-                backgroundColor: skin.home.cardSurface,
+                ...card.surfaceStyle,
                 borderColor: skin.home.cardBorder,
                 borderWidth: 0.5,
                 borderRadius: 24,
@@ -38,6 +40,7 @@ export function PersonalPairingCard({
                 paddingVertical: 6,
             }}
         >
+            {card.backdrop}
             <Pressable
                 {...interaction}
                 testID="home-personal-pairing"

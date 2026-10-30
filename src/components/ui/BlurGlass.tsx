@@ -49,7 +49,9 @@ export function useReduceTransparency(): boolean {
             setReduced,
         );
         const media =
-            Platform.OS === "web" && typeof window !== "undefined"
+            Platform.OS === "web" &&
+            typeof window !== "undefined" &&
+            typeof window.matchMedia === "function"
                 ? window.matchMedia("(prefers-reduced-transparency: reduce)")
                 : null;
         const update = () => setReduced(media?.matches ?? false);
