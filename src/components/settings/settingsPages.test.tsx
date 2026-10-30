@@ -307,6 +307,11 @@ describe("Station name page", () => {
         expect(field.props.accessibilityLabel).toBe("Station name");
         expect(field.props.accessibilityLabelledBy).toBeUndefined();
         expect(field.props.underlineColorAndroid).toBe("transparent");
+        // Conduit's deep purple caret/selection, never
+        // the platform default (jest renders as iOS: one selectionColor).
+        expect(field.props.selectionColor).toBe(
+            APP_SKINS.current.home.outlineBorder,
+        );
         // The hint must not read as a typed name (light mutedText = text).
         expect(field.props.placeholderTextColor).toBe(
             APP_SKINS.current.aliasPlaceholder,

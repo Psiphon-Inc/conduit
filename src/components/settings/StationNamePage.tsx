@@ -25,6 +25,7 @@ import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
+import { useTextInputAccent } from "@/src/components/ui/textInputAccent";
 import { useConduitName } from "@/src/hooks";
 import {
     useHostedExperienceActions,
@@ -103,6 +104,7 @@ export function StationNamePage() {
     const input = React.useRef<TextInput>(null);
     const [focused, setFocused] = React.useState(false);
     const card = useGlassCardSurface(24);
+    const inputAccent = useTextInputAccent();
 
     const latest = React.useRef({
         draft,
@@ -239,7 +241,7 @@ export function StationNamePage() {
                                 placeholderTextColor={skin.aliasPlaceholder}
                                 // No Android EditText underline/box behind the text.
                                 underlineColorAndroid="transparent"
-                                selectionColor={skin.home.outlineBorder}
+                                {...inputAccent}
                                 autoCorrect={false}
                                 autoCapitalize="words"
                                 autoComplete="off"

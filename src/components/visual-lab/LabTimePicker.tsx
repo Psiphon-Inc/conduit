@@ -5,6 +5,7 @@ import type {
     QuietHoursTimePicker,
     TimeOfDayPick,
 } from "@/src/components/quietHours/systemTimePicker";
+import { resolveTextInputAccent } from "@/src/components/ui/textInputAccent";
 
 interface PendingPick {
     readonly initial: TimeOfDayPick;
@@ -62,6 +63,8 @@ export function useLabTimePicker(): {
                 testID="lab-time-picker-input"
                 value={draft}
                 onChangeText={setDraft}
+                // Always-white stand-in for the light system dialog.
+                {...resolveTextInputAccent("#4E3677")}
                 style={{
                     color: "#1A0F30",
                     borderWidth: 1,

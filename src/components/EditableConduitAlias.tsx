@@ -44,6 +44,7 @@ import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
 import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { useTextInputAccent } from "@/src/components/ui/textInputAccent";
 import { useConduitName } from "@/src/hooks";
 import {
     useHostedExperienceActions,
@@ -176,6 +177,7 @@ function ConduitNameEditorModal({
         null,
     );
     const inputRef = React.useRef<TextInput>(null);
+    const inputAccent = useTextInputAccent();
 
     const runeCount = countRunes(normalizeNickname(draft, true));
 
@@ -358,7 +360,7 @@ function ConduitNameEditorModal({
                                 backgroundColor: skin.surface,
                             },
                         ]}
-                        selectionColor={skin.accent}
+                        {...inputAccent}
                         maxLength={MAX_NICKNAME_LENGTH + 4}
                         autoCorrect={false}
                         autoCapitalize="words"

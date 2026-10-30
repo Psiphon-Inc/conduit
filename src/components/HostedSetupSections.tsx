@@ -49,6 +49,7 @@ import { BUTTON_LABEL_FONT, Button } from "@/src/components/ui/Button";
 import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
+import { useTextInputAccent } from "@/src/components/ui/textInputAccent";
 import {
     APPLE_STANDARD_EULA_URL,
     PRIVACY_POLICY_URL,
@@ -960,6 +961,7 @@ function E2ETextField({
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { focusStyle, onFocus, onBlur } = useControlInteraction(skin.accent);
+    const inputAccent = useTextInputAccent();
     return (
         <View style={[{ borderRadius: 12 }, focusStyle]}>
             <TextInput
@@ -969,6 +971,7 @@ function E2ETextField({
                 onFocus={onFocus}
                 onBlur={onBlur}
                 placeholderTextColor={skin.mutedText}
+                {...inputAccent}
                 style={[
                     ss.bodyFont,
                     ss.blackText,
