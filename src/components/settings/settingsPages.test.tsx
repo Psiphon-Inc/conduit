@@ -258,8 +258,8 @@ describe("Station name page", () => {
     });
 
     it("confirms a saved name with the success sound (no haptic), never an unchanged one", async () => {
-        // Regression: 2.5.0 Settings renamed through EditableConduitAlias,
-        // which plays successConfirm; the page (3a64fa9) saved silently.
+        // Regression: 2.5.0 Settings renamed through the old alias editor,
+        // which played successConfirm; the page (3a64fa9) saved silently.
         await SecureStore.setItemAsync(SECURESTORE_CONDUIT_NAME_KEY, "Old");
         const played = jest.mocked(playSound);
         played.mockClear();

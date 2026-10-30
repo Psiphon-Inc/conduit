@@ -141,17 +141,11 @@
     "LEARN_MORE_I18N": {
         "string": "Mehr erfahren"
     },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "Conduit benennen"
-    },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "Geben Sie Ihren Conduit-Namen ein"
     },
     "SAVE_I18N": {
         "string": "Speichern"
-    },
-    "ALIAS_I18N": {
-        "string": "Alias"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "Alle, mit denen Sie persönliches Pairing teilen, sehen diesen Text"
@@ -286,17 +280,9 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "In Ryve öffnen"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "Geben Sie einen Stationsnamen ein.",
-        "developer_comment": "Hint shown in the Personal Pairing share modal when the user has not yet set a valid conduit station name."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "Teilen Sie diesen Link mit Freunden und Familie, damit sie sich mit Ihrer Conduit-Station verbinden. Sie müssen diesen Link in die Psiphon-App einfügen.",
         "developer_comment": "Description text shown in the Personal Pairing share modal."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "Mein gehosteter Conduit",
-        "developer_comment": "Default fallback name for a hosted conduit station."
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "Persönliches Pairing ist noch nicht bereit.",

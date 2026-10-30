@@ -197,17 +197,11 @@
     "LEARN_MORE_I18N": {
         "string": "‮˥ǝɐɹu‬ ‮Woɹǝ‬"
     },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "‮Nɐɯǝ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬"
-    },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "‮Iudnʇ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮uɐɯǝ‬"
     },
     "SAVE_I18N": {
         "string": "‮Sɐʌǝ‬"
-    },
-    "ALIAS_I18N": {
-        "string": "‮Ↄoupnıʇ‬ ‮uɐɯǝ‬"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "‮∀uʎouǝ‬ ‮ʎon‬ ‮sɥɐɹǝ‬ ‮dǝɹsouɐʅ‬ ‮dɐıɹıuƃ‬ ‮ʍıʇɥ‬ ‮ʍıʅʅ‬ ‮sǝǝ‬ ‮ʇɥıs‬ ‮ʇǝxʇ‬"
@@ -518,14 +512,8 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "‮Odǝu‬ ‮ıu‬ ‮ᴚʎʌǝ‬"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "‮Ǝuʇǝɹ‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮uɐɯǝ‬."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "‮Sɥɐɹǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ʍıʇɥ‬ ‮ɟɹıǝups‬ ‮ɐup‬ ‮ɟɐɯıʅʎ‬ ‮ɐup‬ ‮ʇɥǝʎ‬ ‮ʍıʅʅ‬ ‮ɔouuǝɔʇ‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬. ‮⊥ɥǝʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ʇo‬ ‮dɐsʇǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ıuʇo‬ ‮ʇɥǝ‬ ‮Ԁsıdɥou‬ ‮ɐdd‬."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "‮Wʎ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬"
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "‮Ԁǝɹsouɐʅ‬ ‮dɐıɹıuƃ‬ ‮ıs‬ ‮uoʇ‬ ‮ɹǝɐpʎ‬ ‮ʎǝʇ‬."

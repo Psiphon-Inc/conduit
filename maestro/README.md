@@ -366,10 +366,11 @@ Branch with `when: { platform: Android|iOS }`.
   on Android) opens by default; tapping its header collapses it. Guard the tap
   with `when: notVisible: home-card-this-device-body`.
 - **Sharing needs a station name.** After `reset-app` the station has no
-  name, so personal pairing Copy/Share stay disabled ("Enter a station
-  name."). `wait-for-local-pairing-ready.yaml` names it "E2E Station" through
-  the pairing modal's inline field (`alias-trigger` › `alias-input` ›
-  `alias-commit`) before waiting for Copy.
+  name, so personal pairing Copy/Share stay disabled and the modal's
+  "Sharing from" row reads "Name your station"
+  (`pairing-modal-name-needed`). `wait-for-local-pairing-ready.yaml` names it
+  "E2E Station" in place (`pairing-modal-sharing-from` ›
+  `pairing-modal-name-input` › Enter) before waiting for Copy.
 - **Reaching a tab root.** Every route other than Home and Dashboard
   (Personal Pairing, Account, Station name, …) belongs to the Settings tab.
   Selecting a different tab replaces the entry with that tab's root

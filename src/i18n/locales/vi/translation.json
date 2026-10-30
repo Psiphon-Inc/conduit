@@ -141,17 +141,11 @@
     "LEARN_MORE_I18N": {
         "string": "Tìm hiểu Thêm"
     },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "Tên Conduit của bạn"
-    },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "Nhập tên Conduit của bạn"
     },
     "SAVE_I18N": {
         "string": "Lưu"
-    },
-    "ALIAS_I18N": {
-        "string": "Biệt danh"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "Bất kỳ ai bạn chia sẻ ghép nối cá nhân đều sẽ thấy văn bản này"
@@ -286,17 +280,9 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "Mở trong Ryve"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "Nhập tên trạm.",
-        "developer_comment": "Hint shown in the Personal Pairing share modal when the user has not yet set a valid conduit station name."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "Chia sẻ liên kết này với bạn bè và gia đình, họ sẽ kết nối với trạm Conduit của bạn. Họ cần dán liên kết này vào ứng dụng Psiphon.",
         "developer_comment": "Description text shown in the Personal Pairing share modal."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "Conduit được lưu trữ của tôi",
-        "developer_comment": "Default fallback name for a hosted conduit station."
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "Ghép nối cá nhân chưa sẵn sàng.",

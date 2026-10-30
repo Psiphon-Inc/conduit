@@ -141,17 +141,11 @@
     "LEARN_MORE_I18N": {
         "string": "Saber Mais"
     },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "Dê um nome ao seu Conduit"
-    },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "Introduza o nome do seu Conduit"
     },
     "SAVE_I18N": {
         "string": "Guardar"
-    },
-    "ALIAS_I18N": {
-        "string": "Pseudónimo"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "Qualquer pessoa com quem partilhe o emparelhamento pessoal verá este texto"
@@ -286,17 +280,9 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "Abrir no Ryve"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "Introduza um nome de estação.",
-        "developer_comment": "Hint shown in the Personal Pairing share modal when the user has not yet set a valid conduit station name."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "Partilhe esta ligação com amigos e família e eles ligar-se-ão à sua estação Conduit. Terão de colar esta ligação na aplicação Psiphon.",
         "developer_comment": "Description text shown in the Personal Pairing share modal."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "O meu Conduit alojado",
-        "developer_comment": "Default fallback name for a hosted conduit station."
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "O emparelhamento pessoal ainda não está pronto.",

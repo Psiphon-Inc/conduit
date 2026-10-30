@@ -11,17 +11,18 @@
 # job (device-lab run), mock build, 18a03ad). It also only proves the
 # desired ID loaded, not native acknowledgement.
 #
-# After `reset-app` the station has no name, so the modal shows the inline
-# name field (`alias-trigger`, “Conduit name”) with “Enter a station name.”
-# and Copy/Share stay disabled. Name the station through that field's editor
-# (`alias-input`, committed by `alias-commit`, which persists through the
-# shared `persistConduitAlias` writer and returns to the pairing modal). The
-# field only renders while the name is missing or invalid, so an
+# After `reset-app` the station has no name, so the modal's "Sharing from" row
+# reads "Name your station" (`pairing-modal-name-needed`, ) and Copy/Share
+# stay disabled. Name the station in place: tapping the row
+# (`pairing-modal-sharing-from`) turns it into the name field
+# (`pairing-modal-name-input`); Enter (the keyboard's Done) saves through the
+# shared `persistConduitAlias` writer and the row shows the name
+# (`pairing-modal-name`); Done also closes the keyboard (single-line field
+# blurs on submit), so no hideKeyboard (a Back press would close the modal). An
 # already-named station skips this. The draft is erased first so a name that
 # was still loading cannot be appended to. One commit must stick (batch
-# regression): the pairing modal stays mounted under the editor, so it shows
-# the new name at once and never falls back to the empty field; the flow no
-# longer waits long enough to hide a revert.
+# regression): the pairing modal is never remounted, so the row shows the new
+# name at once and never falls back to the call to action.
 appId: ca.psiphon.conduit
 ---
 - extendedWaitUntil:
@@ -37,30 +38,22 @@ appId: ca.psiphon.conduit
 - runFlow:
       when:
           visible:
-              id: "alias-trigger"
+              id: "pairing-modal-name-needed"
       commands:
           - tapOn:
-                id: "alias-trigger"
+                id: "pairing-modal-sharing-from"
           - extendedWaitUntil:
                 visible:
-                    id: "alias-input"
+                    id: "pairing-modal-name-input"
                 timeout: 10000
           - tapOn:
-                id: "alias-input"
+                id: "pairing-modal-name-input"
           - eraseText
           - inputText: "E2E Station"
-          # Close the keyboard first (as sign-in-e2e does) so it cannot stay
-          # over the pairing modal's Copy/Share once the editor closes.
-          - runFlow:
-                when:
-                    platform: Android
-                commands:
-                    - hideKeyboard
-          - tapOn:
-                id: "alias-commit"
+          - pressKey: Enter
           - extendedWaitUntil:
                 notVisible:
-                    id: "alias-input"
+                    id: "pairing-modal-name-input"
                 timeout: 10000
           - extendedWaitUntil:
                 visible:
@@ -70,7 +63,7 @@ appId: ca.psiphon.conduit
                 timeout: 2000
           # Still named after the modal settled: the first commit stuck.
           - assertNotVisible:
-                id: "alias-trigger"
+                id: "pairing-modal-name-needed"
           - assertVisible:
                 id: "pairing-modal-name"
                 text: "E2E Station"

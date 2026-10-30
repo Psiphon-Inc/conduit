@@ -101,7 +101,7 @@ export function StationNamePage() {
                 ? current.updateAccountAlias
                 : null,
         })
-            // Same confirmation as the inline alias editor (EditableConduitAlias).
+            // Same confirmation as the pairing “Sharing from” row's editor.
             .then(() => playSound("successConfirm", { haptic: false }))
             .catch((error: unknown) => {
                 // The name row rolls back to the stored name; nothing to show here.
