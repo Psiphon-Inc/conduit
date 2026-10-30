@@ -1,4 +1,5 @@
-// Pins which text `measureTextApca` samples: only visibly rendered text.
+// Pins which text `measureTextApca` samples: only painted text, including
+// painted text hidden from assistive technology (aria-hidden).
 // Invisible copies (the nav's opacity-0, aria-hidden label measures) used to
 // be sampled with their default black colour and failed the classic-dark
 // nav APCA gate. Synthetic DOMs in headless Chromium, no app server needed:
@@ -36,7 +37,7 @@ test("visible text is sampled with its own colour", async () => {
     assert(entry.lc >= 75, `Lc ${entry.lc}`);
 });
 
-test("text that is not rendered visibly is skipped", async () => {
+test("text that is not painted is skipped", async () => {
     assert.deepEqual(
         await sampledTexts(`
             <div dir="auto" style="color:#D4D4D4">Visible</div>
@@ -45,11 +46,22 @@ test("text that is not rendered visibly is skipped", async () => {
             <div dir="auto" style="visibility:hidden">Visibility hidden</div>
             <div style="visibility:hidden"><div dir="auto">Ancestor hidden</div></div>
             <div style="display:none"><div dir="auto">Not displayed</div></div>
-            <div dir="auto" aria-hidden="true">Self aria-hidden</div>
-            <div aria-hidden="true"><div dir="auto">Ancestor aria-hidden</div></div>
+            <div style="visibility:collapse"><div dir="auto">Collapsed</div></div>
             <div style="position:absolute;opacity:0" aria-hidden="true"><div dir="auto" data-testid="nav-home-label-measure">Measure copy</div></div>
         `),
         ["Visible"],
+    );
+});
+
+test("painted text hidden from assistive technology is still measured", async () => {
+    // The nav under a modal, non-top modals and the toast glyph are
+    // aria-hidden but seen, so they stay contrast-checked.
+    assert.deepEqual(
+        await sampledTexts(`
+            <div dir="auto" aria-hidden="true" style="color:#D4D4D4">Self aria-hidden</div>
+            <div aria-hidden="true"><div dir="auto" style="color:#D4D4D4">Ancestor aria-hidden</div></div>
+        `),
+        ["Ancestor aria-hidden", "Self aria-hidden"],
     );
 });
 

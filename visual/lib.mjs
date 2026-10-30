@@ -406,9 +406,10 @@ export function describeApcaExceptions(summary) {
 }
 
 /**
- * APCA for every visibly rendered text element under `rootSelector` (text
- * with a fully transparent, `visibility: hidden`, `display: none` or
- * `aria-hidden="true"` self or ancestor is skipped): the computed
+ * APCA for every painted text element under `rootSelector` (text with a
+ * fully transparent, `visibility: hidden/collapse` or `display: none` self or
+ * ancestor is skipped; `aria-hidden` text that is painted is measured): the
+ * computed
  * text colour against the median of its composited background pixels with
  * the text hidden. Returns entries `{text, fontSize, color, background, lc,
  * required, normalRequired, exception, opacity, alpha, disabled}`; callers
@@ -445,10 +446,12 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             const style = getComputedStyle(element);
             const rect = element.getBoundingClientRect();
             let opacity = 1;
-            // Not rendered visibly: self or an ancestor is fully transparent,
-            // hidden, not displayed or aria-hidden (e.g. the nav's invisible
-            // label-measuring copies). Its computed colour is not what anyone
-            // sees, so it is not a contrast sample.
+            // Not painted: self or an ancestor is fully transparent, hidden or
+            // not displayed (e.g. the nav's invisible label-measuring copies).
+            // Its computed colour is not what anyone sees, so it is not a
+            // contrast sample. aria-hidden alone does not skip: visible text
+            // hidden from assistive technology (the nav under a modal,
+            // non-top modals, the toast glyph) is still seen and measured.
             let unrendered = false;
             for (let node = element; node; node = node.parentElement) {
                 const nodeStyle = getComputedStyle(node);
@@ -457,8 +460,7 @@ export async function measureTextApca(page, rootSelector, options = {}) {
                     Number(nodeStyle.opacity) === 0 ||
                     nodeStyle.visibility === "hidden" ||
                     nodeStyle.visibility === "collapse" ||
-                    nodeStyle.display === "none" ||
-                    node.getAttribute("aria-hidden") === "true"
+                    nodeStyle.display === "none"
                 )
                     unrendered = true;
             }
