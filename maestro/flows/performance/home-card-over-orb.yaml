@@ -1,0 +1,99 @@
+# Device proof for the glass-card backdrop blur (, `GlassCardBlur.tsx`):
+# screenshots of the Home feed's top glass card sitting over the centre orb,
+# with the station off and on, plus one at rest. Compare the card's pixels
+# over the orb between builds (this head vs the composed head 496f981):
+# - a soft, recognisable peach/white orb blob under a 40% white veil →
+#   the native blur samples the orb scene (expected after the fix);
+# - a crisp orb edge under the veil → the blur is not running (no target);
+# - a flat, uniform white/grey card with no orb at all → the blur samples
+#   the wrong content (frame-clear drawable / empty target).
+#
+# Mock E2E build is fine (`e2e-mock-smoke`: reduced motion keeps the orbs
+# still, which makes the pixels comparable); the real build works too.
+# Destructive: wipes app state. Not in config.yaml's suite (flows/performance
+# is never listed), so whole-workspace runs skip it.
+#
+# Geometry (Pixel 7, 412 × 915 dp; percent coordinates): the orb stage sits
+# under the 64 dp header (stage height 253 dp at scale 1, centre orb centre
+# ≈ 28% and its disc ≈ 18–38% of the height); the feed's first card (the
+# “Keep your station on 24/7” Cloud card on a fresh install) starts ≈ 39%.
+# A slow 18% swipe lifts the card's top to ≈ 21%, over the centre orb; a
+# further 8% covers the orb's upper half. Swipes run at x = 7%, the left
+# content margin (clear of the edge-back zone and of every card control;
+# see maestro/subflows/swipe-to-end.yaml).
+appId: ca.psiphon.conduit
+tags:
+    - performance
+    - android
+    - destructive
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "orb-primary"
+      timeout: 60000
+- waitForAnimationToEnd:
+      timeout: 5000
+# --- At rest: feed at the top, cards below the orbs ---------------------------
+- takeScreenshot: card-over-orb-rest
+# --- Station off: top card over the centre orb --------------------------------
+- swipe:
+      start: 7%, 60%
+      end: 7%, 42%
+      duration: 2000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: card-over-orb-off
+- swipe:
+      start: 7%, 60%
+      end: 7%, 52%
+      duration: 1500
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: card-over-orb-off-deeper
+# --- Station on (the header switch stays reachable while scrolled) -------------
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 120000
+      optional: true
+      label: "Wait for LIVE (mock: seconds; real: up to 2 min)"
+- runFlow:
+      when:
+          notVisible:
+              id: "conduit-running"
+      commands:
+          - evalScript: ${console.log('PERF home-card-over-orb - station never went LIVE; the on shots show the off scene')}
+# Back to the feed's top, then the same two swipes.
+- repeat:
+      times: 3
+      commands:
+          - swipe:
+                start: 7%, 30%
+                end: 7%, 70%
+                duration: 400
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: card-over-orb-on-rest
+- swipe:
+      start: 7%, 60%
+      end: 7%, 42%
+      duration: 2000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: card-over-orb-on
+- swipe:
+      start: 7%, 60%
+      end: 7%, 52%
+      duration: 1500
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: card-over-orb-on-deeper

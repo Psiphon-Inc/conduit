@@ -94,6 +94,17 @@ the glass-card backdrop blur on and off from the job's logcat:
 - The OFF build is the same commit with `CARD_BACKDROP_BLUR_ENABLED = false`
   in `src/components/ui/GlassCardBlur.tsx`.
 
+## Card blur device proof (pixels)
+
+`maestro/flows/performance/home-card-over-orb.yaml` (mock or real E2E
+build) screenshots the Home feed's top glass card over the centre orb, with
+the station off and on, plus at rest (`card-over-orb-rest`,
+`card-over-orb-off`, `-off-deeper`, `card-over-orb-on-rest`,
+`card-over-orb-on`, `-on-deeper`). What the card area over the orb shows:
+- a soft orb blob under a 40% white veil: the blur works;
+- a crisp orb edge: no blur (target not found);
+- a flat card with no orb: wrong sampled content.
+
 ## Interactive instrumentation
 
 For exploratory development builds, these older commands remain available:
