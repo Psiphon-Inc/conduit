@@ -1487,6 +1487,34 @@ try {
                         `${tag}-${name}: Escape kept the name`,
                     );
 
+                    // A rejected Enter keeps the field focused with the
+                    // reason (no blur-and-submit closing it a moment later).
+                    if (name === "named") {
+                        await row.click();
+                        await input.waitFor();
+                        await page.waitForTimeout(200);
+                        await input.fill("admin");
+                        await page.keyboard.press("Enter");
+                        await page.waitForTimeout(600);
+                        assert.equal(
+                            await input.count(),
+                            1,
+                            `${tag}: rejected Enter keeps the field open`,
+                        );
+                        await page
+                            .getByTestId(`${prefix}-name-error`)
+                            .waitFor();
+                        assert.equal(
+                            await activeTestId(page),
+                            `${prefix}-name-input`,
+                            `${tag}: rejected Enter keeps focus`,
+                        );
+                        await page.keyboard.press("Escape");
+                        await page
+                            .getByTestId(`${prefix}-name`)
+                            .getByText("Example Station", { exact: true })
+                            .waitFor();
+                    }
                     // Enter saves; the row and Copy pick up the new name.
                     if (name === "unnamed") {
                         await row.click();

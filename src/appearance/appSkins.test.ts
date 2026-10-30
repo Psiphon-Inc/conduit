@@ -421,3 +421,20 @@ test.each([
         }
     },
 );
+
+// : the unnamed “Sharing from” chip is the primary button pair; its label
+// (normal text) must reach Lc 75 on the fill in both skins.
+test.each(["current", "classic-dark"] as const)(
+    "%s Sharing from chip label reads on the primary button fill",
+    (id) => {
+        const skin = APP_SKINS[id];
+        expect(
+            Math.abs(
+                apcaLc(
+                    parseColor(skin.home.onActionPrimary).rgb,
+                    parseColor(skin.home.actionPrimary).rgb,
+                ),
+            ),
+        ).toBeGreaterThanOrEqual(75);
+    },
+);
