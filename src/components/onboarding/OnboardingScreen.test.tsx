@@ -95,9 +95,39 @@ async function press(r: ReactTestRenderer, testID: string): Promise<void> {
     await act(async () => node.props.onPress());
 }
 
-test("fresh install: Your privacy → Stay up to date → Not now → Home, without asking the system", async () => {
+/** Pages 1–2 (the 2.5 animated Welcome and explanation) → Your privacy. */
+async function toPrivacy(r: ReactTestRenderer): Promise<void> {
+    await press(r, "onboarding-welcome-next");
+    await press(r, "onboarding-explanation-next");
+}
+
+const dots = (r: ReactTestRenderer) =>
+    r.root.findAll(
+        (node) =>
+            node.props.testID === "onboarding-dots" &&
+            node.props.accessibilityLabel !== undefined,
+    )[0]?.props.accessibilityLabel;
+
+test("fresh install: Welcome → What is Conduit? → Your privacy → Stay up to date → Not now → Home, without asking the system", async () => {
     const r = await mount();
+    expect(title(r)).toBe("Welcome to Conduit!");
+    expect(dots(r)).toBe("Page 1 of 4");
+    expect(
+        r.root.findAll((node) => node.props.testID === "onboarding-scene"),
+    ).not.toHaveLength(0);
+    await press(r, "onboarding-welcome-next");
+    expect(title(r)).toBe("What is Conduit?");
+    expect(dots(r)).toBe("Page 2 of 4");
+    // Nothing is stored before Your privacy.
+    expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
+        null,
+    );
+    await press(r, "onboarding-explanation-next");
     expect(title(r)).toBe("Your privacy");
+    expect(dots(r)).toBe("Page 3 of 4");
+    expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
+        null,
+    );
     expect(
         r.root.findAll(
             (node) => node.props.testID === "onboarding-privacy-policy",
@@ -112,6 +142,7 @@ test("fresh install: Your privacy → Stay up to date → Not now → Home, with
     );
     expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).not.toBeNull();
     expect(title(r)).toBe("Stay up to date");
+    expect(dots(r)).toBe("Page 4 of 4");
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 
     await press(r, "onboarding-notifications-not-now");
@@ -121,6 +152,7 @@ test("fresh install: Your privacy → Stay up to date → Not now → Home, with
 
 test("Turn on notifications asks the system only from the button, then goes Home", async () => {
     const r = await mount();
+    await toPrivacy(r);
     await press(r, "onboarding-privacy-accept");
     await press(r, "onboarding-notifications-enable");
     expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
@@ -130,6 +162,7 @@ test("Turn on notifications asks the system only from the button, then goes Home
 test("when the system can't ask again, the button opens the app's settings", async () => {
     mockPermission = "NOT_GRANTED_CANT_ASK";
     const r = await mount();
+    await toPrivacy(r);
     await press(r, "onboarding-privacy-accept");
     await press(r, "onboarding-notifications-enable");
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
@@ -137,36 +170,49 @@ test("when the system can't ask again, the button opens the app's settings", asy
     expect(mockReplace).toHaveBeenCalledWith("/(app)");
 });
 
-test("permission already granted (or no runtime prompt): Stay up to date is skipped", async () => {
+test("permission already granted (or no runtime prompt): Stay up to date is skipped and the pager shows 3 pages", async () => {
     mockPermission = "GRANTED";
     const r = await mount();
-    // One page only: no page dots.
-    expect(
-        r.root.findAll((node) => node.props.testID === "onboarding-dots"),
-    ).toHaveLength(0);
+    expect(dots(r)).toBe("Page 1 of 3");
+    await toPrivacy(r);
+    expect(dots(r)).toBe("Page 3 of 3");
     await press(r, "onboarding-privacy-accept");
     expect(mockReplace).toHaveBeenCalledWith("/(app)");
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 });
 
-test("Android Back on Stay up to date returns to Your privacy", async () => {
+test("Android Back returns to the previous page, and leaves Welcome to the system", async () => {
     const handlers: (() => boolean | null | undefined)[] = [];
+    const removed = new Set<() => boolean | null | undefined>();
     const spy = jest
         .spyOn(BackHandler, "addEventListener")
         .mockImplementation((_event, handler) => {
-            handlers.push(handler as () => boolean);
-            return { remove: () => undefined };
+            const typed = handler as () => boolean;
+            handlers.push(typed);
+            return { remove: () => removed.add(typed) };
         });
-    try {
-        const r = await mount();
-        await press(r, "onboarding-privacy-accept");
-        expect(title(r)).toBe("Stay up to date");
+    const live = () => handlers.filter((handler) => !removed.has(handler));
+    const back = async () => {
         let consumed: boolean | null | undefined;
         await act(async () => {
-            consumed = handlers[handlers.length - 1]();
+            consumed = live()[live().length - 1]();
         });
-        expect(consumed).toBe(true);
+        return consumed;
+    };
+    try {
+        const r = await mount();
+        // Welcome: no handler of ours (Back leaves the app as before).
+        expect(live()).toHaveLength(0);
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        expect(title(r)).toBe("Stay up to date");
+        expect(await back()).toBe(true);
         expect(title(r)).toBe("Your privacy");
+        expect(await back()).toBe(true);
+        expect(title(r)).toBe("What is Conduit?");
+        expect(await back()).toBe(true);
+        expect(title(r)).toBe("Welcome to Conduit!");
+        expect(live()).toHaveLength(0);
     } finally {
         spy.mockRestore();
     }
@@ -177,6 +223,7 @@ test("storage failure never traps the user on Your privacy", async () => {
         new Error("disk full"),
     );
     const r = await mount();
+    await toPrivacy(r);
     await press(r, "onboarding-privacy-accept");
     expect(title(r)).toBe("Stay up to date");
 });

@@ -41,6 +41,7 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { toErrorString } from "@/src/common/errors";
 import { timedLog } from "@/src/common/utils";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
+import { OnboardingScene } from "@/src/components/canvas/OnboardingScene";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { OnboardingOrb } from "@/src/components/onboarding/OnboardingOrb";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
@@ -53,18 +54,22 @@ import {
 } from "@/src/hooks";
 import { loadAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
 
-type OnboardingPage = "privacy" | "notifications";
+/** Pages in order; Stay up to date is left out when no prompt is needed. */
+const PAGES = ["welcome", "explanation", "privacy", "notifications"] as const;
+type OnboardingPage = (typeof PAGES)[number];
 
 const PAGE_FADE_MS = 200;
 const PAGE_REDUCED_FADE_MS = 150;
 
 /**
- * first launch (Figma S1 `1469:6624`): Your privacy (Accept and
- * continue is required) → Stay up to date (Turn on notifications / Not now;
- * skipped when notifications need no prompt) → Home, where the Home tour
- * starts (`HomeTour`). Full-screen: the bottom nav is hidden on this route
- * (`navigationPolicy.ts`). Persistence and resume rules:
- * `components/onboarding/onboardingState.ts`.
+ * first launch (Figma S1 `1469:6624` layout; decision
+ * 2026-10-29 keeps the 2.5 animated pages): Welcome (the orb breaking its
+ * chains) → explanation (a Psiphon user's connection passing through the
+ * orb) → Your privacy (Accept and continue is required) → Stay up to date
+ * (Turn on notifications / Not now; skipped when notifications need no
+ * prompt) → Home, where the Home tour starts (`HomeTour`). Full-screen:
+ * the bottom nav is hidden on this route (`navigationPolicy.ts`).
+ * Persistence and resume rules: `components/onboarding/onboardingState.ts`.
  */
 export default function OnboardingScreen() {
     const router = useRouter();
@@ -73,11 +78,18 @@ export default function OnboardingScreen() {
     const win = useWindowDimensions();
     const reducedMotion = useReducedMotionPreference();
     const permissions = useNotificationsPermissions();
-    const [page, setPage] = React.useState<OnboardingPage>("privacy");
+    const [page, setPage] = React.useState<OnboardingPage>("welcome");
     const [busy, setBusy] = React.useState(false);
     const notificationsStep = resolveNotificationsStep(permissions.data);
-    const pageCount = notificationsStep === "skip" ? 1 : 2;
+    const pageCount = notificationsStep === "skip" ? 3 : 4;
+    const pageIndex = PAGES.indexOf(page);
     const titleRef = React.useRef<Text>(null);
+    // The 2.5 scene follows the page: 0 Welcome, 1 explanation.
+    const sceneView = useSharedValue(0);
+    React.useEffect(() => {
+        if (page === "welcome") sceneView.value = 0;
+        else if (page === "explanation") sceneView.value = 1;
+    }, [page, sceneView]);
 
     const opacity = useSharedValue(0);
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
@@ -93,19 +105,19 @@ export default function OnboardingScreen() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [page]);
 
-    // Android Back: Stay up to date returns to Your privacy; on Your privacy
-    // the system default applies (leave the app).
+    // Android Back returns to the previous page; on Welcome the system
+    // default applies (leave the app).
     React.useEffect(() => {
-        if (page !== "notifications") return;
+        if (pageIndex <= 0) return;
         const subscription = BackHandler.addEventListener(
             "hardwareBackPress",
             () => {
-                setPage("privacy");
+                setPage(PAGES[pageIndex - 1]);
                 return true;
             },
         );
         return () => subscription.remove();
-    }, [page]);
+    }, [pageIndex]);
 
     function goHome(): void {
         router.replace("/(app)");
@@ -155,10 +167,35 @@ export default function OnboardingScreen() {
     }
 
     const privacy = page === "privacy";
+    const animated = page === "welcome" || page === "explanation";
     const illustrationHeight = Math.round(
         Math.min(268, Math.max(132, win.height * 0.3)),
     );
-    const pageIndex = privacy ? 0 : 1;
+    const illustrationWidth =
+        Math.min(win.width, APP_MAX_CONTENT_WIDTH) - 2 * 16 - 2;
+    const isIOS = Platform.OS === "ios";
+    const copy: Record<OnboardingPage, { title: string; body: string }> = {
+        welcome: {
+            title: t("ONBOARDING_WELCOME_HEADER_I18N.string"),
+            body: isIOS
+                ? t("ONBOARDING_WELCOME_BODY_IOS_I18N.string")
+                : t("ONBOARDING_WELCOME_BODY_I18N.string"),
+        },
+        explanation: {
+            title: t("ONBOARDING_INFO_1_HEADER_I18N.string"),
+            body: isIOS
+                ? t("ONBOARDING_INFO_1_BODY_IOS_I18N.string")
+                : t("ONBOARDING_INFO_1_BODY_I18N.string"),
+        },
+        privacy: {
+            title: t("ONBOARDING_PRIVACY_TITLE_I18N.string"),
+            body: t("ONBOARDING_PRIVACY_BODY_I18N.string"),
+        },
+        notifications: {
+            title: t("ONBOARDING_NOTIFICATIONS_TITLE_I18N.string"),
+            body: t("ONBOARDING_NOTIFICATIONS_BODY_I18N.string"),
+        },
+    };
 
     return (
         <View style={styles.fill}>
@@ -172,11 +209,7 @@ export default function OnboardingScreen() {
             />
             <SafeAreaView>
                 <Animated.View
-                    testID={
-                        privacy
-                            ? "onboarding-privacy"
-                            : "onboarding-notifications"
-                    }
+                    testID={`onboarding-${page}`}
                     style={[styles.column, fadeStyle]}
                 >
                     <ScrollView
@@ -200,11 +233,25 @@ export default function OnboardingScreen() {
                                 overflow: "hidden",
                             }}
                         >
-                            <OnboardingOrb
-                                size={Math.round(
-                                    Math.min(150, illustrationHeight * 0.56),
-                                )}
-                            />
+                            {animated ? (
+                                // Stays mounted across Welcome ↔ explanation,
+                                // so the chains break (or mend) in place.
+                                <OnboardingScene
+                                    currentView={sceneView}
+                                    sceneWidth={illustrationWidth}
+                                    sceneHeight={illustrationHeight - 2}
+                                    reducedMotion={reducedMotion}
+                                />
+                            ) : (
+                                <OnboardingOrb
+                                    size={Math.round(
+                                        Math.min(
+                                            150,
+                                            illustrationHeight * 0.56,
+                                        ),
+                                    )}
+                                />
+                            )}
                         </View>
                         <Text
                             ref={titleRef}
@@ -212,11 +259,7 @@ export default function OnboardingScreen() {
                             accessibilityRole="header"
                             style={[styles.title, { color: skin.home.text }]}
                         >
-                            {privacy
-                                ? t("ONBOARDING_PRIVACY_TITLE_I18N.string")
-                                : t(
-                                      "ONBOARDING_NOTIFICATIONS_TITLE_I18N.string",
-                                  )}
+                            {copy[page].title}
                         </Text>
                         <View
                             style={{
@@ -232,11 +275,7 @@ export default function OnboardingScreen() {
                                 testID="onboarding-body"
                                 style={[styles.body, { color: skin.home.text }]}
                             >
-                                {privacy
-                                    ? t("ONBOARDING_PRIVACY_BODY_I18N.string")
-                                    : t(
-                                          "ONBOARDING_NOTIFICATIONS_BODY_I18N.string",
-                                      )}
+                                {copy[page].body}
                             </Text>
                         </View>
                     </ScrollView>
@@ -254,7 +293,7 @@ export default function OnboardingScreen() {
                                 )}
                                 style={styles.dots}
                             >
-                                {[0, 1].map((index) => (
+                                {PAGES.slice(0, pageCount).map((_, index) => (
                                     <View
                                         key={index}
                                         style={[
@@ -271,7 +310,32 @@ export default function OnboardingScreen() {
                                 ))}
                             </View>
                         ) : null}
-                        {privacy ? (
+                        {animated ? (
+                            <>
+                                <Button
+                                    testID={`onboarding-${page}-next`}
+                                    label={
+                                        page === "welcome"
+                                            ? t(
+                                                  "ONBOARDING_WELCOME_BUTTON_I18N.string",
+                                              )
+                                            : t(
+                                                  "ONBOARDING_INFO_1_BUTTON_I18N.string",
+                                              )
+                                    }
+                                    onPress={() =>
+                                        setPage(
+                                            page === "welcome"
+                                                ? "explanation"
+                                                : "privacy",
+                                        )
+                                    }
+                                />
+                                {/* Keeps the pager and Next where pages 3–4
+                                    put them (their second, text action). */}
+                                <View style={styles.actionSpacer} />
+                            </>
+                        ) : privacy ? (
                             <>
                                 <Button
                                     testID="onboarding-privacy-accept"
@@ -368,5 +432,8 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
+    },
+    actionSpacer: {
+        minHeight: 48,
     },
 });
