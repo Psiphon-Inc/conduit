@@ -1142,6 +1142,12 @@
     "PAIRING_SHARING_FROM_I18N": {
         "string": "‮Sɥɐɹıuƃ‬ ‮ɟɹoɯ‬"
     },
+    "PAIRING_NAME_YOUR_STATION_I18N": {
+        "string": "‮Nɐɯǝ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬"
+    },
+    "PAIRING_SHARING_FROM_HINT_I18N": {
+        "string": "‮Ǝpıʇs‬ ‮ʇɥǝ‬ ‮uɐɯǝ‬ ‮dǝodʅǝ‬ ‮ʎon‬ ‮dɐıɹ‬ ‮ʍıʇɥ‬ ‮sǝǝ‬"
+    },
     "PAIRING_COPY_I18N": {
         "string": "‮Ↄodʎ‬"
     },

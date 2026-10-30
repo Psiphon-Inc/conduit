@@ -40,6 +40,8 @@ export default function PersonalPairingRoute() {
                 <ScrollView
                     ref={scrollRef}
                     {...scroll}
+                    // The “Sharing from” name field's clear × keeps the keyboard.
+                    keyboardShouldPersistTaps="handled"
                     contentContainerStyle={{
                         ...padding,
                         flexGrow: 1,

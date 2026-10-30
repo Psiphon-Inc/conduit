@@ -36,14 +36,18 @@ import {
 } from "@/src/constants";
 import { useConduitName } from "@/src/hooks";
 import i18nService from "@/src/i18n/i18n";
+import translation from "@/src/i18n/locales/en/translation.json";
 
 jest.mock("expo-clipboard", () => ({
     setStringAsync: jest.fn(async () => true),
 }));
 jest.mock("@/src/sound", () => ({ playSound: jest.fn() }));
+let mockAliasOwner: {
+    authenticated: boolean;
+    updateAccountAlias: ((alias: string) => Promise<{ alias: string }>) | null;
+} = { authenticated: false, updateAccountAlias: null };
 jest.mock("@/src/hosted/experience/hooks", () => ({
-    useHostedExperienceState: () => ({ authPhase: "signed-out" }),
-    useHostedExperienceActions: () => ({ updateAccountAlias: jest.fn() }),
+    useHostedAliasOwner: () => mockAliasOwner,
 }));
 
 const ID = "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g";
@@ -58,6 +62,7 @@ beforeEach(() => {
 afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+    mockAliasOwner = { authenticated: false, updateAccountAlias: null };
 });
 
 function Opener() {
@@ -93,17 +98,46 @@ async function settle(ms = 1000) {
         });
 }
 
+const nodes = (renderer: ReactTestRenderer, testID: string) =>
+    renderer.root.findAll(
+        (node) => node.props.testID === testID && typeof node.type !== "string",
+    );
+const input = (renderer: ReactTestRenderer) =>
+    renderer.root.findAll(
+        (node) =>
+            node.props.testID === "pairing-modal-name-input" &&
+            typeof node.props.onChangeText === "function",
+    )[0];
+
+async function mountModal(client: QueryClient) {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(
+            <QueryClientProvider client={client}>
+                <ToastProvider>
+                    <ModalProvider>
+                        <Opener />
+                        <ModalHost />
+                    </ModalProvider>
+                </ToastProvider>
+            </QueryClientProvider>,
+        );
+    });
+    if (!renderer) throw new Error("did not mount");
+    await act(async () => control(renderer!, "open-pairing").props.onPress());
+    await settle();
+    return renderer;
+}
+
 /**
- * Regression (batch, device walkthrough at 62ebd7b): naming the station
- * from the Home Personal Pairing modal replayed the modal's open morph and
- * showed the old (empty) name once, so the name had to be entered twice.
- * Causes: ModalHost rendered only the top ModalStore entry, so pushing the
- * name editor unmounted the pairing modal and popping remounted it (morph
- * replay); the remount's `conduitName` observer refetched SecureStore (stale
- * by default) and its read, started before the write landed, overwrote the
- * optimistic name with the old value.
+ * “Sharing from” row: without a name the row
+ * keeps its shape and its value is the call to action; tapping it edits the
+ * name in place (no second modal), Done saves through the shared writer.
+ * Keeps the batch regression (62ebd7b): the first commit sticks, the
+ * pairing modal is never remounted (no replayed morph) and a stale
+ * SecureStore read never shows the old (empty) name again.
  */
-test("naming the station from the Home pairing modal sticks on the first commit, without replaying the modal", async () => {
+test("unnamed: “Name your station” edits the name in place in the pairing modal and the first Done sticks", async () => {
     // Device SecureStore is asynchronous native I/O: a read started before a
     // write returns the old value.
     const store = jest.requireMock("expo-secure-store") as {
@@ -140,50 +174,153 @@ test("naming the station from the Home pairing modal sticks on the first commit,
         )
             names.push(event.query.state.data);
     });
-    let renderer: ReactTestRenderer | undefined;
-    await act(async () => {
-        renderer = create(
-            <QueryClientProvider client={client}>
-                <ToastProvider>
-                    <ModalProvider>
-                        <Opener />
-                        <ModalHost />
-                    </ModalProvider>
-                </ToastProvider>
-            </QueryClientProvider>,
-        );
-    });
-    if (!renderer) throw new Error("did not mount");
-    const r = renderer;
+    const r = await mountModal(client);
     const panels = () => r.root.findAllByType(MorphModalPanel);
     try {
-        await act(async () => control(r, "open-pairing").props.onPress());
-        await settle();
         expect(panels()).toHaveLength(1);
         const pairingPanel = panels()[0];
-        await act(async () => control(r, "alias-trigger").props.onPress());
-        await settle(300);
-        // The pairing modal stays mounted under the name editor.
-        expect(panels()).toEqual([pairingPanel]);
-        await act(async () =>
-            r.root
-                .findAll((node) => node.props.testID === "alias-input")[0]
-                .props.onChangeText("Roof top"),
+        // Same row shape, the value is the call to action.
+        const row = control(r, "pairing-modal-sharing-from");
+        expect(row.props.accessibilityRole).toBe("button");
+        expect(row.props.accessibilityLabel).toBe(
+            "Sharing from, Name your station",
         );
+        expect(nodes(r, "pairing-modal-name-needed").length).toBeGreaterThan(0);
+        expect(nodes(r, "pairing-modal-name")).toHaveLength(0);
+        expect(texts(r)).toContain("Name your station");
+        expect(control(r, "pairing-modal-copy").props.disabled).toBe(true);
+
+        await act(async () => row.props.onPress());
+        await settle(300);
+        // In place: the row is now the field, still in the same modal.
+        expect(panels()).toEqual([pairingPanel]);
+        expect(nodes(r, "pairing-modal-sharing-from")).toHaveLength(0);
+        expect(input(r).props.placeholder).toBe("Input your Conduit name");
+        expect(input(r).props.accessibilityLabel).toBe("Station name");
+        expect(texts(r)).toContain(
+            "Anyone you share personal pairing with will see this text",
+        );
+        await act(async () => input(r).props.onChangeText("Roof top"));
         names.length = 0;
-        await act(async () => control(r, "alias-commit").props.onPress());
-        // Same panel instance: no remount, so no replayed open morph.
+        await act(async () => input(r).props.onSubmitEditing());
         expect(panels()).toEqual([pairingPanel]);
         await settle();
         expect(panels()).toEqual([pairingPanel]);
-        // The new name shows at once and never reverts to the old one.
+        // Back to the row, named at once, never reverting to the old name.
         expect(names).not.toContain("");
         expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Roof top");
+        expect(nodes(r, "pairing-modal-name-input")).toHaveLength(0);
+        expect(nodes(r, "pairing-modal-name-needed")).toHaveLength(0);
         expect(texts(r)).toContain("Roof top");
         expect(
-            r.root.findAll((n) => n.props.testID === "alias-trigger"),
-        ).toHaveLength(0);
+            control(r, "pairing-modal-sharing-from").props.accessibilityLabel,
+        ).toBe("Sharing from, Roof top");
         expect(values[SECURESTORE_CONDUIT_NAME_KEY]).toBe("Roof top");
+        expect(control(r, "pairing-modal-copy").props.disabled).toBe(false);
+    } finally {
+        await act(async () => r.unmount());
+        client.clear();
+    }
+});
+
+test("named: the row edits the same way; a rejected name stays open on Done with the reason, a blur keeps the stored name", async () => {
+    const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData([QUERYKEY_CONDUIT_NAME], "Dave's Conduit");
+    const r = await mountModal(client);
+    try {
+        expect(texts(r)).toContain("Dave's Conduit");
+        await act(async () =>
+            control(r, "pairing-modal-sharing-from").props.onPress(),
+        );
+        await settle(200);
+        expect(input(r).props.value).toBe("Dave's Conduit");
+        await act(async () => input(r).props.onChangeText("admin"));
+        await act(async () => input(r).props.onSubmitEditing());
+        expect(nodes(r, "pairing-modal-name-input")).toHaveLength(1);
+        expect(nodes(r, "pairing-modal-name-error").length).toBeGreaterThan(0);
+        // Blur ends the edit without writing the rejected name.
+        await act(async () => input(r).props.onBlur());
+        await settle(300);
+        expect(nodes(r, "pairing-modal-name-input")).toHaveLength(0);
+        expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe(
+            "Dave's Conduit",
+        );
+    } finally {
+        await act(async () => r.unmount());
+        client.clear();
+    }
+});
+
+test("the clear × keeps the field open (no blur commit); a plain blur saves; closing the modal while editing saves", async () => {
+    const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData([QUERYKEY_CONDUIT_NAME], "Dave's Conduit");
+    const r = await mountModal(client);
+    try {
+        await act(async () =>
+            control(r, "pairing-modal-sharing-from").props.onPress(),
+        );
+        await settle(200);
+        // Pressing × may blur the input first (web): the edit stays open.
+        await act(async () =>
+            control(r, "pairing-modal-name-clear").props.onPressIn(),
+        );
+        await act(async () => input(r).props.onBlur());
+        await act(async () =>
+            control(r, "pairing-modal-name-clear").props.onPress(),
+        );
+        await settle(300);
+        expect(input(r).props.value).toBe("");
+        await act(async () => input(r).props.onFocus());
+        await act(async () => input(r).props.onChangeText("Balcony"));
+        await act(async () => input(r).props.onBlur());
+        await settle(300);
+        expect(nodes(r, "pairing-modal-name-input")).toHaveLength(0);
+        expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Balcony");
+
+        await act(async () =>
+            control(r, "pairing-modal-sharing-from").props.onPress(),
+        );
+        await settle(200);
+        await act(async () => input(r).props.onChangeText("Garden shed"));
+    } finally {
+        // Unmounting mid-edit (modal closed) saves what was typed.
+        await act(async () => r.unmount());
+        // Let the serialized alias write land before the fake clock is reset.
+        await settle(300);
+    }
+    expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Garden shed");
+    client.clear();
+});
+
+test("signed in, an empty name is required: Done keeps the field open with the reason", async () => {
+    const updateAccountAlias = jest.fn(async (alias: string) => ({ alias }));
+    mockAliasOwner = { authenticated: true, updateAccountAlias };
+    const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData([QUERYKEY_CONDUIT_NAME], "Dave's Conduit");
+    const r = await mountModal(client);
+    try {
+        await act(async () =>
+            control(r, "pairing-modal-sharing-from").props.onPress(),
+        );
+        await settle(200);
+        await act(async () => input(r).props.onChangeText(""));
+        await act(async () => input(r).props.onSubmitEditing());
+        expect(nodes(r, "pairing-modal-name-input")).toHaveLength(1);
+        expect(texts(r)).toContain(
+            translation.STATION_NAME_REQUIRED_SIGNED_IN_I18N.string,
+        );
+        await act(async () => input(r).props.onChangeText("Rooftop"));
+        await act(async () => input(r).props.onSubmitEditing());
+        await settle(200);
+        // Signed in, the hosted account owns the name.
+        expect(updateAccountAlias).toHaveBeenCalledWith("Rooftop");
+        expect(nodes(r, "pairing-modal-name-input")).toHaveLength(0);
     } finally {
         await act(async () => r.unmount());
         client.clear();

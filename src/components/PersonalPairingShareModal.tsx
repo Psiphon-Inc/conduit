@@ -21,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
 import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
 import {
@@ -30,6 +29,7 @@ import {
 } from "@/src/components/home/MorphModalPanel";
 import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
 import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
+import { SharingFromRow } from "@/src/components/pairing/SharingFromRow";
 import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
@@ -164,52 +164,12 @@ export function PersonalPairingShareModal({
                         {t("PERSONAL_PAIRING_DESCRIPTION_I18N.string")}
                     </Text>
                     <View style={{ gap: 12 }}>
-                        <View
-                            style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: 12,
-                            }}
-                        >
-                            <Text style={textStyle}>
-                                {t("PAIRING_SHARING_FROM_I18N.string")}
-                            </Text>
-                            {pairing.hasValidName ? (
-                                <Text
-                                    testID="pairing-modal-name"
-                                    numberOfLines={1}
-                                    style={[
-                                        textStyle,
-                                        {
-                                            fontFamily: "JuraBold",
-                                            flexShrink: 1,
-                                        },
-                                    ]}
-                                >
-                                    {pairing.name}
-                                </Text>
-                            ) : null}
-                        </View>
-                        {!pairing.hasValidName ? (
-                            <View style={{ gap: 4 }}>
-                                <EditableConduitAlias
-                                    fallbackName={t(
-                                        "DEFAULT_CONDUIT_NAME_I18N.string",
-                                    )}
-                                    fontSize={16}
-                                />
-                                <Text
-                                    accessibilityRole="alert"
-                                    style={[
-                                        textStyle,
-                                        { color: skin.home.errorText },
-                                    ]}
-                                >
-                                    {t("STATION_NAME_REQUIRED_I18N.string")}
-                                </Text>
-                            </View>
-                        ) : null}
+                        <SharingFromRow
+                            variant="modal"
+                            testIDPrefix="pairing-modal"
+                            name={pairing.name}
+                            hasValidName={pairing.hasValidName}
+                        />
                         <View
                             style={{
                                 flexDirection: "row",

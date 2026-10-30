@@ -463,3 +463,53 @@ test.each([
         }
     },
 );
+
+test("the page's “Sharing from” row matches the modal: named shows the name, unnamed asks to name it in place", async () => {
+    const h = await mount({
+        personalCompartmentId: OLD,
+        canReset: true,
+        reset: async () => {},
+    });
+    try {
+        const row = () => pressable(h.renderer, "pairing-page-sharing-from");
+        expect(row().props.accessibilityLabel).toBe(
+            "Sharing from, Dave's Conduit",
+        );
+        expect(exists(h.renderer, "pairing-page-name")).toBe(true);
+        expect(exists(h.renderer, "pairing-page-name-needed")).toBe(false);
+
+        await act(async () => {
+            h.client.setQueryData([QUERYKEY_CONDUIT_NAME], "");
+        });
+        await advance(50);
+        // Same row (same test ID and target), the value is the call to action.
+        expect(row().props.accessibilityLabel).toBe(
+            "Sharing from, Name your station",
+        );
+        expect(exists(h.renderer, "pairing-page-name")).toBe(false);
+        expect(exists(h.renderer, "pairing-page-name-needed")).toBe(true);
+        expect(pressable(h.renderer, "pairing-page-share").props.disabled).toBe(
+            true,
+        );
+
+        await act(async () => row().props.onPress());
+        await advance(200);
+        const field = () =>
+            h.renderer.root.findAll(
+                (node) =>
+                    node.props.testID === "pairing-page-name-input" &&
+                    typeof node.props.onChangeText === "function",
+            )[0];
+        expect(field()).toBeDefined();
+        await act(async () => field().props.onChangeText("Kitchen"));
+        await act(async () => field().props.onSubmitEditing());
+        await advance(200);
+        expect(h.client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Kitchen");
+        expect(row().props.accessibilityLabel).toBe("Sharing from, Kitchen");
+        expect(pressable(h.renderer, "pairing-page-share").props.disabled).toBe(
+            false,
+        );
+    } finally {
+        await h.dispose();
+    }
+});

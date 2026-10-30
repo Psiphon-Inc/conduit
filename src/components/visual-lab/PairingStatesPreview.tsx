@@ -85,6 +85,8 @@ interface PairingLabParams {
     /** `modal` opens the Home Personal Pairing modal over the page. */
     readonly surface: "page" | "modal";
     readonly scope: "device" | "device-and-account" | "account";
+    /** `pairingName=unnamed` starts with no station name (“Name your station”). */
+    readonly named: boolean;
     /** `pairingChoice=1` opens the device/account Choice over the page. */
     readonly choice: {
         readonly open: boolean;
@@ -122,6 +124,7 @@ function readParams(): PairingLabParams {
         ),
         wrapper: search.get("pairingWrapper") === "1",
         surface: pick("pairingSurface", ["page", "modal"] as const, "page"),
+        named: search.get("pairingName") !== "unnamed",
         choice: {
             open: search.get("pairingChoice") === "1",
             use: pick(
@@ -151,7 +154,10 @@ function PairingStatesPreview() {
         const queryClient = new QueryClient({
             defaultOptions: { queries: { retry: false, staleTime: Infinity } },
         });
-        queryClient.setQueryData([QUERYKEY_CONDUIT_NAME], "Example Station");
+        queryClient.setQueryData(
+            [QUERYKEY_CONDUIT_NAME],
+            params.named ? "Example Station" : "",
+        );
         queryClient.setQueryData(
             [QUERYKEY_INPROXY_STATUS],
             params.running ? "RUNNING" : "STOPPED",
@@ -207,6 +213,7 @@ function PairingLabContent({ params }: { readonly params: PairingLabParams }) {
         <View style={{ flex: 1 }}>
             <ScreenGradient />
             <ScrollView
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{
                     width: "100%",
                     maxWidth: APP_MAX_CONTENT_WIDTH,

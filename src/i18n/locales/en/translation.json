@@ -1469,6 +1469,14 @@
         "string": "Sharing from",
         "developer_comment": "Personal Pairing modal row label before the station name the link points to."
     },
+    "PAIRING_NAME_YOUR_STATION_I18N": {
+        "string": "Name your station",
+        "developer_comment": "Call to action in the Personal Pairing “Sharing from” row while the station has no valid name; tapping it edits the name in place."
+    },
+    "PAIRING_SHARING_FROM_HINT_I18N": {
+        "string": "Edits the name people you pair with see",
+        "developer_comment": "Screen reader hint for the Personal Pairing “Sharing from” row."
+    },
     "PAIRING_COPY_I18N": {
         "string": "Copy",
         "developer_comment": "Personal Pairing modal button that copies the pairing link."

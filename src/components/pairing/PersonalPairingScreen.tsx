@@ -21,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
 import { AccountGroup } from "@/src/components/account/AccountRows";
 import { AccountIcon } from "@/src/components/account/accountIcons";
 import {
@@ -32,6 +31,7 @@ import {
 import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
 import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
 import { usePairingResetConfirmation } from "@/src/components/pairing/PairingResetConfirm";
+import { SharingFromRow } from "@/src/components/pairing/SharingFromRow";
 import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { Button } from "@/src/components/ui/Button";
 import { useToast } from "@/src/components/ui/Toast";
@@ -200,48 +200,12 @@ export function PersonalPairingScreen({
                     heading={t("PAIRING_DETAILS_I18N.string")}
                     testID="pairing-page-details"
                 >
-                    <View
-                        style={{
-                            minHeight: 56,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 11,
-                        }}
-                    >
-                        <Text style={[rowLabel, { flex: 1 }]}>
-                            {t("PAIRING_SHARING_FROM_I18N.string")}
-                        </Text>
-                        {pairing.hasValidName ? (
-                            <Text
-                                testID="pairing-page-name"
-                                numberOfLines={1}
-                                style={[bodyText, { flexShrink: 1 }]}
-                            >
-                                {pairing.name}
-                            </Text>
-                        ) : null}
-                    </View>
-                    {!pairing.hasValidName ? (
-                        // Same inline fallback as the pairing modal: renaming
-                        // otherwise stays in Settings (owns the name page).
-                        <View style={{ gap: 4, paddingBottom: 12 }}>
-                            <EditableConduitAlias
-                                fallbackName={t(
-                                    "DEFAULT_CONDUIT_NAME_I18N.string",
-                                )}
-                                fontSize={16}
-                            />
-                            <Text
-                                accessibilityRole="alert"
-                                style={[
-                                    bodyText,
-                                    { color: skin.home.errorText },
-                                ]}
-                            >
-                                {t("STATION_NAME_REQUIRED_I18N.string")}
-                            </Text>
-                        </View>
-                    ) : null}
+                    <SharingFromRow
+                        variant="page"
+                        testIDPrefix="pairing-page"
+                        name={pairing.name}
+                        hasValidName={pairing.hasValidName}
+                    />
                     <View
                         style={{
                             height: 1,

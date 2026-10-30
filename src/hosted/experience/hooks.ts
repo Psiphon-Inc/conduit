@@ -22,6 +22,7 @@ import { OAuthProvider } from "@/src/hosted/contracts";
 import {
     HostedExperienceActions,
     useHostedExperienceContext,
+    useOptionalHostedExperienceContext,
 } from "@/src/hosted/experience/context";
 import { HostedExperienceState } from "@/src/hosted/experience/types";
 import type { PersonalPairingIdentityChoiceController } from "@/src/pairing/identitySync";
@@ -98,4 +99,25 @@ export function useHostedExperienceLastAuthProvider(): OAuthProvider | null {
 /** device/account pairing Choice controller (stable; inert off Android). */
 export function useHostedPersonalPairingIdentityChoice(): PersonalPairingIdentityChoiceController {
     return useHostedExperienceContext().personalPairingIdentityChoice;
+}
+
+/**
+ * Who owns the station name for an alias write: the signed-in hosted account
+ * (`updateAccountAlias`) or, signed out or outside the hosted provider (the
+ * visual lab), the device (null).
+ */
+export function useHostedAliasOwner(): {
+    readonly authenticated: boolean;
+    readonly updateAccountAlias:
+        | ((alias: string) => Promise<{ alias: string }>)
+        | null;
+} {
+    const hosted = useOptionalHostedExperienceContext();
+    const authenticated = hosted?.state.authPhase === "authenticated";
+    return {
+        authenticated,
+        updateAccountAlias: authenticated
+            ? (hosted?.updateAccountAlias ?? null)
+            : null,
+    };
 }

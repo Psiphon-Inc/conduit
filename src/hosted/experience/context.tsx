@@ -155,6 +155,11 @@ interface HostedExperienceProviderInnerProps
 const HostedExperienceContext =
     React.createContext<HostedExperienceContextValue | null>(null);
 
+/** The hosted experience, or null outside its provider (e.g. the visual lab). */
+export function useOptionalHostedExperienceContext(): HostedExperienceContextValue | null {
+    return React.useContext(HostedExperienceContext);
+}
+
 export function useHostedExperienceContext(): HostedExperienceContextValue {
     const value = React.useContext(HostedExperienceContext);
     if (!value) {

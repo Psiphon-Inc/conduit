@@ -308,6 +308,9 @@ export function MorphModalPanel({
                     <ScrollView
                         testID={testID ? `${testID}-content` : undefined}
                         bounces={false}
+                        // Taps on controls (e.g. a text field's clear ×)
+                        // keep the keyboard; empty space still dismisses it.
+                        keyboardShouldPersistTaps="handled"
                         style={{ flexGrow: 0, flexShrink: 1 }}
                         contentContainerStyle={{
                             padding: 24,
