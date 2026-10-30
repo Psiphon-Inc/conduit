@@ -25,6 +25,11 @@
 # Swipes run in the 7% left-margin lane (clear of edge-back and of every
 # card control and slider; swipe-to-end.yaml).
 #
+# nav: `nav-over-content` shows the floating nav's Figma glass (40% white,
+# CSS 10px blur) over the Station settings sliders scrolling beneath it;
+# `nav-under-modal` shows the nav still rendered, dimmed by the Personal
+# Pairing modal's scrim (inert), instead of disappearing.
+#
 # Geometry assertion: Maestro's relational selectors compare top edges only
 # (`below`: element top > anchor top). After each scroll the flow asserts
 # the card's top is still below the centre orb's top (`orb-primary` is the
@@ -112,3 +117,31 @@ tags:
       below:
           id: "orb-primary"
 - takeScreenshot: card-over-orb-on-deeper
+# --- Nav glass over scrolled content ------------------------------------------
+- swipe:
+      start: 7%, 60%
+      end: 7%, 48%
+      duration: 1500
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "nav-home"
+- takeScreenshot: nav-over-content
+# --- Nav under a modal: stays, dimmed by the scrim, inert ---------------------
+- tapOn:
+      id: "home-pairing-button"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-modal"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: nav-under-modal
+- tapOn:
+      id: "pairing-modal-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-modal"
+      timeout: 10000
+- assertVisible:
+      id: "nav-home"
