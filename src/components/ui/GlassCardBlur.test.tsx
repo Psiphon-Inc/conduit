@@ -172,3 +172,21 @@ test("Android before 12 keeps the plain fill and mounts no target", async () => 
         await act(async () => renderer.unmount());
     });
 });
+
+test("web: light cards use CSS backdrop-filter blur(14px) on the 40% fill", async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
+    try {
+        const renderer = await render("current", true);
+        const style = renderer.root.findByProps({ testID: "card" }).props.style;
+        expect(style.backgroundColor).toBe(APP_SKINS.current.home.cardSurface);
+        expect(style.backdropFilter).toBe("blur(14px)");
+        expect(style.WebkitBackdropFilter).toBe("blur(14px)");
+        await act(async () => renderer.unmount());
+    } finally {
+        Object.defineProperty(Platform, "OS", {
+            value: os,
+            configurable: true,
+        });
+    }
+});
