@@ -59,6 +59,7 @@ export function StationNameField({
     onBlur,
     onSubmitEditing,
     onClearPressIn,
+    keepFocusOnSubmit = false,
 }: {
     readonly inputRef: React.RefObject<TextInput | null>;
     readonly value: string;
@@ -75,6 +76,14 @@ export function StationNameField({
     readonly onSubmitEditing?: TextInputProps["onSubmitEditing"];
     /** Fires before the clear × takes the press (it may blur the input). */
     readonly onClearPressIn?: () => void;
+    /**
+     * Done/Enter submits without blurring (native `submitBehavior="submit"`,
+     * web `blurOnSubmit={false}`), so a rejected submit keeps the field and
+     * keyboard up; the caller dismisses the keyboard when the submit
+     * succeeds. Default: RN's single-line blur-and-submit (the Station name
+     * page saves on leave, not on Done).
+     */
+    readonly keepFocusOnSubmit?: boolean;
 }) {
     const { skin } = useAppAppearance();
     const [focused, setFocused] = React.useState(false);
@@ -135,6 +144,11 @@ export function StationNameField({
                             onBlur?.();
                         }}
                         onSubmitEditing={onSubmitEditing}
+                        {...(keepFocusOnSubmit
+                            ? Platform.OS === "web"
+                                ? { blurOnSubmit: false }
+                                : { submitBehavior: "submit" as const }
+                            : null)}
                         placeholder={placeholder}
                         // Distinct from typed text (Classic Light's mutedText
                         // equals the text colour).

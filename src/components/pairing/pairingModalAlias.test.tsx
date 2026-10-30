@@ -18,7 +18,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as SecureStore from "expo-secure-store";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { APP_SKINS } from "@/src/appearance/appSkins";
@@ -30,6 +30,10 @@ import {
 } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
 import { MorphModalPanel } from "@/src/components/home/MorphModalPanel";
+import {
+    BLUR_COMMIT_DELAY_MS,
+    REJECTED_SUBMIT_GRACE_MS,
+} from "@/src/components/pairing/SharingFromRow";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     QUERYKEY_CONDUIT_NAME,
@@ -240,7 +244,8 @@ test("unnamed: “Name your station” edits the name in place in the pairing mo
     }
 });
 
-test("named: the row edits the same way; a rejected name stays open on Done with the reason, a blur keeps the stored name", async () => {
+test("named: a rejected Done keeps the field, keyboard and reason up, even if the platform blurs right after; a later leave keeps the stored name", async () => {
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
     const client = new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     });
@@ -253,19 +258,64 @@ test("named: the row edits the same way; a rejected name stays open on Done with
         );
         await settle(200);
         expect(input(r).props.value).toBe("Dave's Conduit");
+        // Done submits without blurring (native), so a rejection stays up.
+        expect(input(r).props.submitBehavior).toBe("submit");
         await act(async () => input(r).props.onChangeText("admin"));
         await act(async () => input(r).props.onSubmitEditing());
+        // A platform blur straight after that Done (RN's default
+        // blur-and-submit, or the keyboard hiding) must not close it.
+        await act(async () => input(r).props.onBlur());
+        await settle(BLUR_COMMIT_DELAY_MS + 200);
         expect(nodes(r, "pairing-modal-name-input")).toHaveLength(1);
         expect(nodes(r, "pairing-modal-name-error").length).toBeGreaterThan(0);
-        // Blur ends the edit without writing the rejected name.
+        expect(dismiss).not.toHaveBeenCalled();
+        // Later, leaving (blur) ends the edit without writing the rejected
+        // name.
+        await settle(REJECTED_SUBMIT_GRACE_MS);
+        await act(async () => input(r).props.onFocus());
         await act(async () => input(r).props.onBlur());
-        await settle(300);
+        await settle(BLUR_COMMIT_DELAY_MS + 200);
         expect(nodes(r, "pairing-modal-name-input")).toHaveLength(0);
         expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe(
             "Dave's Conduit",
         );
     } finally {
         await act(async () => r.unmount());
+        client.clear();
+    }
+});
+
+test("an accepted Done saves once, closes the field and dismisses the keyboard", async () => {
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    const store = jest.requireMock("expo-secure-store") as {
+        setItemAsync: jest.Mock;
+    };
+    const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData([QUERYKEY_CONDUIT_NAME], "Dave's Conduit");
+    const r = await mountModal(client);
+    try {
+        await act(async () =>
+            control(r, "pairing-modal-sharing-from").props.onPress(),
+        );
+        await settle(200);
+        await act(async () => input(r).props.onChangeText("Rooftop"));
+        store.setItemAsync.mockClear();
+        await act(async () => input(r).props.onSubmitEditing());
+        // Any blur the dismissal causes is not a second save.
+        await settle(BLUR_COMMIT_DELAY_MS + 300);
+        expect(dismiss).toHaveBeenCalledTimes(1);
+        expect(nodes(r, "pairing-modal-name-input")).toHaveLength(0);
+        expect(client.getQueryData([QUERYKEY_CONDUIT_NAME])).toBe("Rooftop");
+        expect(
+            store.setItemAsync.mock.calls.filter(
+                ([key]) => key === SECURESTORE_CONDUIT_NAME_KEY,
+            ),
+        ).toEqual([[SECURESTORE_CONDUIT_NAME_KEY, "Rooftop"]]);
+    } finally {
+        await act(async () => r.unmount());
+        await settle(300);
         client.clear();
     }
 });

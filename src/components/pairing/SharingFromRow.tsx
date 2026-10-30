@@ -45,7 +45,14 @@ import { useHostedAliasOwner } from "@/src/hosted/experience/hooks";
 import { playSound } from "@/src/sound";
 
 /** A blur this long without refocus (e.g. the clear ×) ends the edit. */
-const BLUR_COMMIT_DELAY_MS = 120;
+export const BLUR_COMMIT_DELAY_MS = 120;
+
+/**
+ * A blur or keyboard hide this soon after a rejected Done is the platform
+ * reacting to that Done, not the user leaving: the field stays open with the
+ * reason. Later ones follow the leave semantics (keep the stored name).
+ */
+export const REJECTED_SUBMIT_GRACE_MS = 500;
 
 export type SharingFromRowVariant = "modal" | "page";
 
@@ -96,6 +103,7 @@ export function SharingFromRow({
     const restoreRowFocus = React.useRef(false);
     const blurTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const clearPressing = React.useRef(false);
+    const rejectedAt = React.useRef(Number.NEGATIVE_INFINITY);
 
     const latest = React.useRef({
         draft,
@@ -137,10 +145,19 @@ export function SharingFromRow({
                 authenticated: current.authenticated,
             });
             if (edit.kind === "rejected" && how === "submit") {
+                rejectedAt.current = Date.now();
                 setError(rejection(edit.reason));
                 return;
             }
+            if (
+                how === "leave" &&
+                Date.now() - rejectedAt.current < REJECTED_SUBMIT_GRACE_MS
+            )
+                return;
             finish(how === "submit");
+            // Done keeps focus (`keepFocusOnSubmit`): close the keyboard
+            // only once the submit is accepted.
+            if (how === "submit") Keyboard.dismiss();
             if (edit.kind !== "save") return;
             void persistConduitAlias(edit.name, {
                 queryClient,
@@ -248,6 +265,7 @@ export function SharingFromRow({
                     value={draft}
                     onChangeText={(text) => {
                         setDraft(limitStationNameDraft(text));
+                        rejectedAt.current = Number.NEGATIVE_INFINITY;
                         if (error) setError(null);
                     }}
                     placeholder={t("INPUT_YOUR_CONDUIT_NAME_I18N.string")}
@@ -270,6 +288,7 @@ export function SharingFromRow({
                         );
                     }}
                     onSubmitEditing={() => commit("submit")}
+                    keepFocusOnSubmit
                 />
                 {error ? (
                     <Text

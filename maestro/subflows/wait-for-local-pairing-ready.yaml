@@ -17,8 +17,9 @@
 # (`pairing-modal-sharing-from`) turns it into the name field
 # (`pairing-modal-name-input`); Enter (the keyboard's Done) saves through the
 # shared `persistConduitAlias` writer and the row shows the name
-# (`pairing-modal-name`); Done also closes the keyboard (single-line field
-# blurs on submit), so no hideKeyboard (a Back press would close the modal). An
+# (`pairing-modal-name`); an accepted Done also dismisses the keyboard (a
+# rejected one would keep the field and keyboard up with the reason), so no
+# hideKeyboard (a Back press would close the modal). An
 # already-named station skips this. The draft is erased first so a name that
 # was still loading cannot be appended to. One commit must stick (batch
 # regression): the pairing modal is never remounted, so the row shows the new
