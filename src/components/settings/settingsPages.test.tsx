@@ -4,6 +4,7 @@ import {
     AppState,
     type AppStateStatus,
     Platform,
+    StyleSheet,
     Text,
     TextInput,
 } from "react-native";
@@ -299,11 +300,29 @@ describe("Station name page", () => {
         expect(played).not.toHaveBeenCalled();
     });
 
+    it("has no visible field label; the input sits on the glass card, labelled by the page title", async () => {
+        const { renderer } = await mount(<StationNamePage />);
+        expect(texts(renderer)).not.toContain("Name");
+        const field = input(renderer);
+        expect(field.props.accessibilityLabel).toBe("Station name");
+        expect(field.props.accessibilityLabelledBy).toBeUndefined();
+        expect(field.props.underlineColorAndroid).toBe("transparent");
+        expect(field.props.style[0].backgroundColor).toBe("transparent");
+        const card = renderer.root.find(
+            (node) =>
+                node.props.testID === "station-name-field" &&
+                typeof node.props.onResponderRelease === "function",
+        );
+        expect(StyleSheet.flatten(card.props.style).backgroundColor).toBe(
+            APP_SKINS.current.home.cardSurface,
+        );
+    });
+
     it("the whole field card focuses a 44px text field (F6)", async () => {
         const { renderer } = await mount(<StationNamePage />);
         const field = input(renderer);
         expect(field.props.style[0].minHeight).toBeGreaterThanOrEqual(44);
-        // Negative margins keep the 32px line inside the 72px card.
+        // Negative margins keep the 32px line inside the 56px card.
         expect(
             field.props.style[0].minHeight +
                 2 * field.props.style[0].marginVertical,
@@ -345,7 +364,9 @@ describe("Station name page", () => {
             pressable(renderer, "station-name-clear").props.onPress(),
         );
         expect(input(renderer).props.value).toBe("");
-        expect(input(renderer).props.placeholder).toBe("Conduit Station");
+        expect(input(renderer).props.placeholder).toBe(
+            "Input your Conduit name",
+        );
         expect(texts(renderer)).toContain(
             "Leave empty to use “Conduit Station”.",
         );

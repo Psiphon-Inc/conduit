@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import {
     Platform,
     Pressable,
-    Text,
     TextInput,
     type TextStyle,
     View,
@@ -22,6 +21,7 @@ import {
 import { MAX_NICKNAME_LENGTH } from "@/src/common/precis";
 import { SettingsCaption } from "@/src/components/settings/SettingsRows";
 import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
+import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
@@ -78,8 +78,10 @@ export function useStationNameLeaveCommit(commit: () => void): void {
 
 /**
  * Settings › Station name (, S11; look-reference `1463:6854`): “‹
- * Settings”, title, one glass Name field focused on open with a clear ×,
- * helper “Saved when you leave this page.”. Max 32; empty falls back to
+ * Settings”, title, one glass field (no visible label since , user
+ * decision; the input is labelled “Station name” for assistive tech) focused
+ * on open with a clear × and the hint “Input your Conduit name”, helper
+ * “Saved when you leave this page.”. Max 32; empty falls back to
  * “Conduit Station”. Persists through the shared alias writer (hosted
  * account when signed in, else SecureStore), so every name consumer and the
  * hosted alias cache stay on one owner.
@@ -100,6 +102,7 @@ export function StationNamePage() {
     const value = draft ?? stored;
     const input = React.useRef<TextInput>(null);
     const [focused, setFocused] = React.useState(false);
+    const card = useGlassCardSurface(24);
 
     const latest = React.useRef({
         draft,
@@ -174,8 +177,8 @@ export function StationNamePage() {
             <View style={{ gap: 12, paddingTop: 8 }}>
                 <View
                     testID="station-name-field"
-                    // The whole 72px card, label included, focuses the field
-                    // (F6); the clear × claims its own press first. Presses
+                    // The whole card focuses the field (F6); the clear ×
+                    // claims its own press first. Presses
                     // on the input itself are left to it, so caret placement
                     // and drag selection keep working (jest pins the target
                     // check; typing tests drive the input directly).
@@ -187,7 +190,8 @@ export function StationNamePage() {
                     style={[
                         WEB_TEXT_CURSOR,
                         {
-                            backgroundColor: skin.home.cardSurface,
+                            // The input sits on the glass card itself.
+                            ...card.surfaceStyle,
                             // The field's focus ring: 2px accent instead of the rim.
                             borderColor: focused
                                 ? skin.accent
@@ -200,35 +204,25 @@ export function StationNamePage() {
                         },
                     ]}
                 >
+                    {card.backdrop}
                     <View
                         style={{
-                            minHeight: 72,
-                            paddingVertical: 8,
+                            minHeight: 56,
+                            paddingVertical: 4,
                             paddingLeft: 4,
                             flexDirection: "row",
                             alignItems: "center",
                             gap: 8,
                         }}
                     >
-                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                            <Text
-                                nativeID="station-name-label"
-                                style={{
-                                    fontFamily: "JuraMedium",
-                                    fontSize: 14,
-                                    lineHeight: 20,
-                                    color: skin.home.secondaryText,
-                                }}
-                            >
-                                {t("STATION_NAME_FIELD_LABEL_I18N.string")}
-                            </Text>
+                        <View style={{ flex: 1, minWidth: 0 }}>
                             <TextInput
                                 ref={input}
                                 testID="station-name-input"
+                                // No visible label: the page title names it.
                                 accessibilityLabel={t(
-                                    "STATION_NAME_FIELD_LABEL_I18N.string",
+                                    "SETTINGS_STATION_NAME_I18N.string",
                                 )}
-                                accessibilityLabelledBy="station-name-label"
                                 autoFocus={ready}
                                 value={value}
                                 editable={ready}
@@ -237,8 +231,12 @@ export function StationNamePage() {
                                 }
                                 onFocus={() => setFocused(true)}
                                 onBlur={() => setFocused(false)}
-                                placeholder={fallback}
+                                placeholder={t(
+                                    "INPUT_YOUR_CONDUIT_NAME_I18N.string",
+                                )}
                                 placeholderTextColor={skin.mutedText}
+                                // No Android EditText underline/box behind the text.
+                                underlineColorAndroid="transparent"
                                 selectionColor={skin.home.outlineBorder}
                                 autoCorrect={false}
                                 autoCapitalize="words"
@@ -253,6 +251,7 @@ export function StationNamePage() {
                                             -(STATION_NAME_INPUT_TARGET - 32) /
                                             2,
                                         padding: 0,
+                                        backgroundColor: "transparent",
                                         fontFamily: "JuraMedium",
                                         fontSize: 16,
                                         lineHeight: 24,

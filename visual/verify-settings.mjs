@@ -350,7 +350,7 @@ try {
         assert.equal(await input.inputValue(), "");
         assert.equal(
             await input.getAttribute("placeholder"),
-            "Conduit Station",
+            "Input your Conduit name",
         );
         await vis(page, "station-name-empty-hint").waitFor();
         await page.screenshot({

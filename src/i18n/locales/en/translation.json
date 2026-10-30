@@ -1669,10 +1669,6 @@
         "string": "Station name",
         "developer_comment": "Settings row and page title for the name of the user's Conduit station."
     },
-    "STATION_NAME_FIELD_LABEL_I18N": {
-        "string": "Name",
-        "developer_comment": "Label above the text field on the Station name page."
-    },
     "STATION_NAME_HELPER_I18N": {
         "string": "Saved when you leave this page.",
         "developer_comment": "Helper under the Station name field: there is no Save button; the name is saved when the user goes back."
