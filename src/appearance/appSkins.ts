@@ -157,7 +157,7 @@ export interface AppSkinTokens {
          * dp), i.e. **Figma's BACKGROUND_BLUR value ÷ 2**: Figma `28` exports
          * `backdrop-blur-[14px]` (Home `1453:6103`). Do not re-map it to the
          * Figma number. Web uses it verbatim; Android derives a density-
-         * correct expo-blur radius from it (`androidCardBlurProps`). Drawn
+         * correct expo-blur radius from it (`androidBlurProps`, `blurMapping.ts`). Drawn
          * under the unchanged `cardSurface` fill. 0 = no blur (Classic Dark:
          * its 95% fill would hide it). Kill switch:
          * `CARD_BACKDROP_BLUR_ENABLED` (`GlassCardBlur.tsx`).
