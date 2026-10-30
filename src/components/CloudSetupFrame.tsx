@@ -125,7 +125,12 @@ export function CloudSetupFrame({
     );
 }
 
-/** Figma step pill (`1515:27`): 14px Medium text on a blurred glass pill, 12/6 padding. */
+/**
+ * Figma step pill (`1515:27`): 14px Medium text, 12/6 padding. Figma's 14px
+ * background blur has no fill, so over the smooth backdrop it paints
+ * nothing; it is left out (the text then reads as backdrop text for the
+ * APCA floor, as drawn).
+ */
 export function CloudSetupStepPill({ step }: { readonly step: number }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
@@ -136,10 +141,6 @@ export function CloudSetupStepPill({ step }: { readonly step: number }) {
                 paddingHorizontal: 12,
                 paddingVertical: 6,
                 borderRadius: 999,
-                overflow: "hidden",
-                ...(Platform.OS === "web"
-                    ? { backdropFilter: "blur(14px)" }
-                    : null),
             }}
         >
             <Text

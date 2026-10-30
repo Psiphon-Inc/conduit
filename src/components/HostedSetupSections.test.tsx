@@ -349,6 +349,8 @@ describe.each(["current", "classic-dark"] as const)(
             expect(pressable().props.accessibilityState).toEqual({
                 checked: true,
             });
+            // Web screen readers: react-native-web needs `aria-checked`.
+            expect(pressable().props["aria-checked"]).toBe(true);
             // Figma `1453:6057`: 2px accent border, same glass; the padding
             // shrinks by the border growth so nothing moves.
             expect(paint().borderColor).toBe(skin.accent);

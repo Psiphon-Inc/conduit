@@ -152,6 +152,8 @@ export function HostedPlanOptionButton({
             testID={`plan-${option.matchedPlanId ?? option.key}`}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
+            // react-native-web drops `accessibilityState.checked` for radios.
+            aria-checked={selected}
             onPress={() => {
                 onSelect(option);
             }}
