@@ -37,8 +37,9 @@ import Svg, {
     LinearGradient as SvgLinearGradient,
 } from "react-native-svg";
 
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { CONNECTION_LIGHT_PERIOD_MS } from "@/src/components/canvas/connectionLightMotion";
 import { NativeConnectionLight } from "@/src/components/orb-scene/native/NativeConnectionLight";
-import { palette } from "@/src/styles";
 
 // Phone frame outline in a 50x85 box, extracted verbatim from the former
 // Skia implementation.
@@ -52,6 +53,8 @@ interface PhoneProps {
     currentView: SharedValue<number>;
     sceneWidth: number;
     sceneHeight: number;
+    /** Reduce Motion: static screen and a light held mid-flight. */
+    reducedMotion?: boolean;
 }
 
 /**
@@ -60,7 +63,13 @@ interface PhoneProps {
  * phone into the orb. The Skia Turbulence static becomes a steps-eased
  * crossfade between two pre-baked seeded noise tiles.
  */
-export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
+export function Phone({
+    currentView,
+    sceneWidth,
+    sceneHeight,
+    reducedMotion = false,
+}: PhoneProps) {
+    const paint = useAppAppearance().skin.firstRun.scene;
     const phoneDestWidth = sceneWidth * 0.1;
     const phoneDestHeight =
         (phoneDestWidth / PHONE_VIEW_WIDTH) * PHONE_VIEW_HEIGHT;
@@ -74,6 +83,13 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
             return currentView.value;
         },
         (current, previous) => {
+            if (reducedMotion) {
+                cancelAnimation(noiseFlicker);
+                cancelAnimation(phoneOpacity);
+                noiseFlicker.value = 0;
+                phoneOpacity.value = current === 1 ? 1 : 0;
+                return;
+            }
             if (previous === 1) {
                 cancelAnimation(noiseFlicker);
             }
@@ -97,6 +113,7 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
                 phoneOpacity.value = withTiming(0, { duration: 500 });
             }
         },
+        [reducedMotion],
     );
 
     const phoneOpacityStyle = useAnimatedStyle(
@@ -124,7 +141,7 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
                 }}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                colors={[palette.white, palette.deepMauve]}
+                colors={paint.bandLeft}
             />
             <LinearGradient
                 style={{
@@ -136,7 +153,7 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
                 }}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                colors={[palette.white, palette.peach]}
+                colors={paint.bandRight}
             />
 
             <View
@@ -189,8 +206,8 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
                             y2="0"
                             gradientUnits="userSpaceOnUse"
                         >
-                            <Stop offset={0} stopColor={palette.purple} />
-                            <Stop offset={1} stopColor={palette.mauve} />
+                            <Stop offset={0} stopColor={paint.phoneFrame[0]} />
+                            <Stop offset={1} stopColor={paint.phoneFrame[1]} />
                         </SvgLinearGradient>
                     </Defs>
                     <Path
@@ -219,6 +236,11 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
                     randomize={false}
                     x0init={-sceneWidth / 2}
                     y0init={0}
+                    visualFrozenElapsedMs={
+                        reducedMotion
+                            ? CONNECTION_LIGHT_PERIOD_MS / 2
+                            : undefined
+                    }
                 />
             </View>
 

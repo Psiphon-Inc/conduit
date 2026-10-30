@@ -40,6 +40,8 @@ interface FlexibleOrbProps {
     currentView: SharedValue<number>;
     sceneWidth: number;
     sceneHeight: number;
+    /** Reduce Motion: the orb sits at each view's resting size/position. */
+    reducedMotion?: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export function FlexibleOrb({
     currentView,
     sceneHeight,
     sceneWidth,
+    reducedMotion = false,
 }: FlexibleOrbProps) {
     const { skin } = useAppAppearance();
     const initialRadius = sceneHeight / 4;
@@ -70,6 +73,22 @@ export function FlexibleOrb({
             return currentView.value;
         },
         (current, previous) => {
+            if (reducedMotion) {
+                cancelAnimation(radius);
+                cancelAnimation(cx);
+                const rest = [
+                    [initialRadius, 0.5],
+                    [sceneHeight / 2.5, 0.6],
+                    [sceneHeight / 3, 0.5],
+                    [sceneHeight / 4.5, 0.3],
+                    [sceneHeight / 3.5, 0.3],
+                ][Math.min(Math.max(current, 0), 4)];
+                radius.value = rest[0];
+                cx.value = sceneWidth * rest[1];
+                privacyPolicyOpacity.value = current === 3 ? 1 : 0;
+                backgroundOpacity.value = current === 4 ? 1 : 0;
+                return;
+            }
             if (previous === 0) {
                 cancelAnimation(radius);
             }
@@ -145,6 +164,7 @@ export function FlexibleOrb({
                 backgroundOpacity.value = withTiming(1, { duration: 1000 });
             }
         },
+        [reducedMotion],
     );
 
     const orbStyle = useAnimatedStyle(() => {

@@ -253,6 +253,19 @@ export interface AppSkinTokens {
         readonly calloutShadow: string;
         readonly calloutCounter: string;
         readonly calloutText: string;
+        /**
+         * The 2.5 Welcome / explanation animations (`components/canvas`):
+         * chain pieces, the gradient bands and the phone frame. Light keeps
+         * the 2.5 paint; dark uses the Classic Dark orb colours.
+         */
+        readonly scene: {
+            readonly chainFill: string;
+            readonly chainDetail: string;
+            readonly bandLeft: readonly [string, string];
+            readonly bandRight: readonly [string, string];
+            /** Phone frame gradient, bottom → top. */
+            readonly phoneFrame: readonly [string, string];
+        };
     };
     readonly miniOrb: {
         readonly cycleColors: readonly [string, string, string, string, string];
@@ -533,6 +546,13 @@ export const APP_SKINS: {
             calloutShadow: "rgba(0,0,0,0.18)",
             calloutCounter: "#4E3677",
             calloutText: "#1A0F30",
+            scene: {
+                chainFill: palette.white,
+                chainDetail: palette.purple,
+                bandLeft: [palette.white, palette.deepMauve],
+                bandRight: [palette.white, palette.peach],
+                phoneFrame: [palette.purple, palette.mauve],
+            },
         },
         miniOrb: {
             cycleColors: [
@@ -780,6 +800,13 @@ export const APP_SKINS: {
             calloutShadow: "rgba(0,0,0,0.5)",
             calloutCounter: "#C0E9FF",
             calloutText: "#F1F8FC",
+            scene: {
+                chainFill: classicOrbColors.rim,
+                chainDetail: classicOrbColors.deepBlue,
+                bandLeft: ["rgba(16,22,28,0)", classicOrbColors.deepBlue],
+                bandRight: ["rgba(16,22,28,0)", classicOrbColors.purple],
+                phoneFrame: [classicOrbColors.blue, classicOrbColors.rim],
+            },
         },
         miniOrb: {
             cycleColors: [
