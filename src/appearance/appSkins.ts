@@ -144,13 +144,16 @@ export interface AppSkinTokens {
          */
         readonly cardSurface: string;
         /**
-         * card backdrop blur radius (Figma BACKGROUND_BLUR, same 1:1
-         * mapping as the nav's 20): CSS `backdrop-filter` px on web, expo-blur
-         * intensity on native, under the unchanged `cardSurface` fill. 0 = no
-         * blur (Classic Dark: its 95% fill would hide it). Global kill switch:
+         * Card backdrop blur as a CSS `blur()` length in px (= Gaussian σ in
+         * dp), i.e. **Figma's BACKGROUND_BLUR value ÷ 2**: Figma `28` exports
+         * `backdrop-blur-[14px]` (Home `1453:6103`). Do not re-map it to the
+         * Figma number. Web uses it verbatim; Android derives a density-
+         * correct expo-blur radius from it (`androidCardBlurProps`). Drawn
+         * under the unchanged `cardSurface` fill. 0 = no blur (Classic Dark:
+         * its 95% fill would hide it). Kill switch:
          * `CARD_BACKDROP_BLUR_ENABLED` (`GlassCardBlur.tsx`).
          */
-        readonly cardBackdropBlur: number;
+        readonly cardBackdropBlurCssPx: number;
         readonly cardBorder: string;
         readonly tileSurface: string;
         readonly divider: string;
@@ -430,7 +433,7 @@ export const APP_SKINS: {
             text: "#1A0F30",
             secondaryText: "#1A0F30",
             cardSurface: "rgba(255,255,255,0.4)",
-            cardBackdropBlur: 28,
+            cardBackdropBlurCssPx: 14,
             cardBorder: "#FFFFFF",
             tileSurface: "rgba(47,32,71,0.05)",
             divider: "rgba(47,32,71,0.12)",
@@ -676,7 +679,7 @@ export const APP_SKINS: {
             // over the fixed, bright orbs, and rim text on a tile must keep
             // Lc ≥ 75 even over the orb's white body (appSkins.test.ts).
             cardSurface: "rgba(16,22,28,0.95)",
-            cardBackdropBlur: 0,
+            cardBackdropBlurCssPx: 0,
             cardBorder: "rgba(196,215,223,0.24)",
             tileSurface: "rgba(196,215,223,0.08)",
             divider: "rgba(196,215,223,0.16)",

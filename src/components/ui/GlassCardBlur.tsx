@@ -1,6 +1,7 @@
 import { BlurTargetView, BlurView } from "expo-blur";
 import React from "react";
 import {
+    PixelRatio,
     Platform,
     type StyleProp,
     StyleSheet,
@@ -41,13 +42,64 @@ export function CardBlurScope({ children, ...props }: ViewProps) {
 
 /**
  * True when native card blur can run: the switch is on and the platform is
- * Android 12+ (Dimezis RenderEffect path, as the nav) or iOS. Web blurs with
- * CSS `backdrop-filter` instead and never mounts a target.
+ * Android 12+ (Dimezis RenderEffect path, as the nav). Web blurs with CSS
+ * `backdrop-filter` instead and never mounts a target. iOS keeps the plain
+ * fill: UIVisualEffectView's intensity has no σ we can match to Figma, and
+ * its material tint would break the exact 40% composite.
  */
 function nativeCardBlurSupported(): boolean {
     if (!CARD_BACKDROP_BLUR_ENABLED) return false;
-    if (Platform.OS === "android") return Number(Platform.Version) >= 31;
-    return Platform.OS === "ios";
+    return Platform.OS === "android" && Number(Platform.Version) >= 31;
+}
+
+/**
+ * Android card blur that matches CSS `blur(<cssPx>px)` on every density with
+ * no expo-blur tint, so blur ⊕ `cardSurface` is exactly Figma's 40% white.
+ *
+ * The chain (expo-blur 57 → Dimezis BlurView 3.1, bytecode-checked):
+ * - `ExpoBlurView` hands Dimezis `radius = intensity / blurReductionFactor`
+ *   and `setupWith(target)` uses scaleFactor 4;
+ * - on API 31+ `RenderNodeBlurController.applyBlur` calls
+ *   `RenderEffect.createBlurEffect(radius × 4)` on the full-size node, and
+ *   HWUI turns that radius into σ = 0.57735 × r + 0.5 px;
+ * - CSS `blur(L)` is a Gaussian with σ = L CSS px = L dp.
+ *
+ * So `radius = (L × density − 0.5) / (4 × 0.57735)`. The tint overlay is
+ * `⌊255 × intensity / 100 × 0.44⌋` alpha white (`TintStyle.DEFAULT`), which is
+ * 0 for any intensity below 0.89. We therefore pass a fixed intensity of 0.5
+ * and put the radius into `blurReductionFactor = 0.5 / radius`.
+ *
+ * At L = 14: density 1 → radius 5.85, 1.5 → 8.88, 2 → 11.91,
+ * 2.625 (Pixel 7) → 15.70, 3 → 17.97, 3.5 → 21.00, 4 → 24.03.
+ */
+export const ANDROID_CARD_BLUR_INTENSITY = 0.5;
+const DIMEZIS_SCALE_FACTOR = 4;
+const HWUI_RADIUS_TO_SIGMA = 0.57735;
+const HWUI_SIGMA_OFFSET_PX = 0.5;
+
+export function androidCardBlurRadius(cssPx: number, density: number): number {
+    const sigmaPx = cssPx * density;
+    return Math.max(
+        0,
+        (sigmaPx - HWUI_SIGMA_OFFSET_PX) /
+            (DIMEZIS_SCALE_FACTOR * HWUI_RADIUS_TO_SIGMA),
+    );
+}
+
+export function androidCardBlurProps(
+    cssPx: number,
+    density: number,
+): { readonly intensity: number; readonly blurReductionFactor: number } {
+    const radius = androidCardBlurRadius(cssPx, density);
+    return {
+        intensity: ANDROID_CARD_BLUR_INTENSITY,
+        blurReductionFactor: ANDROID_CARD_BLUR_INTENSITY / radius,
+    };
+}
+
+/** expo-blur `TintStyle.DEFAULT` overlay alpha (0–1) at an intensity. */
+export function expoBlurDefaultTintAlpha(intensity: number): number {
+    return Math.floor(255 * (intensity / 100) * 0.44) / 255;
 }
 
 /** True when this scope's `CardBlurTarget` mounts a native blur target. */
@@ -84,12 +136,13 @@ export function CardBlurTarget({
  * carrying `glassCardMarker`); `backdrop` is rendered as its first child.
  *
  * - Web: the card keeps its `cardSurface` fill and adds CSS
- *   `backdrop-filter: blur(<cardBackdropBlur>px)`; `backdrop` is null.
- * - Native with blur: the card view is transparent and `backdrop` stacks an
- *   expo-blur `BlurView` sampling the scope's target under the same
- *   `cardSurface` fill, clipped to `radius`.
- * - Otherwise (switch off, Reduce Transparency, Android < 12, Classic Dark's
- *   `cardBackdropBlur` 0, no scope): the plain fill.
+ *   `backdrop-filter: blur(<cardBackdropBlurCssPx>px)`; `backdrop` is null.
+ * - Android 12+ with blur: the card view is transparent and `backdrop`
+ *   stacks a tint-free expo-blur `BlurView` (σ matched to the CSS length,
+ *   `androidCardBlurProps`) sampling the scope's target under the same
+ *   `cardSurface` fill, clipped to `radius`: exactly 40% white over the blur.
+ * - Otherwise (switch off, Reduce Transparency, Android < 12, iOS, Classic
+ *   Dark's 0, no scope): the plain fill.
  *
  * The fill token never changes, so APCA (measured on web, computed without
  * blur on native) is conservative: blur only averages the backdrop.
@@ -101,7 +154,9 @@ export function useGlassCardSurface(radius: number): {
     const { skin } = useAppAppearance();
     const target = React.useContext(CardBlurTargetContext);
     const reduced = useReduceTransparency();
-    const blur = CARD_BACKDROP_BLUR_ENABLED ? skin.home.cardBackdropBlur : 0;
+    const blur = CARD_BACKDROP_BLUR_ENABLED
+        ? skin.home.cardBackdropBlurCssPx
+        : 0;
     const fill = skin.home.cardSurface;
     if (Platform.OS === "web") {
         return {
@@ -119,6 +174,7 @@ export function useGlassCardSurface(radius: number): {
     }
     if (blur <= 0 || reduced || !target || !nativeCardBlurSupported())
         return { surfaceStyle: { backgroundColor: fill }, backdrop: null };
+    const android = androidCardBlurProps(blur, PixelRatio.get());
     return {
         surfaceStyle: { backgroundColor: "transparent" },
         backdrop: (
@@ -131,9 +187,10 @@ export function useGlassCardSurface(radius: number): {
             >
                 <BlurView
                     style={StyleSheet.absoluteFill}
-                    intensity={blur}
-                    blurReductionFactor={1}
-                    tint={skin.navigationMode === "dark" ? "dark" : "default"}
+                    intensity={android.intensity}
+                    blurReductionFactor={android.blurReductionFactor}
+                    // At intensity 0.5 the default tint's overlay is 0.
+                    tint="default"
                     blurMethod="dimezisBlurViewSdk31Plus"
                     blurTarget={target}
                 />
