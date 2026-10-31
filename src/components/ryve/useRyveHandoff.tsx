@@ -50,10 +50,6 @@ export interface RyveLinking {
     readonly openURL: (url: string) => Promise<unknown>;
 }
 
-interface BrowserWindowHandle {
-    opener: unknown;
-}
-
 /**
  * expo-linking's web `openURL` assigns `window.location`, navigating this
  * tab away from Conduit (its route and state would be lost); web store/site
@@ -62,13 +58,12 @@ interface BrowserWindowHandle {
  * scheme hands it to the OS and leaves the page in place).
  */
 async function openSystemURL(url: string): Promise<void> {
-    const open = (
-        globalThis as {
-            open?: (url: string, target: string) => BrowserWindowHandle | null;
-        }
-    ).open;
-    if (Platform.OS === "web" && /^https?:/i.test(url) && open) {
-        const tab = open(url, "_blank");
+    if (
+        Platform.OS === "web" &&
+        /^https?:/i.test(url) &&
+        typeof window.open === "function"
+    ) {
+        const tab = window.open(url, "_blank");
         if (!tab) throw new Error("The new tab was blocked");
         tab.opener = null;
         return;

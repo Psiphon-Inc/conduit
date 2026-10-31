@@ -806,7 +806,7 @@ export function formatDayLabel(
         return new Intl.DateTimeFormat(options.locale, {
             month: "short",
             day: "numeric",
-            ...(options.withYear ? { year: "numeric" } : {}),
+            year: options.withYear ? "numeric" : undefined,
             timeZone: options.timeZone,
         }).format(new Date(timeMs));
     } catch {

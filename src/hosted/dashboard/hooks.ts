@@ -146,12 +146,14 @@ export function useHostedDashboardStatsQueries(input: {
     const selectedLiveData = liveQuery.data;
     const selectedProxyId = statsSessionQuery.data?.proxyId ?? null;
     const otherByProxyId = otherLive.byProxyId;
-    const liveByProxyId = React.useMemo(() => {
+    const liveByProxyId = React.useMemo<
+        ReadonlyMap<string, DashboardLiveData>
+    >(() => {
         const map = new Map(otherByProxyId);
         // The selected ID's own response only (never another ID's numbers).
         if (selectedLiveData && selectedLiveData.stationId === selectedProxyId)
             map.set(selectedLiveData.stationId, selectedLiveData);
-        return map as ReadonlyMap<string, DashboardLiveData>;
+        return map;
     }, [otherByProxyId, selectedLiveData, selectedProxyId]);
     // The selected target's own response: account-wide in `account` mode.
     const accountLive =

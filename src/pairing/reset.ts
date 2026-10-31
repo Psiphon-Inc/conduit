@@ -121,14 +121,15 @@ export interface NativePairingObserver {
 }
 
 export interface Timers {
-    setTimeout(callback: () => void, ms: number): unknown;
-    clearTimeout(handle: unknown): void;
+    /** Runs `callback` after `ms`; returns a function that cancels it. */
+    schedule(callback: () => void, ms: number): () => void;
 }
 
 const defaultTimers: Timers = {
-    setTimeout: (callback, ms) => setTimeout(callback, ms),
-    clearTimeout: (handle) =>
-        clearTimeout(handle as ReturnType<typeof setTimeout>),
+    schedule: (callback, ms) => {
+        const handle = setTimeout(callback, ms);
+        return () => clearTimeout(handle);
+    },
 };
 
 /** Resolves once native readback acknowledges `expectedId`; rejects `not-acknowledged` at the deadline. */
@@ -145,7 +146,7 @@ export function waitForNativePairingAcknowledgement(
         const finish = (outcome: () => void) => {
             if (settled) return;
             settled = true;
-            timers.clearTimeout(timer);
+            cancelTimeout();
             unsubscribe();
             outcome();
         };
@@ -161,7 +162,7 @@ export function waitForNativePairingAcknowledgement(
             )
                 finish(() => resolve(readback));
         };
-        const timer = timers.setTimeout(
+        const cancelTimeout = timers.schedule(
             () =>
                 finish(() =>
                     reject(new PersonalPairingResetError("not-acknowledged")),

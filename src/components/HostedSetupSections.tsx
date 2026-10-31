@@ -28,7 +28,6 @@ import {
     Text,
     TextInput,
     type TextInputProps,
-    type TextStyle,
     View,
 } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -50,6 +49,7 @@ import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useTextInputAccent } from "@/src/components/ui/textInputAccent";
+import { webTextStyle } from "@/src/components/ui/webStyle";
 import {
     APPLE_STANDARD_EULA_URL,
     PRIVACY_POLICY_URL,
@@ -939,11 +939,9 @@ function HostedLegalLink({ label, url }: { label: string; url: string }) {
     );
 }
 
-/** The wrapper draws the focus ring; RN types lack CSS `outline-style`. */
+/** The wrapper draws the focus ring, so the input drops its own outline. */
 const WEB_INPUT_WITHOUT_OUTLINE =
-    Platform.OS === "web"
-        ? ({ outlineStyle: "none" } as unknown as TextStyle)
-        : null;
+    Platform.OS === "web" ? webTextStyle({ outlineStyle: "none" }) : null;
 
 /** E2E-only email/code field; its wrapper draws the shared 2px accent focus ring. */
 function E2ETextField({

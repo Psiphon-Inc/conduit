@@ -13,6 +13,7 @@ import {
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useReduceTransparency } from "@/src/components/ui/BlurGlass";
 import { androidBlurProps } from "@/src/components/ui/blurMapping";
+import { webViewStyle } from "@/src/components/ui/webStyle";
 
 /**
  * kill switch for the glass cards' real backdrop blur. Set to
@@ -114,10 +115,10 @@ export function useGlassCardSurface(radius: number): {
             surfaceStyle: {
                 backgroundColor: fill,
                 ...(blur > 0 && !reduced
-                    ? ({
+                    ? webViewStyle({
                           backdropFilter: `blur(${blur}px)`,
                           WebkitBackdropFilter: `blur(${blur}px)`,
-                      } as ViewStyle)
+                      })
                     : null),
             },
             backdrop: null,

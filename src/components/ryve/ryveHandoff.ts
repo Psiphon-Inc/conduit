@@ -241,10 +241,11 @@ export function buildRyveClaimBundleLink(
     const payload = {
         version: 2,
         data: {
+            // JSON.stringify drops an undefined `name`.
             stations: stations.map(({ source, key, name }) => ({
                 source,
                 key,
-                ...(name ? { name } : {}),
+                name: name || undefined,
             })),
         },
     };

@@ -43,7 +43,7 @@ export function parseColor(color: string): Rgba {
 
 export function over(top: string, bottom: Rgb): Rgb {
     const { rgb, alpha } = parseColor(top);
-    return [0, 1, 2].map(
-        (index) => rgb[index] * alpha + bottom[index] * (1 - alpha),
-    ) as unknown as Rgb;
+    const channel = (index: 0 | 1 | 2) =>
+        rgb[index] * alpha + bottom[index] * (1 - alpha);
+    return [channel(0), channel(1), channel(2)];
 }

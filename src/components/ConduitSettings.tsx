@@ -98,14 +98,16 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
             <GestureHandlerRootView>
                 <ScrollView
                     {...navigationScroll}
-                    contentContainerStyle={{
-                        width: "100%",
-                        flexGrow: 1,
-                        paddingHorizontal: 16,
-                        paddingTop: 8,
-                        gap: 20,
-                        ...(inline ? navigationPadding : {}),
-                    }}
+                    contentContainerStyle={[
+                        {
+                            width: "100%",
+                            flexGrow: 1,
+                            paddingHorizontal: 16,
+                            paddingTop: 8,
+                            gap: 20,
+                        },
+                        inline ? navigationPadding : null,
+                    ]}
                     ref={scrollRef}
                 >
                     <SettingsTitle title={t("SETTINGS_I18N.string")} />

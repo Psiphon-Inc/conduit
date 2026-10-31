@@ -26,12 +26,14 @@ import {
 } from "react-native";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
 
+import { webViewStyle } from "@/src/components/ui/webStyle";
+
 function fadeIn(ms: number): ViewStyle {
-    return {
+    return webViewStyle({
         animationKeyframes: [{ "0%": { opacity: 0 }, "100%": { opacity: 1 } }],
         animationDuration: `${ms}ms`,
         animationTimingFunction: "ease-out",
-    } as unknown as ViewStyle;
+    });
 }
 
 /**

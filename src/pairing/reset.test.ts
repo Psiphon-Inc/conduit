@@ -74,14 +74,13 @@ function fakeTimers() {
     const pending: { callback: () => void; ms: number }[] = [];
     return {
         timers: {
-            setTimeout: (callback: () => void, ms: number) => {
+            schedule: (callback: () => void, ms: number) => {
                 const entry = { callback, ms };
                 pending.push(entry);
-                return entry;
-            },
-            clearTimeout: (handle: unknown) => {
-                const index = pending.indexOf(handle as (typeof pending)[0]);
-                if (index >= 0) pending.splice(index, 1);
+                return () => {
+                    const index = pending.indexOf(entry);
+                    if (index >= 0) pending.splice(index, 1);
+                };
             },
         },
         fireAll: () => pending.splice(0).forEach((entry) => entry.callback()),

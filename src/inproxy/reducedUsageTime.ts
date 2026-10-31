@@ -95,9 +95,10 @@ function instantForWallClock(wallMs: number, zone: TimeZoneRule): Date {
     // occurrence. None (spring-forward gap): the pre-transition (smaller)
     // offset, i.e. the clock reading one hour later, as `Date` resolves it.
     const candidates = [...offsets];
-    const valid = candidates
-        .filter((candidate) => offsetAt(instantFor(candidate)) === candidate)
-        .map(instantFor);
+    const valid = candidates.flatMap((candidate) => {
+        const instant = instantFor(candidate);
+        return offsetAt(instant) === candidate ? [instant] : [];
+    });
     return new Date(
         valid.length > 0
             ? Math.min(...valid)

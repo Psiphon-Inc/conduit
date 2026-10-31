@@ -131,13 +131,11 @@ export function resolveCloudPersonalCapacity(
     >[],
 ): number {
     const personal = new Set(
-        conduits
-            .filter(
-                (conduit) =>
-                    conduit.status === "active" &&
-                    conduit.traffic_scope === "personal",
-            )
-            .map((conduit) => conduit.proxy_id),
+        conduits.flatMap((conduit) =>
+            conduit.status === "active" && conduit.traffic_scope === "personal"
+                ? [conduit.proxy_id]
+                : [],
+        ),
     );
     return CLOUD_PERSONAL_PEER_CAP * Math.max(1, personal.size);
 }

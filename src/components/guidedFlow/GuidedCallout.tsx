@@ -23,7 +23,6 @@ import {
     ScrollView,
     Text,
     View,
-    type ViewStyle,
 } from "react-native";
 import {
     useAnimatedStyle,
@@ -41,6 +40,7 @@ import {
 import type { GuidedFlowStep } from "@/src/components/guidedFlow/types";
 import { useReduceTransparency } from "@/src/components/ui/BlurGlass";
 import { Button } from "@/src/components/ui/Button";
+import { webViewStyle } from "@/src/components/ui/webStyle";
 
 /** Callout fade per step (Reduce Motion: 150ms). */
 const CALLOUT_FADE_MS = 200;
@@ -113,7 +113,7 @@ export function GuidedCallout({
     // on the title.
     React.useEffect(() => {
         if (Platform.OS === "web") {
-            (cardRef.current as unknown as HTMLElement | null)?.focus?.();
+            cardRef.current?.focus();
             return;
         }
         const title = titleRef.current;
@@ -193,7 +193,7 @@ export function GuidedCallout({
                         boxShadow: `0px 6px 18px 0px ${paint.calloutShadow}`,
                     },
                     Platform.OS === "web"
-                        ? ({
+                        ? webViewStyle({
                               // A focus target for screen readers, not a
                               // control: no focus ring.
                               outlineStyle: "none",
@@ -203,7 +203,7 @@ export function GuidedCallout({
                                         WebkitBackdropFilter: "blur(30px)",
                                     }
                                   : null),
-                          } as unknown as ViewStyle)
+                          })
                         : null,
                 ]}
             >

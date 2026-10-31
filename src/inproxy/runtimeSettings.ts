@@ -468,20 +468,24 @@ export class InproxyRuntimeSettings {
                     const draftUnchanged =
                         edit.draftVersion === this.draftVersion;
                     this.applyError = null;
-                    this.publish({
-                        baseline,
-                        error:
-                            !draftUnchanged && this.snapshot.error === "invalid"
-                                ? "invalid"
-                                : null,
-                        ...(draftUnchanged
-                            ? {
-                                  desired: baseline,
-                                  phase: "dispatched" as const,
-                              }
-                            : {}),
-                        dispatched: baseline,
-                    });
+                    if (draftUnchanged) {
+                        this.publish({
+                            baseline,
+                            error: null,
+                            desired: baseline,
+                            phase: "dispatched",
+                            dispatched: baseline,
+                        });
+                    } else {
+                        this.publish({
+                            baseline,
+                            error:
+                                this.snapshot.error === "invalid"
+                                    ? "invalid"
+                                    : null,
+                            dispatched: baseline,
+                        });
+                    }
                 }
             }
         } catch {

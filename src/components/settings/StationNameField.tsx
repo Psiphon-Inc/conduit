@@ -4,9 +4,7 @@ import {
     Pressable,
     TextInput,
     type TextInputProps,
-    type TextStyle,
     View,
-    type ViewStyle,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
@@ -15,19 +13,18 @@ import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 import { useTextInputAccent } from "@/src/components/ui/textInputAccent";
+import { webTextStyle, webViewStyle } from "@/src/components/ui/webStyle";
 
-/** The field card draws the focus ring; RN types lack CSS `outline-style`. */
+/** The field card draws the focus ring, so the input drops its own outline. */
 const WEB_INPUT_WITHOUT_OUTLINE =
-    Platform.OS === "web"
-        ? ({ outlineStyle: "none" } as unknown as TextStyle)
-        : null;
+    Platform.OS === "web" ? webTextStyle({ outlineStyle: "none" }) : null;
 
 /** Minimum text-field target (F6: the 32px line was the only target). */
 export const STATION_NAME_INPUT_TARGET = 44;
 
-/** RN types allow only `auto`/`pointer` cursors; the card reads as a text field. */
+/** The card reads as a text field. */
 const WEB_TEXT_CURSOR =
-    Platform.OS === "web" ? ({ cursor: "text" } as unknown as ViewStyle) : null;
+    Platform.OS === "web" ? webViewStyle({ cursor: "text" }) : null;
 
 export interface StationNameFieldTestIDs {
     readonly field: string;

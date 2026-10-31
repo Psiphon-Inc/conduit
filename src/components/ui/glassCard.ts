@@ -2,6 +2,11 @@ import { Platform, type ViewProps } from "react-native";
 
 import type { AppSkinId } from "@/src/appearance/appSkins";
 
+/** react-native-web maps `dataSet` to `data-*` attributes; RN's types omit it. */
+export interface WebDataSetProps extends ViewProps {
+    readonly dataSet?: Readonly<Record<string, string>>;
+}
+
 /**
  * Marks a card surface (`skin.home.cardSurface` fill) for the web APCA
  * verifiers: renders `data-glass-card="<skin id>"` on web, nothing on native.
@@ -10,10 +15,9 @@ import type { AppSkinId } from "@/src/appearance/appSkins";
  * only on the view that paints the card fill — never on modals, toasts, the
  * nav, the tour callout, buttons or inner tiles.
  */
-export function glassCardMarker(skinId: AppSkinId): ViewProps {
+export function glassCardMarker(skinId: AppSkinId): WebDataSetProps {
     if (Platform.OS !== "web") return {};
-    // react-native-web maps `dataSet` to `data-*`; RN's types omit it.
-    return { dataSet: { glassCard: skinId } } as unknown as ViewProps;
+    return { dataSet: { glassCard: skinId } };
 }
 
 /**
@@ -25,9 +29,9 @@ export function glassCardMarker(skinId: AppSkinId): ViewProps {
  * card gets the card floor while a tint anywhere else gets none. Never put it
  * on filled buttons, chips, tracks or anything opaque.
  */
-export function glassCardTintMarker(skinId: AppSkinId): ViewProps {
+export function glassCardTintMarker(skinId: AppSkinId): WebDataSetProps {
     if (Platform.OS !== "web") return {};
-    return { dataSet: { glassCardTint: skinId } } as unknown as ViewProps;
+    return { dataSet: { glassCardTint: skinId } };
 }
 
 /**
@@ -37,7 +41,7 @@ export function glassCardTintMarker(skinId: AppSkinId): ViewProps {
  * (`visual/lib.mjs`, `app-appearance.md`): Figma's 40% fill cannot keep Lc
  * 75 over dark content scrolling beneath.
  */
-export function navGlassMarker(skinId: AppSkinId): ViewProps {
+export function navGlassMarker(skinId: AppSkinId): WebDataSetProps {
     if (Platform.OS !== "web") return {};
-    return { dataSet: { navGlass: skinId } } as unknown as ViewProps;
+    return { dataSet: { navGlass: skinId } };
 }

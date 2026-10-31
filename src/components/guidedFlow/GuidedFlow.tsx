@@ -22,7 +22,6 @@ import {
     Platform,
     StyleSheet,
     View,
-    type ViewStyle,
     useWindowDimensions,
 } from "react-native";
 import {
@@ -55,6 +54,7 @@ import type {
 } from "@/src/components/guidedFlow/types";
 import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary";
 import { useToastHold } from "@/src/components/ui/Toast";
+import { webViewStyle } from "@/src/components/ui/webStyle";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /** Overlay fade when the flow ends (Reduce Motion: 150ms). */
@@ -469,11 +469,11 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                 style={styles.overlay}
                 webStyle={
                     closing
-                        ? ({
+                        ? webViewStyle({
                               opacity: 0,
                               transitionProperty: "opacity",
                               transitionDuration: `${dismissMs}ms`,
-                          } as unknown as ViewStyle)
+                          })
                         : reducedMotion
                           ? WEB_FADE_IN?.ms150
                           : null

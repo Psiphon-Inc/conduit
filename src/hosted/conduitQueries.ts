@@ -70,10 +70,7 @@ export function useHostedConduitsQuery(
             resolveConduitsRefetchInterval({
                 isOnline: input.isOnline,
                 error: query.state.error,
-                snapshot: query.state.data as
-                    | ConduitsSnapshot
-                    | null
-                    | undefined,
+                snapshot: query.state.data,
                 cloudSetupPolling: input.cloudSetupPolling,
             }),
     });
