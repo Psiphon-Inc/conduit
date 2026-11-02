@@ -19,7 +19,7 @@ import {
 // fully inside the panel between the bands, logo inside), then Your
 // privacy and Stay up to date. Web never had onboarding: it
 // gets no first-launch pages, no automatic tour, and Settings › Support ›
-// More Info keeps opening Learn more (the tour is native only; maintainers
+// More Info keeps opening Learn more (the tour is native only; design
 // decision). The pages are reached directly at /onboarding; the engine is
 // verified on web through the visual lab's home-states fixture
 // (`homeTour=1`): the same `HomeTour`, all four steps.

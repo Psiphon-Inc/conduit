@@ -24,8 +24,8 @@ import {
 } from "@/src/pairing/compartmentId";
 
 /**
- * Device/account pairing identity sync (; decision log 2026-10-27,
- * identity sync). The stored local ID is what the Android station runs; this
+ * Device/account pairing identity sync (; decision,
+ * identity sync; `docs/personal-pairing-api.md`). The stored local ID is what the Android station runs; this
  * record remembers what the device and an account last agreed on, whether
  * the local ID has been used, and a reset made while signed out. Android only.
  */

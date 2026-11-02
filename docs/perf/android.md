@@ -79,8 +79,8 @@ sky.
 
 ## Card blur on the E2E build (logcat jank)
 
-When only the E2E variants can be built (device-lab `e2e-real-smoke`), compare
-the glass-card backdrop blur on and off from the job's logcat:
+When only the E2E variants can be built (the `e2e-real-smoke` device runs),
+compare the glass-card backdrop blur on and off from the job's logcat:
 
 - `maestro/flows/performance/home-scroll-blur.yaml` (real E2E build; its orbs
   animate, the mock build is reduced-motion): fresh install → Home → station
@@ -101,6 +101,7 @@ build) screenshots the Home feed's top glass card over the centre orb, with
 the station off and on, plus at rest (`card-over-orb-rest`,
 `card-over-orb-off`, `-off-deeper`, `card-over-orb-on-rest`,
 `card-over-orb-on`, `-on-deeper`). What the card area over the orb shows:
+
 - a soft orb blob under a 40% white veil: the blur works;
 - a crisp orb edge: no blur (target not found);
 - a flat card with no orb: wrong sampled content.

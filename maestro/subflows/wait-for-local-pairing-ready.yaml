@@ -7,8 +7,8 @@
 # (`usePairingShare.canShare`). The E2E shell marker
 # `local-pairing-ready` (8×8dp at top 40dp in `src/app/(app)/_layout.tsx`) is
 # not used: on the Pixel 7 it lies inside the status-bar band, and Maestro
-# reported it not visible although the screenshot shows it drawn (device-lab
-# job (device-lab run), mock build, 18a03ad). It also only proves the
+# reported it not visible although the screenshot shows it drawn (a device
+# run on the mock build). It also only proves the
 # desired ID loaded, not native acknowledgement.
 #
 # After `reset-app` the station has no name, so the modal's "Sharing from" row

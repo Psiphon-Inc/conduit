@@ -1,8 +1,8 @@
 # Flow: local/quiet-hours-boundary
 # Android, SLOW (~4 min), outside the safe suites (device-lab variants and
 # scripts/e2e-local.sh list their flows explicitly; this one is never listed).
-# Plan “short Pixel schedule across a boundary”, without an overnight wait
-# or a phone-clock change:
+# A short schedule across a Quiet hours boundary on the phone, without an
+# overnight wait or a phone-clock change:
 #   1. starts the station (Home LIVE/OFF switch; confirms the restart prompt
 #      if the station already reports connected peers);
 #   2. turns Quiet hours on and sets From = now + 2 min, To = From + 30 min in
@@ -27,8 +27,8 @@
 # The mock build runs the UI path only; its mock proxy ignores the schedule.
 #
 # Clock assumption: `evalScript` runs on the Maestro host, so the host and
-# the phone must share the time zone and agree within a minute (true for the
-# device-lab Pixel attached to its host). A pick that would wrap past
+# the phone must share the time zone and agree within a minute (true for a
+# phone attached to the Maestro host). A pick that would wrap past
 # midnight is avoided by starting no later than 23:27.
 appId: ca.psiphon.conduit
 tags:

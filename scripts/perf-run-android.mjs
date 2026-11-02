@@ -28,8 +28,6 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const PACKAGE = process.env.PERF_PACKAGE ?? "ca.psiphon.conduit.perf";
-const SERIAL =
-    process.env.PERF_DEVICE ?? process.env.ANDROID_SERIAL ?? "33251FDH2005K2";
 const runs = Number(
     process.argv.find((arg) => arg.startsWith("--runs="))?.split("=")[1] ?? 3,
 );
@@ -55,11 +53,14 @@ const TAP_TARGETS = [
 
 if (!apk || !Number.isInteger(runs) || runs < 1) {
     console.error(
-        "Usage: node scripts/perf-run-android.mjs --apk=/path/app.apk " +
-            "--label=skia|native [--runs=3]",
+        "Usage: [PERF_DEVICE=<adb serial>] node scripts/perf-run-android.mjs " +
+            "--apk=/path/app.apk --label=skia|native [--runs=3]\n" +
+            "Without PERF_DEVICE or ANDROID_SERIAL the single attached " +
+            "device is used.",
     );
     process.exit(2);
 }
+const SERIAL = resolveDeviceSerial();
 const apkPath = resolve(apk);
 const apkBytes = statSync(apkPath).size;
 const apkSha256 = createHash("sha256")
@@ -268,13 +269,44 @@ function perfAggregate(summaries) {
     );
 }
 
-function assertPhysicalDeviceReady() {
-    const attached = execFileSync("adb", ["devices"], { encoding: "utf8" })
+function attachedDeviceSerials() {
+    return execFileSync("adb", ["devices"], { encoding: "utf8" })
         .split("\n")
         .slice(1)
         .map((line) => line.trim().split(/\s+/))
         .filter((parts) => parts[0] && parts[1] === "device")
         .map((parts) => parts[0]);
+}
+
+// The device under test: PERF_DEVICE or ANDROID_SERIAL, else the single
+// attached device. There is no built-in default serial.
+function resolveDeviceSerial() {
+    const configured = process.env.PERF_DEVICE || process.env.ANDROID_SERIAL;
+    if (configured) return configured;
+    let attached;
+    try {
+        attached = attachedDeviceSerials();
+    } catch (error) {
+        console.error(
+            `Could not list devices with adb (${error.message}). Install ` +
+                "adb, or set PERF_DEVICE (or ANDROID_SERIAL) to the phone's " +
+                "adb serial.",
+        );
+        process.exit(2);
+    }
+    if (attached.length === 1) return attached[0];
+    console.error(
+        attached.length === 0
+            ? "No Android device attached. Attach one phone, or set " +
+                  "PERF_DEVICE (or ANDROID_SERIAL) to its adb serial."
+            : `Several Android devices attached (${attached.join(", ")}). ` +
+                  "Set PERF_DEVICE (or ANDROID_SERIAL) to the one to measure.",
+    );
+    process.exit(2);
+}
+
+function assertPhysicalDeviceReady() {
+    const attached = attachedDeviceSerials();
     if (attached.length !== 1 || attached[0] !== SERIAL) {
         throw new Error(
             `Expected only ${SERIAL}; adb reports: ${attached.join(", ") || "none"}`,

@@ -182,7 +182,9 @@ Sign-in uses Clerk **test mode** (on by default for dev instances): a unique
 `<prefix><ts>+clerk_test@example.com` test email (the unique part is the prefix
 **before** the `+clerk_test` subaddress) verified with the fixed OTP `424242`.
 No real email is sent and no secret is injected. The dev Clerk instance must have
-**Email verification code** enabled and a JWT template named `hcb`.
+**Email verification code** enabled and a JWT template whose name matches
+`EXPO_PUBLIC_CLERK_HCB_JWT_TEMPLATE` (read in `src/hosted/auth/clerk.tsx`; see
+`.env.e2e.example`).
 
 For manual debugging with a fixed test account, run the preserve flow with
 `TEST_EMAIL`; if that address already exists, the app falls back from email-code
@@ -210,9 +212,9 @@ confidence.
 ### identity sync flows (dev HCB)
 
 `flows/hosted/p4s-identity-reset.yaml` and `flows/hosted/p4s-identity-choice.yaml`
-are the acceptance for device/account pairing identity sync (case table and
-Choice under "" in `docs/plans/conduit-2.6-ux-implementation.md`). Android
-only, on the **mock-proxy** E2E APK pointed at **dev HCB** with `replace`
+are the acceptance flows for device/account pairing identity sync (the case
+table and the Choice prompt are described in `docs/personal-pairing-api.md`).
+Android only, on the **mock-proxy** E2E APK pointed at **dev HCB** with `replace`
 deployed. Tags: `hosted`, `requires-dev-hcb`, `destructive` (they create Clerk
 accounts), `android`.
 
@@ -254,10 +256,9 @@ accounts), `android`.
 
 ### cross-feature flows (`flows/p7/`)
 
-Device half of the matrix. The coverage map, the variant for each flow,
-expected assertions and the unsupported/gated items are in
-`docs/acceptance/conduit-2.6-device.md`. Android only, each flow starts with
-`reset-app`, one flow per device-lab job.
+Device half of the cross-feature checks. Each flow's header comment names
+the variant it needs, what it asserts and what it cannot prove on a device.
+Android only, each flow starts with `reset-app`, one flow per device-lab job.
 
 - `p7-restart-confirm` (both builds) — release on a running station: consent
   with Cancel/Confirm or direct apply with 0 peers (`output.restartBranch`);

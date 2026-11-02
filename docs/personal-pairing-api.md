@@ -173,7 +173,7 @@ and rejects with `PersonalPairingResetError` (`unavailable`, `stale`,
 
 ## Device/account pairing identity sync
 
-Decision log 2026-10-27 (identity sync): **the stored local ID is what the
+Decision 2026-10-27 (identity sync): **the stored local ID is what the
 Android station runs; fresh accounts take it; once linked, account-side changes
 are adopted without a prompt; a prompt (Choice) appears only when the account
 holds a different ID and the local one was used.** Android only; web/iOS have

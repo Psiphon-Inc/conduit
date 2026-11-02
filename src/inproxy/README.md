@@ -141,8 +141,8 @@ readback boundaries, not live peer limits. Device acceptance is separate.
 `InproxyParametersSchema` owns the contract: Public integer 1–25, Personal integer
 0–25, combined at most 30; positive integer upstream/downstream bytes/s. Personal
 **>=1 when a compartment ID is set (tunnel-core constraint), 0 only without an ID**.
-Positive Personal peers require an ID. This is a confirmed plan/core conflict:
-the plan's unrestricted “Personal >=0” is incompatible with the pinned core's
+Positive Personal peers require an ID. This is a confirmed spec/core conflict:
+the earlier unrestricted “Personal >=0” wording is incompatible with the pinned core's
 `psiphon/config.go` validation (“invalid InproxyMaxPersonalClients when personal
 compartment IDs are provided”). Preserve the prior `eeef516` safety behavior; do
 not expose zero with an ID or increase either per-type cap above 25.

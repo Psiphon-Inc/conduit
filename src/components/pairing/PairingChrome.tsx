@@ -34,7 +34,7 @@ const HOME_HREF: Href = "/(app)";
 /**
  * Sub-page header matching Account: back row “‹ Settings” above the
  * Jura 28/36 title (Figma `1440:8588`). Kept local until folds the back
- * row into the shared `ScreenHeader` (plan §3 finding). Opened from
+ * row into the shared `ScreenHeader` (a review finding). Opened from
  * Home's Personal Pairing card (`?from=home`) the row reads “‹ Home”.
  */
 export function PairingHeader({ title }: { readonly title: string }) {

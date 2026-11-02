@@ -11,13 +11,13 @@
 # the app is offline (device run at adb581a; same as `local-pairing-ready`
 # at top 40, see wait-for-local-pairing-ready.yaml).
 #
-# Preconditions (documented in docs/acceptance/conduit-2.6-device.md):
+# Preconditions:
 #   - the phone is reached over USB adb (airplane mode does not cut USB; it
 #     would cut adb over Wi-Fi);
 #   - Wi-Fi is not set to stay on in airplane mode (Android remembers a
 #     user's choice to re-enable Wi-Fi in airplane mode). If it is, the app
 #     never goes offline and the flow fails waiting for “No internet
-#     connection” — a rig precondition, not an app finding.
+#     connection” — a device precondition, not an app finding.
 #
 # Steps:
 #   1. online: Home loaded, hosted setup opens to sign-in

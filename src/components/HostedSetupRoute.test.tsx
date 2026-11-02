@@ -202,7 +202,7 @@ function press(renderer: ReactTestRenderer, testID: string) {
 /**
  * `hosted-setup-ready` is the real, laid-out container of the interactive
  * screen (it holds `childTestID`), never an empty 1×1 marker that Android's
- * hierarchy can drop (device-lab `hosted/setup.yaml`).
+ * hierarchy can drop (seen in an device run of `hosted/setup.yaml`).
  */
 function expectReadyContainer(
     renderer: ReactTestRenderer,

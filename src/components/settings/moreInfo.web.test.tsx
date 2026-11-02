@@ -11,7 +11,7 @@ import {
 import { LEARN_MORE_URL } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
 
-// (decision): web More Info keeps opening Learn more;
+// (design decision): web More Info keeps opening Learn more;
 // the Home tour is native only.
 const mockPush = jest.fn();
 const mockDismissTo = jest.fn();

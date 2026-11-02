@@ -31,7 +31,7 @@
 # (a public peer matched by the real broker would make it “prompt”). The
 # flow accepts both and fails if neither ran.
 #
-# NOT provable here (documented in docs/acceptance/conduit-2.6-device.md):
+# NOT provable here:
 # the stats reset. The restart resets stats natively (`resetStats()` before
 # `restartPsiphon()`), but with no controlled peers there is nothing to see
 # reset (real: zero before and after), and the mock's random generator

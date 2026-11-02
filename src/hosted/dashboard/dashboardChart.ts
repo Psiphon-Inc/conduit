@@ -18,7 +18,7 @@
  */
 
 /**
- * Pure Dashboard chart rules (, plan §4 ): window bucketing, local
+ * Pure Dashboard chart rules (, ): window bucketing, local
  * day labels, label collision layout, y gridlines and gap segmentation. No
  * React or platform imports so every rule is unit-testable with an explicit
  * time zone and locale.
