@@ -11,7 +11,7 @@ export interface WebDataSetProps extends ViewProps {
  * Marks a card surface (`skin.home.cardSurface` fill) for the web APCA
  * verifiers: renders `data-glass-card="<skin id>"` on web, nothing on native.
  * Text whose nearest painted surface is a `current` glass card gets the
- * accepted Lc 55 floor (`visual/lib.mjs`, `app-appearance.md`). Put it
+ * accepted Lc 55 floor (`visual/lib.mjs`). Put it
  * only on the view that paints the card fill — never on modals, toasts, the
  * nav, the tour callout, buttons or inner tiles.
  */
@@ -38,7 +38,7 @@ export function glassCardTintMarker(skinId: AppSkinId): WebDataSetProps {
  * Marks the floating nav's glass (pill and Ryve button) for the web APCA
  * verifiers: renders `data-nav-glass="<skin id>"` on web. Labels and icons
  * inside a `current` nav glass get the accepted nav-label exception
- * (`visual/lib.mjs`, `app-appearance.md`): Figma's 40% fill cannot keep Lc
+ * (floor Lc 15, `visual/lib.mjs`): Figma's 40% fill cannot keep Lc
  * 75 over dark content scrolling beneath.
  */
 export function navGlassMarker(skinId: AppSkinId): WebDataSetProps {

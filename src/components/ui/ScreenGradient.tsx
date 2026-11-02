@@ -16,7 +16,7 @@ import { CardBlurTarget } from "@/src/components/ui/GlassCardBlur";
  * `skin` overrides the active skin (the appearance crossfade paints the
  * previous skin). The default `testID` is `sub-page-backdrop-<skin id>`: the
  * web verifiers grant text drawn straight on `sub-page-backdrop-current` the
- * accepted APCA floor (`visual/lib.mjs`, `app-appearance.md`).
+ * accepted APCA floor of Lc 55 (`visual/lib.mjs`).
  *
  * Inside a `CardBlurScope` on native it is also the glass cards' blur
  * target (`CardBlurTarget`, same geometry); on web it renders alone.

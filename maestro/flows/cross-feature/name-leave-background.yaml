@@ -1,6 +1,6 @@
 # Flow: cross-feature/name-leave-background
 # Android, both E2E builds, signed out (cross-feature row “name leave vs
-# background”). Settings › Station name (`settings.md` “Station name”): the
+# background”). Settings › Station name (`StationNamePage.tsx`): the
 # draft is saved exactly when the page is LEFT (back row, Android Back, tab,
 # swipe = unmount), never per keystroke; backgrounding is not a leave, and
 # a process killed while backgrounded loses the unsaved draft (by design).

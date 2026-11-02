@@ -20,7 +20,7 @@ appId: ca.psiphon.conduit
           id: "android:id/button1"
       timeout: 15000
 # Evidence of the dialog's accent (Conduit purple, not AppCompat teal;
-# app-appearance.md “Native accent”): clock face/header/OK as opened, then
+# plugins/withConduitAndroidAccent.js): clock face/header/OK as opened, then
 # the text-input mode with a focused field (cursor and handles).
 - takeScreenshot: system-time-picker-opened
 - runFlow:

@@ -1,6 +1,6 @@
 # Flow: cross-feature/diagnostics
 # Android, MOCK BUILD ONLY unless an upload is approved (cross-feature row
-# “diagnostics”; S12, `settings.md` “Send Diagnostic”). On the real build
+# “diagnostics”; S12, `src/components/settings/DiagnosticsConfirmModal.tsx`). On the real build
 # Send schedules the real FeedbackWorker, which uploads this phone's
 # diagnostic logs to Psiphon — queue it on e2e-real-smoke only with explicit
 # approval (it would then also be the first device proof of an actual

@@ -284,8 +284,9 @@ Android only, each flow starts with `reset-app`, one flow per device-lab job.
 
 ### Startup sequence evidence (`flows/smoke/startup-sequence.yaml`)
 
-Device evidence for the startup sequence (contract: `.opencode/api/app-layout.md`
-“Startup sequence”). It launches without clearing state, finishes onboarding
+Device evidence for the startup sequence (native splash → JS loader → first
+route; `src/app/index.tsx`, `src/components/canvas/PsiphonConduitLoading.tsx`).
+It launches without clearing state, finishes onboarding
 only if this install has not (no-op otherwise), then `stopApp` + `launchApp`
 for a cold start of an onboarded app, inside `startRecording` /
 `stopRecording` (`startup-sequence.mp4`) with screenshots

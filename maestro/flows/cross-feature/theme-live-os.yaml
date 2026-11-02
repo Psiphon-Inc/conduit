@@ -8,7 +8,7 @@
 # check it, or rerun this flow).
 #
 # With Appearance = Match system the app follows the OS live without
-# rewriting the saved preference (`app-appearance.md`; the provider
+# rewriting the saved preference (`src/appearance/AppAppearance.tsx`; the provider
 # subscribes to RN `Appearance`; Expo's activity handles `uiMode` changes
 # without being recreated, so open overlays must survive):
 #   1. Match system; OS → dark WHILE the Send Diagnostic confirm is open:

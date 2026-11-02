@@ -16,7 +16,7 @@
 # The back row is tapped straight after the radio, on purpose: selecting
 # applies at once and native lays the previous skin's gradient over the new
 # paint (`AppearanceCrossfade`, pointerEvents none) for 300 ms. A tap during
-# that fade must still reach the page (`app-appearance.md`).
+# that fade must still reach the page.
 appId: ca.psiphon.conduit
 ---
 - tapOn:

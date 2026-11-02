@@ -226,7 +226,7 @@ test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass",
 // as the sky. Classic Dark keeps APCA Lc 75 for rim (secondary) and primary
 // text on the card and on a tile. Classic Light's glass card (Figma
 // white 40%) carries the accepted glass-card
-// floor Lc 55 instead (`visual/lib.mjs`, `app-appearance.md`): the darkest
+// floor Lc 55 instead (`visual/lib.mjs`): the darkest
 // sky stop gives ≈ Lc 65.6 for #1A0F30.
 test.each([
     ["current", 55],

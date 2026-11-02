@@ -1,7 +1,7 @@
 # Flow: cross-feature/theme-overlay
 # Android, both E2E builds, signed out (cross-feature row “theme changes
 # inside overlays”, the app's own control). Settings › Appearance
-# (`app-appearance.md`): three radios applied at once, no Save, native
+# (`AppearancePage.tsx`): three radios applied at once, no Save, native
 # fade-through overlay (`AppearanceCrossfade`, pointerEvents none, 300 ms).
 #   1. Classic Light (fresh default) → Classic Dark; the back row is tapped
 #      straight after the radio, so the fade overlay must not swallow it;

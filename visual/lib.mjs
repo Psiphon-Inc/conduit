@@ -144,7 +144,7 @@ export const APCA_CONTROL_SELECTOR = [
 ].join(", ");
 
 /**
- * Classic Light APCA surface exceptions (accepted; `app-appearance.md`).
+ * Classic Light APCA surface exceptions (accepted).
  * Both are structural (decided by the DOM, never by the measured colour),
  * Classic Light only, and floor at `SUB_PAGE_BACKDROP_FLOOR` (Lc 55) for
  * body and titles alike (never raising a lower threshold):

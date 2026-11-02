@@ -107,7 +107,7 @@ export interface AppSkinTokens {
         /**
          * Nav pill glass fill. Light is Figma's `#FFFFFF` 40% (Home
          * `1453:6103`, `Conduit Nav Bar 3`), matching Figma exactly,
-         * with an APCA nav-label exception (`app-appearance.md`).
+         * with an APCA nav-label exception (floor Lc 15, `visual/lib.mjs`).
          */
         readonly surface: string;
         /** Ryve (OAT) button glass fill: Figma `ryve-button` 30% on light. */
@@ -149,7 +149,7 @@ export interface AppSkinTokens {
          * Account, Personal Pairing page, Station name, Quiet hours. Light is
          * Figma's `#FFFFFF` 40% (`1406:20720`, `1485:11163`, `1406:20731`,
          * `1427:9449`) without the 28px background blur. Cards carry the
-         * `glassCardMarker` (APCA floor, `app-appearance.md`).
+         * `glassCardMarker` (APCA floor Lc 55, `visual/lib.mjs`).
          */
         readonly cardSurface: string;
         /**

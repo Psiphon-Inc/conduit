@@ -11,7 +11,7 @@
 #      Account is still signed out;
 #   3. hosted setup (Figma S3 sign in: “Step 1 of 2”, no promotion) → its
 #      close × (`hosted-setup-close`) → Home with the promotion card still
-#      there → the card's X (60-day suppression, `hosted-promotion.md`) →
+#      there → the card's X (60-day suppression, `src/hosted-promotion/hostedPromotionPreference.ts`) →
 #      Home without the promotion card and without a Cloud entry on Home
 #      (native may omit it), the This Device card intact; Settings › Account
 #      still offers Sign in.

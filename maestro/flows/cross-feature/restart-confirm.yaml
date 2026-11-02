@@ -1,7 +1,7 @@
 # Flow: cross-feature/restart-confirm
 # Android, both E2E builds (cross-feature row “parameter confirm/cancel/
 # stats reset”). Runtime-settings release on a RUNNING station under the
-# restart-prompt rule (`inproxy-runtime-settings.md`): the
+# restart-prompt rule (`src/inproxy/runtimeSettings.ts`): the
 # restart asks for consent only when local connected peers > 0 or the count
 # is still unknown; with 0 connected it applies and restarts at once.
 #   1. starts the station (Home LIVE/OFF switch, no confirmation);

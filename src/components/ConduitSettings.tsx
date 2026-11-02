@@ -68,8 +68,7 @@ function SettingsRestartConsent() {
  * Sound effects), Network (Personal Pairing page, Rewards → shared
  * Ryve action), This Device (Android; Home's Station settings, Quiet hours
  * row → `/quiet-hours`), Support (More Info, Send Diagnostic action), Legal,
- * version. Rows are 56/72 glass-card rows in opaque Home tokens. See
- * `.opencode/api/settings.md`.
+ * version. Rows are 56/72 glass-card rows in opaque Home tokens.
  */
 export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const ss = useAppearanceStyles();

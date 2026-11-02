@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
-/** Nav tab label paint: Jura Bold 12/14 (app-layout.md). */
+/** Nav tab label paint: Jura Bold 12/14. */
 export const NAV_LABEL_FONT_SIZE = 12;
 /** Labels shrink to at most this fraction of their size before ellipsizing. */
 export const NAV_LABEL_MIN_SCALE = 0.75;
