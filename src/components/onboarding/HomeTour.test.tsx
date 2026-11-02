@@ -7,6 +7,7 @@ import {
     create as render,
 } from "react-test-renderer";
 
+import { ModalProvider, useModal } from "@/src/components/ModalStore";
 import type { GuidedFlowProps } from "@/src/components/guidedFlow";
 import {
     HOME_TOUR_FLOW_ID,
@@ -21,6 +22,7 @@ import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTarget
 import {
     acceptPrivacy,
     homeTourAutoStartForSession,
+    recordEarlierInstallOnboarding,
     resetOnboardingSessionForTests,
 } from "@/src/components/onboarding/onboardingState";
 import { useFirstStationOnToast } from "@/src/components/onboarding/useFirstStationOnToast";
@@ -164,6 +166,77 @@ describe("HomeTour", () => {
         expect(mockReplay).toHaveBeenCalledTimes(1);
     });
 
+    it("waits while an app modal is open, and a modal opening mid-tour ends the run", async () => {
+        let modal: ReturnType<typeof useModal> | null = null;
+        function ModalHandle() {
+            modal = useModal();
+            return null;
+        }
+        await act(async () => {
+            create(
+                <ModalProvider>
+                    <ModalHandle />
+                    <HomeTour enabled includeLocalStation />
+                </ModalProvider>,
+            );
+        });
+        expect(mockFlowProps?.enabled).toBe(true);
+
+        await act(async () => modal!.openModal(<></>));
+        expect(mockFlowProps?.enabled).toBe(false);
+        // A More Info request waits for the modal too.
+        await act(async () => requestHomeTourReplay());
+        expect(mockReplay).not.toHaveBeenCalled();
+
+        await act(async () => modal!.closeModal());
+        expect(mockFlowProps?.enabled).toBe(true);
+        expect(mockReplay).toHaveBeenCalledTimes(1);
+    });
+
+    it("lab mode ignores app modals", async () => {
+        let modal: ReturnType<typeof useModal> | null = null;
+        function ModalHandle() {
+            modal = useModal();
+            return null;
+        }
+        await act(async () => {
+            create(
+                <ModalProvider>
+                    <ModalHandle />
+                    <HomeTour enabled includeLocalStation mode="lab" />
+                </ModalProvider>,
+            );
+        });
+        await act(async () => modal!.openModal(<></>));
+        expect(mockFlowProps?.enabled).toBe(true);
+    });
+
+    it("an earlier install's first launch of this version starts the tour once", async () => {
+        const platform = Platform.OS;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "android",
+        });
+        try {
+            await AsyncStorage.setItem("hasOnboarded", "true");
+            await recordEarlierInstallOnboarding();
+            await act(async () => {
+                create(<HomeTour enabled includeLocalStation />);
+            });
+            expect(await mockFlowProps!.persistence!.isComplete()).toBe(false);
+            // Skip/Done store the same completion as after the first launch.
+            await mockFlowProps!.persistence!.markComplete();
+            expect(await AsyncStorage.getItem("conduit/home-tour:v1")).toBe(
+                "complete",
+            );
+        } finally {
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: platform,
+            });
+        }
+    });
+
     it("a finished or stood-down run uses up the session's automatic start", async () => {
         const platform = Platform.OS;
         Object.defineProperty(Platform, "OS", {
@@ -236,8 +309,10 @@ describe("first-on toast", () => {
         expect(mockShowToast).toHaveBeenCalledTimes(1);
     });
 
-    it("never shows for an install onboarded by an older version", async () => {
+    it("never shows for an install onboarded by an earlier version", async () => {
         await AsyncStorage.setItem("hasOnboarded", "true");
+        // Migrated for the Home tour: still no first-on toast.
+        await recordEarlierInstallOnboarding();
         await act(async () => {
             create(<Probe running suppressed={false} />);
         });

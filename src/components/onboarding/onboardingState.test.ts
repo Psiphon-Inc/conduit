@@ -14,6 +14,7 @@ import {
     homeTourAutoStartForSession,
     markHomeTourComplete,
     readOnboardingState,
+    recordEarlierInstallOnboarding,
     resetOnboardingSessionForTests,
 } from "@/src/components/onboarding/onboardingState";
 import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
@@ -67,7 +68,7 @@ describe("first-launch state", () => {
         });
     });
 
-    it("upgraded user (hasOnboarded from an older version) never gets the tour or the toast", async () => {
+    it("hasOnboarded without a record (not migrated) gets no tour or toast", async () => {
         await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
         expect(await claimHomeTourAutoStart()).toBe(false);
         expect(await claimFirstStationOnToast()).toBe(false);
@@ -136,6 +137,114 @@ describe("first-launch state", () => {
             new Error("disk full"),
         );
         expect(await claimFirstStationOnToast()).toBe(true);
+    });
+});
+
+describe("installs onboarded by an earlier version", () => {
+    async function migrateEarlierInstall(): Promise<void> {
+        await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
+        expect(
+            await recordEarlierInstallOnboarding(
+                new Date("2026-11-02T10:00:00Z"),
+            ),
+        ).toBe(true);
+    }
+
+    it("first launch of this version: the tour starts, with no first-on toast", async () => {
+        await migrateEarlierInstall();
+        expect(await readOnboardingState()).toEqual({
+            earlierInstallMigratedAt: "2026-11-02T10:00:00.000Z",
+            tourAutoStarts: 0,
+        });
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        expect(await claimFirstStationOnToast()).toBe(false);
+        expect(await AsyncStorage.getItem(FIRST_STATION_ON_TOAST_KEY)).toBe(
+            null,
+        );
+    });
+
+    it("closed mid-tour: resumes once on the next launch, then stops", async () => {
+        await migrateEarlierInstall();
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    it("Done or Skip: never again by itself", async () => {
+        await migrateEarlierInstall();
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        await markHomeTourComplete();
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    it("never starts by itself on web", async () => {
+        setPlatform("web");
+        await migrateEarlierInstall();
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    it("a fresh install is not an earlier install", async () => {
+        expect(await recordEarlierInstallOnboarding()).toBe(false);
+        expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBe(null);
+        // Its own first launch then starts the tour and the toast as before.
+        await acceptPrivacy();
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        expect(await claimFirstStationOnToast()).toBe(true);
+    });
+
+    it("an install onboarded by this version is left alone, tour done or not", async () => {
+        await acceptPrivacy();
+        const record = await AsyncStorage.getItem(ONBOARDING_STATE_KEY);
+        expect(await recordEarlierInstallOnboarding()).toBe(false);
+        expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBe(record);
+        expect(await claimHomeTourAutoStart()).toBe(true);
+
+        await markHomeTourComplete();
+        expect(await recordEarlierInstallOnboarding()).toBe(false);
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    it("an unreadable record is never overwritten (no second tour)", async () => {
+        await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
+        await AsyncStorage.setItem(ONBOARDING_STATE_KEY, "{not json");
+        expect(await recordEarlierInstallOnboarding()).toBe(false);
+        expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBe(
+            "{not json",
+        );
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    it("a start that can't be counted shows no tour, on every launch", async () => {
+        await migrateEarlierInstall();
+        for (let launch = 0; launch < 3; launch++) {
+            resetOnboardingSessionForTests();
+            jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(
+                new Error("disk full"),
+            );
+            await expect(homeTourAutoStartForSession()).rejects.toThrow(
+                "disk full",
+            );
+        }
+        expect((await readOnboardingState())?.tourAutoStarts).toBe(0);
+    });
+
+    it("Done that can't be stored still stops after the one resume", async () => {
+        await migrateEarlierInstall();
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(
+            new Error("disk full"),
+        );
+        await expect(markHomeTourComplete()).rejects.toThrow("disk full");
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    it("a record without either marker is ignored", async () => {
+        await AsyncStorage.setItem(
+            ONBOARDING_STATE_KEY,
+            JSON.stringify({ tourAutoStarts: 0 }),
+        );
+        expect(await readOnboardingState()).toBe(null);
     });
 });
 

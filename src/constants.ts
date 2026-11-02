@@ -44,7 +44,7 @@ export const RYVE_CLAIM_DEEP_LINK = "network.ryve.app://(app)/conduits?claim=";
 export const APP_MAX_CONTENT_WIDTH = 600;
 
 // Used to track storage migration success
-export const CURRENT_STORAGE_VERSION = 3;
+export const CURRENT_STORAGE_VERSION = 4;
 
 // AsyncStorage keys, centralized to prevent accidental collision
 export const ASYNCSTORAGE_STORAGE_VERSION_KEY = "storageVersion";

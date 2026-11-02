@@ -18,8 +18,9 @@
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { wrapError } from "@/src/common/errors";
+import { toErrorString, wrapError } from "@/src/common/errors";
 import { timedLog } from "@/src/common/utils";
+import { recordEarlierInstallOnboarding } from "@/src/components/onboarding/onboardingState";
 import {
     ASYNCSTORAGE_INPROXY_LIMIT_BYTES_PER_SECOND_KEY,
     ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY,
@@ -82,6 +83,12 @@ export async function applyMigrations(): Promise<Error | number> {
             return wrapError(error, "Unable to apply storage migration 2->3");
         }
         storageVersion = 3;
+    }
+
+    // apply version 3 -> 4 migrations
+    if (storageVersion == 3) {
+        await version3To4();
+        storageVersion = 4;
     }
 
     await AsyncStorage.setItem(
@@ -147,6 +154,25 @@ export async function version2To3(): Promise<void> {
         await AsyncStorage.setItem(
             ASYNCSTORAGE_INPROXY_MAX_PERSONAL_CLIENTS_KEY,
             DEFAULT_INPROXY_MAX_PERSONAL_CLIENTS.toString(),
+        );
+    }
+}
+
+/**
+ * Installs onboarded by an earlier version get the Home tour once on their
+ * first launch of this version (`recordEarlierInstallOnboarding`). Best
+ * effort and never thrown: a storage failure here must not stop the app
+ * from starting, and it only means no tour (it is never retried, so it can't
+ * offer the tour on every launch either).
+ */
+export async function version3To4(): Promise<void> {
+    timedLog("Applying storage migrations 3->4");
+    try {
+        const recorded = await recordEarlierInstallOnboarding();
+        if (recorded) timedLog("Recorded onboarding from an earlier version");
+    } catch (error) {
+        timedLog(
+            `Could not record onboarding from an earlier version: ${toErrorString(error)}`,
         );
     }
 }

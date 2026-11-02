@@ -122,6 +122,14 @@ export function useModalEntryDismissible(): boolean | null {
     return entry ? entry.options.dismissible !== false : null;
 }
 
+/**
+ * Whether an app modal is open; false outside a ModalProvider. For UI that
+ * must wait for modals without needing the actions (the Home tour).
+ */
+export function useIsModalOpen(): boolean {
+    return React.useContext(ModalContext)?.isOpen ?? false;
+}
+
 /** Shared modal actions; completeModal releases a pending destructive modal. */
 export function useModal(): ModalActions {
     const ctx = React.useContext(ModalContext);
