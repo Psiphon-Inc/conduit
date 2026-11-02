@@ -43,7 +43,7 @@
         },
         "android": {
             "package": "ca.psiphon.conduit",
-            "versionCode": 100,
+            "versionCode": 101,
             "permissions": [
                 "android.permission.POST_NOTIFICATIONS",
                 "com.android.vending.BILLING"
