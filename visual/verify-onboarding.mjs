@@ -24,7 +24,9 @@ import {
 // (`homeTour=1`): the same `HomeTour`, all four steps.
 //
 // Checks: page copy, no nav and actions on screen; web More Info opens
-// Learn more and queues no tour; tour copy (the 2026-10-28 revision),
+// Learn more and queues no tour; an install onboarded by an earlier version
+// gets no pages and no tour on web (native gives it the tour once:
+// maestro/flows/onboarding/upgrade-tour.yaml); tour copy (the 2026-10-28 revision),
 // step order, counter, Skip on steps 1–3 and Done on the last, Escape =
 // Skip, the station unchanged (OFF and ON, including clicks on the spotlit
 // switch, orb and scrim), the ring around each target, callout inside the
@@ -87,18 +89,30 @@ const NOTIFICATIONS_BODY =
 const report = { pages: [], tours: [], apca: [], motion: [] };
 const failures = [];
 
-async function newPage(browser, { width, height, skin, reducedMotion }) {
+/**
+ * `storage` seeds extra localStorage entries (AsyncStorage on web) once per
+ * tab, before the app loads, like the skin.
+ */
+async function newPage(
+    browser,
+    { width, height, skin, reducedMotion, storage = {} },
+) {
     const context = await browser.newContext({
         viewport: { width, height },
         reducedMotion: reducedMotion ? "reduce" : "no-preference",
         serviceWorkers: "block",
     });
-    await context.addInitScript((value) => {
-        if (!sessionStorage.getItem("con182-seeded")) {
-            localStorage.setItem("appSkin", value);
-            sessionStorage.setItem("con182-seeded", "1");
-        }
-    }, skin);
+    await context.addInitScript(
+        ({ skin, storage }) => {
+            if (!sessionStorage.getItem("verify-onboarding-seeded")) {
+                localStorage.setItem("appSkin", skin);
+                for (const [key, value] of Object.entries(storage))
+                    localStorage.setItem(key, value);
+                sessionStorage.setItem("verify-onboarding-seeded", "1");
+            }
+        },
+        { skin, storage },
+    );
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -598,6 +612,75 @@ try {
         await context.close();
     }
 
+    // --- 2b. An install onboarded by an earlier version, on web. Native
+    // gives it the Home tour once (storage migration 3 → 4, unit-tested and
+    // covered by maestro/flows/onboarding/upgrade-tour.yaml); web never had
+    // onboarding or an automatic tour, so web stays as it was: Home, no
+    // first-launch pages, no tour, nothing counted — before the record
+    // exists (as an earlier version leaves storage) and with it.
+    const EARLIER_INSTALL = { hasOnboarded: "true", storageVersion: "3" };
+    const MIGRATED_RECORD = JSON.stringify({
+        earlierInstallMigratedAt: "2026-11-02T10:00:00.000Z",
+        tourAutoStarts: 0,
+    });
+    const earlierCases = [];
+    for (const skin of SKINS)
+        earlierCases.push({ skin, record: null, width: 390, height: 844 });
+    earlierCases.push({
+        skin: "current",
+        record: MIGRATED_RECORD,
+        width: 320,
+        height: 568,
+    });
+    for (const { skin, record, width, height } of earlierCases) {
+        const tag = `earlier-install-${width}-${skin}${record ? "-migrated" : ""}`;
+        const { context, page, errors } = await newPage(browser, {
+            width,
+            height,
+            skin,
+            reducedMotion: true,
+            storage: record
+                ? { ...EARLIER_INSTALL, "conduit/onboarding:v1": record }
+                : EARLIER_INSTALL,
+        });
+        await page.goto(new URL("/", BASE_URL).toString());
+        await page.getByTestId("home-screen").waitFor({ timeout: 120000 });
+        await page.waitForTimeout(2500);
+        assert.equal(
+            await page.locator('[data-testid^="onboarding-"]').count(),
+            0,
+            `${tag}: no first-launch pages`,
+        );
+        assert.equal(
+            await page.getByTestId("home-tour-overlay").count(),
+            0,
+            `${tag}: no tour on web`,
+        );
+        // Reload (a second launch): still nothing, and no start counted.
+        await page.reload();
+        await page.getByTestId("home-screen").waitFor({ timeout: 120000 });
+        await page.waitForTimeout(2500);
+        assert.equal(
+            await page.getByTestId("home-tour-overlay").count(),
+            0,
+            `${tag}: no tour on web after a reload`,
+        );
+        assert.equal(
+            await page.evaluate(() =>
+                localStorage.getItem("conduit/onboarding:v1"),
+            ),
+            record,
+            `${tag}: onboarding record untouched on web`,
+        );
+        await page.screenshot({ path: join(output, `${tag}.png`) });
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        report.earlierInstall = [
+            ...(report.earlierInstall ?? []),
+            { tag, record: record !== null },
+        ];
+        await context.close();
+    }
+
     // --- 3. Four steps over the lab fixture (local station OFF and ON).
     const labCases = [];
     for (const { width, height } of SIZES)
@@ -827,5 +910,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record); four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );
