@@ -1,0 +1,119 @@
+# Tour subflow: the first-launch pages (007, 008, 010, 020), then
+# Not now.
+#
+#   Welcome (`onboarding-welcome`): the 2.5 orb-breaking-its-chains
+#     animation, Next (`onboarding-welcome-next`)
+#   What is Conduit? (`onboarding-explanation`): the 2.5 firewall animation,
+#     Next (`onboarding-explanation-next`)
+#   Your privacy (`onboarding-privacy`): Accept and continue
+#     (`onboarding-privacy-accept`), Privacy Policy (never opened)
+#   Stay up to date (`onboarding-notifications`): Turn on notifications
+#     (`onboarding-notifications-enable`, never tapped: it would show the
+#     system prompt) / Not now (`onboarding-notifications-not-now`)
+#
+# All pages are full screen (no bottom nav). The animated scene keeps moving,
+# so the waits before the Welcome/What is Conduit? screenshots are bounded. Classic Light reaches them on
+# the real first launch; Classic Dark through prepare-appearance.yaml's deep
+# link. After Not now the app goes Home: on a real first launch the Home
+# tour starts there by itself (home-tour.yaml).
+appId: ca.psiphon.conduit
+---
+# Welcome.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-welcome-next"
+                timeout: 180000
+          - assertVisible:
+                text: "Welcome to Conduit!"
+          - assertNotVisible:
+                id: "floating-bottom-nav"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 007-first-launch-welcome
+
+# What is Conduit?
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "onboarding-welcome-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-explanation-next"
+                timeout: 10000
+          - assertVisible:
+                text: "What is Conduit\\?"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 008-first-launch-explanation
+
+# Your privacy.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "onboarding-explanation-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-privacy-accept"
+                timeout: 10000
+          - assertVisible:
+                text: "Your privacy"
+          - assertVisible:
+                id: "onboarding-privacy-policy"
+          - assertNotVisible:
+                id: "floating-bottom-nav"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 010-first-launch-privacy
+
+# Stay up to date.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "onboarding-privacy-accept"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-notifications-not-now"
+                timeout: 30000
+          - assertVisible:
+                text: "Stay up to date"
+          - assertVisible:
+                id: "onboarding-notifications-enable"
+          - assertNotVisible:
+                id: "floating-bottom-nav"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 020-first-launch-notifications
+
+# Not now → Home.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "onboarding-notifications-not-now"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "onboarding-notifications"
+                timeout: 30000

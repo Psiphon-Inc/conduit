@@ -1,0 +1,116 @@
+# Tour subflow: the four-step Home spotlight tour (030–060), then
+# Done → Home with the station OFF.
+#
+#   1 orb          “This is your station”    (`home-tour-step-orb`)
+#   2 switch       “Turn it on here”         (`home-tour-step-switch`)
+#   3 this-device  “Who’s connected”         (`home-tour-step-this-device`)
+#   4 nav          “Dashboard and Settings”  (`home-tour-step-nav`)
+#
+# Next is `home-tour-continue`; Skip tour (`home-tour-skip`) shows on steps
+# 1–3 and is never tapped here; the last step has Done (`home-tour-done`).
+# The tour only explains: it never starts or stops the station. While it
+# shows, Home is hidden from assistive technology, so Home's test IDs are
+# not in the hierarchy — only the tour's. Steps follow
+# maestro/flows/onboarding/first-run.yaml.
+appId: ca.psiphon.conduit
+---
+# Step 1 - the orb.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-step-orb"
+                timeout: 30000
+          - assertVisible:
+                text: "This is your station.*"
+          - assertVisible:
+                id: "home-tour-skip"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 030-home-tour-orb
+
+# Step 2 - the LIVE/OFF switch.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "home-tour-continue"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-step-switch"
+                timeout: 10000
+          - assertVisible:
+                text: "Turn it on here.*"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 040-home-tour-switch
+
+# Step 3 - the This Device card.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "home-tour-continue"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-step-this-device"
+                timeout: 10000
+          - assertVisible:
+                text: "Who’s connected.*"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 050-home-tour-this-device
+
+# Step 4 - the navigation (Done, no Skip).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "home-tour-continue"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-step-nav"
+                timeout: 10000
+          - assertVisible:
+                text: "Dashboard and Settings.*"
+          - assertNotVisible:
+                id: "home-tour-skip"
+          - assertVisible:
+                id: "home-tour-done"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 060-home-tour-nav
+
+# Done → Home, station still OFF.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "home-tour-done"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-tour-overlay"
+                timeout: 10000
+          - runFlow: ../../subflows/wait-for-ready.yaml
+          - assertVisible:
+                id: "orb-primary"
+          - assertNotVisible:
+                id: "conduit-running"

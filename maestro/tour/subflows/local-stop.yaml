@@ -1,0 +1,66 @@
+# Tour subflow: stop This Device from the Home header switch (249, 250).
+#
+# Home restores its last scroll offset when re-selected
+# (src/layout/NavigationScroll.tsx); tapping the active Home tab again
+# scrolls it to the top, so the screenshot shows the orbs and the Home
+# card. The header switch is the only stop control: while LIVE a tap only
+# shows the toast “Hold to turn off” (249) and a 1 s press-and-hold turns
+# the station off (no confirmation); the This Device card then offers “Tap
+# to turn on” again (250). The Quiet hours schedule set in
+# quiet-hours.yaml stays on the This Device card.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - tapOn:
+                id: "nav-home"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-station-switch"
+                timeout: 30000
+          # A tap while LIVE only hints (toast “Hold to turn off”).
+          - tapOn:
+                id: "home-station-switch"
+          - extendedWaitUntil:
+                visible:
+                    text: "Hold to turn off"
+                timeout: 5000
+          - assertVisible:
+                id: "conduit-running"
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 249-home-hold-to-turn-off
+
+# Press and hold turns the station off (Maestro's long press is ~3 s; the
+# switch needs 1 s).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - longPressOn:
+                id: "home-station-switch"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "conduit-running"
+                timeout: 60000
+          - extendedWaitUntil:
+                visible:
+                    id: "home-this-device-turn-on"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 5000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 250-home-local-stopped

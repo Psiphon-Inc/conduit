@@ -1,0 +1,195 @@
+# Tour subflow: signed-out Settings (13x screenshots) and the signed-out
+# Account page (140).
+#
+# 2.6 Settings: title, General (Station name, Account, Appearance,
+# Sound effects), Network (Personal Pairing, Rewards), This Device (Home's
+# Station settings component, collapsed), Support (More Info, Send
+# Diagnostic), Legal, version. Sub-pages are pushed (Appearance, Account);
+# the confirm and the Ryve claim modal are ModalStore overlays.
+#
+# Safety: Send Diagnostic is opened and CANCELLED (Send is never tapped: on
+# the real build it uploads this phone's logs), so no step waits for its
+# result toast. Rewards opens the Ryve claim modal (`ryve-claim`, the same
+# modal as the OAT button: Open in Ryve with Ryve installed, Get Ryve ↗
+# without, claim QR behind Reveal QR); only its X (`ryve-claim-close`) is
+# tapped — never Open in Ryve, Get Ryve or Reveal QR.
+#
+# Scrolling: left-margin swipes and the 2.6 helpers only (README: the
+# station sliders take swipes that start on them). Tour-owned swipes run at
+# x = 10%, outside Android's edge-back gesture zone: a 7% swipe was taken as
+# Back on a Pixel 7 and left Settings (seen in a device run).
+# 10% can reach card content, so these swipes run only while Settings ›
+# This Device › Station settings is collapsed (no slider mounted).
+appId: ca.psiphon.conduit
+---
+# Settings root, top.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow: ../../subflows/open-settings-root.yaml
+          - assertVisible:
+                id: "settings-account"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 130-settings-top
+
+# This Device group (Station settings collapsed, Quiet hours row below).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - repeat:
+                times: 6
+                while:
+                    notVisible:
+                        id: "home-station-settings-toggle"
+                commands:
+                    - swipe:
+                          start: 10%, 55%
+                          end: 10%, 30%
+                          duration: 800
+          - assertVisible:
+                id: "settings-local-station"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 131-settings-this-device
+
+# Appearance page: the pass's appearance is the checked radio.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow: ../../subflows/open-settings-root.yaml
+          - tapOn:
+                id: "skin-picker"
+          - extendedWaitUntil:
+                visible:
+                    id: "appearance-options"
+                timeout: 30000
+          - assertVisible:
+                id: "appearance-${TOUR_SKIN}"
+                checked: true
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 132-settings-appearance
+
+# Bottom of Settings (Support, Legal, version).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "appearance-back"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "appearance-options"
+                timeout: 10000
+          - runFlow: ../../subflows/swipe-to-end.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-diagnostic"
+                timeout: 10000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 133-settings-bottom
+
+# Send Diagnostic confirm (never sent).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "settings-diagnostic"
+          - extendedWaitUntil:
+                visible:
+                    id: "diagnostics-dialog"
+                timeout: 10000
+          - assertVisible:
+                id: "diagnostics-cancel"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 134-settings-diagnostics-confirm
+
+# Rewards row → the Ryve claim modal (QR hidden, nothing opened).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "diagnostics-cancel"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "diagnostics-dialog"
+                timeout: 10000
+          - runFlow: ../../subflows/open-settings-root.yaml
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "settings-rewards"
+                commands:
+                    - swipe:
+                          start: 10%, 55%
+                          end: 10%, 40%
+                          duration: 800
+          - tapOn:
+                id: "settings-rewards"
+          - extendedWaitUntil:
+                visible:
+                    id: "ryve-claim"
+                timeout: 15000
+          - assertNotVisible:
+                id: "ryve-claim-failure"
+          - assertVisible:
+                id: "ryve-claim-qr-reveal"
+          - assertNotVisible:
+                id: "ryve-claim-qr-code"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 135-settings-rewards-ryve-claim
+
+# Signed-out Account page.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "ryve-claim-close"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "ryve-claim"
+                timeout: 10000
+          - assertVisible:
+                id: "nav-ryve"
+          - runFlow: ../../subflows/open-settings-root.yaml
+          - tapOn:
+                id: "settings-account"
+          - extendedWaitUntil:
+                visible:
+                    id: "account-signed-out"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 140-account-signed-out

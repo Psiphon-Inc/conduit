@@ -1,0 +1,16 @@
+# Tour subflow: take one named screenshot and honour TOUR_STOP_AT.
+#
+# Requires (passed by the caller via `env:`; no default here, see the
+# subflow-env gotcha in maestro/README.md):
+#   SHOT - the skin-less name, e.g. "210-home-local-running". The file is
+#          `${TOUR_SKIN}-${SHOT}`.
+#
+# When SHOT (or `${TOUR_SKIN}-${SHOT}`) equals TOUR_STOP_AT (read once into
+# `output.tourStopAt` by tour.yaml), this sets `output.tourStopped = "1"`.
+# Every later tour segment is guarded by that flag, so the run ends with the
+# app still on this screen. Callers therefore make this the LAST command of
+# a guarded segment: anything after it in the same segment would still run.
+appId: ca.psiphon.conduit
+---
+- takeScreenshot: ${TOUR_SKIN}-${SHOT}
+- evalScript: '${output.tourStopped = (output.tourStopped == "1" || output.tourStopAt == SHOT || output.tourStopAt == TOUR_SKIN + "-" + SHOT) ? "1" : ""}'

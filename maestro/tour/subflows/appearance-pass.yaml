@@ -1,0 +1,143 @@
+# One complete Android tour in TOUR_SKIN (current or classic-dark).
+# Starts from a fresh install and captures the first launch.
+# State is shared between chapters, but never between appearance passes.
+# TEST_EMAIL optionally pins the default pass; TEST_EMAIL_DARK optionally
+# pins the dark pass. Otherwise generate distinct disposable
+# `+clerk_test@example.com` accounts for both passes (OTP 424242).
+# Explicit accounts must be distinct, disposable, and purchase-ready (no
+# active plan). This pass deletes its account after the account screenshots.
+#
+# Every chapter is skipped once TOUR_STOP_AT has been reached
+# (`output.tourStopped`, see shot.yaml); chapters guard their own segments
+# too. TOUR_SKIP_PURCHASE=1 (`output.tourSkipPurchase`) swaps the purchase
+# and active-Cloud chapters for leaving the plan step with Back.
+#
+# Reused 2.6 subflows live in maestro/subflows/ (`../../subflows/…`);
+# scripts/e2e-cloud.sh stages them beside the tour, so the relative paths
+# hold in the Cloud upload too.
+appId: ca.psiphon.conduit
+---
+# A native app reset does not clear Maestro's output object. Replace the
+# previous pass's email explicitly to avoid reusing its account.
+- evalScript: >-
+      ${output.email = (TOUR_SKIN == "current"
+      ? (typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL)
+      : (typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK))
+      || (typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX)
+      + TOUR_SKIN.replace(/-/g, "") + Date.now()
+      + Math.floor(Math.random() * 1000000) + "+clerk_test@example.com"}
+# Fresh install with notifications not yet allowed, so the first launch
+# shows Stay up to date (reset-app.yaml would grant them and skip it).
+- runFlow: fresh-install.yaml
+# Classic Dark: the appearance can only be chosen after the first launch, so
+# complete it without screenshots, select Classic Dark, and reopen the
+# first-launch pages by deep link (prepare-appearance.yaml). Classic Light
+# (`current`) is the default appearance: its pass captures the real first
+# launch directly.
+- runFlow:
+      when:
+          true: ${TOUR_SKIN == "classic-dark"}
+      file: prepare-appearance.yaml
+
+# Startup (000, 005): taken right after the cold launch above (the fresh
+# install for Classic Light, the relaunch in Classic Dark). Meaningful on
+# the REAL E2E build only; see startup-shots.yaml.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: startup-shots.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && TOUR_SKIN == "classic-dark"}
+      file: open-onboarding-link.yaml
+
+# Chapter 0 - first launch: Your privacy, Stay up to date, Home tour (0xx).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: first-launch.yaml
+# Classic Dark: the tour already completed in the bootstrap, so replay it
+# from Settings › Support › More Info (the product's native replay).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && TOUR_SKIN == "classic-dark"}
+      file: replay-home-tour.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: home-tour.yaml
+
+# Chapter 1 - signed-out exploration, station off (1xx).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: home-signed-out.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: dashboard-signed-out.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: settings.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: personal-pairing.yaml
+
+# Chapter 2 - This Device running: Home, Station settings, Quiet hours,
+# Dashboard, stop (2xx).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: local-conduit.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: quiet-hours.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: dashboard.yaml
+      env:
+          STATION: local
+          SHOT_PREFIX: "24"
+          SHOT_NAME: dashboard-local
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: local-stop.yaml
+
+# Chapter 3 - Cloud setup, sign-in, plan step, purchase (3xx).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: hosted-sign-in.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourSkipPurchase != "1"}
+      file: hosted-purchase.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourSkipPurchase == "1"}
+      file: hosted-paywall-leave.yaml
+
+# Chapter 4 - active Cloud exploration (4xx; needs the purchase).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourSkipPurchase != "1"}
+      file: hosted-conduit.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourSkipPurchase != "1"}
+      file: dashboard.yaml
+      env:
+          STATION: hosted
+          SHOT_PREFIX: "42"
+          SHOT_NAME: dashboard-hosted
+
+# Chapter 5 - account screenshots, deletion, and signed-out finish (5xx).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: account.yaml

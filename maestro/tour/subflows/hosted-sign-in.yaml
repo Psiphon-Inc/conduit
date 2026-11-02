@@ -1,0 +1,140 @@
+# Tour subflow: open Conduit Cloud setup from Home and sign in with Clerk
+# email-code test mode (31x/32x/33x screenshots).
+#
+# Entry: Home's “Keep your station on 24/7” / Set up Conduit Cloud card
+# (`hosted-cta`, disabled while the hosted status loads), which leads the
+# Home feed (top slot), so Home is scrolled to its top first. Hosted setup hides the bottom navigation. Sign-in
+# follows the established E2E pattern (sign-in-e2e.yaml), split here so the
+# filled form can be captured before submitting: appearance-pass prepared a
+# distinct `+clerk_test@example.com` address in output.email, verified with
+# the fixed OTP 424242 against the dev Clerk instance. The account chapter
+# deletes that same account at the end of the pass.
+#
+# Signed in without a subscription, setup moves to the plan step
+# “Choose a plan” (step 2 of 2; `hosted-plan-title`, glass plan radios
+# `plan-*` in `hosted-plan-options`, Continue `hosted-purchase`, Restore
+# purchases `hosted-restore`): 330 captures it WITHOUT
+# tapping anything. hosted-purchase.yaml (default) or
+# hosted-paywall-leave.yaml (TOUR_SKIP_PURCHASE=1) continues from there.
+#
+# Uses the established Android input selectors and keyboard handling
+# (hosted setup has no sliders, so scrollUntilVisible is safe here).
+appId: ca.psiphon.conduit
+---
+# Signed-out setup screen.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - tapOn:
+                id: "nav-home"
+          - runFlow: ../../subflows/scroll-home-to-top.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-cta"
+                    enabled: true
+                timeout: 120000
+          - tapOn:
+                id: "hosted-cta"
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-setup-ready"
+                timeout: 60000
+          - assertNotVisible:
+                id: "nav-home"
+          # Figma S3 frame: “Step 1 of 2” pill, close ×, title “Set up
+          # Conduit Cloud”, glass explanation card, Sign in with Google.
+          - assertVisible:
+                text: "Step 1 of 2"
+          - assertVisible:
+                text: "Set up Conduit Cloud"
+          - assertVisible:
+                id: "hosted-setup-close"
+          - assertVisible:
+                id: "hosted-setup-explanation"
+          - assertVisible:
+                id: "signin-google"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 310-hosted-setup-signed-out
+
+# E2E email-code form filled (no secrets: test address + fixed test OTP).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-email-input"
+                direction: DOWN
+          - tapOn:
+                id: "e2e-email-input"
+          - inputText: ${output.email}
+          - hideKeyboard
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-code-input"
+                direction: DOWN
+          - tapOn:
+                id: "e2e-code-input"
+          - inputText: "424242"
+          - hideKeyboard
+          # The submit button is below both inputs in the setup ScrollView.
+          # Hiding the keyboard does not guarantee it is inside the viewport.
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-signin-submit"
+                direction: DOWN
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 320-hosted-signin-filled
+
+# Submit; signed in, setup shows the plan step (nothing tapped).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          # hosted-setup-ready marks the screen, not auth readiness.
+          - extendedWaitUntil:
+                visible:
+                    id: "e2e-signin-submit"
+                    enabled: true
+                timeout: 30000
+          - tapOn:
+                id: "e2e-signin-submit"
+          - runFlow: ../../subflows/wait-for-ready.yaml
+          - extendedWaitUntil:
+                notVisible:
+                    id: "e2e-signin-submit"
+                timeout: 120000
+          # Choose a plan (step 2 of 2): title and glass plan radios at the
+          # top; Continue (`hosted-purchase`) and Restore purchases sit
+          # below the plans and may be under the fold, so they are not
+          # asserted here (hosted-purchase.yaml scrolls to Continue).
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-plan-title"
+                    text: "Choose a plan"
+                timeout: 120000
+          - assertVisible:
+                text: "Step 2 of 2"
+          - assertVisible:
+                id: "hosted-plan-options"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 330-hosted-plans-signed-in

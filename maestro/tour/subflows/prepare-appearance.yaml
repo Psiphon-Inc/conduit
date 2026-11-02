@@ -1,0 +1,43 @@
+# Classic Dark pass only: select Classic Dark, then cold-start the app again
+# (the deep link to the first-launch pages follows startup-shots.yaml in
+# open-onboarding-link.yaml).
+#
+# The appearance is chosen in Settings, which exists only after the first
+# launch. So: complete the first launch without screenshots
+# (onboarding-complete: Accept and continue → Not now → Skip tour), select
+# Classic Dark on Settings › Appearance (select-appearance: radio, back
+# row, row label check), cold-start again (stopApp + launchApp) for the
+# startup captures, then reopen the first-launch pages with the deep link
+# `ca.psiphon.conduit://onboarding` (route `/(app)/onboarding`,
+# open-onboarding-link.yaml).
+# Notifications are still not allowed (Not now never asks the system), so
+# the pages show Welcome, What is Conduit?, Your privacy and then Stay up
+# to date again.
+#
+# The replay is a test path, not a product entry: Accept and continue
+# rewrites the onboarding record (`conduit/onboarding:v1`) and leaves Home;
+# the tour does not start again by itself (it was completed with Skip), so
+# appearance-pass replays it from More Info (replay-home-tour.yaml). The
+# pages look the same as on a real first launch.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${!(TOUR_SKIN == "current" || TOUR_SKIN == "classic-dark")}
+      file: fail.yaml
+      env:
+          MESSAGE: 'The pass must run in current or classic-dark, got ${String(TOUR_SKIN).replace(/[^A-Za-z0-9_-]/g, "_")}'
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
+- evalScript: '${output.appearanceId = TOUR_SKIN; output.appearanceLabel = TOUR_SKIN == "classic-dark" ? "Classic Dark" : "Classic Light"}'
+- runFlow: ../../subflows/select-appearance.yaml
+# Cold start of the now onboarded app in Classic Dark, so startup-shots.yaml
+# (000/005) captures the splash and loader in this pass's appearance. Keep
+# notifications not allowed: a launch without `permissions` grants them all,
+# which would skip Stay up to date on the deep-linked pages.
+- stopApp
+- launchApp:
+      stopApp: true
+      permissions:
+          notifications: deny
