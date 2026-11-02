@@ -1,0 +1,32 @@
+# Subflow: YOUR CONDUITS lists every conduit whatever the Dashboard selector:
+# LOCAL first (Android), then the Cloud rows of an owned
+# Cloud station (a purchase deploys two), each with its Identicon badge; no
+# per-scope rows. Expects the Dashboard on screen with hosted state.
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-your-conduits-skeleton"
+      timeout: 30000
+- scrollUntilVisible:
+      element:
+          id: "dash-conduit-hosted-2-identicon"
+      direction: DOWN
+      timeout: 20000
+- assertVisible:
+      id: "dash-your-conduits"
+# Only Android runs a local station (`supportsLocalConduitExperience`).
+- runFlow:
+      when:
+          platform: Android
+      commands:
+          - assertVisible:
+                id: "dash-conduit-local"
+- assertVisible:
+      id: "dash-conduit-hosted-1-identicon"
+- assertVisible:
+      id: "dash-conduit-hosted-2-identicon"
+- assertNotVisible:
+      id: "dash-conduit-personal"
+- assertNotVisible:
+      id: "dash-conduit-public"

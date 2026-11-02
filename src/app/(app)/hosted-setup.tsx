@@ -17,7 +17,6 @@
  *
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Image as ExpoImage } from "expo-image";
 import * as Linking from "expo-linking";
 import * as Network from "expo-network";
 import {
@@ -28,14 +27,7 @@ import {
 } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-    ActivityIndicator,
-    Platform,
-    Pressable,
-    ScrollView,
-    Text,
-    View,
-} from "react-native";
+import { Platform, Text, View } from "react-native";
 
 import {
     useAppAppearance,
@@ -45,18 +37,27 @@ import { toErrorString } from "@/src/common/errors";
 import { formatExpiresAt } from "@/src/common/formatters";
 import { timedLog } from "@/src/common/utils";
 import {
+    CloudSetupCard,
+    CloudSetupCardText,
+} from "@/src/components/CloudSetupFrame";
+import {
     ActionButton,
-    HostedPlanSelection,
-    HostedSetupBackButton,
+    HostedSetupBusyStep,
+    HostedSetupMessageStep,
+    HostedSetupPlanStep,
+    HostedSetupSettingUp,
+    HostedSetupSignInStep,
+    type HostedSetupStatusMessage,
     PrimaryActionBlock,
     StatusText,
 } from "@/src/components/HostedSetupSections";
-import { HostedSetupSignInHero } from "@/src/components/HostedSetupSignInHero";
 import { ProxyID } from "@/src/components/ProxyID";
-import { SafeAreaView } from "@/src/components/SafeAreaView";
-import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
-import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
-import { HostedPromotionCloseButton } from "@/src/hosted-promotion/HostedPromotionCloseButton";
+import {
+    appStackRouteNames,
+    planTabSwitch,
+} from "@/src/components/nav/navigationPolicy";
+import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
+import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { readHostedClerkPublishableKey } from "@/src/hosted/auth/clerk";
 import { HostedAuthServiceError } from "@/src/hosted/auth/types";
@@ -87,12 +88,22 @@ import {
 } from "@/src/hosted/planUtils";
 import { resolveRevenueCatApiKey } from "@/src/hosted/revenuecatClient";
 import { useRevenueCatContext } from "@/src/hosted/revenuecatContext";
-import { palette } from "@/src/styles";
 import { recordVisibleClientError } from "@/src/telemetry/clientEvents";
 
-const NO_NETWORK_ICON = require("@/assets/images/icons/no-network.svg");
+/**
+ * Cloud setup (Figma S3 `1469:6634`: sign in `1453:6029`, choose a plan
+ * `1453:6048`, setting up `1507:8957`) on the shared sub-page backdrop.
+ */
+export default function HostedSetupRoute() {
+    return (
+        <CardBlurScope style={{ flex: 1 }}>
+            <ScreenGradient fill="window" />
+            <HostedSetupScreen />
+        </CardBlurScope>
+    );
+}
 
-export default function HostedSetupScreen() {
+function HostedSetupScreen() {
     const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
     const { t, i18n } = useTranslation();
@@ -151,6 +162,24 @@ export default function HostedSetupScreen() {
             return;
         }
         router.replace("/(app)");
+    }
+
+    /**
+     * “Go to Home” switches to the Home tab like the nav does (clearing the
+     * setup flow beneath it, `planTabSwitch`). Purchase, polling and
+     * readiness live in the hosted experience provider, so nothing is
+     * cancelled here.
+     */
+    function goToHomeTab() {
+        signInOwner.current?.abort();
+        for (const step of planTabSwitch(
+            appStackRouteNames(rootNavigationState),
+            "home",
+        )) {
+            if (step.type === "dismissAll") router.dismissAll();
+            else if (step.type === "dismissTo") router.dismissTo("/(app)");
+            else if (step.type === "replace") router.replace("/(app)");
+        }
     }
 
     const canContinue = shouldRouteToHostedActiveExperience(state);
@@ -267,11 +296,11 @@ export default function HostedSetupScreen() {
     const offeringIdentifier =
         activatePlansQuery.data?.offeringIdentifier ?? null;
     const offeringsError = activatePlansQuery.error
-        ? `Unable to load hosted plan catalog: ${toErrorString(activatePlansQuery.error)}`
+        ? `Unable to load Conduit Cloud plans: ${toErrorString(activatePlansQuery.error)}`
         : catalogBlockingError
           ? catalogBlockingError
           : activatePlansQuery.isSuccess && planOptions.length === 0
-            ? "Fatal configuration mismatch: no intersecting plans between Hosted Conduit catalog and current RevenueCat offering. Retry after backend catalog/offering configuration is fixed."
+            ? "Fatal configuration mismatch: no intersecting plans between the Conduit Cloud catalog and current RevenueCat offering. Retry after backend catalog/offering configuration is fixed."
             : null;
     const offeringsLoading = activatePlansQuery.isPending;
     const selectedPlan = React.useMemo(() => {
@@ -352,6 +381,9 @@ export default function HostedSetupScreen() {
                 (await resolveFirstHostedPackage(
                     activatePlansQuery.data?.options ?? [],
                 ));
+            // No toast here: a completed purchase (or an unconfirmed
+            // activation timeout) is not a ready station. The global
+            // `CloudStationReadyToast` announces the observed transition.
             await actions.purchasePackage(selected);
         },
         onMutate: () => {
@@ -361,7 +393,12 @@ export default function HostedSetupScreen() {
         onError: (error) => {
             const message = toErrorString(error);
             if (isCancelledPurchaseError(message)) {
+                // S3 5b: back on the chosen plan with an inline notice;
+                // nothing was charged and Continue tries again.
                 setActionError(null);
+                setActionNotice(
+                    t("CLOUD_SETUP_PURCHASE_CANCELLED_I18N.string"),
+                );
                 return;
             }
             setActionError(message);
@@ -474,7 +511,7 @@ export default function HostedSetupScreen() {
         openBillingPortalMutation.isPending;
     const recoverActionPending = recoverAccessMutation.isPending;
     const setupReady = hasBaseUrl && hasClerkKey && hasRevenueCatKeyForPlatform;
-    const storyParagraph = `${onboarding.detail} ${onboarding.helper}`;
+    const storyParagraph = `${onboarding.detail} ${onboarding.helper}`.trim();
     // Keep the loading spinner visible until both the persisted session AND the
     // initial conduits snapshot have been resolved.  Without this, there is a
     // window between session-hydration and the first conduits poll where the
@@ -512,11 +549,8 @@ export default function HostedSetupScreen() {
         isRenewIntent || revenueCatNativeActionPending
             ? "activate_or_restore"
             : onboarding.primaryAction;
-    const showHostedSignInHero =
-        !showPlanSelectionScreen && onboarding.primaryAction === "sign_in";
-    const promotion = useHostedPromotion();
     const bootstrapRefreshError = bootstrapConduitsQuery.error
-        ? `Failed to refresh hosted setup status: ${toErrorString(bootstrapConduitsQuery.error)}`
+        ? `Failed to refresh Conduit Cloud status: ${toErrorString(bootstrapConduitsQuery.error)}`
         : null;
     const currentStatusError = isOffline
         ? (state.authError ??
@@ -552,80 +586,64 @@ export default function HostedSetupScreen() {
         }
     }, [currentStatusError, dedupedActionError, offeringsError]);
 
-    const centeredContentStyle = {
-        width: "100%" as const,
-        maxWidth: APP_MAX_CONTENT_WIDTH,
-        alignSelf: "center" as const,
+    // Figma S3: the close × leaves setup (back to where it was opened, Home
+    // from the Home card); the setting-up step has no × (Go to Home).
+    const closeSetup = goBackFromHostedSetup;
+    const statusMessages: HostedSetupStatusMessage[] = [
+        ...(currentStatusError ? [{ text: currentStatusError }] : []),
+        ...(dedupedActionError
+            ? [{ text: `Error: ${dedupedActionError}` }]
+            : []),
+        ...(actionNotice
+            ? [{ text: actionNotice, testID: "hosted-setup-notice" }]
+            : []),
+    ];
+    const actionProps = {
+        setupReady,
+        authReadiness,
+        authPhase: state.authPhase,
+        actionPending: primaryActionPending,
+        activatePlan: selectedPlan,
+        activateOfferingsLoading: offeringsLoading,
+        activateOfferingsError: offeringsError,
+        onSignInGoogle: () => signIn("google"),
+        onSignInApple: () => signIn("apple"),
+        onSignInEmailCode: signInWithEmailCode,
+        onPurchase: purchaseFirstPackage,
+        onRestorePurchases: () => {
+            restorePurchasesMutation.mutate();
+        },
+        onRecoverAccess: () => {
+            recoverAccessMutation.mutate();
+        },
+        recoverActionPending,
+        onOpenManage: () => {
+            if (canContinue) {
+                router.push("/(app)/hosted-dashboard");
+                return;
+            }
+            router.push("/(app)/settings");
+        },
     };
-    const hostedSetupBackButton =
-        Platform.OS === "web" ? (
-            <HostedSetupBackButton onPress={goBackFromHostedSetup} />
-        ) : null;
 
     if (showInitialLoading || showTransitionLoading) {
         return (
-            <SafeAreaView includeBottomInset={false}>
-                {hostedSetupBackButton}
-                <View
-                    style={[
-                        ss.flex,
-                        ss.column,
-                        ss.alignCenter,
-                        ss.justifyCenter,
-                        centeredContentStyle,
-                        { padding: 24 },
-                    ]}
-                >
-                    <ActivityIndicator size="small" color={skin.accent} />
-                    <Text style={[ss.bodyFont, ss.blackText]}>
-                        {loadingMessage}
-                    </Text>
-                </View>
-            </SafeAreaView>
+            <HostedSetupBusyStep
+                message={loadingMessage}
+                onClose={closeSetup}
+            />
         );
     }
 
     if (onboarding.primaryAction === "offline") {
         return (
-            <SafeAreaView includeBottomInset={false}>
-                {hostedSetupBackButton}
-                <View
-                    style={[
-                        ss.flex,
-                        ss.column,
-                        ss.justifySpaceBetween,
-                        centeredContentStyle,
-                        { padding: 24, gap: 20 },
-                    ]}
-                >
-                    <View style={[ss.column, ss.alignCenter, { gap: 20 }]}>
-                        <ExpoImage
-                            source={NO_NETWORK_ICON}
-                            contentFit="contain"
-                            style={{ width: 180, height: 180 }}
-                        />
-                        <View style={[ss.column, { gap: 10 }]}>
-                            <Text
-                                style={[
-                                    ss.extraLargeFont,
-                                    ss.blackText,
-                                    ss.centeredText,
-                                ]}
-                            >
-                                {onboarding.headline}
-                            </Text>
-                            <Text
-                                style={[
-                                    ss.bodyFont,
-                                    ss.blackText,
-                                    ss.centeredText,
-                                ]}
-                            >
-                                {onboarding.detail}
-                            </Text>
-                        </View>
-                    </View>
-                    <View style={[ss.column]}>
+            <HostedSetupMessageStep
+                testID="hosted-setup-offline"
+                title={onboarding.headline}
+                body={onboarding.detail}
+                onClose={closeSetup}
+                footer={
+                    <>
                         <ActionButton
                             label={t("TRY_AGAIN_I18N.string")}
                             onPress={() => {
@@ -646,63 +664,31 @@ export default function HostedSetupScreen() {
                         />
                         <ActionButton
                             label={t("MANAGE_SETUP_DETAILS_I18N.string")}
-                            onPress={() => {
-                                if (canContinue) {
-                                    router.push("/(app)/hosted-dashboard");
-                                    return;
-                                }
-                                router.push("/(app)/settings");
-                            }}
+                            onPress={actionProps.onOpenManage}
                             disabled={recoverActionPending}
-                            variant="secondary"
+                            variant="outline"
                         />
-                    </View>
-                </View>
-            </SafeAreaView>
+                    </>
+                }
+            />
         );
     }
 
     if (webRenewUsesBillingPortal) {
         return (
-            <SafeAreaView includeBottomInset={false}>
-                {hostedSetupBackButton}
-                <ScrollView
-                    contentContainerStyle={{
-                        flexGrow: 1,
-                        padding: 16,
-                        gap: 18,
-                        justifyContent: "space-between",
-                        ...centeredContentStyle,
-                    }}
-                >
-                    <View style={[ss.column]}>
-                        <Text style={[ss.extraLargeFont, ss.blackText]}>
-                            {t("RENEW_SUBSCRIPTION_I18N.string")}
-                        </Text>
-                        <Text style={[ss.bodyFont, ss.blackText]}>
-                            {t(
-                                "RENEW_SUBSCRIPTION_PORTAL_DESCRIPTION_I18N.string",
-                                {
-                                    expiresAt: formatExpiresAt(
-                                        state.conduitsSnapshot?.entitlement
-                                            ?.expires_at,
-                                        i18n.language,
-                                    ),
-                                },
-                            )}
-                        </Text>
-                    </View>
-
-                    <View style={[ss.column]}>
-                        {currentStatusError ? (
-                            <StatusText>{currentStatusError}</StatusText>
-                        ) : null}
-                        {dedupedActionError ? (
-                            <StatusText>Error: {dedupedActionError}</StatusText>
-                        ) : null}
-                        {actionNotice ? (
-                            <StatusText>{actionNotice}</StatusText>
-                        ) : null}
+            <HostedSetupMessageStep
+                testID="hosted-setup-renew-portal"
+                title={t("RENEW_SUBSCRIPTION_I18N.string")}
+                body={t("RENEW_SUBSCRIPTION_PORTAL_DESCRIPTION_I18N.string", {
+                    expiresAt: formatExpiresAt(
+                        state.conduitsSnapshot?.entitlement?.expires_at,
+                        i18n.language,
+                    ),
+                })}
+                onClose={closeSetup}
+                statusMessages={statusMessages}
+                footer={
+                    <>
                         <ActionButton
                             label={t("RENEW_SUBSCRIPTION_I18N.string")}
                             onPress={() => openBillingPortalMutation.mutate()}
@@ -711,7 +697,6 @@ export default function HostedSetupScreen() {
                                 !setupReady
                             }
                             variant="primary"
-                            gradientBackground={true}
                         />
                         <ActionButton
                             label={t("REFRESH_SUBSCRIPTION_STATUS_I18N.string")}
@@ -721,346 +706,140 @@ export default function HostedSetupScreen() {
                                 recoverActionPending ||
                                 !setupReady
                             }
-                            variant="secondary"
+                            variant="outline"
                         />
-                    </View>
-                </ScrollView>
-            </SafeAreaView>
+                    </>
+                }
+            />
         );
     }
 
     if (showProvisioningScreen) {
-        return (
-            <SafeAreaView includeBottomInset={false}>
-                {hostedSetupBackButton}
-                <View
-                    style={[
-                        ss.flex,
-                        ss.column,
-                        ss.alignCenter,
-                        ss.justifyCenter,
-                        centeredContentStyle,
-                        { padding: 24, gap: 16 },
-                    ]}
-                >
-                    <View
-                        style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 10,
-                        }}
-                    >
-                        <ActivityIndicator size="small" color={skin.accent} />
-                        <Text
-                            style={[
-                                ss.largeFont,
-                                ss.blackText,
-                                { flexShrink: 1, textAlign: "center" },
-                            ]}
-                        >
-                            {t("SETTING_UP_INFRASTRUCTURE_I18N.string")}
-                        </Text>
-                    </View>
-                    <Text
-                        style={[
-                            ss.bodyFont,
-                            {
-                                color: palette.grey,
-                                textAlign: "center",
-                                marginTop: 8,
-                            },
-                        ]}
-                    >
-                        {t("PROVISIONING_LEAVE_HINT_I18N.string")}
-                    </Text>
-                    <Pressable
-                        onPress={() => router.replace("/(app)")}
-                        style={{
-                            borderWidth: 1,
-                            borderColor: skin.accent,
-                            borderRadius: 12,
-                            paddingHorizontal: 32,
-                            paddingVertical: 10,
-                            marginTop: 4,
-                        }}
-                    >
-                        <Text style={[ss.bodyFont, ss.purpleText]}>
-                            {t("CLOSE_I18N.string")}
-                        </Text>
-                    </Pressable>
-                </View>
-            </SafeAreaView>
-        );
+        // Cloud setup / S3 5c: full-screen task on the route's sub-page backdrop,
+        // no nav. Go to Home only navigates; setup carries on and the global
+        // readiness owner toasts on Home when the station is on.
+        return <HostedSetupSettingUp onGoHome={goToHomeTab} />;
     }
 
     if (onboarding.primaryAction === "wait") {
         return (
-            <SafeAreaView includeBottomInset={false}>
-                {hostedSetupBackButton}
-                <View
-                    style={[
-                        ss.flex,
-                        ss.column,
-                        ss.alignCenter,
-                        ss.justifyCenter,
-                        centeredContentStyle,
-                        { backgroundColor: skin.background, padding: 24 },
-                    ]}
-                >
-                    <ActivityIndicator size="small" color={skin.accent} />
-                    <Text style={[ss.bodyFont, ss.blackText]}>
-                        {loadingMessage}
-                    </Text>
-                </View>
-            </SafeAreaView>
+            <HostedSetupBusyStep
+                message={loadingMessage}
+                onClose={closeSetup}
+            />
         );
     }
 
     if (canContinue && !isRenewIntent) {
         return (
-            <SafeAreaView includeBottomInset={false}>
-                {hostedSetupBackButton}
-                <View
-                    style={[
-                        ss.flex,
-                        ss.column,
-                        ss.alignCenter,
-                        ss.justifyCenter,
-                        centeredContentStyle,
-                        { padding: 24 },
-                    ]}
-                >
-                    <ActivityIndicator size="small" color={skin.accent} />
-                    <Text style={[ss.bodyFont, ss.blackText]}>
-                        {t("OPENING_YOUR_DASHBOARD_I18N.string")}
-                    </Text>
-                </View>
-            </SafeAreaView>
+            <HostedSetupBusyStep
+                message={t("OPENING_YOUR_DASHBOARD_I18N.string")}
+                onClose={closeSetup}
+            />
         );
     }
 
-    return (
-        <SafeAreaView includeBottomInset={false}>
-            <View
-                testID="hosted-setup-ready"
-                pointerEvents="none"
-                style={{ width: 1, height: 1 }}
-            />
-            <ScrollView
-                contentContainerStyle={{
-                    flexGrow: 1,
-                    padding: 16,
-                    gap: 14,
-                    justifyContent: "space-between",
-                    ...centeredContentStyle,
+    let step: React.ReactNode;
+    if (showPlanSelectionScreen) {
+        step = (
+            <HostedSetupPlanStep
+                step={isRenewIntent ? null : 2}
+                onClose={closeSetup}
+                selection={{
+                    offeringsLoading,
+                    offeringsError,
+                    offeringIdentifier,
+                    options: planOptions,
+                    selectedPlanKey: selectedPlan?.key ?? null,
+                    onSelectPlan: handleSelectPlan,
+                    onRetry: () => {
+                        void activatePlansQuery.refetch();
+                    },
                 }}
+                setupIncomplete={!setupReady}
+                statusMessages={statusMessages}
+                actions={actionProps}
+            />
+        );
+    } else if (onboarding.primaryAction === "sign_in") {
+        step = (
+            <HostedSetupSignInStep
+                // Setup's step 1 of 2; a returning sign-in isn't a setup step.
+                step={lastAuthProvider == null ? 1 : null}
+                headline={onboarding.headline}
+                body={storyParagraph}
+                onClose={closeSetup}
+                setupIncomplete={!setupReady}
+                statusMessages={statusMessages}
+                actions={actionProps}
+            />
+        );
+    } else {
+        step = (
+            <HostedSetupMessageStep
+                testID="hosted-setup-status"
+                title={onboarding.headline}
+                body={storyParagraph || undefined}
+                onClose={closeSetup}
+                statusMessages={statusMessages}
+                footer={
+                    <PrimaryActionBlock
+                        {...actionProps}
+                        onboardingAction={primaryActionForControls}
+                    />
+                }
             >
-                {hostedSetupBackButton}
-                <View style={[ss.column]}>
-                    {showPlanSelectionScreen ? (
-                        <HostedPlanSelection
-                            offeringsLoading={offeringsLoading}
-                            offeringsError={offeringsError}
-                            offeringIdentifier={offeringIdentifier}
-                            options={planOptions}
-                            selectedPlanKey={selectedPlan?.key ?? null}
-                            onSelectPlan={handleSelectPlan}
-                            onRetry={() => {
-                                void activatePlansQuery.refetch();
-                            }}
-                        />
-                    ) : (
-                        <>
-                            {showHostedSignInHero ? (
-                                promotion.visible ? (
-                                    <View
-                                        testID="hosted-setup-promotion"
-                                        style={{
-                                            marginHorizontal: -16,
-                                            paddingTop: 44,
-                                        }}
-                                    >
-                                        <HostedSetupSignInHero
-                                            headline={onboarding.headline}
-                                            body={storyParagraph}
-                                        />
-                                        <HostedPromotionCloseButton />
-                                    </View>
-                                ) : (
-                                    <View style={[ss.column]}>
-                                        <Text
-                                            style={[
-                                                ss.extraLargeFont,
-                                                ss.blackText,
-                                            ]}
-                                        >
-                                            {onboarding.headline}
-                                        </Text>
-                                        <Text
-                                            testID="hosted-setup-explanation"
-                                            style={[ss.bodyFont, ss.blackText]}
-                                        >
-                                            {storyParagraph}
-                                        </Text>
-                                    </View>
-                                )
-                            ) : null}
-                            {onboarding.primaryAction !== "sign_in" ? (
-                                <View style={[ss.column]}>
-                                    <Text
-                                        style={[
-                                            ss.extraLargeFont,
-                                            ss.blackText,
-                                        ]}
-                                    >
-                                        {onboarding.headline}
-                                    </Text>
-                                    <Text style={[ss.bodyFont, ss.blackText]}>
-                                        {storyParagraph}
-                                    </Text>
-                                </View>
-                            ) : null}
-                            {onboarding.primaryAction === "share_or_manage" &&
-                            conduits.length > 0 ? (
-                                <View
+                {onboarding.primaryAction === "share_or_manage" &&
+                conduits.length > 0 ? (
+                    <View style={{ gap: 8 }}>
+                        {orderedConduitsForDisplay(conduits).map((conduit) => (
+                            <CloudSetupCard key={conduit.conduit_id}>
+                                <Text
                                     style={[
-                                        ss.row,
-                                        ss.flexWrap,
-                                        {
-                                            gap: 8,
-                                            marginTop: 10,
-                                        },
+                                        ss.tinyFont,
+                                        { color: skin.home.text },
                                     ]}
                                 >
-                                    {orderedConduitsForDisplay(conduits).map(
-                                        (conduit) => (
-                                            <View
-                                                key={conduit.conduit_id}
-                                                style={[
-                                                    ss.midGreyBorder,
-                                                    ss.rounded10,
-                                                    ss.padded,
-                                                    {
-                                                        backgroundColor:
-                                                            skin.sharedSurface,
-                                                        minWidth: 140,
-                                                        gap: 5,
-                                                        flex: 1,
-                                                    },
-                                                ]}
-                                            >
-                                                <Text
-                                                    style={[
-                                                        ss.tinyFont,
-                                                        ss.blackText,
-                                                    ]}
-                                                >
-                                                    {formatConduitScope(
-                                                        conduit.traffic_scope,
-                                                        t,
-                                                    )}
-                                                </Text>
-                                                <View
-                                                    style={[
-                                                        ss.row,
-                                                        ss.alignCenter,
-                                                        ss.justifyCenter,
-                                                    ]}
-                                                >
-                                                    {conduit.proxy_id ? (
-                                                        <ProxyID
-                                                            proxyId={
-                                                                conduit.proxy_id
-                                                            }
-                                                            copyable={true}
-                                                        />
-                                                    ) : (
-                                                        <Text
-                                                            style={[
-                                                                ss.bodyFont,
-                                                                ss.blackText,
-                                                            ]}
-                                                        >
-                                                            {t(
-                                                                "UNAVAILABLE_I18N.string",
-                                                            )}
-                                                        </Text>
-                                                    )}
-                                                </View>
-                                                <View
-                                                    style={[
-                                                        ss.row,
-                                                        ss.justifyFlexEnd,
-                                                    ]}
-                                                >
-                                                    <Text
-                                                        style={[
-                                                            ss.tinyFont,
-                                                            ss.blackText,
-                                                        ]}
-                                                    >
-                                                        {conduit.status}
-                                                    </Text>
-                                                </View>
-                                            </View>
-                                        ),
-                                    )}
-                                </View>
-                            ) : null}
-                        </>
-                    )}
+                                    {formatConduitScope(
+                                        conduit.traffic_scope,
+                                        t,
+                                    )}{" "}
+                                    · {conduit.status}
+                                </Text>
+                                {conduit.proxy_id ? (
+                                    <ProxyID
+                                        proxyId={conduit.proxy_id}
+                                        copyable={true}
+                                    />
+                                ) : (
+                                    <CloudSetupCardText>
+                                        {t("UNAVAILABLE_I18N.string")}
+                                    </CloudSetupCardText>
+                                )}
+                            </CloudSetupCard>
+                        ))}
+                    </View>
+                ) : null}
+                {!setupReady ? (
+                    <StatusText>{t("SETUP_INCOMPLETE_I18N.string")}</StatusText>
+                ) : null}
+            </HostedSetupMessageStep>
+        );
+    }
 
-                    {!setupReady ? (
-                        <StatusText>
-                            {t("SETUP_INCOMPLETE_I18N.string")}
-                        </StatusText>
-                    ) : null}
-                </View>
-
-                <View style={[ss.column]}>
-                    {currentStatusError ? (
-                        <StatusText>{currentStatusError}</StatusText>
-                    ) : null}
-
-                    {dedupedActionError ? (
-                        <StatusText>Error: {dedupedActionError}</StatusText>
-                    ) : null}
-                    {actionNotice ? (
-                        <StatusText>{actionNotice}</StatusText>
-                    ) : null}
-
-                    <PrimaryActionBlock
-                        onboardingAction={primaryActionForControls}
-                        setupReady={setupReady}
-                        authReadiness={authReadiness}
-                        authPhase={state.authPhase}
-                        actionPending={primaryActionPending}
-                        activatePlan={selectedPlan}
-                        activateOfferingsLoading={offeringsLoading}
-                        activateOfferingsError={offeringsError}
-                        onSignInGoogle={() => signIn("google")}
-                        onSignInApple={() => signIn("apple")}
-                        onSignInEmailCode={signInWithEmailCode}
-                        onPurchase={purchaseFirstPackage}
-                        onRestorePurchases={() => {
-                            restorePurchasesMutation.mutate();
-                        }}
-                        onRecoverAccess={() => {
-                            recoverAccessMutation.mutate();
-                        }}
-                        recoverActionPending={recoverActionPending}
-                        onOpenManage={() => {
-                            if (canContinue) {
-                                router.push("/(app)/hosted-dashboard");
-                                return;
-                            }
-                            router.push("/(app)/settings");
-                        }}
-                    />
-                </View>
-            </ScrollView>
-        </SafeAreaView>
+    // `hosted-setup-ready` (Maestro, web verifiers) is the laid-out container
+    // of the interactive setup screen itself, so it is visible exactly when
+    // the screen is. An empty 1×1 marker was dropped from Android's view
+    // hierarchy behind the frame's ScrollView (seen in a device run). Not
+    // collapsable, so Android never flattens it away.
+    return (
+        <View
+            testID="hosted-setup-ready"
+            collapsable={false}
+            style={{ flex: 1 }}
+        >
+            {step}
+        </View>
     );
 }
 

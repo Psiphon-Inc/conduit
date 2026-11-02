@@ -1,0 +1,161 @@
+# Flow: hosted/identity-sync-choice
+# Identity sync acceptance on dev HCB (Android, mock-proxy E2E APK): the device/
+# account Choice opens only when the account holds a different link AND this
+# phone's link was used (row 5); “Keep this phone's link” replaces the
+# account's link (proved by a later fresh install adopting it silently, row
+# 4); “Decide later” changes nothing and a foreground does not re-ask, but
+# the next app start does; “Use your account's link” adopts it.
+#
+# Each “fresh install” is reset-app (pm clear) on the same phone: a new key
+# pair, a new local link, no link record and no session (no sign-out needed
+# before it). One disposable Clerk test account
+# per run (`output.email`, OTP 424242). Never
+# purchases, never opens Cloud setup beyond the sign-in fields; the account
+# is left in place (no delete step). Link identity is compared by the page's
+# ID-derived excerpt only (read-pairing-preview.yaml); no link or ID is
+# printed.
+appId: ca.psiphon.conduit
+tags:
+    - hosted
+    - requires-dev-hcb
+    - destructive
+    - android
+---
+- evalScript: ${output.email = "qaidsyncchoice" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+
+# a. Install A: local La; sign in to a NEW account E, which takes La (row 1).
+#    The no-Choice window also gives the reserve time to land before the
+#    sign-out. Sign out.
+- runFlow: ../../subflows/fresh-install-local-pairing.yaml
+- evalScript: ${output.la = output.pairingPreview}
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- runFlow: ../../subflows/assert-no-identity-choice.yaml
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.la}
+- runFlow: ../../subflows/sign-out.yaml
+
+# b. Install B: local Lb != La, marked used by revealing its QR on the page
+#    (not Copy: see reveal-pairing-qr.yaml).
+- runFlow: ../../subflows/fresh-install-local-pairing.yaml
+- evalScript: ${output.lb = output.pairingPreview}
+- assertTrue: ${output.lb != output.la}
+- runFlow: ../../subflows/reveal-pairing-qr.yaml
+
+# c. Sign in to E: reserve(Lb) gets 409 with La, nothing links this device to
+#    E and Lb is used → the Choice (row 5). Keep is offered (HCB has
+#    `replace`); the station is off, so no restart note.
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- extendedWaitUntil:
+      visible:
+          id: "identity-choice"
+      timeout: 120000
+- assertVisible:
+      text: "Choose your pairing link"
+- assertVisible:
+      text: "This phone and your Conduit account have different pairing links.*"
+- assertVisible:
+      id: "identity-choice-account"
+      enabled: true
+- assertVisible:
+      id: "identity-choice-keep"
+      enabled: true
+- assertVisible:
+      id: "identity-choice-later"
+- assertNotVisible:
+      id: "identity-choice-notice"
+- assertNotVisible:
+      id: "identity-choice-error"
+- assertNotVisible:
+      id: "identity-choice-restart"
+# Keep: replace(Lb, expected=La) on HCB, then link Lb; success closes and
+# toasts. The page keeps Lb.
+- tapOn:
+      id: "identity-choice-keep"
+- extendedWaitUntil:
+      notVisible:
+          id: "identity-choice"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          text: "Your account now uses this phone.s link"
+      timeout: 15000
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.lb}
+
+# d. Install C: local Lc (unused) → sign in to E → no Choice; the unused
+#    local adopts the account's link silently (row 4). Reaching Lb proves
+#    HCB holds Lb, i.e. Keep's `replace` succeeded.
+- runFlow: ../../subflows/fresh-install-local-pairing.yaml
+- evalScript: ${output.lc = output.pairingPreview}
+- assertTrue: ${output.lc != output.lb && output.lc != output.la}
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- runFlow: ../../subflows/assert-no-identity-choice.yaml
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-link"
+          text: ".*${output.lb}.*"
+      timeout: 120000
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.lb}
+
+# e. Install D: local Ld, marked used by QR reveal → sign in to E → Choice.
+- runFlow: ../../subflows/fresh-install-local-pairing.yaml
+- evalScript: ${output.ld = output.pairingPreview}
+- assertTrue: ${output.ld != output.lb}
+- runFlow: ../../subflows/reveal-pairing-qr.yaml
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- extendedWaitUntil:
+      visible:
+          id: "identity-choice"
+      timeout: 120000
+# f. Decide later: closes without a toast, changes nothing (the page keeps
+#    Ld), and a background/foreground in the same session does not re-ask
+#    (the deferred Choice suspends foreground re-checks).
+- tapOn:
+      id: "identity-choice-later"
+- extendedWaitUntil:
+      notVisible:
+          id: "identity-choice"
+      timeout: 10000
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.ld}
+- pressKey: Home
+- launchApp:
+      stopApp: false
+- runFlow: ../../subflows/wait-for-ready.yaml
+- runFlow: ../../subflows/assert-no-identity-choice.yaml
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.ld}
+# The next app start (session restored, no sign-in) asks again.
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "identity-choice"
+      timeout: 120000
+# e (cont.). Use your account's link: adopt Lb locally, wait for native
+# readback, then close and toast. No HCB write. The page reaches Lb.
+- tapOn:
+      id: "identity-choice-account"
+- extendedWaitUntil:
+      notVisible:
+          id: "identity-choice"
+      timeout: 120000
+- extendedWaitUntil:
+      visible:
+          text: "This phone now uses your account.s link"
+      timeout: 15000
+- runFlow: ../../subflows/open-personal-pairing.yaml
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-link"
+          text: ".*${output.lb}.*"
+      timeout: 60000
+- runFlow: ../../subflows/read-pairing-preview.yaml
+- assertTrue: ${output.pairingPreview == output.lb}

@@ -59,6 +59,19 @@ import {
     type PairingConfiguration,
 } from "@/src/inproxy/pairingConfiguration";
 import {
+    INPROXY_LAST_FAILURE_QUERY_KEY,
+    type InproxyFailureReport,
+} from "@/src/inproxy/proxyFailures";
+import {
+    InproxyRuntimeSettings,
+    type RuntimeDispatchResult,
+    type RuntimeSelectionGuard,
+} from "@/src/inproxy/runtimeSettings";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
+import { parseStoredRuntimeParameters } from "@/src/inproxy/storedRuntimeParameters";
+import {
+    type DiagnosticsSendResult,
+    FeedbackWorkResultSchema,
     InproxyActivityStats,
     InproxyActivityStatsSchema,
     InproxyContextValue,
@@ -89,6 +102,50 @@ import { playSound } from "@/src/sound";
 const InproxyContext = createContext<InproxyContextValue | null>(null);
 const DASHBOARD_STATS_THROTTLE_MS = 5_000;
 const MAX_IPC_EVENT_HISTORY = 20;
+const RUNTIME_DISPATCH_TIMEOUT_MS = 15_000;
+// Older app versions stored one rate for both directions. New writes keep each direction.
+const DOWNSTREAM_STORAGE_KEY = "InproxyLimitDownstreamBytesPerSecond";
+const REDUCED_DOWNSTREAM_STORAGE_KEY =
+    "InproxyReducedLimitDownstreamBytesPerSecond";
+
+/** How long Settings waits for the scheduled upload before reporting "queued". */
+export const DIAGNOSTICS_RESULT_TIMEOUT_MS = 60_000;
+
+/**
+ * Schedules FeedbackWorker and maps its observed WorkManager outcome. Only a
+ * worker success is "sent"; an unobservable request (no ID, no observer,
+ * observation error or timeout) is "queued". Scheduling errors reject.
+ */
+export async function sendFeedbackThroughModule(
+    module: Pick<ConduitModuleAPI, "sendFeedback" | "awaitFeedbackResult">,
+    inproxyId: string,
+    timeoutMs: number = DIAGNOSTICS_RESULT_TIMEOUT_MS,
+): Promise<DiagnosticsSendResult> {
+    const workId = await module.sendFeedback(inproxyId);
+    const observe = module.awaitFeedbackResult;
+    if (typeof workId !== "string" || workId.length === 0 || !observe) {
+        return "queued";
+    }
+    let observed: unknown;
+    try {
+        observed = await observe(workId, timeoutMs);
+    } catch {
+        // Scheduled, but the result cannot be read: do not claim either way.
+        return "queued";
+    }
+    const parsed = FeedbackWorkResultSchema.safeParse(observed);
+    if (!parsed.success) return "queued";
+    switch (parsed.data) {
+        case "succeeded":
+            return "sent";
+        case "pending":
+            return "queued";
+        case "failed":
+        case "retrying":
+        case "unknown":
+            return "failed";
+    }
+}
 
 export function useInproxyContext(): InproxyContextValue {
     const value = useContext(InproxyContext);
@@ -124,6 +181,9 @@ export function InproxyProvider({
     // persisting them in AsyncStorage.
     const [inproxyParameters, setInproxyParameters] =
         useState<InproxyParameters>(getDefaultInproxyParameters());
+    // Storage can advance while a running station still needs restart consent.
+    // Keep app-start parameters separate from the running control baseline.
+    const nextStartParametersRef = useRef(inproxyParameters);
 
     // This provider makes use of react-query to track the data emitted by the
     // native module. When an event is received, the provider updates the query
@@ -138,11 +198,33 @@ export function InproxyProvider({
     const parameterSelectionRevisionRef = useRef(0);
     const parameterWritesRef = useRef(Promise.resolve());
     const latestPairingRevisionRef = useRef(-1);
+    const failureSequenceRef = useRef(0);
+    const runtimeSelectionRef = useRef(selectRuntimeParameters);
+    runtimeSelectionRef.current = selectRuntimeParameters;
+    const reloadParametersRef = useRef(reloadInproxyParameters);
+    reloadParametersRef.current = reloadInproxyParameters;
+    const [runtimeSettings] = useState(
+        () =>
+            new InproxyRuntimeSettings(inproxyParameters, {
+                select: (params, guard) =>
+                    runtimeSelectionRef.current(params, guard),
+                reload: () => reloadParametersRef.current(),
+            }),
+    );
+
+    useEffect(() => {
+        runtimeSettings.activate();
+        return () => runtimeSettings.dispose();
+    }, [runtimeSettings]);
 
     useEffect(() => {
         // this manages InproxyEvent subscription and connects it to the handler
         let active = true;
         queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, null);
+        runtimeSettings.observe(
+            lastInproxyStatusRef.current ?? "UNKNOWN",
+            null,
+        );
         const subscription = ConduitModule.addInproxyEventListener((event) => {
             if (active) handleInproxyEvent(event);
         });
@@ -153,6 +235,10 @@ export function InproxyProvider({
             subscription.remove();
             queryClient.setQueryData(
                 NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                null,
+            );
+            runtimeSettings.observe(
+                lastInproxyStatusRef.current ?? "UNKNOWN",
                 null,
             );
             timedLog("InproxyEvent subscription removed");
@@ -176,6 +262,10 @@ export function InproxyProvider({
                 if (nextState === "active") {
                     queryClient.setQueryData(
                         NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+                        null,
+                    );
+                    runtimeSettings.observe(
+                        lastInproxyStatusRef.current ?? "UNKNOWN",
                         null,
                     );
                     ConduitModule.emitCurrentInproxyState();
@@ -204,6 +294,10 @@ export function InproxyProvider({
                         null,
                     );
                     // Zod errors can contain payload values, including private identity.
+                    runtimeSettings.observe(
+                        lastInproxyStatusRef.current ?? "UNKNOWN",
+                        null,
+                    );
                     logErrorToDiagnostic(
                         new Error(
                             "Invalid native proxy state; pairing unavailable",
@@ -273,6 +367,7 @@ export function InproxyProvider({
             );
         }
         const inproxyStatus = InproxyStatusEnumSchema.parse(proxyState.status);
+        runtimeSettings.observe(inproxyStatus, pairingConfiguration);
         const previousStatus = lastInproxyStatusRef.current;
         lastInproxyStatusRef.current = inproxyStatus;
 
@@ -306,6 +401,30 @@ export function InproxyProvider({
     }
 
     function handleProxyError(inproxyError: ProxyError): void {
+        if (inproxyError.action === "inProxyRestartFailed")
+            runtimeSettings.restartFailed();
+        if (
+            inproxyError.action === "inProxyStartFailed" ||
+            inproxyError.action === "inProxyRestartFailed"
+        ) {
+            // Typed, sequenced signal so Home can roll back an optimistic start
+            // immediately instead of waiting for its deadline backstop. The
+            // sequence continues from the cached report, so a remounted
+            // provider (same QueryClient) never publishes a sequence at or
+            // below one a consumer already recorded as its request baseline.
+            const cached = queryClient.getQueryData<InproxyFailureReport>(
+                INPROXY_LAST_FAILURE_QUERY_KEY,
+            );
+            failureSequenceRef.current =
+                Math.max(failureSequenceRef.current, cached?.sequence ?? 0) + 1;
+            queryClient.setQueryData<InproxyFailureReport>(
+                INPROXY_LAST_FAILURE_QUERY_KEY,
+                {
+                    action: inproxyError.action,
+                    sequence: failureSequenceRef.current,
+                },
+            );
+        }
         if (inproxyError.action !== "unimplemented") {
             playSound("warningAlert");
         }
@@ -357,6 +476,20 @@ export function InproxyProvider({
                 true,
             );
         }
+        // Restart consent reads the same Public + Personal gauges Home shows
+        // (never below the total gauge, in case segments are absent). Zeroed
+        // placeholder stats (not running) leave the count unknown.
+        runtimeSettings.observeConnectedPeers(
+            options?.markActivityStatsReady === false
+                ? null
+                : Math.max(
+                      inproxyActivityStats.currentConnectedClients,
+                      inproxyActivityStats.segments.common
+                          .currentConnectedClients +
+                          inproxyActivityStats.segments.personal
+                              .currentConnectedClients,
+                  ),
+        );
         queryClient.setQueryData(
             [QUERYKEY_INPROXY_CURRENT_ANNOUNCING_WORKERS],
             inproxyActivityStats.currentAnnouncingWorkers,
@@ -429,6 +562,12 @@ export function InproxyProvider({
             const storedInproxyLimitBytesPerSecond = await AsyncStorage.getItem(
                 ASYNCSTORAGE_INPROXY_LIMIT_BYTES_PER_SECOND_KEY,
             );
+            const storedDownstream = await AsyncStorage.getItem(
+                DOWNSTREAM_STORAGE_KEY,
+            );
+            const storedReducedDownstream = await AsyncStorage.getItem(
+                REDUCED_DOWNSTREAM_STORAGE_KEY,
+            );
 
             const storedInproxyReducedStartTime = await AsyncStorage.getItem(
                 ASYNCSTORAGE_INPROXY_REDUCED_START_TIME_KEY,
@@ -463,19 +602,21 @@ export function InproxyProvider({
                       maxClients,
                   )
                 : 0;
+            const upstream = storedInproxyLimitBytesPerSecond
+                ? parseInt(storedInproxyLimitBytesPerSecond)
+                : DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND;
+            const downstream = storedDownstream
+                ? parseInt(storedDownstream)
+                : upstream;
 
             // Prepare the stored/default parameters from the application layer
-            const storedInproxyParameters = InproxyParametersSchema.parse({
+            const storedInproxyParameters = parseStoredRuntimeParameters({
                 privateKey: keyPairToBase64nopad(conduitKeyPair.data),
                 maxClients,
                 maxPersonalClients,
                 personalCompartmentId,
-                limitUpstreamBytesPerSecond: storedInproxyLimitBytesPerSecond
-                    ? parseInt(storedInproxyLimitBytesPerSecond)
-                    : DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND,
-                limitDownstreamBytesPerSecond: storedInproxyLimitBytesPerSecond
-                    ? parseInt(storedInproxyLimitBytesPerSecond)
-                    : DEFAULT_INPROXY_LIMIT_BYTES_PER_SECOND,
+                limitUpstreamBytesPerSecond: upstream,
+                limitDownstreamBytesPerSecond: downstream,
                 reducedStartTime: hasReducedSettings
                     ? storedInproxyReducedStartTime
                     : undefined,
@@ -483,16 +624,16 @@ export function InproxyProvider({
                     ? storedInproxyReducedEndTime
                     : undefined,
                 reducedMaxClients: hasReducedSettings
-                    ? Math.min(
-                          parseInt(storedInproxyReducedMaxClients),
-                          maxClients,
-                      )
+                    ? parseInt(storedInproxyReducedMaxClients)
                     : undefined,
                 reducedLimitUpstreamBytesPerSecond: hasReducedSettings
                     ? parseInt(storedInproxyReducedLimitBytesPerSecond)
                     : undefined,
                 reducedLimitDownstreamBytesPerSecond: hasReducedSettings
-                    ? parseInt(storedInproxyReducedLimitBytesPerSecond)
+                    ? parseInt(
+                          storedReducedDownstream ??
+                              storedInproxyReducedLimitBytesPerSecond,
+                      )
                     : undefined,
             });
 
@@ -500,30 +641,111 @@ export function InproxyProvider({
             if (revision === parameterSelectionRevisionRef.current) {
                 await selectInproxyParameters(storedInproxyParameters);
             }
-        } catch (error) {
+        } catch {
+            if (revision !== parameterSelectionRevisionRef.current) return;
+            const personalCompartmentId =
+                androidPersonalCompartmentId ?? undefined;
+            const fallback = InproxyParametersSchema.safeParse({
+                ...getDefaultInproxyParameters(),
+                privateKey: keyPairToBase64nopad(conduitKeyPair.data),
+                personalCompartmentId,
+                maxPersonalClients: personalCompartmentId
+                    ? resolveMaxPersonalClients(
+                          null,
+                          DEFAULT_INPROXY_MAX_CLIENTS,
+                      )
+                    : 0,
+            });
+            if (fallback.success) {
+                nextStartParametersRef.current = fallback.data;
+                setInproxyParameters(fallback.data);
+                runtimeSettings.replaceBaseline(fallback.data, {
+                    persisted: false,
+                });
+            }
+            // Release stays blocked until storage is read again, so validated
+            // defaults can never overwrite the user's stored values.
+            runtimeSettings.storageLoadFailed();
             logErrorToDiagnostic(
-                wrapError(error, "Failed to load inproxy parameters"),
+                new Error(
+                    "Runtime settings load failed; reload storage to retry",
+                ),
             );
         }
+    }
+
+    /** User retry after a storage read failure: read storage again, never write defaults. */
+    function reloadInproxyParameters(): void {
+        runtimeSettings.beginHydration();
+        const revision = ++parameterSelectionRevisionRef.current;
+        void loadInproxyParameters(revision);
     }
 
     async function selectInproxyParameters(
         params: InproxyParameters,
     ): Promise<void> {
+        const parsed = InproxyParametersSchema.safeParse(params);
+        if (!parsed.success) {
+            runtimeSettings.selectionFailed();
+            logErrorToDiagnostic(
+                new Error("Runtime settings parameters are invalid"),
+            );
+            return;
+        }
+        runtimeSettings.beginHydration();
+        const revision = parameterSelectionRevisionRef.current + 1;
+        try {
+            await selectRuntimeParameters(parsed.data);
+        } catch {
+            // Preserve the legacy hydration/reconciliation Promise<void> contract.
+            // User controls use the owner, whose private selection adapter propagates failures.
+            if (revision === parameterSelectionRevisionRef.current) {
+                // A valid loaded configuration is a safe retry candidate even when
+                // its migration/write failed. Do not claim that write completed.
+                setInproxyParameters(parsed.data);
+                nextStartParametersRef.current = parsed.data;
+                runtimeSettings.replaceBaseline(parsed.data, {
+                    persisted: false,
+                });
+                runtimeSettings.selectionFailed();
+                logErrorToDiagnostic(
+                    new Error(
+                        "Runtime settings selection failed; retry the change",
+                    ),
+                );
+            }
+        }
+    }
+
+    async function selectRuntimeParameters(
+        params: InproxyParameters,
+        guard?: RuntimeSelectionGuard,
+    ): Promise<RuntimeDispatchResult> {
+        // Parse without logging Zod payloads, which can include private keys.
+        const parsed = InproxyParametersSchema.safeParse(params);
+        if (!parsed.success)
+            throw new Error("Runtime settings parameters are invalid");
         const revision = ++parameterSelectionRevisionRef.current;
         // Serialize storage writes, and discard selections superseded while awaiting I/O.
         const write = parameterWritesRef.current.then(async () => {
-            if (revision !== parameterSelectionRevisionRef.current) return;
-            await persistAndDispatchParameters(params, revision);
+            if (revision !== parameterSelectionRevisionRef.current)
+                return "superseded" as const;
+            return persistAndDispatchParameters(parsed.data, revision, guard);
         });
-        parameterWritesRef.current = write.catch(() => {});
+        parameterWritesRef.current = write.then(
+            () => {},
+            () => {},
+        );
         return write;
     }
 
     async function persistAndDispatchParameters(
         params: InproxyParameters,
         revision: number,
-    ): Promise<void> {
+        guard?: RuntimeSelectionGuard,
+    ): Promise<RuntimeDispatchResult> {
+        const permission = guard?.check() ?? "current";
+        if (permission !== "current") return permission;
         await AsyncStorage.setItem(
             ASYNCSTORAGE_INPROXY_MAX_CLIENTS_KEY,
             params.maxClients.toString(),
@@ -535,6 +757,10 @@ export function InproxyProvider({
         await AsyncStorage.setItem(
             ASYNCSTORAGE_INPROXY_LIMIT_BYTES_PER_SECOND_KEY,
             params.limitUpstreamBytesPerSecond.toString(),
+        );
+        await AsyncStorage.setItem(
+            DOWNSTREAM_STORAGE_KEY,
+            params.limitDownstreamBytesPerSecond.toString(),
         );
         await storeOptionalAsync(
             ASYNCSTORAGE_INPROXY_REDUCED_START_TIME_KEY,
@@ -552,34 +778,74 @@ export function InproxyProvider({
             ASYNCSTORAGE_INPROXY_REDUCED_LIMIT_BYTES_PER_SECOND_KEY,
             params.reducedLimitUpstreamBytesPerSecond?.toString(),
         );
-        if (revision !== parameterSelectionRevisionRef.current) return;
+        await storeOptionalAsync(
+            REDUCED_DOWNSTREAM_STORAGE_KEY,
+            params.reducedLimitDownstreamBytesPerSecond?.toString(),
+        );
+        if (revision !== parameterSelectionRevisionRef.current)
+            return "superseded";
+        if (guard?.check() === "superseded") return "superseded";
+        nextStartParametersRef.current = params;
+        guard?.persisted();
+        const dispatchPermission = guard?.check() ?? "current";
+        if (dispatchPermission !== "current") return dispatchPermission;
+        // Only a permitted dispatch may move the running control baseline. A
+        // write awaiting consent is still stored for the next app-initiated start.
+        guard?.dispatching();
         setInproxyParameters(params);
+        if (!guard) {
+            // Loaded/identity-selected values are JS configuration, not a native acknowledgement.
+            runtimeSettings.replaceBaseline(params);
+        }
+        let timeout: ReturnType<typeof setTimeout> | undefined;
         try {
-            await ConduitModule.paramsChanged(params);
+            await Promise.race([
+                ConduitModule.paramsChanged(params),
+                new Promise<never>((_resolve, reject) => {
+                    timeout = setTimeout(
+                        () =>
+                            reject(
+                                new Error(
+                                    "Runtime settings dispatch timed out; check the station and retry",
+                                ),
+                            ),
+                        RUNTIME_DISPATCH_TIMEOUT_MS,
+                    );
+                }),
+            ]);
         } catch (error) {
             if (
-                error instanceof Error &&
-                error.name === "InproxyUnsupportedError"
+                Platform.OS === "ios" ||
+                (error instanceof Error &&
+                    error.name === "InproxyUnsupportedError") ||
+                (typeof error === "object" &&
+                    error !== null &&
+                    "code" in error &&
+                    error.code === "ERR_UNIMPLEMENTED")
             ) {
                 timedLog(
-                    "ConduitModule.paramsChanged(...) unsupported on this platform; continuing",
+                    "Runtime settings dispatch is unsupported on this platform",
                 );
-                return;
-            }
-            if (Platform.OS === "ios") {
-                timedLog(
-                    `ConduitModule.paramsChanged(...) ignored on iOS: ${error instanceof Error ? error.message : String(error)}`,
-                );
-                return;
+                return "unsupported";
             }
             logErrorToDiagnostic(
-                wrapError(error, "ConduitModule.paramsChanged(...) failed"),
+                new Error("Runtime settings dispatch failed; retry the change"),
             );
-            return;
+            throw new Error(
+                "Runtime settings dispatch failed; retry the change",
+            );
+        } finally {
+            clearTimeout(timeout);
         }
+        if (
+            revision !== parameterSelectionRevisionRef.current ||
+            guard?.check() === "superseded"
+        )
+            return "superseded";
         timedLog(
-            "Inproxy parameters selected successfully, ConduitModule.paramsChanged(...) invoked",
+            "Runtime settings persisted in JS and dispatched; native numeric readback unavailable",
         );
+        return "dispatched";
     }
 
     async function storeOptionalAsync(
@@ -599,8 +865,17 @@ export function InproxyProvider({
         // proxy; clear it when toggling off.
         armedForActivationSoundRef.current =
             lastInproxyStatusRef.current !== "RUNNING";
+        const startParameters = nextStartParametersRef.current;
+        // Only a different stored candidate replaces the control baseline; an
+        // equal one keeps any unsaved preview or in-flight stopped edit.
+        if (
+            lastInproxyStatusRef.current === "STOPPED" &&
+            runtimeSettings.adoptStartParameters(startParameters)
+        ) {
+            setInproxyParameters(startParameters);
+        }
         try {
-            await ConduitModule.toggleInProxy(inproxyParameters);
+            await ConduitModule.toggleInProxy(startParameters);
             timedLog(`ConduitModule.toggleInProxy(...) invoked`);
         } catch (error) {
             if (
@@ -624,8 +899,8 @@ export function InproxyProvider({
         }
     }
 
-    // ConduitModule.sendFeedback
-    async function sendFeedback(): Promise<void> {
+    // ConduitModule.sendFeedback → FeedbackWorker, then its observed result.
+    async function sendFeedback(): Promise<DiagnosticsSendResult> {
         // Log the public key before sending feedback to try to guarantee it'll
         // be in the feedback logs.
         let inproxyId: string;
@@ -637,25 +912,24 @@ export function InproxyProvider({
         }
 
         try {
-            const feedbackResult = await ConduitModule.sendFeedback(inproxyId);
-            timedLog("ConduitModule.sendFeedback() invoked");
-            if (!feedbackResult === null) {
-                timedLog(
-                    `ConduitModule.sendFeedback() returned non-null value: ${feedbackResult}`,
-                );
-            }
+            const result = await sendFeedbackThroughModule(
+                ConduitModule,
+                inproxyId,
+            );
+            timedLog(`ConduitModule.sendFeedback() result: ${result}`);
+            return result;
         } catch (error) {
             if (
-                Platform.OS === "ios" &&
                 error instanceof Error &&
                 error.name === "InproxyUnsupportedError"
             ) {
                 timedLog(
-                    `ConduitModule.sendFeedback(...) ignored on iOS: ${error.message}`,
+                    `ConduitModule.sendFeedback(...) unsupported: ${error.message}`,
                 );
-                return;
+                return "unavailable";
             }
             logErrorToDiagnostic(wrapError(error, "Failed to send feedback"));
+            return "failed";
         }
     }
 
@@ -667,6 +941,7 @@ export function InproxyProvider({
     }
 
     useEffect(() => {
+        runtimeSettings.beginHydration();
         const revision = ++parameterSelectionRevisionRef.current;
         void loadInproxyParameters(revision);
         return () => {
@@ -715,7 +990,9 @@ export function InproxyProvider({
 
     return (
         <InproxyContext.Provider value={value}>
-            {children}
+            <RuntimeSettingsContext.Provider value={runtimeSettings}>
+                {children}
+            </RuntimeSettingsContext.Provider>
         </InproxyContext.Provider>
     );
 }

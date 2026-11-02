@@ -3,23 +3,29 @@ import React from "react";
 import { StyleSheet } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { APP_SKINS, type AppSkinId } from "@/src/appearance/appSkins";
+import { APP_SKINS } from "@/src/appearance/appSkins";
+import { type AppAppearancePreference } from "@/src/appearance/appearancePreference";
 
 /** HTML radio provides Space/arrow keys and checked state that RN Web Pressable lacks. */
-export function SkinRadioOption({
+export function SkinRadioOption<Preference extends AppAppearancePreference>({
     id,
     label,
     onSelect,
     focusOnMount = false,
 }: {
-    id: AppSkinId;
+    id: Preference;
     label: string;
-    onSelect: (id: AppSkinId) => void;
+    onSelect: (id: Preference) => void;
     focusOnMount?: boolean;
 }) {
-    const { skin } = useAppAppearance();
-    const checked = skin.id === id;
-    const optionSkin = APP_SKINS[id];
+    const { skin, preference } = useAppAppearance();
+    const checked = preference === id;
+    const optionSkin =
+        id === "current"
+            ? APP_SKINS.current
+            : id === "classic-dark"
+              ? APP_SKINS["classic-dark"]
+              : skin;
     const input = React.useRef<HTMLInputElement>(null);
     React.useEffect(() => {
         if (!focusOnMount || !checked) return;

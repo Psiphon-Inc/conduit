@@ -33,10 +33,12 @@ import { AppStartupGate } from "@/src/appearance/AppStartupGate";
 import { AppearanceChrome } from "@/src/appearance/AppearanceChrome";
 import { reportAppearanceFailure } from "@/src/appearance/appearanceErrors";
 import { AuthProvider } from "@/src/auth/context";
-import { isE2E } from "@/src/common/e2e";
+import { isE2E, isE2EReducedMotion } from "@/src/common/e2e";
 import { PERF_ENABLED, PerfRecorderHost } from "@/src/common/perfProbe";
+import { ToastProvider } from "@/src/components/ui/Toast";
 import { HostedAuthProvider } from "@/src/hosted/auth/provider";
 import i18nService from "@/src/i18n/i18n";
+import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
 import { hydrateSoundPreference } from "@/src/sound";
 import { fonts } from "@/src/styles";
 import { createAppQueryClient } from "@/src/telemetry/queryClient";
@@ -45,6 +47,11 @@ i18nService.initI18n();
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
+// Hand-off to the JS startup loader (src/app/index.tsx): the flat purple
+// native splash fades out over the loader, whose wordmark GIF starts on empty
+// frames and draws the C in beneath the fade. Android already fades 400 ms by
+// default; this makes iOS match instead of cutting.
+SplashScreen.setOptions({ duration: 400, fade: true });
 
 const queryClient = createAppQueryClient();
 
@@ -56,7 +63,11 @@ export default function RootLayout() {
     return (
         <QueryClientProvider client={queryClient}>
             <AppAppearanceProvider>
-                <NativeRootContent />
+                <NavigationClearanceProvider>
+                    <ToastProvider>
+                        <NativeRootContent />
+                    </ToastProvider>
+                </NavigationClearanceProvider>
             </AppAppearanceProvider>
         </QueryClientProvider>
     );
@@ -71,6 +82,7 @@ function hideNativeSplash(): void {
 function NativeRootContent() {
     const { skin } = useAppAppearance();
     const [loaded, fontError] = useFonts({
+        JuraMedium: fonts.JuraMedium,
         JuraRegular: fonts.JuraRegular,
         JuraBold: fonts.JuraBold,
         Rajdhani: fonts.Rajdhani,
@@ -86,11 +98,12 @@ function NativeRootContent() {
             onReady={hideNativeSplash}
         >
             <KeyboardProvider>
-                {/* E2E builds disable Reanimated-driven animations. The idle
-                withRepeat loops behind the Skia scenes otherwise repaint
-                continuously, saturating the UI thread on emulators/test
-                devices and starving Maestro's input driver. */}
-                {isE2E() ? (
+                {/* The Android mock E2E build disables Reanimated-driven
+                animations (`isE2EReducedMotion`): idle withRepeat loops
+                otherwise repaint continuously, saturating the UI thread on
+                test devices and starving Maestro's input driver. The real
+                E2E build animates like a release build. */}
+                {isE2EReducedMotion() ? (
                     <ReducedMotionConfig mode={ReduceMotion.Always} />
                 ) : null}
                 {PERF_ENABLED ? <PerfRecorderHost /> : null}

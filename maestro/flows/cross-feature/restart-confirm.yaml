@@ -1,0 +1,230 @@
+# Flow: cross-feature/restart-confirm
+# Android, both E2E builds (cross-feature row “parameter confirm/cancel/
+# stats reset”). Runtime-settings release on a RUNNING station under the
+# restart-prompt rule (`src/inproxy/runtimeSettings.ts`): the
+# restart asks for consent only when local connected peers > 0 or the count
+# is still unknown; with 0 connected it applies and restarts at once.
+#   1. starts the station (Home LIVE/OFF switch, no confirmation);
+#   2. reads Home › This Device › Station settings › Public peers (“Up to N”)
+#      and drags the slider right (bounded) until it shows a higher value;
+#   3. whichever path the owner takes is asserted and recorded in
+#      `output.restartBranch` (and, in the prompt branch, the second
+#      release's path in `output.secondRelease`):
+#      - “prompt” (peers connected or not yet counted): the centred consent
+#        “Confirm Changes and Restart Now?” opens; Cancel closes it, the
+#        slider returns to the value read in step 2 and the station keeps
+#        running; the slider is released again and, if the consent opens
+#        again, Confirm applies it (if peers dropped to 0 meanwhile, the
+#        second release applies directly, which is also correct);
+#      - “direct” (0 connected peers): no consent opens and the value
+#        applies with the restart;
+#      either way the higher value stays, the station is RUNNING again
+#      (`conduit-running`), and no apply-failure or next-start notice shows;
+#   4. stops the station and drags the slider again: a STOPPED edit never
+#      asks and never starts the station;
+#   5. after a force stop and cold start the stopped edit is what Home shows
+#      (persisted for the next start).
+#
+# Expected branch per build: the mock proxy reports random connected peers
+# within seconds of starting (src/inproxy/mockModule.ts), so it normally
+# takes “prompt”; the real build with no live peers normally takes “direct”
+# (a public peer matched by the real broker would make it “prompt”). The
+# flow accepts both and fails if neither ran.
+#
+# NOT provable here:
+# the stats reset. The restart resets stats natively (`resetStats()` before
+# `restartPsiphon()`), but with no controlled peers there is nothing to see
+# reset (real: zero before and after), and the mock's random generator
+# restarts from zero anyway. Jest pins the ordering; live proof needs
+# controlled peers.
+#
+# Slider handling follows maestro/README.md “Slider values: read, then move
+# until they change”: values are read with copyTextFrom and matched as
+# `.*[^0-9]N` so 1 never matches 12. Never scroll from the screen centre.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - android
+    - cross-feature
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+# --- 1. Station on ------------------------------------------------------------
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+# --- 2. Read Public peers, release a higher value -----------------------------
+- runFlow: ../../subflows/open-home-station-settings.yaml
+- runFlow: ../../subflows/scroll-to-public-peers.yaml
+- copyTextFrom:
+      id: "home-public-peers-value"
+- evalScript: ${output.peersStart = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
+- assertTrue: ${output.peersStart.length > 0}
+- evalScript: ${output.restartBranch = ""; output.secondRelease = ""}
+- repeat:
+      times: 4
+      while:
+          visible:
+              id: "home-public-peers-value"
+              text: ".*[^0-9]${output.peersStart}"
+      commands:
+          - swipe:
+                from:
+                    id: "home-public-peers-track"
+                direction: RIGHT
+                duration: 800
+          - waitForAnimationToEnd:
+                timeout: 2000
+# The consent opens synchronously on release when the owner asks for it;
+# otherwise this optional wait times out as a warning.
+- extendedWaitUntil:
+      visible:
+          id: "runtime-settings-confirm"
+      timeout: 4000
+      optional: true
+      label: "Watch 4 s for the restart consent"
+# --- 3a. Consent: Cancel reverts, then Confirm applies ------------------------
+- runFlow:
+      when:
+          visible:
+              id: "runtime-settings-confirm"
+      commands:
+          - evalScript: ${output.restartBranch = "prompt"}
+          - assertVisible:
+                text: "Confirm Changes and Restart Now\\?"
+          - assertVisible:
+                id: "runtime-settings-cancel"
+          - takeScreenshot: cross-feature-restart-consent
+          - tapOn:
+                id: "runtime-settings-cancel"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-restart-confirmation"
+                timeout: 15000
+          # Cancel restores the effective value, without a restart.
+          - extendedWaitUntil:
+                visible:
+                    id: "home-public-peers-value"
+                    text: ".*[^0-9]${output.peersStart}"
+                timeout: 15000
+          - assertVisible:
+                id: "conduit-running"
+          - assertNotVisible:
+                id: "home-this-device-notice-apply-failed"
+          - repeat:
+                times: 4
+                while:
+                    visible:
+                        id: "home-public-peers-value"
+                        text: ".*[^0-9]${output.peersStart}"
+                commands:
+                    - swipe:
+                          from:
+                              id: "home-public-peers-track"
+                          direction: RIGHT
+                          duration: 800
+                    - waitForAnimationToEnd:
+                          timeout: 2000
+          - extendedWaitUntil:
+                visible:
+                    id: "runtime-settings-confirm"
+                timeout: 4000
+                optional: true
+                label: "Watch 4 s for the second restart consent"
+          - runFlow:
+                when:
+                    visible:
+                        id: "runtime-settings-confirm"
+                commands:
+                    - evalScript: ${output.secondRelease = "prompt"}
+                    - tapOn:
+                          id: "runtime-settings-confirm"
+          - runFlow:
+                when:
+                    true: ${output.secondRelease != "prompt"}
+                commands:
+                    - evalScript: ${output.secondRelease = "direct"}
+# --- 3b. No consent: applied directly ------------------------------------------
+- runFlow:
+      when:
+          true: ${output.restartBranch != "prompt"}
+      commands:
+          - evalScript: ${output.restartBranch = "direct"}
+          - assertNotVisible:
+                id: "home-restart-confirmation"
+# --- 3c. Either way: applied and running again ---------------------------------
+- assertTrue: ${output.restartBranch == "prompt" || output.restartBranch == "direct"}
+# The prompt branch's second release was recorded too (direct = peers had
+# dropped to 0 by then); the direct branch has no second release.
+- assertTrue: ${(output.restartBranch == "prompt") == (output.secondRelease == "prompt" || output.secondRelease == "direct")}
+- extendedWaitUntil:
+      notVisible:
+          id: "home-restart-confirmation"
+      timeout: 60000
+- copyTextFrom:
+      id: "home-public-peers-value"
+- evalScript: ${output.peersApplied = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
+- assertTrue: ${output.peersApplied.length > 0 && Number(output.peersApplied) > Number(output.peersStart)}
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- assertNotVisible:
+      id: "home-this-device-notice-apply-failed"
+- assertNotVisible:
+      id: "home-this-device-notice-next-start"
+- takeScreenshot: cross-feature-restart-applied
+# --- 4. Stopped edit: no consent, station stays off ---------------------------
+# Turning off needs a press-and-hold (a tap while LIVE only hints).
+- longPressOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
+- runFlow: ../../subflows/scroll-to-public-peers.yaml
+- repeat:
+      times: 4
+      while:
+          visible:
+              id: "home-public-peers-value"
+              text: ".*[^0-9]${output.peersApplied}"
+      commands:
+          - swipe:
+                from:
+                    id: "home-public-peers-track"
+                direction: LEFT
+                duration: 800
+          - waitForAnimationToEnd:
+                timeout: 2000
+- assertNotVisible:
+      id: "runtime-settings-confirm"
+- assertNotVisible:
+      id: "home-restart-confirmation"
+- copyTextFrom:
+      id: "home-public-peers-value"
+- evalScript: ${output.peersStopped = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
+- assertTrue: ${output.peersStopped.length > 0 && output.peersStopped != output.peersApplied}
+- assertNotVisible:
+      id: "conduit-running"
+# --- 5. The stopped edit is persisted for the next start ----------------------
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- runFlow: ../../subflows/open-home-station-settings.yaml
+- runFlow: ../../subflows/scroll-to-public-peers.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-public-peers-value"
+          text: ".*[^0-9]${output.peersStopped}"
+      timeout: 30000
+- assertNotVisible:
+      id: "conduit-running"

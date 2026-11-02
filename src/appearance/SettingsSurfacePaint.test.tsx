@@ -6,7 +6,6 @@ import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { SkinRadioOption } from "@/src/appearance/SkinRadioOption";
 import { APP_SKINS, type AppSkinId } from "@/src/appearance/appSkins";
 import { DropdownSection } from "@/src/components/DropdownSection";
-import { ActionButton } from "@/src/components/HostedSetupSections";
 import { HostedStatusPanel } from "@/src/components/HostedStatusPanel";
 import { TimeseriesPlot } from "@/src/components/TimeseriesPlot";
 import i18nService from "@/src/i18n/i18n";
@@ -165,12 +164,6 @@ async function renderedGradients(skinId: AppSkinId) {
                 <DropdownSection>
                     <Text>Local Station expanded settings</Text>
                 </DropdownSection>
-                <ActionButton
-                    label="Hosted sign in or purchase"
-                    variant="primary"
-                    gradientBackground
-                    onPress={() => {}}
-                />
             </AppSkinPreview>,
         );
     });
@@ -183,17 +176,15 @@ async function renderedGradients(skinId: AppSkinId) {
     return gradients;
 }
 
-test("Classic Dark expanded Local Station and hosted CTA render dark gradients", async () => {
+test("Classic Dark expanded Local Station renders its dark gradient", async () => {
     expect(await renderedGradients("classic-dark")).toEqual([
         ["#10161c", "#23495a"],
-        ["#23495a", "#2e2132"],
     ]);
 });
 
-test("Classic Light expanded Local Station and hosted CTA preserve original gradients", async () => {
+test("Classic Light expanded Local Station preserves its original gradient", async () => {
     expect(await renderedGradients("current")).toEqual([
         ["rgba(255, 255, 255, 0.94)", "rgba(157, 129, 201, 0.52)"],
-        ["#7E5CB8", "rgba(156, 129, 201, 0.69)"],
     ]);
 });
 

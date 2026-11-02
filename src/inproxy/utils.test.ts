@@ -35,7 +35,7 @@ describe("resolveMaxPersonalClients", () => {
         expect(resolveMaxPersonalClients("3", 2)).toBe(3);
     });
 
-    it("raises a persisted zero to the minimum", () => {
+    it("raises stored zero to the core minimum when an ID is configured", () => {
         expect(resolveMaxPersonalClients("0", 2)).toBe(
             INPROXY_MIN_PERSONAL_CLIENTS,
         );

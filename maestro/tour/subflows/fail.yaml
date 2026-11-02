@@ -1,0 +1,21 @@
+# Tour subflow: fail the run with a readable message.
+#
+# Requires (passed by the caller via `env:`; no default here, see the
+# subflow-env gotcha in maestro/README.md):
+#   MESSAGE - the failure text. It is used as a text selector, i.e. a REGEX:
+#             use only letters, digits, spaces, `_`, `-`, `,` and `:`, and
+#             pass user values through `.replace(/[^A-Za-z0-9_-]/g, "_")`.
+#
+# Why not assertTrue or a thrown error: Maestro reports an assertTrue failure
+# as “Assertion is false: false is true” (its `label` is not in the text), a
+# non-"true" string counts as true (only blank/false/undefined/null/0 are
+# false), and an Error thrown from evalScript is reported as “Unknown
+# error”. A wait for text that never exists fails with the message verbatim:
+#   Assertion is false: "<MESSAGE>" is visible
+# Callers run this file behind a `when: true:` guard.
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          text: ${MESSAGE}
+      timeout: 1000

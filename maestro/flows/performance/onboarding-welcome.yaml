@@ -1,4 +1,5 @@
-# Performance setup: destructive fresh-state welcome screen.
+# Performance setup: destructive fresh-state first-launch page (Welcome, the
+# 2.5 chains animation).
 appId: ${APP_ID}
 ---
 - clearState
@@ -7,5 +8,5 @@ appId: ${APP_ID}
           all: allow
 - extendedWaitUntil:
       visible:
-          id: "onboarding-next"
+          id: "onboarding-welcome-next"
       timeout: 180000

@@ -1,4 +1,20 @@
 {
+    "RYVE_LINK_FAILURE_I18N": {
+        "string": "Ryve konnte nicht geöffnet werden. Versuchen Sie es erneut oder schließen Sie und kehren Sie zu Conduit zurück.",
+        "developer_comment": "Failure when Ryve (or its claim link) could not be opened from the OAT button or Settings › Rewards; offers Try again and Close."
+    },
+    "OPEN_RYVE_I18N": {
+        "string": "Ryve öffnen",
+        "developer_comment": "Accessible label and delayed hover tooltip for the OAT navigation button."
+    },
+    "DISMISS_HOSTED_PROMOTION_I18N": {
+        "string": "Conduit-Cloud-Angebot für 60 Tage ausblenden",
+        "developer_comment": "Accessible close button for optional hosted promotions, shared across app placements."
+    },
+    "SKIN_MATCH_SYSTEM_I18N": {
+        "string": "Wie System",
+        "developer_comment": "Appearance preference that follows the device's light or dark setting live."
+    },
     "TAP_TO_TURN_ON_I18N": {
         "string": "Zum Einschalten tippen",
         "developer_comment": "Text displayed on a button to turn on a feature."
@@ -39,6 +55,14 @@
     },
     "SEND_DIAGNOSTIC_I18N": {
         "string": "Diagnose senden"
+    },
+    "RUNTIME_SETTINGS_INVALID_I18N": {
+        "string": "Prüfen Sie Ihre Einstellungen: Verwenden Sie gültige Peer-Anzahlen und Zeiten und halten Sie die reduzierte Nutzung höchstens bei den normalen Limits. Speichern Sie dann erneut.",
+        "developer_comment": "Inline runtime-settings validation error. The user can correct peer counts, the daily time window, or reduced limits and retry Save."
+    },
+    "RUNTIME_SETTINGS_FAILED_I18N": {
+        "string": "Die Änderung der Einstellungen konnte nicht bestätigt werden. Prüfen Sie die lokale Station und speichern Sie erneut.",
+        "developer_comment": "Inline recoverable runtime-settings storage, dispatch, timeout, or restart failure. Dispatch is not proof that native numeric limits were applied."
     },
     "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N": {
         "string": "Zum Ändern der Conduit-Einstellungen ist ein Neustart Ihrer Conduit Station erforderlich. Alle verbundenen Benutzer werden getrennt."
@@ -99,6 +123,90 @@
     "ONBOARDING_INFO_1_BUTTON_I18N": {
         "string": "Weiter"
     },
+    "ONBOARDING_PRIVACY_TITLE_I18N": {
+        "string": "Ihre Privatsphäre",
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
+    },
+    "ONBOARDING_PRIVACY_BODY_I18N": {
+        "string": "Wir erfassen keine personenbezogenen Daten von Conduit-Nutzern. Alle Daten, die durch Ihre Station laufen, sind verschlüsselt und können weder von Ihnen noch von Psiphon gelesen werden. Wer sich verbindet, hat keinen Zugriff auf Ihr Gerät.\n\nMit der Nutzung von Conduit akzeptieren Sie unsere Datenschutzbestimmungen.",
+        "developer_comment": "Body of the Your privacy first-launch page. “Station” is the user's Conduit station."
+    },
+    "ONBOARDING_PRIVACY_ACCEPT_I18N": {
+        "string": "Akzeptieren und weiter",
+        "developer_comment": "Required button on the Your privacy page: accepts the privacy policy and continues setup."
+    },
+    "ONBOARDING_NOTIFICATIONS_TITLE_I18N": {
+        "string": "Bleiben Sie informiert",
+        "developer_comment": "Title of the first-launch page that offers notifications."
+    },
+    "ONBOARDING_NOTIFICATIONS_BODY_I18N": {
+        "string": "Aktivieren Sie Benachrichtigungen, damit wir Sie über wichtige Neuigkeiten zu Ihrer Conduit-Station informieren können.",
+        "developer_comment": "Body of the Stay up to date first-launch page."
+    },
+    "ONBOARDING_NOTIFICATIONS_ENABLE_I18N": {
+        "string": "Benachrichtigungen aktivieren",
+        "developer_comment": "Button on the Stay up to date page: asks the system for notification permission (or opens the app's notification settings)."
+    },
+    "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N": {
+        "string": "Nicht jetzt",
+        "developer_comment": "Text button on the Stay up to date page: continues without turning on notifications."
+    },
+    "ONBOARDING_PAGE_POSITION_I18N": {
+        "string": "Seite {{current}} von {{total}}",
+        "developer_comment": "Accessibility label of the page dots on the first-launch pages."
+    },
+    "HOME_TOUR_STEP_COUNTER_I18N": {
+        "string": "{{current}} von {{total}}",
+        "developer_comment": "Step counter on a Home tour callout, e.g. “1 of 4”."
+    },
+    "HOME_TOUR_ORB_TITLE_I18N": {
+        "string": "Das ist Ihre Station",
+        "developer_comment": "Home tour step 1 title; points at the big orb. Keep “station” lowercase."
+    },
+    "HOME_TOUR_ORB_BODY_I18N": {
+        "string": "Schalten Sie sie ein, und Ihr Telefon wird zu einer Station im Psiphon-Netzwerk. Menschen ohne freien Internetzugang verbinden sich darüber. Nichts läuft, bevor Sie sie einschalten.",
+        "developer_comment": "Home tour step 1 body (the orb)."
+    },
+    "HOME_TOUR_SWITCH_TITLE_I18N": {
+        "string": "Hier einschalten",
+        "developer_comment": "Home tour step 2 title; points at the On/Off switch."
+    },
+    "HOME_TOUR_SWITCH_BODY_I18N": {
+        "string": "Ihr Telefon ist nur eine Station, solange dies eingeschaltet ist. Sie können es jederzeit ausschalten. Solange Menschen verbunden sind, verbraucht es Daten und Akku.",
+        "developer_comment": "Home tour step 2 body (the On/Off switch)."
+    },
+    "HOME_TOUR_THIS_DEVICE_TITLE_I18N": {
+        "string": "Wer verbunden ist",
+        "developer_comment": "Home tour step 3 title; points at the This Device card."
+    },
+    "HOME_TOUR_THIS_DEVICE_BODY_I18N": {
+        "string": "Wie viele Menschen sich gerade über Ihr Telefon verbinden. Ihr Datenverkehr ist verschlüsselt, Conduit kann ihn also nicht lesen, und Sie sehen nicht, wer sie sind.",
+        "developer_comment": "Home tour step 3 body (the This Device card)."
+    },
+    "HOME_TOUR_NAV_TITLE_I18N": {
+        "string": "Dashboard und Einstellungen",
+        "developer_comment": "Home tour step 4 title; points at the bottom navigation."
+    },
+    "HOME_TOUR_NAV_BODY_I18N": {
+        "string": "Das Dashboard zeigt, was Ihre Station im Lauf der Zeit geteilt hat. In den Einstellungen finden Sie Ihr Konto, das Erscheinungsbild und diese Tour. Gesetze unterscheiden sich je nach Land – informieren Sie sich über Ihre.",
+        "developer_comment": "Home tour step 4 body (the bottom navigation)."
+    },
+    "HOME_TOUR_SKIP_I18N": {
+        "string": "Tour überspringen",
+        "developer_comment": "Text button on Home tour steps 1–3: ends the tour."
+    },
+    "HOME_TOUR_NEXT_I18N": {
+        "string": "Weiter",
+        "developer_comment": "Primary button on Home tour steps 1–3: shows the next step."
+    },
+    "HOME_TOUR_DONE_I18N": {
+        "string": "Fertig",
+        "developer_comment": "Primary button on the last Home tour step: ends the tour."
+    },
+    "HOME_FIRST_STATION_ON_TOAST_I18N": {
+        "string": "Ihre Station ist eingeschaltet. Menschen können sich jetzt über Ihr Telefon verbinden.",
+        "developer_comment": "One-time message after the user's station starts for the first time."
+    },
     "ONBOARDING_PERMISSIONS_HEADER_I18N": {
         "string": "Benachrichtigungen zulassen"
     },
@@ -141,17 +249,11 @@
     "LEARN_MORE_I18N": {
         "string": "Mehr erfahren"
     },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "Conduit benennen"
-    },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "Geben Sie Ihren Conduit-Namen ein"
     },
     "SAVE_I18N": {
         "string": "Speichern"
-    },
-    "ALIAS_I18N": {
-        "string": "Alias"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "Alle, mit denen Sie persönliches Pairing teilen, sehen diesen Text"
@@ -188,9 +290,6 @@
     "REVEAL_QR_I18N": {
         "string": "QR anzeigen"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Fenster für reduzierte Nutzung"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Richten Sie niedrigere Nutzungsgrenzen für ein tägliches Zeitfenster ein. Zum Beispiel tagsüber, wenn Ihre Bandbreite und Ihr Akku reichen sollen."
     },
@@ -201,7 +300,8 @@
         "string": "Nicht konfiguriert"
     },
     "REDUCED_WINDOW_SUMMARY_PREFIX_I18N": {
-        "string": "Reduzierte Nutzung zwischen"
+        "string": "Ruhezeiten aktiv",
+        "developer_comment": "Prefix before the daily Quiet hours window on the Quiet hours page, e.g. 'Quiet hours active 22:00 -> 07:00'."
     },
     "REDUCED_START_TIME_I18N": {
         "string": "Startzeit"
@@ -233,11 +333,243 @@
     "PREPARING_PERSONAL_PAIRING_I18N": {
         "string": "Persönliches Pairing wird vorbereitet..."
     },
+    "ADD_TO_HOME_SCREEN_MODAL_TITLE_I18N": {
+        "string": "Willkommen bei Conduit Cloud",
+        "developer_comment": "Title for the first-run web app install prompt. Conduit Cloud is the product name and should not be translated."
+    },
     "HOSTED_MANAGE_OPEN_BILLING_I18N": {
         "string": "Abrechnung verwalten"
     },
     "DASHBOARD_I18N": {
         "string": "Dashboard"
+    },
+    "DASHBOARD_STATION_SELECTOR_I18N": {
+        "string": "Station",
+        "developer_comment": "Accessible name of the Dashboard selector that switches between This Device and Cloud."
+    },
+    "DASHBOARD_THIS_DEVICE_I18N": {
+        "string": "Dieses Gerät",
+        "developer_comment": "Dashboard station option for the station running on this phone."
+    },
+    "DASHBOARD_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Dashboard station option for the user's Conduit Cloud station."
+    },
+    "DASHBOARD_DATA_SHARED_I18N": {
+        "string": "Geteilte Daten",
+        "developer_comment": "Dashboard section heading above the total and chart of data the station shared."
+    },
+    "DASHBOARD_PERIOD_LIVE_I18N": {
+        "string": "letzte 5 Minuten",
+        "developer_comment": "Period after the Dashboard total for the Live window, e.g. '12.4 MB · last 5 minutes'."
+    },
+    "DASHBOARD_PERIOD_48H_I18N": {
+        "string": "letzte 48 Stunden",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 48 hours'."
+    },
+    "DASHBOARD_PERIOD_7D_I18N": {
+        "string": "letzte 7 Tage",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 7 days'."
+    },
+    "DASHBOARD_PERIOD_30D_I18N": {
+        "string": "letzte 30 Tage",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 30 days'."
+    },
+    "DASHBOARD_TOTAL_SUFFIX_I18N": {
+        "string": "{{unit}} · {{period}}",
+        "developer_comment": "Unit and period shown after the large Dashboard total number, e.g. 'GB · last 30 days'."
+    },
+    "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N": {
+        "string": "Geteilte Daten, {{period}}: wird geladen",
+        "developer_comment": "Screen reader label for the Dashboard total while it loads."
+    },
+    "DASHBOARD_TOTAL_UNAVAILABLE_ACCESSIBILITY_I18N": {
+        "string": "Geteilte Daten, {{period}}: nicht verfügbar",
+        "developer_comment": "Screen reader label for the Dashboard total when its data could not be loaded."
+    },
+    "DASHBOARD_WINDOW_SELECTOR_I18N": {
+        "string": "Zeitraum",
+        "developer_comment": "Accessible name of the Dashboard selector for Live (last 5 minutes), 48 hours, 7 days or 30 days."
+    },
+    "DASHBOARD_WINDOW_LIVE_I18N": {
+        "string": "Live",
+        "developer_comment": "Short Dashboard period option: live activity over the last 5 minutes. Keep it short (shares a row with 48h, 7d and 30d)."
+    },
+    "DASHBOARD_WINDOW_48H_I18N": {
+        "string": "48 Std.",
+        "developer_comment": "Short Dashboard period option: the last 48 hours."
+    },
+    "DASHBOARD_WINDOW_7D_I18N": {
+        "string": "7 T.",
+        "developer_comment": "Short Dashboard period option: the last 7 days."
+    },
+    "DASHBOARD_WINDOW_30D_I18N": {
+        "string": "30 T.",
+        "developer_comment": "Short Dashboard period option: the last 30 days."
+    },
+    "DASHBOARD_METRIC_SELECTOR_I18N": {
+        "string": "Diagramm",
+        "developer_comment": "Accessible name of the Dashboard selector between the Connected and Data charts."
+    },
+    "DASHBOARD_METRIC_CONNECTED_I18N": {
+        "string": "Verbunden",
+        "developer_comment": "Dashboard chart option showing how many people were connected."
+    },
+    "DASHBOARD_METRIC_DATA_I18N": {
+        "string": "Daten",
+        "developer_comment": "Dashboard chart option showing how much data was shared."
+    },
+    "DASHBOARD_LEGEND_PERSONAL_I18N": {
+        "string": "Persönlich",
+        "developer_comment": "Dashboard chart legend for Personal (paired) connections."
+    },
+    "DASHBOARD_LEGEND_PUBLIC_I18N": {
+        "string": "Öffentlich",
+        "developer_comment": "Dashboard chart legend for Public connections."
+    },
+    "DASHBOARD_STATUS_OFF_I18N": {
+        "string": "Aus",
+        "developer_comment": "Dashboard status when the selected station is off."
+    },
+    "DASHBOARD_STATUS_RUNNING_I18N": {
+        "string": "Läuft",
+        "developer_comment": "Dashboard status when the station is running and no update time is known yet."
+    },
+    "DASHBOARD_STATUS_RUNNING_UPDATED_I18N": {
+        "string": "Läuft · aktualisiert {{time}}",
+        "developer_comment": "Dashboard status for a running station with the time its data was last updated."
+    },
+    "DASHBOARD_STATUS_UPDATED_I18N": {
+        "string": "Aktualisiert {{time}}",
+        "developer_comment": "Dashboard status with the time the data was last updated."
+    },
+    "DASHBOARD_STATUS_STALE_I18N": {
+        "string": "Veraltet · aktualisiert {{time}}",
+        "developer_comment": "Dashboard status when the shown data is older than expected."
+    },
+    "DASHBOARD_STATUS_ERROR_I18N": {
+        "string": "Aktualisierung fehlgeschlagen · zuletzt {{time}}",
+        "developer_comment": "Dashboard status when refreshing failed and older data is shown."
+    },
+    "DASHBOARD_STATUS_ERROR_NO_TIME_I18N": {
+        "string": "Aktualisierung fehlgeschlagen",
+        "developer_comment": "Dashboard status when refreshing failed and there is no earlier data."
+    },
+    "DASHBOARD_STATUS_LOADING_I18N": {
+        "string": "Wird aktualisiert…",
+        "developer_comment": "Dashboard status while data is loading."
+    },
+    "DASHBOARD_LOADING_I18N": {
+        "string": "Aktivität wird geladen…",
+        "developer_comment": "Accessibility label of the Dashboard chart while the data for a newly selected period loads (the previous chart stays on screen, dimmed)."
+    },
+    "DASHBOARD_LOADING_DASHBOARD_I18N": {
+        "string": "Dashboard wird geladen",
+        "developer_comment": "Accessibility label of the Dashboard loading placeholder (skeleton), announced once while the page waits for its first data."
+    },
+    "DASHBOARD_ERROR_DEVICE_BODY_I18N": {
+        "string": "Die Aktivität von „Dieses Gerät“ konnte nicht gelesen werden. Versuchen Sie es erneut.",
+        "developer_comment": "Shown in place of the Dashboard chart when This Device’s activity did not arrive in time. “This Device” is the name of the station running on this phone."
+    },
+    "DASHBOARD_ERROR_BODY_I18N": {
+        "string": "Ihre Cloud-Aktivität konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        "developer_comment": "Shown in place of the Dashboard chart when Cloud data failed to load."
+    },
+    "DASHBOARD_RETRY_I18N": {
+        "string": "Erneut versuchen",
+        "developer_comment": "Button that retries loading Dashboard data."
+    },
+    "DASHBOARD_EMPTY_DEVICE_OFF_I18N": {
+        "string": "„Dieses Gerät“ ist ausgeschaltet. Schalten Sie es auf der Startseite ein, um einen Verlauf zu sammeln.",
+        "developer_comment": "Dashboard message when This Device is off and has no history for the period."
+    },
+    "DASHBOARD_GO_TO_HOME_I18N": {
+        "string": "Zur Startseite",
+        "developer_comment": "Dashboard button that opens Home, where the station can be turned on."
+    },
+    "DASHBOARD_EMPTY_DEVICE_NO_DATA_I18N": {
+        "string": "Noch keine Daten für diesen Zeitraum. Schauen Sie wieder vorbei, wenn „Dieses Gerät“ eine Weile eingeschaltet war.",
+        "developer_comment": "Dashboard message when This Device is running but has no data for the period yet."
+    },
+    "DASHBOARD_EMPTY_CLOUD_NO_DATA_I18N": {
+        "string": "Noch keine Daten für diesen Zeitraum. Schauen Sie wieder vorbei, wenn Ihre Cloud-Station eine Weile eingeschaltet war.",
+        "developer_comment": "Dashboard message when the Cloud station has no data for the period yet."
+    },
+    "DASHBOARD_NO_CLOUD_TITLE_I18N": {
+        "string": "Noch keine Cloud-Station",
+        "developer_comment": "Dashboard title when the user has no Conduit Cloud station."
+    },
+    "DASHBOARD_NO_CLOUD_BODY_I18N": {
+        "string": "Conduit Cloud betreibt rund um die Uhr eine Station für Sie, auch wenn Ihr Telefon aus ist. Ihre Aktivität erscheint hier.",
+        "developer_comment": "Dashboard explanation of Conduit Cloud when the user has none."
+    },
+    "DASHBOARD_SET_UP_CLOUD_I18N": {
+        "string": "Conduit Cloud einrichten",
+        "developer_comment": "Dashboard button that starts Conduit Cloud setup."
+    },
+    "DASHBOARD_UNSUPPORTED_TITLE_I18N": {
+        "string": "„Dieses Gerät“ läuft unter Android",
+        "developer_comment": "Dashboard title in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_UNSUPPORTED_BODY_I18N": {
+        "string": "Ein Browser kann keine Conduit-Station betreiben, daher gibt es hier keine Aktivität von „Dieses Gerät“. Cloud-Aktivität finden Sie unter „Cloud“.",
+        "developer_comment": "Dashboard explanation in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
+        "string": "Bei Conduit Cloud anmelden",
+        "developer_comment": "Dashboard title when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
+    },
+    "DASHBOARD_SIGNED_OUT_BODY_I18N": {
+        "string": "Sie sind abgemeldet. Melden Sie sich erneut an, um Ihr Konto und eine eventuelle Cloud-Station zu sehen.",
+        "developer_comment": "Dashboard explanation when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
+    },
+    "DASHBOARD_SIGN_IN_I18N": {
+        "string": "Anmelden",
+        "developer_comment": "Dashboard button that signs the user in to see their Cloud station."
+    },
+    "DASHBOARD_CLOUD_UNAVAILABLE_I18N": {
+        "string": "Cloud-Aktivität ist für dieses Konto noch nicht verfügbar.",
+        "developer_comment": "Dashboard message when the account has no Cloud station data it may read."
+    },
+    "DASHBOARD_YOUR_CONDUITS_I18N": {
+        "string": "Ihre Conduits",
+        "developer_comment": "Dashboard section heading for the Personal and Public parts of the selected station."
+    },
+    "DASHBOARD_CONDUIT_ID_I18N": {
+        "string": "ID {{id}}…",
+        "developer_comment": "Shortened station ID on the Dashboard, e.g. 'ID OBGE…'."
+    },
+    "DASHBOARD_CONNECTED_SUFFIX_I18N": {
+        "string": "verbunden",
+        "developer_comment": "Shown after a number of people connected right now, e.g. '35 connected'."
+    },
+    "DASHBOARD_CONDUIT_SCOPES_I18N": {
+        "string": "Persönlich {{personal}} · Öffentlich {{public}}",
+        "developer_comment": "Dashboard station row: how many of the people connected right now use the Personal and the Public part of the station, e.g. 'Personal 4 · Public 18'."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_I18N": {
+        "string": "{{name}}, ID {{id}}, {{connected}} verbunden",
+        "developer_comment": "Screen reader label for a Dashboard station row without the Personal/Public split, e.g. 'Cloud, ID 9C1B, 7 connected'. {{name}} is the row label (Local or Cloud), {{id}} the first four characters of its ID."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
+        "string": "{{name}}, ID {{id}}, {{connected}} verbunden: Persönlich {{personal}}, Öffentlich {{public}}",
+        "developer_comment": "Screen reader label for the Dashboard LOCAL station row, e.g. 'Local, ID 3F2A, 4 connected: Personal 1, Public 3'. {{name}} is the row label (Local), {{id}} the first four characters of its ID; {{personal}} and {{public}} split the connected people between the Personal and Public parts of the station."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N": {
+        "string": "{{name}}, ID {{id}}, Anzahl der Verbundenen nicht für jede Cloud-Station einzeln verfügbar",
+        "developer_comment": "Screen reader label for a Dashboard Cloud station row whose own connected count is not available (shown as “–”), because the service only reports the total for several Cloud stations of the same kind together, e.g. 'Cloud, ID 9C1B, connected count not available for each Cloud station separately'. {{name}} is the row label (Cloud), {{id}} the first four characters of its ID."
+    },
+    "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
+        "string": "Geteilte Daten, {{period}}: Persönlich {{personal}}, Öffentlich {{public}}.",
+        "developer_comment": "Screen reader summary of the Dashboard Data chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_CONNECTED_I18N": {
+        "string": "Höchstzahl gleichzeitig Verbundener, {{period}}: Persönlich {{personal}}, Öffentlich {{public}}.",
+        "developer_comment": "Screen reader summary of the Dashboard Connected chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_GAPS_I18N": {
+        "string": "Für einen Teil dieses Zeitraums gibt es keine Daten.",
+        "developer_comment": "Added to the Dashboard chart's screen reader summary when some of the period has no data."
     },
     "DASHBOARD_LOCAL_STATION_I18N": {
         "string": "Lokal",
@@ -256,7 +588,8 @@
         "developer_comment": "Chart notice shown when the local dashboard has no cached history because the local conduit is stopped."
     },
     "HOST_A_STATION_I18N": {
-        "string": "Conduit hosten"
+        "string": "Conduit Cloud einrichten",
+        "developer_comment": "Web Home button that opens Conduit Cloud setup after the promotion card was dismissed. Conduit Cloud is the product name."
     },
     "HOST_A_STATION_IOS_I18N": {
         "string": "Gehosteten Conduit erstellen",
@@ -289,17 +622,9 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "In Ryve öffnen"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "Geben Sie einen Stationsnamen ein.",
-        "developer_comment": "Hint shown in the Personal Pairing share modal when the user has not yet set a valid conduit station name."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "Teilen Sie diesen Link mit Freunden und Familie, damit sie sich mit Ihrer Conduit-Station verbinden. Sie müssen diesen Link in die Psiphon-App einfügen.",
         "developer_comment": "Description text shown in the Personal Pairing share modal."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "Mein gehosteter Conduit",
-        "developer_comment": "Default fallback name for a hosted conduit station."
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "Persönliches Pairing ist noch nicht bereit.",
@@ -361,12 +686,100 @@
         "string": "Konto",
         "developer_comment": "Header label for the account section."
     },
+    "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
+        "string": "Zurück zu den Einstellungen",
+        "developer_comment": "Accessibility label for the back row at the top of the Account page, which returns to Settings."
+    },
+    "ACCOUNT_SIGN_IN_DESCRIPTION_I18N": {
+        "string": "Für Conduit Cloud und Ihr Abonnement",
+        "developer_comment": "Secondary line under the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_OUT_HELPER_I18N": {
+        "string": "Für den Betrieb Ihrer Conduit-Station brauchen Sie kein Konto.",
+        "developer_comment": "Helper text below the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_IN_AS_I18N": {
+        "string": "Angemeldet als",
+        "developer_comment": "Group heading above the signed-in email on the Account page. Shown in capitals."
+    },
+    "ACCOUNT_SIGNED_IN_FALLBACK_I18N": {
+        "string": "Angemeldet",
+        "developer_comment": "Shown instead of the email on the Account page when the sign-in service did not report an email address."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_GOOGLE_I18N": {
+        "string": "Mit Google angemeldet",
+        "developer_comment": "Account page line under the email when the person signed in with Google."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_APPLE_I18N": {
+        "string": "Mit Apple angemeldet",
+        "developer_comment": "Account page line under the email when the person signed in with Apple."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_EMAIL_I18N": {
+        "string": "Mit E-Mail angemeldet",
+        "developer_comment": "Account page line under the email when the person signed in with an emailed code."
+    },
+    "ACCOUNT_CONDUIT_CLOUD_I18N": {
+        "string": "Conduit Cloud",
+        "developer_comment": "Subscription row title on the Account page; Conduit Cloud is the product name."
+    },
+    "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
+        "string": "Läuft aus",
+        "developer_comment": "Subscription status chip when the subscription was cancelled but has not ended and its end date is unknown."
+    },
+    "ACCOUNT_NO_SUBSCRIPTION_I18N": {
+        "string": "Kein aktives Abonnement",
+        "developer_comment": "Account page subscription line when the signed-in account has no Conduit Cloud subscription."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_TITLE_I18N": {
+        "string": "Abmelden?",
+        "developer_comment": "Title of the confirmation dialog before signing out."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_GOOGLE_I18N": {
+        "string": "Sie können sich jederzeit mit demselben Google-Konto wieder anmelden.",
+        "developer_comment": "Sign out confirmation text for people who signed in with Google."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_APPLE_I18N": {
+        "string": "Sie können sich jederzeit mit demselben Apple-Account wieder anmelden.",
+        "developer_comment": "Sign out confirmation text for people who signed in with Apple."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_I18N": {
+        "string": "Sie können sich jederzeit mit demselben Konto wieder anmelden.",
+        "developer_comment": "Sign out confirmation text when the sign-in method is an emailed code or unknown."
+    },
+    "ACCOUNT_SIGN_OUT_FAILED_I18N": {
+        "string": "Sie sind noch angemeldet. Versuchen Sie es erneut.",
+        "developer_comment": "Inline error in the sign out dialog when signing out failed."
+    },
+    "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
+        "string": "Konto löschen?",
+        "developer_comment": "Title of the confirmation dialog before deleting the account."
+    },
+    "ACCOUNT_DELETE_CONFIRM_BODY_I18N": {
+        "string": "Dadurch wird Ihre Conduit-Cloud-Station gelöscht und Ihr Konto von unseren Servern entfernt. Dies kann nicht rückgängig gemacht werden.\n\nWenn Sie ein Abonnement bezahlen, kündigen Sie es auch im App Store oder bei Google Play. Das Löschen Ihres Kontos beendet die Abrechnung nicht.",
+        "developer_comment": "Delete account confirmation text. Keep the blank line between the two paragraphs; the billing warning must stay."
+    },
+    "ACCOUNT_DELETE_FAILED_I18N": {
+        "string": "Ihr Konto wurde nicht gelöscht. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        "developer_comment": "Inline error in the delete account dialog when deletion failed."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N": {
+        "string": "Ihr Konto wurde nicht gelöscht. Kündigen Sie zuerst Ihr Web-Abonnement im geöffneten Abrechnungsportal und versuchen Sie es dann erneut, sobald die Kündigung hier angezeigt wird.",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled before deletion."
+    },
+    "ACCOUNT_SIGN_IN_FAILED_I18N": {
+        "string": "Die Anmeldung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut.",
+        "developer_comment": "Inline error under the Sign in row on the Account page when sign-in failed."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N": {
+        "string": "Ihr Konto wurde nicht gelöscht. Kündigen Sie zuerst Ihr Web-Abonnement in Conduit Cloud unter „Abonnement“ und versuchen Sie es dann erneut, sobald die Kündigung hier angezeigt wird.",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled first and the billing portal could not be opened."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "Abonnement verlängern",
         "developer_comment": "Button label to renew a subscription."
     },
     "RENEW_SUBSCRIPTION_DESCRIPTION_I18N": {
-        "string": "Ihr gehosteter Conduit wird am {{ expiresAt }} ausgeschaltet",
+        "string": "Ihre Cloud-Station wird am {{ expiresAt }} ausgeschaltet",
         "developer_comment": "Subtitle shown on the home screen renew button when the subscription is canceled but not yet expired."
     },
     "RENEWS_EXPIRES_I18N": {
@@ -394,7 +807,7 @@
         "developer_comment": "Final confirmation button for account deletion."
     },
     "ACCOUNT_DELETED_I18N": {
-        "string": "Konto gelöscht.",
+        "string": "Konto gelöscht",
         "developer_comment": "Confirmation shown after account deletion succeeds."
     },
     "PURCHASES_RESTORED_I18N": {
@@ -410,7 +823,7 @@
         "developer_comment": "Label for the personal scope of a hosted conduit compartment."
     },
     "HOSTED_PERSONAL_SCOPE_I18N": {
-        "string": "Gehostet persönlich",
+        "string": "Cloud persönlich",
         "developer_comment": "Label for the hosted personal conduit scope on Android."
     },
     "SCOPE_COMMON_I18N": {
@@ -418,23 +831,23 @@
         "developer_comment": "Label for the common/public scope of a hosted conduit compartment."
     },
     "HOSTED_PUBLIC_SCOPE_I18N": {
-        "string": "Gehostet öffentlich",
+        "string": "Cloud öffentlich",
         "developer_comment": "Label for the hosted public conduit scope on Android."
     },
     "HOSTED_CONDUIT_FALLBACK_I18N": {
-        "string": "Gehosteter Conduit",
-        "developer_comment": "Fallback display name for a hosted conduit."
+        "string": "Cloud-Station",
+        "developer_comment": "Fallback label for a Cloud station conduit whose personal/public scope is unknown."
     },
     "LOADING_HOSTED_STATUS_I18N": {
-        "string": "Gehosteter Status wird geladen...",
+        "string": "Conduit-Cloud-Status wird geladen...",
         "developer_comment": "Text shown while hosted conduit status is loading."
     },
     "RESTORE_YOUR_CONDUIT_I18N": {
-        "string": "Ihren Conduit wiederherstellen",
+        "string": "Cloud-Station wiederherstellen",
         "developer_comment": "Title for the restore conduit action card."
     },
     "RESTORE_CONDUIT_DESCRIPTION_I18N": {
-        "string": "Verbinden Sie Ihr gehostetes Abonnement erneut und stellen Sie Ihre sichere Infrastruktur wieder her.",
+        "string": "Verbinden Sie Ihr Conduit-Cloud-Abonnement erneut, um Ihre Cloud-Station zurückzubekommen.",
         "developer_comment": "Description for the restore conduit action card."
     },
     "CONDUIT_ALIAS_VALIDATION_ERROR_I18N": {
@@ -550,16 +963,20 @@
         "developer_comment": "Generic loading message shown while a feature is preparing."
     },
     "CONNECTING_TO_YOUR_HOSTED_CONDUIT_I18N": {
-        "string": "Verbindung zu Ihrem gehosteten Conduit wird hergestellt...",
+        "string": "Verbindung zu Conduit Cloud wird hergestellt...",
         "developer_comment": "Loading message shown while the initial hosted session and conduits snapshot are being loaded."
     },
     "SETTING_UP_INFRASTRUCTURE_I18N": {
-        "string": "Ihre Infrastruktur wird eingerichtet...",
-        "developer_comment": "Loading message while hosted infrastructure is being provisioned."
+        "string": "Ihre Cloud-Station wird eingerichtet…",
+        "developer_comment": "Title of the screen (and Home card) shown while the Conduit Cloud station the person just bought is being created. Conduit Cloud is the product name; a Cloud station is the person's station running in it."
     },
     "PROVISIONING_LEAVE_HINT_I18N": {
-        "string": "Sie können diesen Bildschirm verlassen, während Ihre Infrastruktur bereitgestellt wird.",
-        "developer_comment": "Helper text on the provisioning screen indicating the user does not need to wait."
+        "string": "Das kann einige Minuten dauern. Sie können diesen Bildschirm schließen. Wir zeigen es Ihnen auf der Startseite an, sobald sie bereit ist.",
+        "developer_comment": "Body of the Cloud station setting-up screen: setup takes a few minutes, leaving the screen is safe, and Home shows when the station is ready."
+    },
+    "HOSTED_SETUP_GO_TO_HOME_I18N": {
+        "string": "Zur Startseite",
+        "developer_comment": "Only button on the Cloud station setting-up screen. Switches to the Home tab; setup carries on in the background, so leaving does not cancel anything."
     },
     "OPENING_YOUR_DASHBOARD_I18N": {
         "string": "Ihr Dashboard wird geöffnet...",
@@ -581,6 +998,14 @@
         "string": "Tarifladen erneut versuchen",
         "developer_comment": "Button label to retry loading subscription plans."
     },
+    "LOADING_SIGN_IN_I18N": {
+        "string": "Anmeldung wird geladen...",
+        "developer_comment": "Status shown while the hosted sign-in SDK loads, before the user can choose a sign-in method. No sign-in attempt has started yet."
+    },
+    "RETRY_SIGN_IN_I18N": {
+        "string": "Anmeldung erneut laden",
+        "developer_comment": "Button to retry loading hosted sign-in controls after the SDK fails to load. On web this reloads the page; it does not submit a sign-in attempt."
+    },
     "SIGN_IN_WITH_GOOGLE_I18N": {
         "string": "Mit Google anmelden",
         "developer_comment": "Button label for Google sign-in."
@@ -588,6 +1013,14 @@
     "SIGN_IN_WITH_APPLE_I18N": {
         "string": "Mit Apple anmelden",
         "developer_comment": "Button label for Apple sign-in."
+    },
+    "CLOUD_SETUP_STEP_I18N": {
+        "string": "Schritt {{step}} von {{total}}",
+        "developer_comment": "Progress pill at the top of the Conduit Cloud setup screens, e.g. \"Step 1 of 2\" (sign in) and \"Step 2 of 2\" (choose a plan). Keep {{step}} and {{total}}."
+    },
+    "CLOUD_SETUP_PRIVACY_NOTE_I18N": {
+        "string": "Conduit nutzt Ihr Konto nur, um Ihre Cloud-Station zu verknüpfen. Was Menschen online tun, sieht es nie.",
+        "developer_comment": "Small print under Sign in with Google on the Conduit Cloud setup sign-in screen. A Cloud station is the person's station running in Conduit Cloud."
     },
     "CONTINUE_I18N": {
         "string": "Weiter",
@@ -597,9 +1030,13 @@
         "string": "Käufe wiederherstellen",
         "developer_comment": "Button label to restore previous in-app purchases."
     },
+    "CLOUD_SETUP_PURCHASE_CANCELLED_I18N": {
+        "string": "Kauf abgebrochen. Ihnen wurde nichts berechnet.",
+        "developer_comment": "Inline notice on Choose a plan after the person cancels the store purchase sheet. Nothing was charged; they can try again."
+    },
     "CONTINUE_RETRY_INFRA_CHECK_I18N": {
-        "string": "Weiter: Infrastrukturprüfung erneut versuchen",
-        "developer_comment": "Button label to retry infrastructure verification."
+        "string": "Cloud-Station erneut prüfen",
+        "developer_comment": "Button that checks the Cloud station status again when an existing setup needs attention. A Cloud station is the person's station running in Conduit Cloud."
     },
     "MANAGE_SETUP_DETAILS_I18N": {
         "string": "Einrichtungsdetails verwalten",
@@ -654,11 +1091,11 @@
         "developer_comment": "Hosted onboarding step title for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_SIGN_IN_HELPER_I18N": {
-        "string": "Verwenden Sie Ihr Konto, damit Ihre gehostete Einrichtung privat und wiederherstellbar bleibt.",
+        "string": "Verwenden Sie Ihr Konto, damit Ihre Conduit-Cloud-Einrichtung privat und wiederherstellbar bleibt.",
         "developer_comment": "Hosted onboarding step helper for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_TITLE_I18N": {
-        "string": "Gehosteten Zugriff aktivieren",
+        "string": "Conduit Cloud aktivieren",
         "developer_comment": "Hosted onboarding step title for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_HELPER_I18N": {
@@ -666,11 +1103,11 @@
         "developer_comment": "Hosted onboarding step helper for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_TITLE_I18N": {
-        "string": "Ihre sichere Infrastruktur vorbereiten",
+        "string": "Cloud-Station einrichten",
         "developer_comment": "Hosted onboarding step title for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_HELPER_I18N": {
-        "string": "Wir erstellen und verifizieren Ihren gehosteten Conduit, danach können Sie ihn teilen.",
+        "string": "Wir erstellen und prüfen Ihre Cloud-Station, danach können Sie sie teilen.",
         "developer_comment": "Hosted onboarding step helper for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_OFFLINE_HEADLINE_I18N": {
@@ -686,11 +1123,11 @@
         "developer_comment": "Hosted onboarding helper shown when the device is offline."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HEADLINE_I18N": {
-        "string": "Melden Sie sich an, um Ihren gehosteten Conduit anzuzeigen",
+        "string": "Bei Conduit Cloud anmelden",
         "developer_comment": "Hosted onboarding headline for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_DETAIL_I18N": {
-        "string": "Wir verbinden Sie erneut mit Ihrer bestehenden gehosteten Einrichtung und dem aktuellen Kontostatus.",
+        "string": "Wir verbinden Sie wieder mit Ihrem Conduit-Cloud-Konto und einer eventuellen Cloud-Station.",
         "developer_comment": "Hosted onboarding detail for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HELPER_I18N": {
@@ -698,23 +1135,23 @@
         "developer_comment": "Hosted onboarding helper for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N": {
-        "string": "Melden Sie sich an, um Ihre gehostete Einrichtung zu starten",
+        "string": "Conduit Cloud einrichten",
         "developer_comment": "Hosted onboarding headline for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N": {
-        "string": "Melden Sie sich an, um Ihren gehosteten Conduit von jedem Gerät aus zu verwalten.",
+        "string": "Melden Sie sich an, damit Ihre Cloud-Station mit Ihrem Konto verknüpft ist.",
         "developer_comment": "Hosted onboarding detail for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HELPER_I18N": {
-        "string": "Ihr Konto verknüpft Ihren Conduit, damit Sie ihn geräteübergreifend überwachen, konfigurieren und teilen können.",
+        "string": "Danach können Sie sie von jedem Gerät aus prüfen, ändern und teilen.",
         "developer_comment": "Hosted onboarding helper for new signed-out users."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HEADLINE_I18N": {
-        "string": "Ihre gehostete Einrichtung benötigt Aufmerksamkeit",
+        "string": "Ihre Cloud-Station braucht Aufmerksamkeit",
         "developer_comment": "Hosted onboarding headline when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_DETAIL_I18N": {
-        "string": "Stellen Sie den Zugriff wieder her, damit Ihr gehosteter Conduit verfügbar bleibt.",
+        "string": "Stellen Sie den Zugriff wieder her, damit Ihre Cloud-Station verfügbar bleibt.",
         "developer_comment": "Hosted onboarding detail when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HELPER_I18N": {
@@ -722,11 +1159,11 @@
         "developer_comment": "Hosted onboarding helper when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HEADLINE_I18N": {
-        "string": "Reaktivieren Sie Ihren gehosteten Tarif, um fortzufahren",
+        "string": "Conduit Cloud reaktivieren, um fortzufahren",
         "developer_comment": "Hosted onboarding headline when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_DETAIL_I18N": {
-        "string": "Ihr Conduit ist weiterhin mit diesem Konto verknüpft, aber der Zugriff ist pausiert, bis Ihr Tarif wieder aktiv ist.",
+        "string": "Ihre Cloud-Station ist weiterhin mit diesem Konto verknüpft, aber der Zugriff ist pausiert, bis Ihr Tarif wieder aktiv ist.",
         "developer_comment": "Hosted onboarding detail when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HELPER_I18N": {
@@ -734,7 +1171,7 @@
         "developer_comment": "Hosted onboarding helper when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_WAIT_HEADLINE_I18N": {
-        "string": "Wir bereiten Ihre sichere Infrastruktur vor",
+        "string": "Ihre Cloud-Station wird vorbereitet",
         "developer_comment": "Hosted onboarding headline while setup is in progress."
     },
     "HOSTED_ONBOARDING_WAIT_DETAIL_I18N": {
@@ -746,11 +1183,11 @@
         "developer_comment": "Hosted onboarding helper while setup is in progress."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HEADLINE_I18N": {
-        "string": "Aktivieren Sie Ihren gehosteten Tarif, um fortzufahren",
+        "string": "Conduit Cloud aktivieren, um fortzufahren",
         "developer_comment": "Hosted onboarding headline for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_DETAIL_I18N": {
-        "string": "Die Aktivierung schaltet Ihren gehosteten Conduit frei, damit Sie offenen Internetzugang unterstützen können.",
+        "string": "Die Aktivierung schaltet Ihre Cloud-Station frei, damit Sie offenen Internetzugang unterstützen können.",
         "developer_comment": "Hosted onboarding detail for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HELPER_I18N": {
@@ -764,5 +1201,585 @@
     "UPDATED_AT_I18N": {
         "string": "Updated at {{time}}",
         "developer_comment": "Label showing when stats were last refreshed. {{time}} is a localized time, or \"--\" when unknown."
+    },
+    "HOME_STATION_LIVE_I18N": {
+        "string": "LIVE",
+        "developer_comment": "Home header switch label when This Device's station is on. Short, shown in capitals."
+    },
+    "HOME_STATION_OFF_I18N": {
+        "string": "AUS",
+        "developer_comment": "Home header switch label when This Device's station is off. Short, shown in capitals."
+    },
+    "HOME_STATION_SWITCH_ACCESSIBILITY_I18N": {
+        "string": "Station auf diesem Gerät",
+        "developer_comment": "Screen reader name of the Home switch that turns this phone's station on or off."
+    },
+    "HOME_LOGO_ACCESSIBILITY_I18N": {
+        "string": "Conduit",
+        "developer_comment": "Screen reader name of the Conduit logo at the top of Home."
+    },
+    "HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N": {
+        "string": "Persönliches Pairing",
+        "developer_comment": "Screen reader name of the Home header button that opens the Personal Pairing link."
+    },
+    "HOME_THIS_DEVICE_I18N": {
+        "string": "Dieses Gerät",
+        "developer_comment": "Home card title for the station running on this phone."
+    },
+    "HOME_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Home card title for the user's Conduit Cloud station."
+    },
+    "HOME_STATION_CARD_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: {{connected}} von {{cap}} verbunden",
+        "developer_comment": "Screen reader label for a Home station card header. {{station}} is the card name; {{connected}} people are connected out of a limit of {{cap}}."
+    },
+    "HOME_CONNECTED_SUFFIX_I18N": {
+        "string": "verbunden",
+        "developer_comment": "Shown after the live number of connected people on an expanded Home station card, e.g. '22 connected'."
+    },
+    "HOME_CONNECTED_NOW_I18N": {
+        "string": "Jetzt verbunden",
+        "developer_comment": "Section label above the live Public and Personal connection counts on a Home station card."
+    },
+    "HOME_PUBLIC_I18N": {
+        "string": "Öffentlich",
+        "developer_comment": "Label for the count of public peers (anyone in Psiphon's network) connected through a station."
+    },
+    "HOME_PERSONAL_I18N": {
+        "string": "Persönlich",
+        "developer_comment": "Label for the count of personal peers (people the user paired with) connected through a station."
+    },
+    "HOME_STATION_SETTINGS_I18N": {
+        "string": "Stationseinstellungen",
+        "developer_comment": "Disclosure row on the This Device card that shows the peer and speed limits."
+    },
+    "HOME_PUBLIC_PEERS_I18N": {
+        "string": "Öffentliche Peers",
+        "developer_comment": "Slider label: the maximum number of public peers this phone's station accepts."
+    },
+    "HOME_PERSONAL_PEERS_I18N": {
+        "string": "Persönliche Peers",
+        "developer_comment": "Slider label: the maximum number of personal (paired) peers this phone's station accepts."
+    },
+    "HOME_UP_TO_I18N": {
+        "string": "Bis zu {{value}}",
+        "developer_comment": "Slider value: the configured maximum number of peers, e.g. 'Up to 25'."
+    },
+    "HOME_UP_TO_MBPS_I18N": {
+        "string": "Bis zu {{value}} MB/s",
+        "developer_comment": "Slider value: the configured maximum speed for each peer in megabytes per second, e.g. 'Up to 2 MB/s'."
+    },
+    "HOME_COMBINED_PEERS_NOTE_I18N": {
+        "string": "Zusammen dürfen es höchstens {{max}} Peers sein.",
+        "developer_comment": "Note under the Public and Personal peer sliders: the two limits added together cannot exceed {{max}}."
+    },
+    "HOME_SPEED_PER_PEER_I18N": {
+        "string": "Geschwindigkeit pro Peer",
+        "developer_comment": "Slider label: the maximum speed each connected peer may use."
+    },
+    "HOME_FULL_USE_BANDWIDTH_I18N": {
+        "string": "Bei voller Nutzung braucht dies etwa {{value}} MB/s Ihrer Verbindung.",
+        "developer_comment": "Helper under the speed slider. {{value}} = (public peer limit + personal peer limit) × speed per peer, in megabytes per second."
+    },
+    "HOME_FULL_USE_BANDWIDTH_SPLIT_I18N": {
+        "string": "Bei voller Nutzung braucht dies etwa {{up}} MB/s Upload und {{down}} MB/s Download Ihrer Verbindung.",
+        "developer_comment": "Helper under the speed slider when upload and download limits differ. Values are (public + personal peer limits) × the per-peer speed for each direction, in megabytes per second."
+    },
+    "HOME_QUIET_HOURS_I18N": {
+        "string": "Ruhezeiten",
+        "developer_comment": "Row on the This Device card that opens the daily schedule when the station shares less."
+    },
+    "HOME_QUIET_HOURS_DESCRIPTION_I18N": {
+        "string": "Nach Zeitplan weniger teilen",
+        "developer_comment": "Secondary text under the Quiet hours row."
+    },
+    "HOME_QUIET_HOURS_OFF_I18N": {
+        "string": "Aus",
+        "developer_comment": "Quiet hours row value when no schedule is set."
+    },
+    "HOME_QUIET_HOURS_RANGE_I18N": {
+        "string": "{{start}}–{{end}}",
+        "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
+    },
+    "QUIET_HOURS_OFF_HELPER_I18N": {
+        "string": "Zu von Ihnen gewählten Zeiten teilt Ihre Station weniger: weniger Peers und geringere Geschwindigkeit. Sie läuft weiter, sodass Verbindungen bestehen bleiben.",
+        "developer_comment": "Quiet hours page text while Quiet hours is off. 'Peers' are the people connecting through the station."
+    },
+    "QUIET_HOURS_SCHEDULE_I18N": {
+        "string": "Zeitplan",
+        "developer_comment": "Heading above the From/To times on the Quiet hours page (shown in capitals)."
+    },
+    "QUIET_HOURS_FROM_I18N": {
+        "string": "Von",
+        "developer_comment": "Quiet hours start time row; opens the system time picker."
+    },
+    "QUIET_HOURS_TO_I18N": {
+        "string": "Bis",
+        "developer_comment": "Quiet hours end time row; opens the system time picker."
+    },
+    "QUIET_HOURS_DURING_I18N": {
+        "string": "Während der Ruhezeiten",
+        "developer_comment": "Heading above the reduced Public peers and speed sliders (shown in capitals)."
+    },
+    "QUIET_HOURS_PERSONAL_NOTE_I18N": {
+        "string": "Persönliche Peers behalten ihre normale Anzahl. Die geringere Geschwindigkeit gilt für alle Peers.",
+        "developer_comment": "Note under the Quiet hours sliders (Public peers, Speed per peer). During Quiet hours the station keeps allowing its usual number of Personal peers (only the number of Public peers is reduced), but the reduced speed per peer applies to every connected peer, Public and Personal alike. Keep both facts: do not say Personal peers are unaffected."
+    },
+    "QUIET_HOURS_EQUAL_TIMES_I18N": {
+        "string": "„Von“ und „Bis“ dürfen nicht dieselbe Uhrzeit sein.",
+        "developer_comment": "Error when the picked Quiet hours start and end are the same."
+    },
+    "QUIET_HOURS_TIME_HINT_I18N": {
+        "string": "Öffnet die Zeitauswahl",
+        "developer_comment": "Screen reader hint for the Quiet hours From/To rows."
+    },
+    "QUIET_HOURS_DONE_I18N": {
+        "string": "Fertig",
+        "developer_comment": "Button on the Quiet hours page that applies the changes the user made on the page (schedule switch, From/To times, sliders). Nothing changes on the station until it is tapped."
+    },
+    "QUIET_HOURS_DISCARD_TITLE_I18N": {
+        "string": "Änderungen verwerfen?",
+        "developer_comment": "Title of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_BODY_I18N": {
+        "string": "Ihre Änderungen an den Ruhezeiten wurden nicht übernommen.",
+        "developer_comment": "Body of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_I18N": {
+        "string": "Verwerfen",
+        "developer_comment": "Button in the leave confirmation: throws away the unapplied Quiet hours changes and leaves the page."
+    },
+    "QUIET_HOURS_KEEP_EDITING_I18N": {
+        "string": "Weiter bearbeiten",
+        "developer_comment": "Button in the leave confirmation: stays on the Quiet hours page with the changes kept."
+    },
+    "HOME_NEXT_START_SETTINGS_I18N": {
+        "string": "Gespeicherte Änderungen gelten beim nächsten Start Ihrer Station.",
+        "developer_comment": "Hint on the This Device card when newer saved limits are waiting for the station's next start."
+    },
+    "HOME_SETTINGS_INVALID_I18N": {
+        "string": "Diese Limits passen nicht zusammen. Passen Sie die Regler an und versuchen Sie es erneut.",
+        "developer_comment": "Inline error on the This Device card when the chosen peer or speed limits are invalid."
+    },
+    "HOME_SETTINGS_APPLY_FAILED_I18N": {
+        "string": "Die Änderung konnte nicht bestätigt werden. Prüfen Sie Ihre Station und versuchen Sie es erneut.",
+        "developer_comment": "Inline error on the This Device card when saving or restarting with new limits failed. Try again resubmits the same change."
+    },
+    "RUNTIME_SETTINGS_LOAD_FAILED_I18N": {
+        "string": "Ihre gespeicherten Stationseinstellungen konnten nicht geladen werden. Versuchen Sie es erneut; es wurde nichts geändert.",
+        "developer_comment": "Inline error when stored station limits could not be read. Try again reloads them; defaults are never saved over them."
+    },
+    "HOME_CLOUD_FIXED_LIMIT_I18N": {
+        "string": "Cloud hat ein festes Limit von {{publicCap}} öffentlichen und {{personalCap}} persönlichen Peers. Sie müssen nichts einstellen.",
+        "developer_comment": "Explains on the Cloud card that Conduit Cloud's peer limits are fixed by the service."
+    },
+    "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
+        "string": "Bei Conduit Cloud anmelden",
+        "developer_comment": "Home card title for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SIGN_IN_CLOUD_BODY_I18N": {
+        "string": "Sie sind abgemeldet. Melden Sie sich erneut an, um Ihr Konto und eine eventuelle Cloud-Station zu sehen.",
+        "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_TITLE_I18N": {
+        "string": "Station rund um die Uhr betreiben",
+        "developer_comment": "Title of the dismissable Home card that offers Conduit Cloud to people without a Cloud station."
+    },
+    "HOME_SET_UP_CLOUD_BODY_I18N": {
+        "string": "Conduit Cloud betreibt Ihre Station in der Cloud, sodass Menschen verbunden bleiben, auch wenn Ihr Telefon aus ist.",
+        "developer_comment": "Body of the dismissable Home card that offers Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_ACTION_I18N": {
+        "string": "Conduit Cloud einrichten",
+        "developer_comment": "Button on the Home card that opens Conduit Cloud setup."
+    },
+    "HOME_STATION_START_FAILED_I18N": {
+        "string": "Ihre Station konnte nicht eingeschaltet werden. Versuchen Sie es erneut.",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station on but it did not start; the switch returns to OFF."
+    },
+    "HOME_STATION_STOP_FAILED_I18N": {
+        "string": "Ihre Station konnte nicht ausgeschaltet werden. Versuchen Sie es erneut.",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station off but it did not stop; the switch returns to LIVE."
+    },
+    "HOME_STATION_PREPARING_I18N": {
+        "string": "Ihre Station wird noch vorbereitet. Versuchen Sie es gleich noch einmal.",
+        "developer_comment": "Toast when the Home switch is used before the station's pairing identity has loaded."
+    },
+    "PAIRING_LINK_COPIED_I18N": {
+        "string": "Pairing-Link kopiert",
+        "developer_comment": "Toast after the Personal Pairing link was copied to the clipboard."
+    },
+    "PAIRING_SHARING_FROM_I18N": {
+        "string": "Geteilt von",
+        "developer_comment": "Personal Pairing modal row label before the station name the link points to."
+    },
+    "PAIRING_NAME_YOUR_STATION_I18N": {
+        "string": "Station benennen",
+        "developer_comment": "Call to action in the Personal Pairing “Sharing from” row while the station has no valid name; tapping it edits the name in place."
+    },
+    "PAIRING_SHARING_FROM_HINT_I18N": {
+        "string": "Ändert den Namen, den Ihre Pairing-Kontakte sehen",
+        "developer_comment": "Screen reader hint for the Personal Pairing “Sharing from” row."
+    },
+    "PAIRING_COPY_I18N": {
+        "string": "Kopieren",
+        "developer_comment": "Personal Pairing modal button that copies the pairing link."
+    },
+    "PAIRING_BACK_ACCESSIBILITY_I18N": {
+        "string": "Zurück zu den Einstellungen",
+        "developer_comment": "Accessibility label for the back row at the top of the Personal Pairing page, which returns to Settings."
+    },
+    "PAIRING_PAGE_INTRO_I18N": {
+        "string": "Teilen Sie diesen Link mit Freunden und Familie, damit sie sich mit Ihrer Conduit-Station verbinden. Sie müssen den Link in die Psiphon-App einfügen.",
+        "developer_comment": "Introduction at the top of the Personal Pairing page."
+    },
+    "PAIRING_PAGE_RESET_NOTICE_I18N": {
+        "string": "Ihr alter Pairing-Link funktioniert nicht mehr. Teilen Sie Ihren neuen Link, damit sich andere mit Ihrer Conduit-Station verbinden können.",
+        "developer_comment": "Replaces the Personal Pairing page introduction after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_YOUR_LINK_I18N": {
+        "string": "Ihr Link",
+        "developer_comment": "Section heading above the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_DESCRIPTION_I18N": {
+        "string": "Jeder mit diesem Link kann sich verbinden",
+        "developer_comment": "Secondary line under the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_NOT_READY_TITLE_I18N": {
+        "string": "Ihr Link ist noch nicht bereit",
+        "developer_comment": "Shown instead of the pairing link while the station has not confirmed its pairing identity (for example while it restarts)."
+    },
+    "PAIRING_LINK_NOT_READY_DESCRIPTION_I18N": {
+        "string": "„Kopieren“ und „Teilen“ werden aktiv, sobald Ihre Station den Link bestätigt.",
+        "developer_comment": "Secondary line explaining why Copy and Share are disabled on the Personal Pairing page."
+    },
+    "PAIRING_COPY_LINK_ACCESSIBILITY_I18N": {
+        "string": "Pairing-Link kopieren",
+        "developer_comment": "Accessibility label for the Copy button next to the pairing link."
+    },
+    "PAIRING_DETAILS_I18N": {
+        "string": "Details",
+        "developer_comment": "Section heading above the Sharing from and Send link in rows on the Personal Pairing page."
+    },
+    "PAIRING_SEND_LINK_IN_I18N": {
+        "string": "Link senden in",
+        "developer_comment": "Personal Pairing page row label for the language of the message sent with the link."
+    },
+    "PAIRING_RESET_LINK_I18N": {
+        "string": "Link zurücksetzen",
+        "developer_comment": "Destructive button on the Personal Pairing page (and in its confirmation) that replaces the pairing link with a new one."
+    },
+    "PAIRING_RESET_CONFIRM_TITLE_I18N": {
+        "string": "Pairing-Link zurücksetzen?",
+        "developer_comment": "Title of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_I18N": {
+        "string": "Ihr aktueller Pairing-Link funktioniert sofort nicht mehr. Wer sich bisher verbunden hat, braucht einen neuen Link.",
+        "developer_comment": "Body of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N": {
+        "string": "Ihr aktueller Pairing-Link funktioniert nicht mehr, sobald Ihre Cloud-Station mit dem neuen neu startet. Wer sich bisher verbunden hat, braucht einen neuen Link.",
+        "developer_comment": "Body of the reset confirmation on web, where the link belongs to the Conduit Cloud station: the old link stops only after that station has been updated."
+    },
+    "PAIRING_RESET_CLOUD_NOTE_I18N": {
+        "string": "Falls Sie eine Conduit-Cloud-Station haben, startet sie ebenfalls mit dem neuen Link neu. Der alte Link funktioniert dort nicht mehr, sobald sie aktualisiert ist.",
+        "developer_comment": "Added to the reset confirmation on a signed-in device: the account's pairing link is shared with its Cloud station, which is updated by the server."
+    },
+    "PAIRING_RESET_RESTART_NOTE_I18N": {
+        "string": "Ihre Station ist eingeschaltet und startet daher mit dem neuen Link neu. Alle derzeit Verbundenen werden getrennt.",
+        "developer_comment": "Added to the reset confirmation only while the local station is running with people connected to it: applying a new pairing identity restarts the station and disconnects them."
+    },
+    "PAIRING_QR_ACCESSIBILITY_I18N": {
+        "string": "QR-Code Ihres Pairing-Links",
+        "developer_comment": "Screen reader name of the revealed QR code that encodes the user's personal pairing link."
+    },
+    "HIDE_QR_ACCESSIBILITY_HINT_I18N": {
+        "string": "Blendet den QR-Code aus",
+        "developer_comment": "Screen reader hint on a revealed QR code: activating it hides the code again."
+    },
+    "PAIRING_QR_TOO_LONG_I18N": {
+        "string": "Dieser Link ist für einen QR-Code zu lang. Verwenden Sie stattdessen „Kopieren“ oder „Link teilen“.",
+        "developer_comment": "Shown instead of the pairing QR code when the link (which includes the station name) is too long to encode."
+    },
+    "PAIRING_RESET_DONE_TOAST_I18N": {
+        "string": "Neuer Pairing-Link bereit",
+        "developer_comment": "Toast after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_RESET_FAILED_I18N": {
+        "string": "Ihr Link wurde nicht zurückgesetzt. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        "developer_comment": "Inline error in the reset confirmation when the reset could not be started or saved."
+    },
+    "PAIRING_RESET_NOT_CONFIRMED_I18N": {
+        "string": "Ihr neuer Link ist noch nicht bestätigt, daher funktioniert der alte möglicherweise noch. Versuchen Sie es gleich noch einmal.",
+        "developer_comment": "Inline error in the reset confirmation when the new link was requested but the station has not confirmed it in time."
+    },
+    "PAIRING_RESET_RATE_LIMITED_I18N": {
+        "string": "Sie haben Ihren Link gerade erst zurückgesetzt. Versuchen Sie es in einer Minute erneut.",
+        "developer_comment": "Inline error in the reset confirmation when the server only allows one reset per minute."
+    },
+    "PAIRING_RESET_ACCOUNT_CHANGED_I18N": {
+        "string": "Ihr Konto hat sich während des Zurücksetzens geändert. Versuchen Sie es erneut.",
+        "developer_comment": "Inline error in the reset confirmation when the user signed in or out while the reset was running."
+    },
+    "IDENTITY_CHOICE_TITLE_I18N": {
+        "string": "Pairing-Link wählen",
+        "developer_comment": "Title of a dialog shown after sign-in when this phone's personal pairing link differs from the one saved on the user's Conduit account. A pairing link lets friends connect to the user's Conduit station."
+    },
+    "IDENTITY_CHOICE_BODY_I18N": {
+        "string": "Dieses Telefon und Ihr Conduit-Konto haben unterschiedliche Pairing-Links. Wählen Sie einen für beide.",
+        "developer_comment": "Body of the pairing link choice dialog. 'Both' means this phone and the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_LABEL_I18N": {
+        "string": "Link Ihres Kontos verwenden",
+        "developer_comment": "Button and heading in the pairing link choice dialog: this phone switches to the pairing link saved on the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_DETAIL_I18N": {
+        "string": "Dieses Telefon wechselt zu ihm. Der bisherige Link dieses Telefons funktioniert nicht mehr.",
+        "developer_comment": "Shown under the heading 'Use your account's link' in the pairing link choice dialog; 'it' is the account's link."
+    },
+    "IDENTITY_CHOICE_KEEP_LABEL_I18N": {
+        "string": "Link dieses Telefons behalten",
+        "developer_comment": "Button and heading in the pairing link choice dialog: the Conduit account switches to this phone's pairing link."
+    },
+    "IDENTITY_CHOICE_KEEP_DETAIL_I18N": {
+        "string": "Andere Telefone mit Ihrem Konto und Ihre Cloud-Station wechseln zu ihm. Der alte Link Ihres Kontos funktioniert nicht mehr.",
+        "developer_comment": "Shown under the heading 'Keep this phone's link' in the pairing link choice dialog; 'it' is this phone's link. 'Cloud station' is the user's Conduit Cloud station, if they have one."
+    },
+    "IDENTITY_CHOICE_RESTART_NOTE_I18N": {
+        "string": "Ihre Station ist eingeschaltet. Dadurch startet sie neu, und alle derzeit Verbundenen werden getrennt.",
+        "developer_comment": "Shown under 'Use your account's link' only while this phone's station is running with people connected; 'this' means switching to the account's link."
+    },
+    "IDENTITY_CHOICE_LATER_LABEL_I18N": {
+        "string": "Später entscheiden",
+        "developer_comment": "Button in the pairing link choice dialog that closes it without changing anything."
+    },
+    "IDENTITY_CHOICE_LATER_DETAIL_I18N": {
+        "string": "„Später entscheiden“ ändert vorerst nichts. Sie werden beim nächsten Start von Conduit oder bei der Anmeldung erneut gefragt.",
+        "developer_comment": "Explains 'Decide later' in the pairing link choice dialog."
+    },
+    "IDENTITY_CHOICE_CHANGED_I18N": {
+        "string": "Der Link Ihres Kontos wurde gerade geändert. Wählen Sie erneut.",
+        "developer_comment": "Notice in the pairing link choice dialog when the account's link was changed elsewhere while the user was choosing."
+    },
+    "IDENTITY_CHOICE_KEEP_UNAVAILABLE_I18N": {
+        "string": "Den Link dieses Telefons zu behalten ist gerade nicht möglich. Sie können den Link Ihres Kontos verwenden oder später entscheiden.",
+        "developer_comment": "Notice in the pairing link choice dialog when the server does not support keeping this phone's link."
+    },
+    "IDENTITY_CHOICE_RATE_LIMITED_I18N": {
+        "string": "Der Link Ihres Kontos wurde gerade erst geändert. Versuchen Sie es in einer Minute erneut.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the server only allows one link change per minute."
+    },
+    "IDENTITY_CHOICE_FAILED_I18N": {
+        "string": "Ihre Auswahl wurde nicht gespeichert. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the request to the server failed."
+    },
+    "IDENTITY_CHOICE_NOT_SAVED_I18N": {
+        "string": "Dieses Telefon konnte Ihre Auswahl nicht speichern. Versuchen Sie es erneut.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the phone could not store the link."
+    },
+    "IDENTITY_CHOICE_NOT_CONFIRMED_I18N": {
+        "string": "Dieses Telefon hat noch nicht zum Link Ihres Kontos gewechselt. Versuchen Sie es gleich noch einmal.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the station did not confirm the new link in time."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_TOAST_I18N": {
+        "string": "Dieses Telefon nutzt jetzt den Link Ihres Kontos",
+        "developer_comment": "Confirmation message after the user chose 'Use your account's link'."
+    },
+    "IDENTITY_CHOICE_KEEP_TOAST_I18N": {
+        "string": "Ihr Konto nutzt jetzt den Link dieses Telefons",
+        "developer_comment": "Confirmation message after the user chose 'Keep this phone's link'."
+    },
+    "HOSTED_CLOUD_ON_TOAST_I18N": {
+        "string": "Conduit Cloud ist eingeschaltet",
+        "developer_comment": "Toast after a Conduit Cloud purchase completed successfully."
+    },
+    "SETTINGS_GENERAL_I18N": {
+        "string": "Allgemein",
+        "developer_comment": "Settings group heading for station name, account, appearance and sound."
+    },
+    "SETTINGS_NETWORK_I18N": {
+        "string": "Netzwerk",
+        "developer_comment": "Settings group heading for Personal Pairing and Rewards."
+    },
+    "SETTINGS_SUPPORT_I18N": {
+        "string": "Support",
+        "developer_comment": "Settings group heading for More Info and Send Diagnostic."
+    },
+    "SETTINGS_LEGAL_I18N": {
+        "string": "Rechtliches",
+        "developer_comment": "Settings group heading for the privacy policy and terms of use."
+    },
+    "HOME_BACK_ACCESSIBILITY_I18N": {
+        "string": "Zurück zur Startseite",
+        "developer_comment": "Accessible label for the back row at the top of a page opened from Home (e.g. Quiet hours)."
+    },
+    "SETTINGS_BACK_ACCESSIBILITY_I18N": {
+        "string": "Zurück zu den Einstellungen",
+        "developer_comment": "Accessible label for the back row at the top of a Settings sub-page."
+    },
+    "SETTINGS_STATION_NAME_I18N": {
+        "string": "Stationsname",
+        "developer_comment": "Settings row and page title for the name of the user's Conduit station."
+    },
+    "STATION_NAME_HELPER_I18N": {
+        "string": "Wird beim Verlassen dieser Seite gespeichert.",
+        "developer_comment": "Helper under the Station name field: there is no Save button; the name is saved when the user goes back."
+    },
+    "STATION_NAME_CLEAR_I18N": {
+        "string": "Name löschen",
+        "developer_comment": "Accessible label for the button that clears the Station name field."
+    },
+    "STATION_NAME_EMPTY_HINT_I18N": {
+        "string": "Leer lassen, um „{{fallback}}“ zu verwenden.",
+        "developer_comment": "Hint while the Station name field is empty; fallback is the default name."
+    },
+    "STATION_NAME_KEPT_I18N": {
+        "string": "Dieser Name kann nicht verwendet werden, daher bleibt Ihr bisheriger Name erhalten.",
+        "developer_comment": "Shown on the Station name page when the typed name is invalid; leaving the page keeps the previous name."
+    },
+    "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
+        "string": "Ihr Conduit-Cloud-Konto braucht einen Stationsnamen, daher bleibt Ihr bisheriger Name erhalten.",
+        "developer_comment": "Shown on the Station name page when a signed-in user empties the field."
+    },
+    "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
+        "string": "Diagnoseinfos senden?",
+        "developer_comment": "Title of the confirmation before sending diagnostic logs to Psiphon."
+    },
+    "DIAGNOSTICS_CONFIRM_BODY_I18N": {
+        "string": "Dadurch werden technische Protokolle von diesem Gerät an Psiphon gesendet, um Probleme zu beheben. Was Menschen online tun, ist nicht enthalten.",
+        "developer_comment": "Body of the diagnostic info confirmation."
+    },
+    "DIAGNOSTICS_SEND_I18N": {
+        "string": "Senden",
+        "developer_comment": "Confirm button that sends diagnostic info."
+    },
+    "DIAGNOSTICS_BEING_SENT_I18N": {
+        "string": "Diagnose wird gesendet – danke, dass Sie uns beim Verbessern helfen!",
+        "developer_comment": "Success toast after the user confirms sending diagnostic info (technical logs) to Psiphon. The upload may still be in progress or waiting for a network, so say it is being sent, not that it has been sent. The second part thanks the user for helping improve the app; keep the friendly tone."
+    },
+    "DIAGNOSTICS_FAILED_I18N": {
+        "string": "Diagnoseinfos konnten nicht gesendet werden",
+        "developer_comment": "Toast when sending diagnostic info failed; it offers Try again."
+    },
+    "DIAGNOSTICS_UNAVAILABLE_I18N": {
+        "string": "Von diesem Gerät können keine Diagnoseinfos gesendet werden",
+        "developer_comment": "Toast when this platform cannot send diagnostic info."
+    },
+    "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
+        "string": "In der Conduit-App für Android verfügbar",
+        "developer_comment": "Secondary text of the Send Diagnostic row on the web, where diagnostics cannot be sent."
+    },
+    "HOME_ORB_STATION_ACCESSIBILITY_I18N": {
+        "string": "Station {{station}}, {{state}}, {{connected}} verbunden. Zeigt ihre Karte.",
+        "developer_comment": "Screen reader label for a Home orb button. {{station}} is the station name (This Device or Cloud), {{state}} is “live” or “off”, {{connected}} is the number of people connected. Tapping the orb shows that station's card."
+    },
+    "HOME_ORB_POOL_ACCESSIBILITY_I18N": {
+        "string": "Persönliches Teilen, {{state}}, {{connected}} persönlich verbunden. Zeigt die Karte {{station}}.",
+        "developer_comment": "Screen reader label for the small Home orb that shows personal sharing (people the user shared a link with). {{state}} is “live” or “off”, {{connected}} is the number of personal connections, {{station}} is the station card it shows (This Device or Cloud)."
+    },
+    "HOME_ORB_LIVE_I18N": {
+        "string": "live",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is on and sharing."
+    },
+    "HOME_ORB_OFF_I18N": {
+        "string": "aus",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is off."
+    },
+    "RYVE_EXPLAINER_TITLE_I18N": {
+        "string": "OAT-Prämien in Ryve verdienen",
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+    },
+    "RYVE_EXPLAINER_BODY_I18N": {
+        "string": "Ihre Station verdient OAT-Prämien. Ryve ist die Psiphon-Wallet, in der Sie sie einlösen und aufbewahren. Dies öffnet die Ryve-App.",
+        "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
+    },
+    "RYVE_GET_TITLE_I18N": {
+        "string": "Ryve holen, um Prämien einzulösen",
+        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+    },
+    "RYVE_GET_BODY_I18N": {
+        "string": "Ihre Station verdient OAT-Prämien. Sie lösen sie in Ryve, der Psiphon-Wallet, ein und bewahren sie dort auf. Ryve ist kostenlos bei Google Play und im App Store.",
+        "developer_comment": "Body of the Get Ryve modal."
+    },
+    "GET_RYVE_EXTERNAL_I18N": {
+        "string": "Ryve holen ↗",
+        "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "RYVE_STORE_FAILURE_I18N": {
+        "string": "Der Store konnte nicht geöffnet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        "developer_comment": "Inline notice when the app store or Ryve website could not be opened."
+    },
+    "RYVE_FAILURE_TITLE_I18N": {
+        "string": "Ryve konnte nicht geöffnet werden",
+        "developer_comment": "Title of the modal shown when Conduit could not hand over to the Ryve app."
+    },
+    "RYVE_IDENTITY_UNAVAILABLE_I18N": {
+        "string": "Die Daten Ihrer Station sind noch nicht bereit, daher gibt es nichts in Ryve zu öffnen. Versuchen Sie es gleich noch einmal.",
+        "developer_comment": "Shown when this device's station identity could not be loaded, so no reward claim can be sent to Ryve."
+    },
+    "RYVE_QR_ACCESSIBILITY_I18N": {
+        "string": "QR-Code zum Einlösen von Prämien in Ryve",
+        "developer_comment": "Screen reader name of the revealed Ryve claim QR code (never read the encoded text)."
+    },
+    "RYVE_TOO_MANY_TITLE_I18N": {
+        "string": "Zu viele Stationen für eine Einlösung",
+        "developer_comment": "Title shown when more stations are eligible for a Ryve reward claim than Ryve accepts at once (16)."
+    },
+    "RYVE_TOO_MANY_BODY_I18N": {
+        "string": "Ryve kann bis zu 16 Stationen auf einmal hinzufügen, Sie haben {{count}}. Es wurde nichts an Ryve gesendet.",
+        "developer_comment": "Body of the too-many-stations notice. {{count}} is the number of stations (more than 16)."
+    },
+    "RYVE_INVALID_CLAIM_I18N": {
+        "string": "Die Einlösedaten Ihrer Station konnten nicht gelesen werden, daher wurde nichts an Ryve gesendet. Versuchen Sie es später erneut.",
+        "developer_comment": "Shown when a station's reward claim data is malformed, so no claim is handed to the Ryve app."
+    },
+    "RYVE_QR_TOO_LONG_I18N": {
+        "string": "Diese Einlösung ist für einen QR-Code zu lang. Verwenden Sie stattdessen „In Ryve öffnen“.",
+        "developer_comment": "Shown instead of the Ryve claim QR code when the claim (for example several stations) does not fit in a QR code; the Open in Ryve button is shown with it."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_TITLE_I18N": {
+        "string": "Persönliches Pairing",
+        "developer_comment": "Title of the Home card that sums personal (paired) connections across all of the user’s stations; tapping it opens the Personal Pairing page."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
+        "string": "Persönliches Pairing: {{connected}} von {{cap}} persönlichen Verbindungen über Ihre Stationen. Öffnet „Persönliches Pairing“.",
+        "developer_comment": "Screen reader label for the Home Personal Pairing card. {{connected}} paired people are connected across this device and Cloud stations, out of a combined limit of {{cap}}."
+    },
+    "HOME_TAP_TO_TURN_ON_I18N": {
+        "string": "Einschalten",
+        "developer_comment": "Shown on the Home This Device card in place of the connected count while the station is off; tapping it turns the station on."
+    },
+    "HOME_TURN_ON_ACCESSIBILITY_HINT_I18N": {
+        "string": "Schaltet die Station auf diesem Gerät ein",
+        "developer_comment": "Screen reader hint for the Home “Tap to turn on” button and the main orb while the station is off."
+    },
+    "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
+        "string": "Station „Dieses Gerät“, aus. Zum Einschalten tippen.",
+        "developer_comment": "Screen reader label for the main Home orb while the This Device station is off; tapping the orb turns the station on."
+    },
+    "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
+        "string": "Diese Einlösung ist für einen QR-Code zu lang. Installieren Sie Ryve auf diesem Telefon, um sie einzulösen.",
+        "developer_comment": "Shown instead of the Ryve claim QR code on an Android phone without the Ryve app when the claim (for example several stations) does not fit in a QR code. The person needs to install Ryve on this phone to claim."
+    },
+    "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: aus",
+        "developer_comment": "Screen reader label for the Home This Device card header (it opens and closes the card) while the station is off. {{station}} is the card name. The separate Tap to turn on button starts the station."
+    },
+    "HOME_HOLD_TO_TURN_OFF_I18N": {
+        "string": "Zum Ausschalten halten",
+        "developer_comment": "Hint on the Home LIVE/OFF switch while the station is on: a quick tap does nothing; pressing and holding for about a second turns the station off. Shown as a short message after a tap and read by screen readers as the switch hint."
+    },
+    "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
+        "string": "Zum Ausschalten doppelt tippen",
+        "developer_comment": "Screen reader hint on the Home LIVE/OFF switch while the station is on and a screen reader is running: activating the switch turns the station off (sighted users hold it instead)."
+    },
+    "DASHBOARD_CONDUIT_LOCAL_I18N": {
+        "string": "Lokal",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for the station running on this phone (shown in capitals, e.g. LOCAL; rows show no station name)."
+    },
+    "DASHBOARD_CONDUIT_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for a Conduit Cloud station (shown in capitals, e.g. CLOUD; rows show no station name)."
     }
 }

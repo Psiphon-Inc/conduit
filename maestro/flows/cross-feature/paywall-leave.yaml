@@ -1,0 +1,146 @@
+# Flow: cross-feature/paywall-leave
+# Android, dev HCB, mock build recommended (either works; the station stays
+# off) (cross-feature row “purchase cancel”, the parts provable without a
+# purchase). Creates ONE disposable Clerk test account
+# (`qapaywall<epoch>+clerk_test@example.com`, OTP 424242; disposable
+# `+clerk_test` accounts on dev HCB). The account is
+# left in place (no delete).
+#   1. sign in through Home's Cloud card and the E2E email-code fields
+#      (sign-in-from-home.yaml); the setup screen moves on to the plan step
+#      (`hosted-purchase`, `hosted-restore` shown — NEVER tapped: dev HCB
+#      creates real hosts on purchase);
+#   2. leave the paywall with Android Back: Home is sane — navigation back,
+#      no Cloud card, no Cloud orb, no active hosted conduit, This Device
+#      intact;
+#   3. Settings › Account is signed in; the Sign out and Delete account
+#      confirms both open and Cancel without any change (Delete is NEVER
+#      confirmed);
+#   4. sign out for real (sign-out.yaml): Account signed out; Home offers
+#      the Cloud entry again, and it reopens setup at sign-in, not at the
+#      plan step; Back returns Home.
+# The RevenueCat Test Store purchase dialog is never opened, so its own
+# Cancel is not exercised here (it would need `hosted-purchase`).
+appId: ca.psiphon.conduit
+tags:
+    - hosted
+    - android
+    - cross-feature
+    - requires-dev-hcb
+    - destructive
+---
+- evalScript: ${output.email = "qapaywall" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# --- 1. Sign in; the setup screen reaches the plan step ---------------------------
+- runFlow: ../../subflows/sign-in-from-home.yaml
+- extendedWaitUntil:
+      visible:
+          id: "hosted-purchase"
+      timeout: 120000
+- assertVisible:
+      id: "hosted-restore"
+- assertNotVisible:
+      id: "nav-home"
+# --- 2. Leave the paywall --------------------------------------------------------
+- repeat:
+      times: 2
+      while:
+          visible:
+              id: "hosted-setup-ready"
+      commands:
+          - pressKey: back
+          - waitForAnimationToEnd:
+                timeout: 2000
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- assertVisible:
+      id: "nav-home"
+- assertVisible:
+      id: "home-card-this-device"
+- assertNotVisible:
+      id: "home-card-cloud"
+- assertNotVisible:
+      id: "home-orb-left"
+- assertNotVisible:
+      id: "hosted-active"
+- assertNotVisible:
+      id: "hosted-purchase"
+- takeScreenshot: cross-feature-paywall-left-home
+# --- 3. Account: confirms cancel without change ----------------------------------
+- runFlow: ../../subflows/open-settings-root.yaml
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signout"
+          enabled: true
+      timeout: 30000
+- assertVisible:
+      id: "account-identity"
+- tapOn:
+      id: "account-signout"
+- extendedWaitUntil:
+      visible:
+          id: "account-signout-cancel"
+      timeout: 10000
+- assertVisible:
+      text: "Sign out\\?"
+- tapOn:
+      id: "account-signout-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "account-signout-dialog"
+      timeout: 10000
+- assertVisible:
+      id: "account-signout"
+- tapOn:
+      id: "account-delete"
+- extendedWaitUntil:
+      visible:
+          id: "account-delete-cancel"
+      timeout: 10000
+- assertVisible:
+      text: "Delete your account\\?"
+- tapOn:
+      id: "account-delete-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "account-delete-dialog"
+      timeout: 10000
+- assertVisible:
+      id: "account-delete"
+- assertVisible:
+      id: "account-identity"
+# --- 4. Sign out; the Cloud entry restarts at sign-in -----------------------------
+- runFlow: ../../subflows/sign-out.yaml
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+# The Home card leads the feed: back to the top of Home first.
+- runFlow: ../../subflows/scroll-home-to-top.yaml
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 120000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "signin-google"
+      timeout: 60000
+- assertNotVisible:
+      id: "hosted-purchase"
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000

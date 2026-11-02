@@ -258,6 +258,12 @@ export const sharedStyles = StyleSheet.create({
         fontSize: 18,
         fontFamily: "JuraBold",
     },
+    /** Medium body typography for new shared UI; existing screens are unchanged. */
+    mediumBodyFont: {
+        fontSize: 16,
+        lineHeight: 24,
+        fontFamily: "JuraMedium",
+    },
     largeFont: {
         fontSize: 24,
         fontFamily: "JuraRegular",
@@ -423,6 +429,7 @@ export const lineItemStyle = [
 ];
 
 export const fonts = {
+    JuraMedium: require("@/assets/fonts/Jura-Medium.otf"),
     JuraRegular: require("@/assets/fonts/Jura-Regular.otf"),
     JuraBold: require("@/assets/fonts/Jura-Bold.otf"),
     Rajdhani: require("@/assets/fonts/Rajdhani-Regular.otf"),

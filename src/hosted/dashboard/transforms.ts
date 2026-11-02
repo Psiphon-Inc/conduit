@@ -55,6 +55,11 @@ interface DashboardRecentPoint {
     bytesUp: number;
     bytesDown: number;
     isPadded?: boolean;
+    /**
+     * False when the server omitted the Personal/Public byte split for this
+     * bucket; the split fields then hold schema fallback zeros, not data.
+     */
+    segmentBytesReported?: boolean;
 }
 
 export interface DashboardRecentData {
@@ -161,6 +166,9 @@ export function toDashboardRecentData(input: unknown): DashboardRecentData {
         publicBytesTransferred: bucket.public_bytes_transferred ?? 0,
         bytesUp: bucket.bytes_up,
         bytesDown: bucket.bytes_down,
+        segmentBytesReported:
+            bucket.personal_bytes_transferred !== undefined &&
+            bucket.public_bytes_transferred !== undefined,
     }));
 
     return {

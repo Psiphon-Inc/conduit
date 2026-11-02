@@ -31,7 +31,9 @@ import {
     createHostedApiClient,
 } from "@/src/hosted/apiClient";
 import {
+    CLOUD_SETUP_POLL_MS,
     fetchHostedConduitsSnapshot,
+    resolveConduitsRefetchInterval,
     useHostedConduitsQuery,
 } from "@/src/hosted/conduitQueries";
 import {
@@ -488,3 +490,93 @@ async function waitFor(assertion: () => void): Promise<void> {
 
     throw lastError;
 }
+
+describe("resolveConduitsRefetchInterval (Cloud setup polling)", () => {
+    const awaitingEmpty = {
+        entitlement: { status: "active" },
+        conduits: [],
+    };
+    const provisioning = {
+        entitlement: { status: "active" },
+        conduits: [
+            {
+                conduit_id: "cond_1",
+                proxy_id: "st_1",
+                status: "provisioning" as const,
+                poll_after_seconds: 30,
+            },
+        ],
+    };
+    const ready = {
+        ...SNAPSHOT,
+        conduits: [{ ...SNAPSHOT.conduits[0], status: "active" as const }],
+        poll_after_seconds: 60,
+    };
+    const inactive = { entitlement: { status: "inactive" }, conduits: [] };
+
+    it("polls at the provisioning interval while waiting for a Cloud station, even with zero conduits", () => {
+        expect(
+            resolveConduitsRefetchInterval({
+                error: null,
+                snapshot: awaitingEmpty,
+                cloudSetupPolling: true,
+            }),
+        ).toBe(CLOUD_SETUP_POLL_MS);
+        expect(CLOUD_SETUP_POLL_MS).toBe(10_000);
+        expect(
+            resolveConduitsRefetchInterval({
+                error: null,
+                snapshot: provisioning,
+                cloudSetupPolling: true,
+            }),
+        ).toBe(10_000);
+    });
+
+    it("pauses when the window is closed (background / bound reached)", () => {
+        expect(
+            resolveConduitsRefetchInterval({
+                error: null,
+                snapshot: provisioning,
+                cloudSetupPolling: false,
+            }),
+        ).toBe(false);
+    });
+
+    it("leaves HCB's hint in charge once ready, without an entitlement, offline, or without the window", () => {
+        expect(
+            resolveConduitsRefetchInterval({
+                error: null,
+                snapshot: ready,
+                cloudSetupPolling: true,
+            }),
+        ).toBe(60_000);
+        expect(
+            resolveConduitsRefetchInterval({
+                error: null,
+                snapshot: inactive,
+                cloudSetupPolling: true,
+            }),
+        ).toBe(false);
+        expect(
+            resolveConduitsRefetchInterval({
+                isOnline: false,
+                error: null,
+                snapshot: awaitingEmpty,
+                cloudSetupPolling: true,
+            }),
+        ).toBe(false);
+        expect(
+            resolveConduitsRefetchInterval({
+                error: null,
+                snapshot: awaitingEmpty,
+            }),
+        ).toBe(false);
+        expect(
+            resolveConduitsRefetchInterval({
+                error: new Error("down"),
+                snapshot: provisioning,
+                cloudSetupPolling: false,
+            }),
+        ).toBe(10_000);
+    });
+});

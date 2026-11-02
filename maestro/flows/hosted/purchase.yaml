@@ -26,19 +26,23 @@ tags:
       env:
           DEST: dashboard
 - tapOn:
-      id: "dash-window-5m"
+      id: "dash-station-hosted"
+# Loading skeleton: until the station's first load the Data card shows a skeleton with
+# the window/metric controls disabled; it is replaced by content, an empty
+# state or the error state (bounded at 10 s).
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-skeleton"
+      timeout: 30000
 - tapOn:
       id: "dash-window-48h"
 - tapOn:
       id: "dash-window-7d"
 - tapOn:
       id: "dash-window-30d"
-- runFlow:
-      when:
-          visible:
-              id: "dash-conduits-expand"
-      commands:
-          - tapOn:
-                id: "dash-conduits-expand"
+- tapOn:
+      id: "dash-metric-connected"
+- tapOn:
+      id: "dash-metric-data"
 # delete-account.yaml handles its own navigation (settings -> account).
 - runFlow: ../../subflows/delete-account.yaml

@@ -1,4 +1,5 @@
-# Performance setup: preserve the existing signed-in hosted state and expand it.
+# Performance setup: preserve the existing signed-in hosted state and show the
+# Cloud Dashboard (Data card and YOUR CONDUITS — v1 has no expand control).
 appId: ${APP_ID}
 ---
 - launchApp:
@@ -12,11 +13,23 @@ appId: ${APP_ID}
       id: "nav-dashboard"
 - extendedWaitUntil:
       visible:
-          id: "dash-conduits-expand"
+          id: "dash-station-hosted"
       timeout: 60000
 - tapOn:
-      id: "dash-conduits-expand"
+      id: "dash-station-hosted"
 - extendedWaitUntil:
       visible:
-          id: "dash-station-hosted"
+          id: "dash-data-card"
+      timeout: 60000
+# Loading skeleton: until the station's first load the Data card shows a skeleton with
+# the window/metric controls disabled; it is replaced by content, an empty
+# state or the error state (bounded at 10 s).
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-skeleton"
+      timeout: 30000
+# YOUR CONDUITS lists every conduit whatever the selection (2026-10-29).
+- extendedWaitUntil:
+      visible:
+          id: "dash-your-conduits"
       timeout: 60000

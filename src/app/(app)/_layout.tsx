@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { Stack, usePathname } from "expo-router";
+import { Stack } from "expo-router";
 import React from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -25,23 +25,24 @@ import { isE2E, isPerf } from "@/src/common/e2e";
 import { AppBottomNav } from "@/src/components/AppBottomNav";
 import { ConduitActionsProvider } from "@/src/components/ConduitActionsContext";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import {
+    GuidedFlowPresenceProvider,
+    HighlightTargetProvider,
+} from "@/src/components/guidedFlow";
+import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { HostedPromotionProvider } from "@/src/hosted-promotion/HostedPromotion";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
+import { CloudStationReadyToast } from "@/src/hosted/experience/CloudStationReadyToast";
 import { HostedExperienceProvider } from "@/src/hosted/experience/context";
 import { useHostedExperienceIsOffline } from "@/src/hosted/experience/hooks";
 import { RevenueCatProvider } from "@/src/hosted/revenuecatContext";
 import { InproxyProvider, useInproxyContext } from "@/src/inproxy/context";
 import { useInproxyStatus } from "@/src/inproxy/hooks";
+import { NavigationScrollProvider } from "@/src/layout/NavigationScroll";
 import { SoundTriggers } from "@/src/sound/SoundTriggers";
 
 export default function AppLayout() {
     const hostedConfig = React.useMemo(readHostedRuntimeConfig, []);
-    const pathname = usePathname();
-    const showBottomNav =
-        pathname !== "/onboarding" &&
-        pathname !== "/(app)/onboarding" &&
-        pathname !== "/sso-callback" &&
-        pathname !== "/(app)/sso-callback";
 
     return (
         <HostedPromotionProvider>
@@ -56,8 +57,18 @@ export default function AppLayout() {
                         >
                             <ConduitActionsProvider>
                                 <SoundTriggers />
+                                <CloudStationReadyToast />
                                 <ModalHost />
-                                <AppShell showBottomNav={showBottomNav} />
+                                <NavigationScrollProvider>
+                                    {/* Home tour: Home's targets
+                                        and the nav register here; the nav
+                                        reads the tour's presence. */}
+                                    <HighlightTargetProvider>
+                                        <GuidedFlowPresenceProvider>
+                                            <AppShell />
+                                        </GuidedFlowPresenceProvider>
+                                    </HighlightTargetProvider>
+                                </NavigationScrollProvider>
                             </ConduitActionsProvider>
                         </HostedExperienceProvider>
                     </RevenueCatProvider>
@@ -67,7 +78,7 @@ export default function AppLayout() {
     );
 }
 
-function AppShell({ showBottomNav }: { showBottomNav: boolean }) {
+function AppShell() {
     const { skin } = useAppAppearance();
     return (
         <View
@@ -75,7 +86,7 @@ function AppShell({ showBottomNav }: { showBottomNav: boolean }) {
             accessibilityLabel="app-ready"
             style={styles.appShell}
         >
-            <View style={{ flex: 1 }}>
+            <BlurGlassScope overlay={<AppBottomNav />}>
                 <Stack
                     screenOptions={{
                         headerShown: false,
@@ -93,8 +104,7 @@ function AppShell({ showBottomNav }: { showBottomNav: boolean }) {
                     <Stack.Screen name="account" />
                     <Stack.Screen name="sso-callback" />
                 </Stack>
-            </View>
-            {showBottomNav ? <AppBottomNav /> : null}
+            </BlurGlassScope>
             {isE2E() ? (
                 <>
                     <HostedApiOfflineMarker />

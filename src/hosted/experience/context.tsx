@@ -32,6 +32,7 @@ import {
     QUERYKEY_HOSTED_STATS_RECENT,
     QUERYKEY_HOSTED_STATS_SUMMARY,
 } from "@/src/constants";
+import { useAppIsActive } from "@/src/hooks";
 import {
     updateHostedAccountAlias,
     useHostedAccountProfileQuery,
@@ -63,6 +64,7 @@ import {
     ConduitsSnapshot,
     OAuthProvider,
 } from "@/src/hosted/contracts";
+import { useCloudSetupPollingWindow } from "@/src/hosted/experience/cloudSetupPolling";
 import { selectHostedExperienceState } from "@/src/hosted/experience/selectors";
 import {
     isEntitlementAllowed,
@@ -96,6 +98,7 @@ import {
     setHostedSessionState,
     useHostedSessionQuery,
 } from "@/src/hosted/sessionQueries";
+import type { PersonalPairingIdentityChoiceController } from "@/src/pairing/identitySync";
 
 type HostedSessionClient = ReturnType<typeof createHostedSessionClient>;
 type HostedApiClient = ReturnType<typeof createHostedApiClient>;
@@ -128,6 +131,8 @@ export interface HostedExperienceContextValue extends HostedExperienceActions {
     hostedSnapshotBootstrapPending: boolean;
     revenueCatNativeActionPending: boolean;
     lastAuthProvider: OAuthProvider | null;
+    /** Identity sync device/account pairing Choice (Android; inert elsewhere). */
+    personalPairingIdentityChoice: PersonalPairingIdentityChoiceController;
 }
 
 interface HostedExperienceProviderProps extends React.PropsWithChildren {
@@ -149,6 +154,11 @@ interface HostedExperienceProviderInnerProps
 
 const HostedExperienceContext =
     React.createContext<HostedExperienceContextValue | null>(null);
+
+/** The hosted experience, or null outside its provider (e.g. the visual lab). */
+export function useOptionalHostedExperienceContext(): HostedExperienceContextValue | null {
+    return React.useContext(HostedExperienceContext);
+}
 
 export function useHostedExperienceContext(): HostedExperienceContextValue {
     const value = React.useContext(HostedExperienceContext);
@@ -240,7 +250,7 @@ function HostedExperienceProviderInner(
     const isOffline =
         networkState.isConnected === false ||
         networkState.isInternetReachable === false;
-    const stopPersonalCompartmentSync = useHostedPersonalCompartmentSync({
+    const personalCompartmentSync = useHostedPersonalCompartmentSync({
         queryClient,
         sessionDeps,
         apiClient,
@@ -259,10 +269,26 @@ function HostedExperienceProviderInner(
         ...sessionDeps,
         hostedClient: apiClient,
     });
+    // While the entitlement is allowed but no Cloud conduit is
+    // active yet (even with zero conduits, which carry no HCB poll hint),
+    // the conduits query keeps polling at the provisioning interval in the
+    // foreground, bounded (`useCloudSetupPollingWindow`), so the ready
+    // transition is observed. Reads the same cache entry the query owns.
+    const appIsActive = useAppIsActive();
+    const cachedConduitsSnapshot = sessionQuery.data?.accountId
+        ? (queryClient.getQueryData<ConduitsSnapshot | null>(
+              hostedQueryKeys.conduits(baseUrl, sessionQuery.data.accountId),
+          ) ?? null)
+        : null;
+    const cloudSetupPolling = useCloudSetupPollingWindow({
+        snapshot: cachedConduitsSnapshot,
+        appIsActive,
+    });
     const conduitsQuery = useHostedConduitsQuery({
         ...sessionDeps,
         hostedClient: apiClient,
         isOnline: isOffline ? false : true,
+        cloudSetupPolling,
     });
     const updateAccountAliasMutation = useHostedUpdateAccountAliasMutation({
         ...sessionDeps,
@@ -553,7 +579,7 @@ function HostedExperienceProviderInner(
                 setPurchaseInflight(false);
                 setPurchaseNeedsFreshEntitlement(false);
                 setRevenuecatNotice(
-                    "Purchase succeeded. Waiting for backend entitlement confirmation. Retry in a few moments.",
+                    "Purchase complete. We are still confirming your Conduit Cloud subscription. Try again in a few moments.",
                 );
             }
         },
@@ -622,7 +648,7 @@ function HostedExperienceProviderInner(
             if (!confirmed) {
                 setRestoreInflight(false);
                 setRevenuecatNotice(
-                    "Purchase restored. Waiting for backend entitlement confirmation. Retry in a few moments.",
+                    "Purchase restored. We are still confirming your Conduit Cloud subscription. Try again in a few moments.",
                 );
             }
         },
@@ -683,7 +709,7 @@ function HostedExperienceProviderInner(
     // Keep revenuecatPhase as "purchase_pending" / "restore_pending"
     // until the entitlement is actually confirmed, not just while the
     // mutation is running.  This prevents the home screen from flashing
-    // stale UI (e.g. "Restore your Conduit") while the backend is still
+    // stale UI (e.g. "Restore your Cloud station") while the backend is still
     // processing the webhook after a successful purchase.
     const entitlementConfirmed = isEntitlementAllowed(currentEntitlementStatus);
     const purchaseFullyConfirmed =
@@ -828,6 +854,7 @@ function HostedExperienceProviderInner(
         [completeEmailCodeSignInMutation],
     );
 
+    const stopPersonalCompartmentSync = personalCompartmentSync.stop;
     const signOut = React.useCallback(async () => {
         stopPersonalCompartmentSync();
         signInMutation.reset();
@@ -890,6 +917,7 @@ function HostedExperienceProviderInner(
             hostedSnapshotBootstrapPending,
             revenueCatNativeActionPending,
             lastAuthProvider,
+            personalPairingIdentityChoice: personalCompartmentSync.choice,
             signIn,
             startEmailCodeSignIn,
             completeEmailCodeSignIn,
@@ -911,6 +939,7 @@ function HostedExperienceProviderInner(
             deleteAccount,
             hostedSnapshotBootstrapPending,
             lastAuthProvider,
+            personalCompartmentSync.choice,
             pollConduitsOnce,
             purchaseMutation,
             revenueCatNativeActionPending,

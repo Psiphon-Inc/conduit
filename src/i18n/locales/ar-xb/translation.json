@@ -1,12 +1,31 @@
 {
-    "DISMISS_HOSTED_PROMOTION_I18N": {
-        "string": "‮ᗡısɯıss‬ ‮ɥosʇıuƃ‬ ‮dɹoɯoʇıou‬ ‮ɟoɹ‬ 60 ‮pɐʎs‬"
+    "RYVE_LINK_FAILURE_I18N": {
+        "string": "‮ᴚʎʌǝ‬ ‮ɔonʅp‬ ‮uoʇ‬ ‮qǝ‬ ‮odǝuǝp‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬, ‮oɹ‬ ‮ɔʅosǝ‬ ‮ɐup‬ ‮ɹǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬."
     },
-    "SETTINGS_APPEARANCE_I18N": { "string": "‮∀ddǝɐɹɐuɔǝ‬" },
-    "SETTINGS_SKIN_I18N": { "string": "‮Sʞıu‬" },
-    "SKIN_CURRENT_I18N": { "string": "‮Ↄʅɐssıɔ‬ ‮⅂ıƃɥʇ‬" },
-    "SKIN_CLASSIC_DARK_I18N": { "string": "‮Ↄʅɐssıɔ‬ ‮pɐɹʞ‬" },
-    "SKIN_SELECTED_LABEL_I18N": { "string": "{{skin}} (‮Ↄnɹɹǝuʇ‬)" },
+    "OPEN_RYVE_I18N": {
+        "string": "‮Odǝu‬ ‮ᴚʎʌǝ‬"
+    },
+    "DISMISS_HOSTED_PROMOTION_I18N": {
+        "string": "‮pısɯıss‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮dɹoɯoʇıou‬ ‮ɟoɹ‬ 60 ‮pɐʎs‬"
+    },
+    "SETTINGS_APPEARANCE_I18N": {
+        "string": "‮∀ddǝɐɹɐuɔǝ‬"
+    },
+    "SETTINGS_SKIN_I18N": {
+        "string": "‮Sʞıu‬"
+    },
+    "SKIN_CURRENT_I18N": {
+        "string": "‮Ↄʅɐssıɔ‬ ‮˥ıƃɥʇ‬"
+    },
+    "SKIN_CLASSIC_DARK_I18N": {
+        "string": "‮Ↄʅɐssıɔ‬ ‮pɐɹʞ‬"
+    },
+    "SKIN_MATCH_SYSTEM_I18N": {
+        "string": "‮Wɐʇɔɥ‬ ‮sʎsʇǝɯ‬"
+    },
+    "SKIN_SELECTED_LABEL_I18N": {
+        "string": "{{skin}} (‮Ↄnɹɹǝuʇ‬)"
+    },
     "SKIN_SAVE_ERROR_I18N": {
         "string": "‮Sʞıu‬ ‮ɐddʅıǝp‬, ‮qnʇ‬ ‮ɔonʅp‬ ‮uoʇ‬ ‮qǝ‬ ‮sɐʌǝp‬. ‮Sǝʅǝɔʇ‬ ‮ıʇ‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮ɹǝʇɹʎ‬."
     },
@@ -45,6 +64,15 @@
     },
     "SEND_DIAGNOSTIC_I18N": {
         "string": "‮Sǝup‬ ‮pıɐƃuosʇıɔ‬"
+    },
+    "SETTINGS_SOUND_EFFECTS_I18N": {
+        "string": "‮Sonup‬ ‮ǝɟɟǝɔʇs‬"
+    },
+    "RUNTIME_SETTINGS_INVALID_I18N": {
+        "string": "‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮sǝʇʇıuƃs‬: ‮nsǝ‬ ‮ʌɐʅıp‬ ‮dǝǝɹ‬ ‮ɔonuʇs‬ ‮ɐup‬ ‮ʇıɯǝs‬, ‮ɐup‬ ‮ʞǝǝd‬ ‮ɹǝpnɔǝp‬ ‮nsɐƃǝ‬ ‮ɐʇ‬ ‮oɹ‬ ‮qǝʅoʍ‬ ‮uoɹɯɐʅ‬ ‮ʅıɯıʇs‬. ‮⊥ɥǝu‬ ‮sɐʌǝ‬ ‮ɐƃɐıu‬."
+    },
+    "RUNTIME_SETTINGS_FAILED_I18N": {
+        "string": "‮⊥ɥǝ‬ ‮sǝʇʇıuƃs‬ ‮ɔɥɐuƃǝ‬ ‮ɔonʅp‬ ‮uoʇ‬ ‮qǝ‬ ‮ɔouɟıɹɯǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʇɥǝ‬ ‮ʅoɔɐʅ‬ ‮sʇɐʇıou‬ ‮ɐup‬ ‮sɐʌǝ‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮ɹǝʇɹʎ‬."
     },
     "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N": {
         "string": "‮Ↄɥɐuƃıuƃ‬ ‮Ↄoupnıʇ‬ ‮sǝʇʇıuƃs‬ ‮ɹǝbnıɹǝs‬ ‮ɹǝsʇɐɹʇıuƃ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Sʇɐʇıou‬. ‮∀uʎ‬ ‮ɔouuǝɔʇǝp‬ ‮nsǝɹs‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮pısɔouuǝɔʇǝp‬."
@@ -103,59 +131,77 @@
     "ONBOARDING_INFO_1_BUTTON_I18N": {
         "string": "‮Nǝxʇ‬"
     },
-    "ONBOARDING_PERMISSIONS_HEADER_I18N": {
-        "string": "‮∀ʅʅoʍ‬ ‮Noʇıɟıɔɐʇıous‬"
+    "ONBOARDING_PRIVACY_TITLE_I18N": {
+        "string": "‮ʎonɹ‬ ‮dɹıʌɐɔʎ‬"
     },
-    "ONBOARDING_PERMISSIONS_BODY_I18N": {
-        "string": "‮Ↄoupnıʇ‬ ‮ɹǝɔoɯɯǝups‬ ‮ʎon‬ ‮ǝuɐqʅǝ‬ ‮uoʇıɟıɔɐʇıous‬ ‮so‬ ‮ʍǝ‬ ‮ɔɐu‬ ‮dɹoʌıpǝ‬ ‮ɔɹıʇıɔɐʅ‬ ‮ndpɐʇǝs‬ ‮ɐqonʇ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Sʇɐʇıou‬.\n\n‮ᴚǝɐpʎ‬ ‮ʇo‬ ‮qǝƃıu‬?"
+    "ONBOARDING_PRIVACY_BODY_I18N": {
+        "string": "‮Ｍǝ‬ ‮pou‬’‮ʇ‬ ‮ɔoʅʅǝɔʇ‬ ‮dǝɹsouɐʅʅʎ‬ ‮ıpǝuʇıɟıɐqʅǝ‬ ‮ıuɟoɹɯɐʇıou‬ ‮ɟɹoɯ‬ ‮Ↄoupnıʇ‬ ‮nsǝɹs‬. ‮∀ʅʅ‬ ‮pɐʇɐ‬ ‮dɐssıuƃ‬ ‮ʇɥɹonƃɥ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ǝuɔɹʎdʇǝp‬ ‮ɐup‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮ɹǝɐp‬ ‮qʎ‬ ‮ʎon‬ ‮oɹ‬ ‮qʎ‬ ‮Ԁsıdɥou‬. ‮Ԁǝodʅǝ‬ ‮ʍɥo‬ ‮ɔouuǝɔʇ‬ ‮ɔɐu‬’‮ʇ‬ ‮ɐɔɔǝss‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬.\n\n‮Ԑʎ‬ ‮nsıuƃ‬ ‮Ↄoupnıʇ‬, ‮ʎon‬ ‮ɐɔɔǝdʇ‬ ‮onɹ‬ ‮dɹıʌɐɔʎ‬ ‮doʅıɔʎ‬."
     },
-    "ONBOARDING_PERMISSIONS_BODY_IOS_I18N": {
-        "string": "‮Ↄoupnıʇ‬ ‮ɹǝɔoɯɯǝups‬ ‮ʎon‬ ‮ǝuɐqʅǝ‬ ‮uoʇıɟıɔɐʇıous‬ ‮so‬ ‮ʍǝ‬ ‮ɔɐu‬ ‮dɹoʌıpǝ‬ ‮ıɯdoɹʇɐuʇ‬ ‮ndpɐʇǝs‬ ‮ɐqonʇ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬, ‮snqsɔɹıdʇıou‬, ‮ɐup‬ ‮ɥosʇǝp‬ ‮Ↄoupnıʇ‬ ‮Sʇɐʇıou‬.\n\n‮ᴚǝɐpʎ‬ ‮ʇo‬ ‮qǝƃıu‬?"
+    "ONBOARDING_PRIVACY_ACCEPT_I18N": {
+        "string": "‮∀ɔɔǝdʇ‬ ‮ɐup‬ ‮ɔouʇıunǝ‬"
     },
-    "ONBOARDING_PERMISSIONS_BUTTON_I18N": {
-        "string": "‮Hosʇ‬ ‮Ↄoupnıʇ‬"
+    "ONBOARDING_NOTIFICATIONS_TITLE_I18N": {
+        "string": "‮Sʇɐʎ‬ ‮nd‬ ‮ʇo‬ ‮pɐʇǝ‬"
     },
-    "ONBOARDING_PERMISSIONS_BUTTON_IOS_I18N": {
-        "string": "‮פǝʇ‬ ‮Sʇɐɹʇǝp‬"
+    "ONBOARDING_NOTIFICATIONS_BODY_I18N": {
+        "string": "‮⊥nɹu‬ ‮ou‬ ‮uoʇıɟıɔɐʇıous‬ ‮so‬ ‮ʍǝ‬ ‮ɔɐu‬ ‮ʇǝʅʅ‬ ‮ʎon‬ ‮ɐqonʇ‬ ‮ıɯdoɹʇɐuʇ‬ ‮ndpɐʇǝs‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬."
     },
-    "ONBOARDING_HOSTED_HEADER_I18N": {
-        "string": "‮Hosʇǝp‬ ‮Ↄoupnıʇ‬"
+    "ONBOARDING_NOTIFICATIONS_ENABLE_I18N": {
+        "string": "‮⊥nɹu‬ ‮ou‬ ‮uoʇıɟıɔɐʇıous‬"
     },
-    "ONBOARDING_HOSTED_BODY_I18N": {
-        "string": "‮Iu‬ ‮ɐppıʇıou‬ ‮ʇo‬ ‮ɹnuuıuƃ‬ ‮ɐ‬ ‮ɔoupnıʇ‬ ‮pıɹǝɔʇʅʎ‬ ‮ou‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬, ‮ʎon‬ ‮ɔɐu‬ ‮snqsɔɹıqǝ‬ ‮ʇo‬ ‮ɐ‬ ‮ɥosʇǝp‬ ‮sʇɐʇıou‬ ‮ɟoɹ‬ ‮ɐʅʍɐʎs‬-‮ou‬ ‮snddoɹʇ‬.\n\n‮Hosʇǝp‬ ‮Ↄoupnıʇ‬ ‮ɹnus‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıu‬ ‮ʇɥǝ‬ ‮ɔʅonp‬, ‮ʞǝǝdıuƃ‬ ‮ıʇ‬ ‮ɐɔʇıʌǝ‬ 24/7 — ‮ǝʌǝu‬ ‮ʍɥǝu‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬ ‮ıs‬ ‮oɟɟʅıuǝ‬."
+    "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N": {
+        "string": "‮Noʇ‬ ‮uoʍ‬"
     },
-    "ONBOARDING_HOSTED_BODY_IOS_I18N": {
-        "string": "‮Ou‬ ‮ıOS‬, ‮Ↄoupnıʇ‬ ‮Sʇɐʇıous‬ ‮ɐɹǝ‬ ‮ɔʅonp‬-‮ɥosʇǝp‬.\n\n‮∀‬ ‮snqsɔɹıdʇıou‬ ‮ʞǝǝds‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɹnuuıuƃ‬ ‮ıu‬ ‮ʇɥǝ‬ ‮ɔʅonp‬ 24/7, ‮ǝʌǝu‬ ‮ʍɥǝu‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬ ‮ıs‬ ‮oɟɟʅıuǝ‬."
+    "ONBOARDING_PAGE_POSITION_I18N": {
+        "string": "‮Ԁɐƃǝ‬ {{current}} ‮oɟ‬ {{total}}"
     },
-    "ONBOARDING_HOSTED_BUTTON_I18N": {
+    "HOME_TOUR_STEP_COUNTER_I18N": {
+        "string": "{{current}} ‮oɟ‬ {{total}}"
+    },
+    "HOME_TOUR_ORB_TITLE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ıs‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬"
+    },
+    "HOME_TOUR_ORB_BODY_I18N": {
+        "string": "‮⊥nɹu‬ ‮ıʇ‬ ‮ou‬ ‮ɐup‬ ‮ʎonɹ‬ ‮dɥouǝ‬ ‮qǝɔoɯǝs‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮ıu‬ ‮Ԁsıdɥou‬’‮s‬ ‮uǝʇʍoɹʞ‬. ‮Ԁǝodʅǝ‬ ‮ʍɥo‬ ‮ɔɐu‬’‮ʇ‬ ‮ɹǝɐɔɥ‬ ‮ʇɥǝ‬ ‮ıuʇǝɹuǝʇ‬ ‮ɟɹǝǝʅʎ‬ ‮ɔouuǝɔʇ‬ ‮ʇɥɹonƃɥ‬ ‮ıʇ‬. ‮Noʇɥıuƃ‬ ‮ɹnus‬ ‮nuʇıʅ‬ ‮ʎon‬ ‮sʍıʇɔɥ‬ ‮ıʇ‬ ‮ou‬."
+    },
+    "HOME_TOUR_SWITCH_TITLE_I18N": {
+        "string": "‮⊥nɹu‬ ‮ıʇ‬ ‮ou‬ ‮ɥǝɹǝ‬"
+    },
+    "HOME_TOUR_SWITCH_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮dɥouǝ‬ ‮ıs‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮ouʅʎ‬ ‮ʍɥıʅǝ‬ ‮ʇɥıs‬ ‮ıs‬ ‮ou‬. ‮Sʍıʇɔɥ‬ ‮ıʇ‬ ‮oɟɟ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬. ‮Ｍɥıʅǝ‬ ‮dǝodʅǝ‬ ‮ɐɹǝ‬ ‮ɔouuǝɔʇǝp‬, ‮ıʇ‬ ‮nsǝs‬ ‮pɐʇɐ‬ ‮ɐup‬ ‮qɐʇʇǝɹʎ‬."
+    },
+    "HOME_TOUR_THIS_DEVICE_TITLE_I18N": {
+        "string": "‮Ｍɥo‬’‮s‬ ‮ɔouuǝɔʇǝp‬"
+    },
+    "HOME_TOUR_THIS_DEVICE_BODY_I18N": {
+        "string": "‮Hoʍ‬ ‮ɯɐuʎ‬ ‮dǝodʅǝ‬ ‮ɐɹǝ‬ ‮ɔouuǝɔʇıuƃ‬ ‮ʇɥɹonƃɥ‬ ‮ʎonɹ‬ ‮dɥouǝ‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬. ‮⊥ɥǝıɹ‬ ‮ʇɹɐɟɟıɔ‬ ‮ıs‬ ‮ǝuɔɹʎdʇǝp‬, ‮so‬ ‮Ↄoupnıʇ‬ ‮ɔɐu‬’‮ʇ‬ ‮ɹǝɐp‬ ‮ıʇ‬, ‮ɐup‬ ‮ʎon‬ ‮pou‬’‮ʇ‬ ‮sǝǝ‬ ‮ʍɥo‬ ‮ʇɥǝʎ‬ ‮ɐɹǝ‬."
+    },
+    "HOME_TOUR_NAV_TITLE_I18N": {
+        "string": "‮pɐsɥqoɐɹp‬ ‮ɐup‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "HOME_TOUR_NAV_BODY_I18N": {
+        "string": "‮pɐsɥqoɐɹp‬ ‮sɥoʍs‬ ‮ʍɥɐʇ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɥɐs‬ ‮sɥɐɹǝp‬ ‮oʌǝɹ‬ ‮ʇıɯǝ‬. ‮Sǝʇʇıuƃs‬ ‮ɥɐs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬, ‮ɐddǝɐɹɐuɔǝ‬ ‮ɐup‬ ‮ʇɥıs‬ ‮ʇonɹ‬. ‮˥ɐʍs‬ ‮pıɟɟǝɹ‬ ‮qʎ‬ ‮ɔonuʇɹʎ‬, ‮so‬ ‮ɔɥǝɔʞ‬ ‮ʎonɹs‬."
+    },
+    "HOME_TOUR_SKIP_I18N": {
+        "string": "‮Sʞıd‬ ‮ʇonɹ‬"
+    },
+    "HOME_TOUR_NEXT_I18N": {
         "string": "‮Nǝxʇ‬"
     },
-    "ONBOARDING_PRIVACY_POLICY_HEADER_I18N": {
-        "string": "‮Ԁɹıʌɐɔʎ‬ ‮Ԁoʅıɔʎ‬"
+    "HOME_TOUR_DONE_I18N": {
+        "string": "‮pouǝ‬"
     },
-    "ONBOARDING_PRIVACY_POLICY_BODY_I18N": {
-        "string": "‮Ｍǝ‬ ‮po‬ ‮uoʇ‬ ‮ɔoʅʅǝɔʇ‬ ‮dǝɹsouɐʅʅʎ‬ ‮ıpǝuʇıɟıɐqʅǝ‬ ‮ıuɟoɹɯɐʇıou‬ ‮ɟɹoɯ‬ ‮Ↄoupnıʇ‬ ‮nsǝɹs‬. ‮∀ʅʅ‬ ‮ʇɹɐusɯıʇʇǝp‬ ‮pɐʇɐ‬ ‮ıs‬ ‮ǝuɔɹʎdʇǝp‬ ‮ɐup‬ ‮ɔɐuuoʇ‬ ‮qǝ‬ ‮ɐɔɔǝssǝp‬ ‮qʎ‬ ‮ʎon‬ ‮oɹ‬ ‮Ԁsıdɥou‬. ‮Ↄouuǝɔʇǝp‬ ‮nsǝɹs‬ ‮ɐɹǝ‬ ‮uoʇ‬ ‮ɐqʅǝ‬ ‮ʇo‬ ‮ɐɔɔǝss‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬ ‮ıu‬ ‮ɐuʎ‬ ‮ʍɐʎ‬.\n\n‮Ԑʎ‬ ‮nsıuƃ‬ ‮Ↄoupnıʇ‬, ‮ʎon‬ ‮ɐɔɔǝdʇ‬ ‮onɹ‬ ‮dɹıʌɐɔʎ‬ ‮doʅıɔʎ‬, ‮ɐʌɐıʅɐqʅǝ‬ ‮qǝʅoʍ‬."
-    },
-    "ONBOARDING_PRIVACY_POLICY_BODY_IOS_I18N": {
-        "string": "‮Ｍǝ‬ ‮po‬ ‮uoʇ‬ ‮ɔoʅʅǝɔʇ‬ ‮dǝɹsouɐʅʅʎ‬ ‮ıpǝuʇıɟıɐqʅǝ‬ ‮ıuɟoɹɯɐʇıou‬ ‮ɟɹoɯ‬ ‮Ↄoupnıʇ‬ ‮nsǝɹs‬. ‮pɐʇɐ‬ ‮sǝuʇ‬ ‮qʎ‬ ‮ʇɥǝ‬ ‮ıOS‬ ‮ɐdd‬ ‮ıs‬ ‮ǝuɔɹʎdʇǝp‬ ‮ıu‬ ‮ʇɹɐusıʇ‬, ‮ɐup‬ ‮oʇɥǝɹ‬ ‮nsǝɹs‬ ‮po‬ ‮uoʇ‬ ‮ɐɔɔǝss‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬ ‮ʇɥɹonƃɥ‬ ‮ʇɥǝ‬ ‮ɐdd‬.\n\n‮Ԑʎ‬ ‮nsıuƃ‬ ‮Ↄoupnıʇ‬, ‮ʎon‬ ‮ɐɔɔǝdʇ‬ ‮onɹ‬ ‮dɹıʌɐɔʎ‬ ‮doʅıɔʎ‬, ‮ɐʌɐıʅɐqʅǝ‬ ‮qǝʅoʍ‬."
-    },
-    "ONBOARDING_PRIVACY_POLICY_BUTTON_I18N": {
-        "string": "‮∀ɔɔǝdʇ‬"
+    "HOME_FIRST_STATION_ON_TOAST_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬. ‮Ԁǝodʅǝ‬ ‮ɔɐu‬ ‮uoʍ‬ ‮ɔouuǝɔʇ‬ ‮ʇɥɹonƃɥ‬ ‮ʎonɹ‬ ‮dɥouǝ‬."
     },
     "LEARN_MORE_I18N": {
         "string": "‮˥ǝɐɹu‬ ‮Woɹǝ‬"
-    },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "‮Nɐɯǝ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬"
     },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "‮Iudnʇ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮uɐɯǝ‬"
     },
     "SAVE_I18N": {
         "string": "‮Sɐʌǝ‬"
-    },
-    "ALIAS_I18N": {
-        "string": "‮Ↄoupnıʇ‬ ‮uɐɯǝ‬"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "‮∀uʎouǝ‬ ‮ʎon‬ ‮sɥɐɹǝ‬ ‮dǝɹsouɐʅ‬ ‮dɐıɹıuƃ‬ ‮ʍıʇɥ‬ ‮ʍıʅʅ‬ ‮sǝǝ‬ ‮ʇɥıs‬ ‮ʇǝxʇ‬"
@@ -190,9 +236,6 @@
     "REVEAL_QR_I18N": {
         "string": "‮ᴚǝʌǝɐʅ‬ ‮Òᴚ‬"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "‮ᴚǝpnɔǝp‬ ‮∩sɐƃǝ‬ ‮Ｍıupoʍ‬"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "‮Ↄouɟıƃnɹǝ‬ ‮ʅoʍǝɹ‬ ‮nsɐƃǝ‬ ‮ʅıɯıʇs‬ ‮pnɹıuƃ‬ ‮ɐ‬ ‮pɐıʅʎ‬ ‮ʍıupoʍ‬. ‮ɟoɹ‬ ‮ıusʇɐuɔǝ‬, ‮pnɹıuƃ‬ ‮ʇɥǝ‬ ‮pɐʎʇıɯǝ‬ ‮ʍɥǝu‬ ‮ʎon‬ ‮uǝǝp‬ ‮ʎonɹ‬ ‮qɐupʍıpʇɥ‬ ‮ɐup‬ ‮qɐʇʇǝɹʎ‬ ‮ʇo‬ ‮ʅɐsʇ‬."
     },
@@ -203,7 +246,7 @@
         "string": "‮Noʇ‬ ‮ɔouɟıƃnɹǝp‬"
     },
     "REDUCED_WINDOW_SUMMARY_PREFIX_I18N": {
-        "string": "‮ᴚǝpnɔǝp‬ ‮nsɐƃǝ‬ ‮ɐɔʇıʌǝ‬"
+        "string": "‮Ònıǝʇ‬ ‮ɥonɹs‬ ‮ɐɔʇıʌǝ‬"
     },
     "REDUCED_START_TIME_I18N": {
         "string": "‮Sʇɐɹʇ‬ ‮ʇıɯǝ‬"
@@ -232,11 +275,200 @@
     "PREPARING_PERSONAL_PAIRING_I18N": {
         "string": "‮Ԁɹǝdɐɹıuƃ‬ ‮dǝɹsouɐʅ‬ ‮dɐıɹıuƃ‬..."
     },
+    "ADD_CONDUIT_TO_HOME_SCREEN_I18N": {
+        "string": "‮∀pp‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮Hoɯǝ‬ ‮Sɔɹǝǝu‬"
+    },
+    "ADD_TO_HOME_SCREEN_SETTINGS_DESCRIPTION_I18N": {
+        "string": "‮Ԑɹoʍsǝɹ‬ ‮Sɥɐɹǝ‬ > ‮∀pp‬ ‮ʇo‬ ‮Hoɯǝ‬ ‮Sɔɹǝǝu‬"
+    },
+    "ADD_TO_HOME_SCREEN_MODAL_TITLE_I18N": {
+        "string": "‮Ｍǝʅɔoɯǝ‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+    },
+    "ADD_TO_HOME_SCREEN_MODAL_BODY_I18N": {
+        "string": "‮ɟoɹ‬ ‮ʇɥǝ‬ ‮qǝsʇ‬ ‮ǝxdǝɹıǝuɔǝ‬, ‮ɐpp‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Hoɯǝ‬ ‮Sɔɹǝǝu‬:"
+    },
+    "ADD_TO_HOME_SCREEN_MODAL_INSTRUCTIONS_I18N": {
+        "string": "- ‮⊥ɐd‬ ‮ʎonɹ‬ ‮qɹoʍsǝɹ‬'‮s‬ ‮Sɥɐɹǝ‬ ‮qnʇʇou‬,\n- ‮Sǝʅǝɔʇ‬ \"‮∀pp‬ ‮ʇo‬ ‮Hoɯǝ‬ ‮Sɔɹǝǝu‬\""
+    },
+    "DISMISS_I18N": {
+        "string": "‮pısɯıss‬"
+    },
     "HOSTED_MANAGE_OPEN_BILLING_I18N": {
         "string": "‮Wɐuɐƃǝ‬ ‮qıʅʅıuƃ‬"
     },
     "DASHBOARD_I18N": {
         "string": "‮pɐsɥqoɐɹp‬"
+    },
+    "DASHBOARD_STATION_SELECTOR_I18N": {
+        "string": "‮Sʇɐʇıou‬"
+    },
+    "DASHBOARD_THIS_DEVICE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʌıɔǝ‬"
+    },
+    "DASHBOARD_CLOUD_I18N": {
+        "string": "‮Ↄʅonp‬"
+    },
+    "DASHBOARD_DATA_SHARED_I18N": {
+        "string": "‮pɐʇɐ‬ ‮sɥɐɹǝp‬"
+    },
+    "DASHBOARD_PERIOD_LIVE_I18N": {
+        "string": "‮ʅɐsʇ‬ 5 ‮ɯıunʇǝs‬"
+    },
+    "DASHBOARD_PERIOD_48H_I18N": {
+        "string": "‮ʅɐsʇ‬ 48 ‮ɥonɹs‬"
+    },
+    "DASHBOARD_PERIOD_7D_I18N": {
+        "string": "‮ʅɐsʇ‬ 7 ‮pɐʎs‬"
+    },
+    "DASHBOARD_PERIOD_30D_I18N": {
+        "string": "‮ʅɐsʇ‬ 30 ‮pɐʎs‬"
+    },
+    "DASHBOARD_TOTAL_SUFFIX_I18N": {
+        "string": "{{unit}} · {{period}}"
+    },
+    "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N": {
+        "string": "‮pɐʇɐ‬ ‮sɥɐɹǝp‬, {{period}}: ‮ʅoɐpıuƃ‬"
+    },
+    "DASHBOARD_TOTAL_UNAVAILABLE_ACCESSIBILITY_I18N": {
+        "string": "‮pɐʇɐ‬ ‮sɥɐɹǝp‬, {{period}}: ‮uoʇ‬ ‮ɐʌɐıʅɐqʅǝ‬"
+    },
+    "DASHBOARD_WINDOW_SELECTOR_I18N": {
+        "string": "‮Ԁǝɹıop‬"
+    },
+    "DASHBOARD_WINDOW_LIVE_I18N": {
+        "string": "‮˥ıʌǝ‬"
+    },
+    "DASHBOARD_WINDOW_48H_I18N": {
+        "string": "48‮ɥ‬"
+    },
+    "DASHBOARD_WINDOW_7D_I18N": {
+        "string": "7‮p‬"
+    },
+    "DASHBOARD_WINDOW_30D_I18N": {
+        "string": "30‮p‬"
+    },
+    "DASHBOARD_METRIC_SELECTOR_I18N": {
+        "string": "‮Ↄɥɐɹʇ‬"
+    },
+    "DASHBOARD_METRIC_CONNECTED_I18N": {
+        "string": "‮Ↄouuǝɔʇǝp‬"
+    },
+    "DASHBOARD_METRIC_DATA_I18N": {
+        "string": "‮pɐʇɐ‬"
+    },
+    "DASHBOARD_LEGEND_PERSONAL_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬"
+    },
+    "DASHBOARD_LEGEND_PUBLIC_I18N": {
+        "string": "‮Ԁnqʅıɔ‬"
+    },
+    "DASHBOARD_STATUS_OFF_I18N": {
+        "string": "‮Oɟɟ‬"
+    },
+    "DASHBOARD_STATUS_RUNNING_I18N": {
+        "string": "‮ᴚnuuıuƃ‬"
+    },
+    "DASHBOARD_STATUS_RUNNING_UPDATED_I18N": {
+        "string": "‮ᴚnuuıuƃ‬ · ‮ndpɐʇǝp‬ {{time}}"
+    },
+    "DASHBOARD_STATUS_UPDATED_I18N": {
+        "string": "‮∩dpɐʇǝp‬ {{time}}"
+    },
+    "DASHBOARD_STATUS_STALE_I18N": {
+        "string": "‮Onʇ‬ ‮oɟ‬ ‮pɐʇǝ‬ · ‮ndpɐʇǝp‬ {{time}}"
+    },
+    "DASHBOARD_STATUS_ERROR_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮ndpɐʇǝ‬ · ‮ʅɐsʇ‬ ‮ndpɐʇǝp‬ {{time}}"
+    },
+    "DASHBOARD_STATUS_ERROR_NO_TIME_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮ndpɐʇǝ‬"
+    },
+    "DASHBOARD_STATUS_LOADING_I18N": {
+        "string": "‮∩dpɐʇıuƃ‬…"
+    },
+    "DASHBOARD_LOADING_I18N": {
+        "string": "‮˥oɐpıuƃ‬ ‮ɐɔʇıʌıʇʎ‬…"
+    },
+    "DASHBOARD_LOADING_DASHBOARD_I18N": {
+        "string": "‮˥oɐpıuƃ‬ ‮pɐsɥqoɐɹp‬"
+    },
+    "DASHBOARD_ERROR_DEVICE_BODY_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮ɹǝɐp‬ ‮⊥ɥıs‬ ‮pǝʌıɔǝ‬’‮s‬ ‮ɐɔʇıʌıʇʎ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DASHBOARD_ERROR_BODY_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮ʅoɐp‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮ɐɔʇıʌıʇʎ‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DASHBOARD_RETRY_I18N": {
+        "string": "‮⊥ɹʎ‬ ‮ɐƃɐıu‬"
+    },
+    "DASHBOARD_EMPTY_DEVICE_OFF_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮ıs‬ ‮oɟɟ‬. ‮⊥nɹu‬ ‮ıʇ‬ ‮ou‬ ‮ɟɹoɯ‬ ‮Hoɯǝ‬ ‮ʇo‬ ‮sʇɐɹʇ‬ ‮ɔoʅʅǝɔʇıuƃ‬ ‮ɥısʇoɹʎ‬."
+    },
+    "DASHBOARD_GO_TO_HOME_I18N": {
+        "string": "‮פo‬ ‮ʇo‬ ‮Hoɯǝ‬"
+    },
+    "DASHBOARD_EMPTY_DEVICE_NO_DATA_I18N": {
+        "string": "‮No‬ ‮pɐʇɐ‬ ‮ʎǝʇ‬ ‮ɟoɹ‬ ‮ʇɥıs‬ ‮dǝɹıop‬. ‮Ↄɥǝɔʞ‬ ‮qɐɔʞ‬ ‮ouɔǝ‬ ‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮ɥɐs‬ ‮qǝǝu‬ ‮ou‬ ‮ɟoɹ‬ ‮ɐ‬ ‮ʍɥıʅǝ‬."
+    },
+    "DASHBOARD_EMPTY_CLOUD_NO_DATA_I18N": {
+        "string": "‮No‬ ‮pɐʇɐ‬ ‮ʎǝʇ‬ ‮ɟoɹ‬ ‮ʇɥıs‬ ‮dǝɹıop‬. ‮Ↄɥǝɔʞ‬ ‮qɐɔʞ‬ ‮ouɔǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ɥɐs‬ ‮qǝǝu‬ ‮ou‬ ‮ɟoɹ‬ ‮ɐ‬ ‮ʍɥıʅǝ‬."
+    },
+    "DASHBOARD_NO_CLOUD_TITLE_I18N": {
+        "string": "‮No‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ʎǝʇ‬"
+    },
+    "DASHBOARD_NO_CLOUD_BODY_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɹnus‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮ɟoɹ‬ ‮ʎon‬ 24/7, ‮ǝʌǝu‬ ‮ʍɥǝu‬ ‮ʎonɹ‬ ‮dɥouǝ‬ ‮ıs‬ ‮oɟɟ‬. ‮Iʇs‬ ‮ɐɔʇıʌıʇʎ‬ ‮ʍıʅʅ‬ ‮sɥoʍ‬ ‮ɥǝɹǝ‬."
+    },
+    "DASHBOARD_SET_UP_CLOUD_I18N": {
+        "string": "‮Sǝʇ‬ ‮nd‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+    },
+    "DASHBOARD_UNSUPPORTED_TITLE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮ɹnus‬ ‮ou‬ ‮∀upɹoıp‬"
+    },
+    "DASHBOARD_UNSUPPORTED_BODY_I18N": {
+        "string": "‮∀‬ ‮qɹoʍsǝɹ‬ ‮ɔɐu‬’‮ʇ‬ ‮ɹnu‬ ‮ɐ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬, ‮so‬ ‮ʇɥǝɹǝ‬’‮s‬ ‮uo‬ ‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮ɐɔʇıʌıʇʎ‬ ‮ɥǝɹǝ‬. ‮Ↄʅonp‬ ‮ɐɔʇıʌıʇʎ‬ ‮sɥoʍs‬ ‮nupǝɹ‬ ‮Ↄʅonp‬."
+    },
+    "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+    },
+    "DASHBOARD_SIGNED_OUT_BODY_I18N": {
+        "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬. ‮Sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ɐuʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬."
+    },
+    "DASHBOARD_SIGN_IN_I18N": {
+        "string": "‮Sıƃu‬ ‮ıu‬"
+    },
+    "DASHBOARD_CLOUD_UNAVAILABLE_I18N": {
+        "string": "‮Ↄʅonp‬ ‮ɐɔʇıʌıʇʎ‬ ‮ısu‬’‮ʇ‬ ‮ɐʌɐıʅɐqʅǝ‬ ‮ɟoɹ‬ ‮ʇɥıs‬ ‮ɐɔɔonuʇ‬ ‮ʎǝʇ‬."
+    },
+    "DASHBOARD_YOUR_CONDUITS_I18N": {
+        "string": "‮ʎonɹ‬ ‮Ↄoupnıʇs‬"
+    },
+    "DASHBOARD_CONDUIT_ID_I18N": {
+        "string": "‮Ip‬ {{id}}…"
+    },
+    "DASHBOARD_CONNECTED_SUFFIX_I18N": {
+        "string": "‮ɔouuǝɔʇǝp‬"
+    },
+    "DASHBOARD_CONDUIT_SCOPES_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ {{personal}} · ‮Ԁnqʅıɔ‬ {{public}}"
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_I18N": {
+        "string": "{{name}}, ‮Ip‬ {{id}}, {{connected}} ‮ɔouuǝɔʇǝp‬"
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
+        "string": "{{name}}, ‮Ip‬ {{id}}, {{connected}} ‮ɔouuǝɔʇǝp‬: ‮Ԁǝɹsouɐʅ‬ {{personal}}, ‮Ԁnqʅıɔ‬ {{public}}"
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N": {
+        "string": "{{name}}, ‮Ip‬ {{id}}, ‮ɔouuǝɔʇǝp‬ ‮ɔonuʇ‬ ‮uoʇ‬ ‮ɐʌɐıʅɐqʅǝ‬ ‮ɟoɹ‬ ‮ǝɐɔɥ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮sǝdɐɹɐʇǝʅʎ‬"
+    },
+    "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
+        "string": "‮pɐʇɐ‬ ‮sɥɐɹǝp‬, {{period}}: ‮Ԁǝɹsouɐʅ‬ {{personal}}, ‮Ԁnqʅıɔ‬ {{public}}."
+    },
+    "DASHBOARD_CHART_SUMMARY_CONNECTED_I18N": {
+        "string": "‮Wosʇ‬ ‮dǝodʅǝ‬ ‮ɔouuǝɔʇǝp‬ ‮ɐʇ‬ ‮ouɔǝ‬, {{period}}: ‮Ԁǝɹsouɐʅ‬ {{personal}}, ‮Ԁnqʅıɔ‬ {{public}}."
+    },
+    "DASHBOARD_CHART_SUMMARY_GAPS_I18N": {
+        "string": "‮No‬ ‮pɐʇɐ‬ ‮ɟoɹ‬ ‮dɐɹʇ‬ ‮oɟ‬ ‮ʇɥıs‬ ‮dǝɹıop‬."
     },
     "DASHBOARD_LOCAL_STATION_I18N": {
         "string": "‮˥oɔɐʅ‬"
@@ -251,7 +483,7 @@
         "string": "‮Sʇɐɹʇ‬ ‮˥oɔɐʅ‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʅoɐp‬ ‮ɥısʇoɹʎ‬."
     },
     "HOST_A_STATION_I18N": {
-        "string": "‮Hosʇ‬ ‮ɐ‬ ‮Ↄoupnıʇ‬"
+        "string": "‮Sǝʇ‬ ‮nd‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
     },
     "HOST_A_STATION_IOS_I18N": {
         "string": "‮Ↄɹǝɐʇǝ‬ ‮ɐ‬ ‮Hosʇǝp‬ ‮Ↄoupnıʇ‬"
@@ -280,14 +512,8 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "‮Odǝu‬ ‮ıu‬ ‮ᴚʎʌǝ‬"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "‮Ǝuʇǝɹ‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮uɐɯǝ‬."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "‮Sɥɐɹǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ʍıʇɥ‬ ‮ɟɹıǝups‬ ‮ɐup‬ ‮ɟɐɯıʅʎ‬ ‮ɐup‬ ‮ʇɥǝʎ‬ ‮ʍıʅʅ‬ ‮ɔouuǝɔʇ‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬. ‮⊥ɥǝʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ʇo‬ ‮dɐsʇǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ıuʇo‬ ‮ʇɥǝ‬ ‮Ԁsıdɥou‬ ‮ɐdd‬."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "‮Wʎ‬ ‮ɥosʇǝp‬ ‮ɔoupnıʇ‬"
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "‮Ԁǝɹsouɐʅ‬ ‮dɐıɹıuƃ‬ ‮ıs‬ ‮uoʇ‬ ‮ɹǝɐpʎ‬ ‮ʎǝʇ‬."
@@ -334,11 +560,107 @@
     "ACCOUNT_I18N": {
         "string": "‮∀ɔɔonuʇ‬"
     },
+    "ACCOUNT_SETTINGS_DESCRIPTION_I18N": {
+        "string": "‮Wɐuɐƃǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮sǝʇʇıuƃs‬"
+    },
+    "ACCOUNT_SUBSCRIPTION_I18N": {
+        "string": "‮Snqsɔɹıdʇıou‬"
+    },
+    "ACCOUNT_STATUS_ACTIVE_I18N": {
+        "string": "‮∀ɔʇıʌǝ‬"
+    },
+    "ACCOUNT_STATUS_EXPIRED_I18N": {
+        "string": "‮Ǝxdıɹǝp‬"
+    },
+    "ACCOUNT_RENEWS_DATE_I18N": {
+        "string": "‮ᴚǝuǝʍs‬ {{date}}"
+    },
+    "ACCOUNT_EXPIRES_ON_I18N": {
+        "string": "‮Ǝxdıɹǝs‬ {{date}}"
+    },
+    "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "ACCOUNT_SIGN_IN_DESCRIPTION_I18N": {
+        "string": "‮ɟoɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɐup‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬"
+    },
+    "ACCOUNT_SIGNED_OUT_HELPER_I18N": {
+        "string": "‮ʎon‬ ‮pou‬’‮ʇ‬ ‮uǝǝp‬ ‮ɐu‬ ‮ɐɔɔonuʇ‬ ‮ʇo‬ ‮ɹnu‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Sʇɐʇıou‬."
+    },
+    "ACCOUNT_SIGNED_IN_AS_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ɐs‬"
+    },
+    "ACCOUNT_SIGNED_IN_FALLBACK_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬"
+    },
+    "ACCOUNT_SIGNED_IN_WITH_GOOGLE_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮פooƃʅǝ‬"
+    },
+    "ACCOUNT_SIGNED_IN_WITH_APPLE_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮∀ddʅǝ‬"
+    },
+    "ACCOUNT_SIGNED_IN_WITH_EMAIL_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮ǝɯɐıʅ‬"
+    },
+    "ACCOUNT_CONDUIT_CLOUD_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+    },
+    "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
+        "string": "‮Noʇ‬ ‮ɹǝuǝʍıuƃ‬"
+    },
+    "ACCOUNT_NO_SUBSCRIPTION_I18N": {
+        "string": "‮No‬ ‮ɐɔʇıʌǝ‬ ‮snqsɔɹıdʇıou‬"
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_TITLE_I18N": {
+        "string": "‮Sıƃu‬ ‮onʇ‬?"
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_GOOGLE_I18N": {
+        "string": "‮ʎon‬ ‮ɔɐu‬ ‮sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ɐʇ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮פooƃʅǝ‬ ‮ɐɔɔonuʇ‬."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_APPLE_I18N": {
+        "string": "‮ʎon‬ ‮ɔɐu‬ ‮sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ɐʇ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮∀ddʅǝ‬ ‮ɐɔɔonuʇ‬."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_I18N": {
+        "string": "‮ʎon‬ ‮ɔɐu‬ ‮sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ɐʇ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮ɐɔɔonuʇ‬."
+    },
+    "ACCOUNT_SIGN_OUT_FAILED_I18N": {
+        "string": "‮ʎon‬’‮ɹǝ‬ ‮sʇıʅʅ‬ ‮sıƃuǝp‬ ‮ıu‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
+        "string": "‮pǝʅǝʇǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬?"
+    },
+    "ACCOUNT_DELETE_CONFIRM_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʅǝʇǝs‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮Sʇɐʇıou‬ ‮ɐup‬ ‮ɹǝɯoʌǝs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɟɹoɯ‬ ‮onɹ‬ ‮sǝɹʌǝɹs‬. ‮ʎon‬ ‮ɔɐu‬’‮ʇ‬ ‮nupo‬ ‮ʇɥıs‬.\n\n‮Iɟ‬ ‮ʎon‬ ‮dɐʎ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮snqsɔɹıdʇıou‬, ‮ɔɐuɔǝʅ‬ ‮ıʇ‬ ‮ıu‬ ‮ʇɥǝ‬ ‮∀dd‬ ‮Sʇoɹǝ‬ ‮oɹ‬ ‮פooƃʅǝ‬ ‮Ԁʅɐʎ‬ ‮ɐs‬ ‮ʍǝʅʅ‬. ‮pǝʅǝʇıuƃ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮poǝsu‬’‮ʇ‬ ‮sʇod‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬."
+    },
+    "ACCOUNT_DELETE_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʍɐsu‬’‮ʇ‬ ‮pǝʅǝʇǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʍɐsu‬’‮ʇ‬ ‮pǝʅǝʇǝp‬. ‮Ↄɐuɔǝʅ‬ ‮ʎonɹ‬ ‮ʍǝq‬ ‮snqsɔɹıdʇıou‬ ‮ɟıɹsʇ‬ ‮ıu‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬ ‮doɹʇɐʅ‬ ‮ʍǝ‬ ‮odǝuǝp‬, ‮ʇɥǝu‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬ ‮ouɔǝ‬ ‮ʇɥǝ‬ ‮ɔɐuɔǝʅʅɐʇıou‬ ‮sɥoʍs‬ ‮ɥǝɹǝ‬."
+    },
+    "ACCOUNT_SIGN_IN_FAILED_I18N": {
+        "string": "‮Sıƃu‬-‮ıu‬ ‮pıp‬ ‮uoʇ‬ ‮ɔoɯdʅǝʇǝ‬. ‮Ԁʅǝɐsǝ‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʍɐsu‬’‮ʇ‬ ‮pǝʅǝʇǝp‬. ‮Ↄɐuɔǝʅ‬ ‮ʎonɹ‬ ‮ʍǝq‬ ‮snqsɔɹıdʇıou‬ ‮ɟıɹsʇ‬ ‮ɟɹoɯ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮nupǝɹ‬ ‮Snqsɔɹıdʇıou‬, ‮ʇɥǝu‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬ ‮ouɔǝ‬ ‮ʇɥǝ‬ ‮ɔɐuɔǝʅʅɐʇıou‬ ‮sɥoʍs‬ ‮ɥǝɹǝ‬."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "‮ᴚǝuǝʍ‬ ‮Snqsɔɹıdʇıou‬"
     },
+    "RENEW_SUBSCRIPTION_PORTAL_DESCRIPTION_I18N": {
+        "string": "‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮ıs‬ ‮sʇıʅʅ‬ ‮ɐɔʇıʌǝ‬ ‮nuʇıʅ‬ {{expiresAt}}. ‮⊥o‬ ‮ɹǝuǝʍ‬ ‮ıʇ‬, ‮odǝu‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬ ‮doɹʇɐʅ‬ ‮ɐup‬ ‮ɹǝsnɯǝ‬ ‮ʎonɹ‬ ‮ǝxısʇıuƃ‬ ‮snqsɔɹıdʇıou‬ ‮ıusʇǝɐp‬ ‮oɟ‬ ‮sʇɐɹʇıuƃ‬ ‮ɐ‬ ‮uǝʍ‬ ‮ɔɥǝɔʞonʇ‬."
+    },
+    "RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N": {
+        "string": "‮Odǝuıuƃ‬ ‮ʇɥǝ‬ ‮qıʅʅıuƃ‬ ‮doɹʇɐʅ‬. ‮ᴚǝsnɯǝ‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮ʇɥǝɹǝ‬, ‮ʇɥǝu‬ ‮ɹǝʇnɹu‬ ‮ɥǝɹǝ‬ ‮ɐup‬ ‮ɹǝɟɹǝsɥ‬ ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮sʇɐʇns‬."
+    },
+    "REFRESH_SUBSCRIPTION_STATUS_I18N": {
+        "string": "‮ᴚǝɟɹǝsɥ‬ ‮snqsɔɹıdʇıou‬ ‮sʇɐʇns‬"
+    },
+    "SUBSCRIPTION_STATUS_REFRESHED_I18N": {
+        "string": "‮Snqsɔɹıdʇıou‬ ‮sʇɐʇns‬ ‮ɹǝɟɹǝsɥǝp‬."
+    },
     "RENEW_SUBSCRIPTION_DESCRIPTION_I18N": {
-        "string": "‮ʎonɹ‬ ‮Hosʇǝp‬ ‮Ↄoupnıʇ‬ ‮ʍıʅʅ‬ ‮ʇnɹu‬ ‮oɟɟ‬ ‮ɐʇ‬ {{ expiresAt }}"
+        "string": "‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ʍıʅʅ‬ ‮ʇnɹu‬ ‮oɟɟ‬ ‮ɐʇ‬ {{ expiresAt }}"
     },
     "RENEWS_EXPIRES_I18N": {
         "string": "‮ᴚǝuǝʍs‬ / ‮ǝxdıɹǝs‬"
@@ -352,14 +674,11 @@
     "DELETE_ACCOUNT_I18N": {
         "string": "‮pǝʅǝʇǝ‬ ‮ɐɔɔonuʇ‬"
     },
-    "DELETE_ACCOUNT_CONFIRMATION_I18N": {
-        "string": "‮pǝʅǝʇǝ‬ ‮ɐɔɔonuʇ‬ ‮ʍıʅʅ‬ ‮pǝʅǝʇǝ‬ ‮ʎonɹ‬ ‮Hosʇǝp‬ ‮Ↄoupnıʇ‬ ‮ɐup‬ ‮ɹǝɯoʌǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɟɹoɯ‬ ‮onɹ‬ ‮sǝɹʌǝɹs‬. ‮Iɟ‬ ‮ʎon‬ ‮ɔnɹɹǝuʇʅʎ‬ ‮ɥɐʌǝ‬ ‮ɐu‬ ‮ɐɔʇıʌǝ‬ ‮snqsɔɹıdʇıou‬, ‮ʎonɹ‬ ‮snqsɔɹıdʇıou‬ ‮ɯɐʎ‬ ‮ɔouʇıunǝ‬ ‮qıʅʅıuƃ‬ ‮nuʇıʅ‬ ‮ʎon‬ ‮ɔɐuɔǝʅ‬ ‮ıʇ‬ ‮ʇɥɹonƃɥ‬ ‮ʇɥǝ‬ ‮∀dd‬ ‮Sʇoɹǝ‬ ‮oɹ‬ ‮פooƃʅǝ‬ ‮Ԁʅɐʎ‬."
-    },
     "DELETE_ACCOUNT_CONFIRM_BUTTON_I18N": {
         "string": "‮pǝʅǝʇǝ‬ ‮ɐɔɔonuʇ‬"
     },
     "ACCOUNT_DELETED_I18N": {
-        "string": "‮∀ɔɔonuʇ‬ ‮pǝʅǝʇǝp‬."
+        "string": "‮∀ɔɔonuʇ‬ ‮pǝʅǝʇǝp‬"
     },
     "PURCHASES_RESTORED_I18N": {
         "string": "‮Ԁnɹɔɥɐsǝs‬ ‮ɹǝsʇoɹǝp‬."
@@ -371,25 +690,25 @@
         "string": "‮Ԁǝɹsouɐʅ‬"
     },
     "HOSTED_PERSONAL_SCOPE_I18N": {
-        "string": "‮Hosʇǝp‬ ‮Ԁǝɹsouɐʅ‬"
+        "string": "‮Ↄʅonp‬ ‮Ԁǝɹsouɐʅ‬"
     },
     "SCOPE_COMMON_I18N": {
         "string": "‮Ԁnqʅıɔ‬"
     },
     "HOSTED_PUBLIC_SCOPE_I18N": {
-        "string": "‮Hosʇǝp‬ ‮Ԁnqʅıɔ‬"
+        "string": "‮Ↄʅonp‬ ‮Ԁnqʅıɔ‬"
     },
     "HOSTED_CONDUIT_FALLBACK_I18N": {
-        "string": "‮Hosʇǝp‬ ‮Ↄoupnıʇ‬"
+        "string": "‮Ↄʅonp‬ ‮sʇɐʇıou‬"
     },
     "LOADING_HOSTED_STATUS_I18N": {
-        "string": "‮˥oɐpıuƃ‬ ‮ɥosʇǝp‬ ‮sʇɐʇns‬..."
+        "string": "‮˥oɐpıuƃ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮sʇɐʇns‬..."
     },
     "RESTORE_YOUR_CONDUIT_I18N": {
-        "string": "‮ᴚǝsʇoɹǝ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬"
+        "string": "‮ᴚǝsʇoɹǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬"
     },
     "RESTORE_CONDUIT_DESCRIPTION_I18N": {
-        "string": "‮ᴚǝɔouuǝɔʇ‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮snqsɔɹıdʇıou‬ ‮ɐup‬ ‮ɹǝɔoʌǝɹ‬ ‮ʎonɹ‬ ‮sǝɔnɹǝ‬ ‮ıuɟɹɐsʇɹnɔʇnɹǝ‬."
+        "string": "‮ᴚǝɔouuǝɔʇ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮snqsɔɹıdʇıou‬ ‮ʇo‬ ‮ƃǝʇ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮qɐɔʞ‬."
     },
     "CONDUIT_ALIAS_VALIDATION_ERROR_I18N": {
         "string": "3–{{ maxLength }} ‮ɔɥɐɹɐɔʇǝɹs‬, ‮ʅǝʇʇǝɹs‬/‮unɯqǝɹs‬/‮sdɐɔǝs‬/.-_ ‮ouʅʎ‬"
@@ -476,13 +795,16 @@
         "string": "‮Ԁɹǝdɐɹıuƃ‬..."
     },
     "CONNECTING_TO_YOUR_HOSTED_CONDUIT_I18N": {
-        "string": "‮Ↄouuǝɔʇıuƃ‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Hosʇǝp‬ ‮Ↄoupnıʇ‬..."
+        "string": "‮Ↄouuǝɔʇıuƃ‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬..."
     },
     "SETTING_UP_INFRASTRUCTURE_I18N": {
-        "string": "‮Sǝʇʇıuƃ‬ ‮nd‬ ‮ʎonɹ‬ ‮ıuɟɹɐsʇɹnɔʇnɹǝ‬..."
+        "string": "‮Sǝʇʇıuƃ‬ ‮nd‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬…"
     },
     "PROVISIONING_LEAVE_HINT_I18N": {
-        "string": "‮ʎon‬ ‮ɯɐʎ‬ ‮ʅǝɐʌǝ‬ ‮ʇɥıs‬ ‮dɐƃǝ‬ ‮ʍɥıʅǝ‬ ‮ʇɥǝ‬ ‮ɥosʇ‬ ‮ıs‬ ‮dɹoʌısıouǝp‬."
+        "string": "‮⊥ɥıs‬ ‮ɔɐu‬ ‮ʇɐʞǝ‬ ‮ɐ‬ ‮ɟǝʍ‬ ‮ɯıunʇǝs‬. ‮ʎon‬ ‮ɔɐu‬ ‮ɔʅosǝ‬ ‮ʇɥıs‬ ‮sɔɹǝǝu‬. ‮Ｍǝ‬'‮ʅʅ‬ ‮ʅǝʇ‬ ‮ʎon‬ ‮ʞuoʍ‬ ‮ou‬ ‮Hoɯǝ‬ ‮ʍɥǝu‬ ‮ıʇ‬'‮s‬ ‮ɹǝɐpʎ‬."
+    },
+    "HOSTED_SETUP_GO_TO_HOME_I18N": {
+        "string": "‮פo‬ ‮ʇo‬ ‮Hoɯǝ‬"
     },
     "OPENING_YOUR_DASHBOARD_I18N": {
         "string": "‮Odǝuıuƃ‬ ‮ʎonɹ‬ ‮pɐsɥqoɐɹp‬..."
@@ -499,11 +821,23 @@
     "RETRY_PLAN_LOAD_I18N": {
         "string": "‮ᴚǝʇɹʎ‬ ‮dʅɐu‬ ‮ʅoɐp‬"
     },
+    "LOADING_SIGN_IN_I18N": {
+        "string": "‮˥oɐpıuƃ‬ ‮sıƃu‬-‮ıu‬..."
+    },
+    "RETRY_SIGN_IN_I18N": {
+        "string": "‮ᴚǝʇɹʎ‬ ‮sıƃu‬-‮ıu‬"
+    },
     "SIGN_IN_WITH_GOOGLE_I18N": {
-        "string": "‮Sıƃu‬ ‮Iu‬ ‮ʍıʇɥ‬ ‮פooƃʅǝ‬"
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮פooƃʅǝ‬"
     },
     "SIGN_IN_WITH_APPLE_I18N": {
-        "string": "‮Sıƃu‬ ‮Iu‬ ‮ʍıʇɥ‬ ‮∀ddʅǝ‬"
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮∀ddʅǝ‬"
+    },
+    "CLOUD_SETUP_STEP_I18N": {
+        "string": "‮Sʇǝd‬ {{step}} ‮oɟ‬ {{total}}"
+    },
+    "CLOUD_SETUP_PRIVACY_NOTE_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮ouʅʎ‬ ‮nsǝs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʇo‬ ‮ʅıuʞ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬. ‮Iʇ‬ ‮uǝʌǝɹ‬ ‮sǝǝs‬ ‮ʍɥɐʇ‬ ‮dǝodʅǝ‬ ‮po‬ ‮ouʅıuǝ‬."
     },
     "CONTINUE_I18N": {
         "string": "‮Ↄouʇıunǝ‬"
@@ -511,8 +845,11 @@
     "RESTORE_PURCHASES_I18N": {
         "string": "‮ᴚǝsʇoɹǝ‬ ‮dnɹɔɥɐsǝs‬"
     },
+    "CLOUD_SETUP_PURCHASE_CANCELLED_I18N": {
+        "string": "‮Ԁnɹɔɥɐsǝ‬ ‮ɔɐuɔǝʅʅǝp‬. ‮ʎon‬ ‮ɥɐʌǝu‬’‮ʇ‬ ‮qǝǝu‬ ‮ɔɥɐɹƃǝp‬."
+    },
     "CONTINUE_RETRY_INFRA_CHECK_I18N": {
-        "string": "‮Ↄouʇıunǝ‬: ‮ɹǝʇɹʎ‬ ‮ıuɟɹɐsʇɹnɔʇnɹǝ‬ ‮ɔɥǝɔʞ‬"
+        "string": "‮Ↄɥǝɔʞ‬ ‮ɯʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ɐƃɐıu‬"
     },
     "MANAGE_SETUP_DETAILS_I18N": {
         "string": "‮Wɐuɐƃǝ‬ ‮sǝʇnd‬ ‮pǝʇɐıʅs‬"
@@ -547,26 +884,23 @@
     "COMPLETING_SIGN_IN_I18N": {
         "string": "‮Ↄoɯdʅǝʇıuƃ‬ ‮sıƃu‬-‮ıu‬..."
     },
-    "ONBOARDING_INFO_ACCESSIBILITY_I18N": {
-        "string": "‮Ouqoɐɹpıuƃ‬ ‮Iuɟo‬, ‮ʍıʅʅ‬ ‮ndpɐʇǝ‬"
-    },
     "HOSTED_ONBOARDING_STEP_SIGN_IN_TITLE_I18N": {
         "string": "‮Sıƃu‬ ‮ıu‬"
     },
     "HOSTED_ONBOARDING_STEP_SIGN_IN_HELPER_I18N": {
-        "string": "‮∩sǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮so‬ ‮ʍǝ‬ ‮ɔɐu‬ ‮ʞǝǝd‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮sǝʇnd‬ ‮dɹıʌɐʇǝ‬ ‮ɐup‬ ‮ɹǝɔoʌǝɹɐqʅǝ‬."
+        "string": "‮∩sǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮so‬ ‮ʍǝ‬ ‮ɔɐu‬ ‮ʞǝǝd‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮sǝʇnd‬ ‮dɹıʌɐʇǝ‬ ‮ɐup‬ ‮ɹǝɔoʌǝɹɐqʅǝ‬."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_TITLE_I18N": {
-        "string": "‮∀ɔʇıʌɐʇǝ‬ ‮ɥosʇǝp‬ ‮ɐɔɔǝss‬"
+        "string": "‮∀ɔʇıʌɐʇǝ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_HELPER_I18N": {
         "string": "‮ʎonɹ‬ ‮dʅɐu‬ ‮ʞǝǝds‬ ‮ʇɥǝ‬ ‮sǝɹʌıɔǝ‬ ‮ɹnuuıuƃ‬ ‮ɐup‬ ‮nuʅoɔʞs‬ ‮sǝɔnɹǝ‬ ‮sǝʇnd‬."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_TITLE_I18N": {
-        "string": "‮Ԁɹǝdɐɹǝ‬ ‮ʎonɹ‬ ‮sǝɔnɹǝ‬ ‮ıuɟɹɐsʇɹnɔʇnɹǝ‬"
+        "string": "‮Sǝʇ‬ ‮nd‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬"
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_HELPER_I18N": {
-        "string": "‮Ｍǝ‬ ‮ɔɹǝɐʇǝ‬ ‮ɐup‬ ‮ʌǝɹıɟʎ‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮ɔoupnıʇ‬, ‮ʇɥǝu‬ ‮ʎon‬ ‮ɔɐu‬ ‮sɥɐɹǝ‬ ‮ıʇ‬."
+        "string": "‮Ｍǝ‬ ‮ɔɹǝɐʇǝ‬ ‮ɐup‬ ‮ɔɥǝɔʞ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬, ‮ʇɥǝu‬ ‮ʎon‬ ‮ɔɐu‬ ‮sɥɐɹǝ‬ ‮ıʇ‬."
     },
     "HOSTED_ONBOARDING_OFFLINE_HEADLINE_I18N": {
         "string": "‮No‬ ‮ıuʇǝɹuǝʇ‬ ‮ɔouuǝɔʇıou‬"
@@ -578,43 +912,43 @@
         "string": "‮Ｍǝ‬'‮ʅʅ‬ ‮ɹǝɔouuǝɔʇ‬ ‮ɐs‬ ‮soou‬ ‮ɐs‬ ‮ʎonɹ‬ ‮pǝʌıɔǝ‬ ‮ıs‬ ‮qɐɔʞ‬ ‮ouʅıuǝ‬."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HEADLINE_I18N": {
-        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮ʌıǝʍ‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮ɔoupnıʇ‬"
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_DETAIL_I18N": {
-        "string": "‮Ｍǝ‬'‮ʅʅ‬ ‮ɹǝɔouuǝɔʇ‬ ‮ʎon‬ ‮ʇo‬ ‮ʎonɹ‬ ‮ǝxısʇıuƃ‬ ‮ɥosʇǝp‬ ‮sǝʇnd‬ ‮ɐup‬ ‮ɔnɹɹǝuʇ‬ ‮ɐɔɔonuʇ‬ ‮sʇɐʇǝ‬."
+        "string": "‮Ｍǝ‬'‮ʅʅ‬ ‮ɹǝɔouuǝɔʇ‬ ‮ʎon‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ɐuʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HELPER_I18N": {
         "string": "‮Iɟ‬ ‮ʎonɹ‬ ‮sǝssıou‬ ‮ǝxdıɹǝp‬, ‮sıƃu‬ ‮qɐɔʞ‬ ‮ıu‬ ‮ʇo‬ ‮ʌıǝʍ‬ ‮ʎonɹ‬ ‮pɐsɥqoɐɹp‬, ‮ɯɐuɐƃǝ‬ ‮ʎonɹ‬ ‮dʅɐu‬, ‮oɹ‬ ‮ɔouʇıunǝ‬ ‮sǝʇnd‬."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N": {
-        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮sʇɐɹʇ‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮sǝʇnd‬"
+        "string": "‮Sǝʇ‬ ‮nd‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N": {
-        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮ɯɐuɐƃǝ‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮ɔoupnıʇ‬ ‮ɟɹoɯ‬ ‮ɐuʎ‬ ‮pǝʌıɔǝ‬."
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮so‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ʅıuʞǝp‬ ‮ʇo‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HELPER_I18N": {
-        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ʅıuʞs‬ ‮ʎonɹ‬ ‮ɔoupnıʇ‬ ‮so‬ ‮ʎon‬ ‮ɔɐu‬ ‮ɯouıʇoɹ‬, ‮ɔouɟıƃnɹǝ‬, ‮ɐup‬ ‮sɥɐɹǝ‬ ‮ıʇ‬ ‮ɐɔɹoss‬ ‮pǝʌıɔǝs‬."
+        "string": "‮ʎon‬ ‮ɔɐu‬ ‮ʇɥǝu‬ ‮ɔɥǝɔʞ‬ ‮ou‬ ‮ıʇ‬, ‮ɔɥɐuƃǝ‬ ‮ıʇ‬ ‮ɐup‬ ‮sɥɐɹǝ‬ ‮ıʇ‬ ‮ɟɹoɯ‬ ‮ɐuʎ‬ ‮pǝʌıɔǝ‬."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HEADLINE_I18N": {
-        "string": "‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮sǝʇnd‬ ‮uǝǝps‬ ‮ɐʇʇǝuʇıou‬"
+        "string": "‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮uǝǝps‬ ‮ɐʇʇǝuʇıou‬"
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_DETAIL_I18N": {
-        "string": "‮ᴚǝsʇoɹǝ‬ ‮ɐɔɔǝss‬ ‮ʇo‬ ‮ʞǝǝd‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮ɔoupnıʇ‬ ‮ɐʌɐıʅɐqʅǝ‬."
+        "string": "‮ᴚǝsʇoɹǝ‬ ‮ɐɔɔǝss‬ ‮ʇo‬ ‮ʞǝǝd‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ɐʌɐıʅɐqʅǝ‬."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HELPER_I18N": {
         "string": "‮ʎonɹ‬ ‮sɐʌǝp‬ ‮sǝʇnd‬ ‮sʇɐʎs‬ ‮ʅıuʞǝp‬ ‮ʇo‬ ‮ʇɥıs‬ ‮ɐɔɔonuʇ‬, ‮so‬ ‮ʎon‬ ‮ɔɐu‬ ‮ɹǝɔoʌǝɹ‬ ‮ʍıʇɥonʇ‬ ‮sʇɐɹʇıuƃ‬ ‮oʌǝɹ‬."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HEADLINE_I18N": {
-        "string": "‮ᴚǝɐɔʇıʌɐʇǝ‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮dʅɐu‬ ‮ʇo‬ ‮ɔouʇıunǝ‬"
+        "string": "‮ᴚǝɐɔʇıʌɐʇǝ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ʇo‬ ‮ɔouʇıunǝ‬"
     },
     "HOSTED_ONBOARDING_REACTIVATE_DETAIL_I18N": {
-        "string": "‮ʎonɹ‬ ‮ɔoupnıʇ‬ ‮ıs‬ ‮sʇıʅʅ‬ ‮ʅıuʞǝp‬ ‮ʇo‬ ‮ʇɥıs‬ ‮ɐɔɔonuʇ‬, ‮qnʇ‬ ‮ɐɔɔǝss‬ ‮ıs‬ ‮dɐnsǝp‬ ‮nuʇıʅ‬ ‮ʎonɹ‬ ‮dʅɐu‬ ‮ıs‬ ‮ɐɔʇıʌǝ‬ ‮ɐƃɐıu‬."
+        "string": "‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮sʇıʅʅ‬ ‮ʅıuʞǝp‬ ‮ʇo‬ ‮ʇɥıs‬ ‮ɐɔɔonuʇ‬, ‮qnʇ‬ ‮ɐɔɔǝss‬ ‮ıs‬ ‮dɐnsǝp‬ ‮nuʇıʅ‬ ‮ʎonɹ‬ ‮dʅɐu‬ ‮ıs‬ ‮ɐɔʇıʌǝ‬ ‮ɐƃɐıu‬."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HELPER_I18N": {
         "string": "‮Ↄɥoosǝ‬ ‮ɐ‬ ‮dʅɐu‬ ‮ʇo‬ ‮ɹǝsnɯǝ‬ ‮sɥɐɹıuƃ‬ ‮ɐup‬ ‮pɐsɥqoɐɹp‬ ‮ɐɔɔǝss‬."
     },
     "HOSTED_ONBOARDING_WAIT_HEADLINE_I18N": {
-        "string": "‮Ｍǝ‬ ‮ɐɹǝ‬ ‮dɹǝdɐɹıuƃ‬ ‮ʎonɹ‬ ‮sǝɔnɹǝ‬ ‮ıuɟɹɐsʇɹnɔʇnɹǝ‬"
+        "string": "‮Ԁɹǝdɐɹıuƃ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬"
     },
     "HOSTED_ONBOARDING_WAIT_DETAIL_I18N": {
         "string": "‮⊥ɥıs‬ ‮ɔɐu‬ ‮ʇɐʞǝ‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬ ‮ʍɥıʅǝ‬ ‮ʍǝ‬ ‮ɟıuısɥ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮sʇɐʇıou‬ ‮ɔɥǝɔʞs‬."
@@ -623,15 +957,453 @@
         "string": "‮Ｍǝ‬'‮ʅʅ‬ ‮ʞǝǝd‬ ‮dɹoƃɹǝss‬ ‮ɔnɹɹǝuʇ‬; ‮ʎon‬ ‮ɔɐu‬ ‮ɹǝɟɹǝsɥ‬ ‮ɐʇ‬ ‮ɐuʎ‬ ‮ʇıɯǝ‬ ‮ʍıʇɥonʇ‬ ‮ʅosıuƃ‬ ‮ʎonɹ‬ ‮dʅɐɔǝ‬."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HEADLINE_I18N": {
-        "string": "‮∀ɔʇıʌɐʇǝ‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮dʅɐu‬ ‮ʇo‬ ‮ɔouʇıunǝ‬"
+        "string": "‮∀ɔʇıʌɐʇǝ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ʇo‬ ‮ɔouʇıunǝ‬"
     },
     "HOSTED_ONBOARDING_ACTIVATE_DETAIL_I18N": {
-        "string": "‮∀ɔʇıʌɐʇıou‬ ‮nuʅoɔʞs‬ ‮ʎonɹ‬ ‮ɥosʇǝp‬ ‮ɔoupnıʇ‬ ‮so‬ ‮ʎon‬ ‮ɔɐu‬ ‮snddoɹʇ‬ ‮odǝu‬ ‮ıuʇǝɹuǝʇ‬ ‮ɐɔɔǝss‬."
+        "string": "‮∀ɔʇıʌɐʇıou‬ ‮nuʅoɔʞs‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮so‬ ‮ʎon‬ ‮ɔɐu‬ ‮snddoɹʇ‬ ‮odǝu‬ ‮ıuʇǝɹuǝʇ‬ ‮ɐɔɔǝss‬."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HELPER_I18N": {
         "string": "‮Ↄɥoosǝ‬ ‮ɐ‬ ‮dʅɐu‬ ‮ʇo‬ ‮ɔouʇıunǝ‬ ‮sǝʇnd‬ ‮ɐup‬ ‮nuʅoɔʞ‬ ‮sɥɐɹıuƃ‬."
     },
+    "PERSONAL_PAIRING_SHARE_MESSAGE_I18N": {
+        "string": "‮Odǝu‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ʇo‬ ‮ɔouuǝɔʇ‬ ‮ʇo‬ ‮ɐ‬ ‮ʇɹnsʇǝp‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬. ‮Iɟ‬ ‮ʇɥǝ‬ ‮ʅıuʞ‬ ‮ıs‬ ‮qʅoɔʞǝp‬, ‮ɔodʎ‬ ‮ɐup‬ ‮dɐsʇǝ‬ ‮ıʇ‬ ‮ıuʇo‬ ‮ʇɥǝ‬ ‮Ԁsıdɥou‬ ‮∀dd‬'‮s‬ ‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬ ‮ʍıpƃǝʇ‬."
+    },
     "UPDATED_AT_I18N": {
         "string": "‮∩dpɐʇǝp‬ ‮ɐʇ‬ {{time}}"
+    },
+    "HOME_STATION_LIVE_I18N": {
+        "string": "‮˥IɅƎ‬"
+    },
+    "HOME_STATION_OFF_I18N": {
+        "string": "‮Oɟɟ‬"
+    },
+    "HOME_STATION_SWITCH_ACCESSIBILITY_I18N": {
+        "string": "‮Sʇɐʇıou‬ ‮ou‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬"
+    },
+    "HOME_LOGO_ACCESSIBILITY_I18N": {
+        "string": "‮Ↄoupnıʇ‬"
+    },
+    "HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬"
+    },
+    "HOME_THIS_DEVICE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʌıɔǝ‬"
+    },
+    "HOME_CLOUD_I18N": {
+        "string": "‮Ↄʅonp‬"
+    },
+    "HOME_STATION_CARD_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: {{connected}} ‮oɟ‬ {{cap}} ‮ɔouuǝɔʇǝp‬"
+    },
+    "HOME_CONNECTED_SUFFIX_I18N": {
+        "string": "‮ɔouuǝɔʇǝp‬"
+    },
+    "HOME_CONNECTED_NOW_I18N": {
+        "string": "‮Ↄouuǝɔʇǝp‬ ‮uoʍ‬"
+    },
+    "HOME_PUBLIC_I18N": {
+        "string": "‮Ԁnqʅıɔ‬"
+    },
+    "HOME_PERSONAL_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬"
+    },
+    "HOME_STATION_SETTINGS_I18N": {
+        "string": "‮Sʇɐʇıou‬ ‮sǝʇʇıuƃs‬"
+    },
+    "HOME_PUBLIC_PEERS_I18N": {
+        "string": "‮Ԁnqʅıɔ‬ ‮dǝǝɹs‬"
+    },
+    "HOME_PERSONAL_PEERS_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮dǝǝɹs‬"
+    },
+    "HOME_UP_TO_I18N": {
+        "string": "‮∩d‬ ‮ʇo‬ {{value}}"
+    },
+    "HOME_UP_TO_MBPS_I18N": {
+        "string": "‮∩d‬ ‮ʇo‬ {{value}} ‮WԐ‬/‮s‬"
+    },
+    "HOME_COMBINED_PEERS_NOTE_I18N": {
+        "string": "‮⊥oƃǝʇɥǝɹ‬, ‮ʇɥǝʎ‬ ‮ɔɐu‬’‮ʇ‬ ‮ƃo‬ ‮oʌǝɹ‬ {{max}} ‮dǝǝɹs‬."
+    },
+    "HOME_SPEED_PER_PEER_I18N": {
+        "string": "‮Sdǝǝp‬ ‮dǝɹ‬ ‮dǝǝɹ‬"
+    },
+    "HOME_FULL_USE_BANDWIDTH_I18N": {
+        "string": "‮∀ʇ‬ ‮ɟnʅʅ‬ ‮nsǝ‬, ‮ʇɥıs‬ ‮uǝǝps‬ ‮ɐqonʇ‬ {{value}} ‮WԐ‬/‮s‬ ‮oɟ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬."
+    },
+    "HOME_FULL_USE_BANDWIDTH_SPLIT_I18N": {
+        "string": "‮∀ʇ‬ ‮ɟnʅʅ‬ ‮nsǝ‬, ‮ʇɥıs‬ ‮uǝǝps‬ ‮ɐqonʇ‬ {{up}} ‮WԐ‬/‮s‬ ‮nd‬ ‮ɐup‬ {{down}} ‮WԐ‬/‮s‬ ‮poʍu‬ ‮oɟ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬."
+    },
+    "HOME_QUIET_HOURS_I18N": {
+        "string": "‮Ònıǝʇ‬ ‮ɥonɹs‬"
+    },
+    "HOME_QUIET_HOURS_DESCRIPTION_I18N": {
+        "string": "‮Sɥɐɹǝ‬ ‮ʅǝss‬ ‮ou‬ ‮ɐ‬ ‮sɔɥǝpnʅǝ‬"
+    },
+    "HOME_QUIET_HOURS_OFF_I18N": {
+        "string": "‮Oɟɟ‬"
+    },
+    "HOME_QUIET_HOURS_RANGE_I18N": {
+        "string": "{{start}}–{{end}}"
+    },
+    "QUIET_HOURS_OFF_HELPER_I18N": {
+        "string": "‮∀ʇ‬ ‮ʇıɯǝs‬ ‮ʎon‬ ‮ɔɥoosǝ‬, ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮sɥɐɹǝs‬ ‮ʅǝss‬: ‮ɟǝʍǝɹ‬ ‮dǝǝɹs‬ ‮ɐup‬ ‮ɐ‬ ‮ʅoʍǝɹ‬ ‮sdǝǝp‬. ‮Iʇ‬ ‮ʞǝǝds‬ ‮ɹnuuıuƃ‬, ‮so‬ ‮dǝodʅǝ‬ ‮sʇɐʎ‬ ‮ɔouuǝɔʇǝp‬."
+    },
+    "QUIET_HOURS_SCHEDULE_I18N": {
+        "string": "‮Sɔɥǝpnʅǝ‬"
+    },
+    "QUIET_HOURS_FROM_I18N": {
+        "string": "‮ɟɹoɯ‬"
+    },
+    "QUIET_HOURS_TO_I18N": {
+        "string": "‮⊥o‬"
+    },
+    "QUIET_HOURS_DURING_I18N": {
+        "string": "‮pnɹıuƃ‬ ‮bnıǝʇ‬ ‮ɥonɹs‬"
+    },
+    "QUIET_HOURS_PERSONAL_NOTE_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮dǝǝɹs‬ ‮ʞǝǝd‬ ‮ʇɥǝıɹ‬ ‮uoɹɯɐʅ‬ ‮unɯqǝɹ‬. ‮⊥ɥǝ‬ ‮ʅoʍǝɹ‬ ‮sdǝǝp‬ ‮ɐddʅıǝs‬ ‮ʇo‬ ‮ɐʅʅ‬ ‮dǝǝɹs‬."
+    },
+    "QUIET_HOURS_EQUAL_TIMES_I18N": {
+        "string": "‮ɟɹoɯ‬ ‮ɐup‬ ‮⊥o‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮ʇıɯǝ‬."
+    },
+    "QUIET_HOURS_TIME_HINT_I18N": {
+        "string": "‮Odǝus‬ ‮ʇɥǝ‬ ‮ʇıɯǝ‬ ‮dıɔʞǝɹ‬"
+    },
+    "QUIET_HOURS_DONE_I18N": {
+        "string": "‮pouǝ‬"
+    },
+    "QUIET_HOURS_DISCARD_TITLE_I18N": {
+        "string": "‮pısɔɐɹp‬ ‮ɔɥɐuƃǝs‬?"
+    },
+    "QUIET_HOURS_DISCARD_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮Ònıǝʇ‬ ‮ɥonɹs‬ ‮ɔɥɐuƃǝs‬ ‮ɥɐʌǝu‬’‮ʇ‬ ‮qǝǝu‬ ‮ɐddʅıǝp‬."
+    },
+    "QUIET_HOURS_DISCARD_I18N": {
+        "string": "‮pısɔɐɹp‬"
+    },
+    "QUIET_HOURS_KEEP_EDITING_I18N": {
+        "string": "‮Ӽǝǝd‬ ‮ǝpıʇıuƃ‬"
+    },
+    "HOME_NEXT_START_SETTINGS_I18N": {
+        "string": "‮Sɐʌǝp‬ ‮ɔɥɐuƃǝs‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮nsǝp‬ ‮ʇɥǝ‬ ‮uǝxʇ‬ ‮ʇıɯǝ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮sʇɐɹʇs‬."
+    },
+    "HOME_SETTINGS_INVALID_I18N": {
+        "string": "‮⊥ɥosǝ‬ ‮ʅıɯıʇs‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮nsǝp‬ ‮ʇoƃǝʇɥǝɹ‬. ‮∀pɾnsʇ‬ ‮ʇɥǝ‬ ‮sʅıpǝɹs‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "HOME_SETTINGS_APPLY_FAILED_I18N": {
+        "string": "‮⊥ɥǝ‬ ‮ɔɥɐuƃǝ‬ ‮ɔonʅpu‬’‮ʇ‬ ‮qǝ‬ ‮ɔouɟıɹɯǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "RUNTIME_SETTINGS_LOAD_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮sɐʌǝp‬ ‮sʇɐʇıou‬ ‮sǝʇʇıuƃs‬ ‮ɔonʅpu‬’‮ʇ‬ ‮qǝ‬ ‮ʅoɐpǝp‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮ɹǝʅoɐp‬ ‮ʇɥǝɯ‬; ‮uoʇɥıuƃ‬ ‮ɥɐs‬ ‮qǝǝu‬ ‮ɔɥɐuƃǝp‬."
+    },
+    "HOME_CLOUD_FIXED_LIMIT_I18N": {
+        "string": "‮Ↄʅonp‬ ‮ɥɐs‬ ‮ɐ‬ ‮ɟıxǝp‬ ‮ʅıɯıʇ‬ ‮oɟ‬ {{publicCap}} ‮dnqʅıɔ‬ ‮ɐup‬ {{personalCap}} ‮dǝɹsouɐʅ‬ ‮dǝǝɹs‬. ‮ʎon‬ ‮pou‬’‮ʇ‬ ‮uǝǝp‬ ‮ʇo‬ ‮sǝʇ‬ ‮ɐuʎʇɥıuƃ‬."
+    },
+    "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+    },
+    "HOME_SIGN_IN_CLOUD_BODY_I18N": {
+        "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬. ‮Sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ɐuʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬."
+    },
+    "HOME_SET_UP_CLOUD_TITLE_I18N": {
+        "string": "‮Ӽǝǝd‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ou‬ 24/7"
+    },
+    "HOME_SET_UP_CLOUD_BODY_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɹnus‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıu‬ ‮ʇɥǝ‬ ‮ɔʅonp‬, ‮so‬ ‮dǝodʅǝ‬ ‮sʇɐʎ‬ ‮ɔouuǝɔʇǝp‬ ‮ǝʌǝu‬ ‮ʍɥǝu‬ ‮ʎonɹ‬ ‮dɥouǝ‬ ‮ıs‬ ‮oɟɟ‬."
+    },
+    "HOME_SET_UP_CLOUD_ACTION_I18N": {
+        "string": "‮Sǝʇ‬ ‮nd‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
+    },
+    "HOME_STATION_START_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɔonʅpu‬’‮ʇ‬ ‮ʇnɹu‬ ‮ou‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "HOME_STATION_STOP_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɔonʅpu‬’‮ʇ‬ ‮ʇnɹu‬ ‮oɟɟ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "HOME_STATION_PREPARING_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮sʇıʅʅ‬ ‮ƃǝʇʇıuƃ‬ ‮ɹǝɐpʎ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬."
+    },
+    "PAIRING_LINK_COPIED_I18N": {
+        "string": "‮Ԁɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ɔodıǝp‬"
+    },
+    "PAIRING_SHARING_FROM_I18N": {
+        "string": "‮Sɥɐɹıuƃ‬ ‮ɟɹoɯ‬"
+    },
+    "PAIRING_NAME_YOUR_STATION_I18N": {
+        "string": "‮Nɐɯǝ‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬"
+    },
+    "PAIRING_SHARING_FROM_HINT_I18N": {
+        "string": "‮Ǝpıʇs‬ ‮ʇɥǝ‬ ‮uɐɯǝ‬ ‮dǝodʅǝ‬ ‮ʎon‬ ‮dɐıɹ‬ ‮ʍıʇɥ‬ ‮sǝǝ‬"
+    },
+    "PAIRING_COPY_I18N": {
+        "string": "‮Ↄodʎ‬"
+    },
+    "PAIRING_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "PAIRING_PAGE_INTRO_I18N": {
+        "string": "‮Sɥɐɹǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ʍıʇɥ‬ ‮ɟɹıǝups‬ ‮ɐup‬ ‮ɟɐɯıʅʎ‬ ‮ɐup‬ ‮ʇɥǝʎ‬ ‮ʍıʅʅ‬ ‮ɔouuǝɔʇ‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬. ‮⊥ɥǝʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ʇo‬ ‮dɐsʇǝ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ıuʇo‬ ‮ʇɥǝ‬ ‮Ԁsıdɥou‬ ‮ɐdd‬."
+    },
+    "PAIRING_PAGE_RESET_NOTICE_I18N": {
+        "string": "‮ʎonɹ‬ ‮oʅp‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮uo‬ ‮ʅouƃǝɹ‬ ‮ʍoɹʞs‬. ‮Sɥɐɹǝ‬ ‮ʎonɹ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʍıʇɥ‬ ‮dǝodʅǝ‬ ‮ʇo‬ ‮ƃǝʇ‬ ‮ʇɥǝɯ‬ ‮ɔouuǝɔʇǝp‬ ‮ʇo‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮sʇɐʇıou‬."
+    },
+    "PAIRING_YOUR_LINK_I18N": {
+        "string": "‮ʎonɹ‬ ‮ʅıuʞ‬"
+    },
+    "PAIRING_LINK_DESCRIPTION_I18N": {
+        "string": "‮∀uʎouǝ‬ ‮ʍıʇɥ‬ ‮ʇɥıs‬ ‮ʅıuʞ‬ ‮ɔɐu‬ ‮ɔouuǝɔʇ‬"
+    },
+    "PAIRING_LINK_NOT_READY_TITLE_I18N": {
+        "string": "‮ʎonɹ‬ ‮ʅıuʞ‬ ‮ısu‬’‮ʇ‬ ‮ɹǝɐpʎ‬ ‮ʎǝʇ‬"
+    },
+    "PAIRING_LINK_NOT_READY_DESCRIPTION_I18N": {
+        "string": "‮Ↄodʎ‬ ‮ɐup‬ ‮Sɥɐɹǝ‬ ‮ʇnɹu‬ ‮ou‬ ‮ʍɥǝu‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ɔouɟıɹɯs‬ ‮ʇɥǝ‬ ‮ʅıuʞ‬."
+    },
+    "PAIRING_COPY_LINK_ACCESSIBILITY_I18N": {
+        "string": "‮Ↄodʎ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬"
+    },
+    "PAIRING_DETAILS_I18N": {
+        "string": "‮pǝʇɐıʅs‬"
+    },
+    "PAIRING_SEND_LINK_IN_I18N": {
+        "string": "‮Sǝup‬ ‮ʅıuʞ‬ ‮ıu‬"
+    },
+    "PAIRING_RESET_LINK_I18N": {
+        "string": "‮ᴚǝsǝʇ‬ ‮ʅıuʞ‬"
+    },
+    "PAIRING_RESET_CONFIRM_TITLE_I18N": {
+        "string": "‮ᴚǝsǝʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬?"
+    },
+    "PAIRING_RESET_CONFIRM_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ʍıʅʅ‬ ‮sʇod‬ ‮ʍoɹʞıuƃ‬ ‮ıɯɯǝpıɐʇǝʅʎ‬. ‮∀uʎouǝ‬ ‮ʍɥo‬ ‮ɥɐs‬ ‮ɔouuǝɔʇǝp‬ ‮dɹǝʌıonsʅʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ɐ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʇo‬ ‮ɔouuǝɔʇ‬."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ʍıʅʅ‬ ‮sʇod‬ ‮ʍoɹʞıuƃ‬ ‮ouɔǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ɹǝsʇɐɹʇs‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ouǝ‬. ‮∀uʎouǝ‬ ‮ʍɥo‬ ‮ɥɐs‬ ‮ɔouuǝɔʇǝp‬ ‮dɹǝʌıonsʅʎ‬ ‮ʍıʅʅ‬ ‮uǝǝp‬ ‮ɐ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʇo‬ ‮ɔouuǝɔʇ‬."
+    },
+    "PAIRING_RESET_CLOUD_NOTE_I18N": {
+        "string": "‮Iɟ‬ ‮ʎon‬ ‮ɥɐʌǝ‬ ‮ɐ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬, ‮ıʇ‬ ‮ɹǝsʇɐɹʇs‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ʇoo‬. ‮⊥ɥǝ‬ ‮oʅp‬ ‮ʅıuʞ‬ ‮sʇods‬ ‮ʍoɹʞıuƃ‬ ‮ʇɥǝɹǝ‬ ‮ouɔǝ‬ ‮ıʇ‬’‮s‬ ‮ndpɐʇǝp‬."
+    },
+    "PAIRING_RESET_RESTART_NOTE_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬, ‮so‬ ‮ıʇ‬ ‮ʍıʅʅ‬ ‮ɹǝsʇɐɹʇ‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮uǝʍ‬ ‮ʅıuʞ‬. ‮∀uʎouǝ‬ ‮ɔouuǝɔʇǝp‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮pısɔouuǝɔʇǝp‬."
+    },
+    "PAIRING_QR_ACCESSIBILITY_I18N": {
+        "string": "‮Òᴚ‬ ‮ɔopǝ‬ ‮oɟ‬ ‮ʎonɹ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬"
+    },
+    "HIDE_QR_ACCESSIBILITY_HINT_I18N": {
+        "string": "‮Hıpǝs‬ ‮ʇɥǝ‬ ‮Òᴚ‬ ‮ɔopǝ‬"
+    },
+    "PAIRING_QR_TOO_LONG_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ʅıuʞ‬ ‮ıs‬ ‮ʇoo‬ ‮ʅouƃ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮Òᴚ‬ ‮ɔopǝ‬. ‮∩sǝ‬ ‮Ↄodʎ‬ ‮oɹ‬ ‮Sɥɐɹǝ‬ ‮ʅıuʞ‬ ‮ıusʇǝɐp‬."
+    },
+    "PAIRING_RESET_DONE_TOAST_I18N": {
+        "string": "‮Nǝʍ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬ ‮ɹǝɐpʎ‬"
+    },
+    "PAIRING_RESET_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ʅıuʞ‬ ‮ʍɐsu‬’‮ʇ‬ ‮ɹǝsǝʇ‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "PAIRING_RESET_NOT_CONFIRMED_I18N": {
+        "string": "‮ʎonɹ‬ ‮uǝʍ‬ ‮ʅıuʞ‬ ‮ısu‬’‮ʇ‬ ‮ɔouɟıɹɯǝp‬ ‮ʎǝʇ‬, ‮so‬ ‮ʇɥǝ‬ ‮oʅp‬ ‮ouǝ‬ ‮ɯɐʎ‬ ‮sʇıʅʅ‬ ‮ʍoɹʞ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬."
+    },
+    "PAIRING_RESET_RATE_LIMITED_I18N": {
+        "string": "‮ʎon‬ ‮ɹǝsǝʇ‬ ‮ʎonɹ‬ ‮ʅıuʞ‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬ ‮ɐƃo‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯıunʇǝ‬."
+    },
+    "PAIRING_RESET_ACCOUNT_CHANGED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɔɥɐuƃǝp‬ ‮pnɹıuƃ‬ ‮ʇɥǝ‬ ‮ɹǝsǝʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "IDENTITY_CHOICE_TITLE_I18N": {
+        "string": "‮Ↄɥoosǝ‬ ‮ʎonɹ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮ɐup‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮ɐɔɔonuʇ‬ ‮ɥɐʌǝ‬ ‮pıɟɟǝɹǝuʇ‬ ‮dɐıɹıuƃ‬ ‮ʅıuʞs‬. ‮Ↄɥoosǝ‬ ‮ouǝ‬ ‮ɟoɹ‬ ‮qoʇɥ‬."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_LABEL_I18N": {
+        "string": "‮∩sǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_ACCOUNT_DETAIL_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮sʍıʇɔɥǝs‬ ‮ʇo‬ ‮ıʇ‬. ‮⊥ɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ɔnɹɹǝuʇ‬ ‮ʅıuʞ‬ ‮sʇods‬ ‮ʍoɹʞıuƃ‬."
+    },
+    "IDENTITY_CHOICE_KEEP_LABEL_I18N": {
+        "string": "‮Ӽǝǝd‬ ‮ʇɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_KEEP_DETAIL_I18N": {
+        "string": "‮Oʇɥǝɹ‬ ‮dɥouǝs‬ ‮ou‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮sʍıʇɔɥ‬ ‮ʇo‬ ‮ıʇ‬. ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮oʅp‬ ‮ʅıuʞ‬ ‮sʇods‬ ‮ʍoɹʞıuƃ‬."
+    },
+    "IDENTITY_CHOICE_RESTART_NOTE_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ıs‬ ‮ou‬, ‮so‬ ‮ʇɥıs‬ ‮ɹǝsʇɐɹʇs‬ ‮ıʇ‬ ‮ɐup‬ ‮pısɔouuǝɔʇs‬ ‮ɐuʎouǝ‬ ‮ɔouuǝɔʇǝp‬ ‮uoʍ‬."
+    },
+    "IDENTITY_CHOICE_LATER_LABEL_I18N": {
+        "string": "‮pǝɔıpǝ‬ ‮ʅɐʇǝɹ‬"
+    },
+    "IDENTITY_CHOICE_LATER_DETAIL_I18N": {
+        "string": "‮pǝɔıpǝ‬ ‮ʅɐʇǝɹ‬ ‮ɔɥɐuƃǝs‬ ‮uoʇɥıuƃ‬ ‮ɟoɹ‬ ‮uoʍ‬. ‮ʎon‬’‮ʅʅ‬ ‮qǝ‬ ‮ɐsʞǝp‬ ‮ɐƃɐıu‬ ‮ʍɥǝu‬ ‮Ↄoupnıʇ‬ ‮uǝxʇ‬ ‮sʇɐɹʇs‬ ‮oɹ‬ ‮ʎon‬ ‮sıƃu‬ ‮ıu‬."
+    },
+    "IDENTITY_CHOICE_CHANGED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮ɔɥɐuƃǝp‬ ‮ɾnsʇ‬ ‮uoʍ‬. ‮Ↄɥoosǝ‬ ‮ɐƃɐıu‬."
+    },
+    "IDENTITY_CHOICE_KEEP_UNAVAILABLE_I18N": {
+        "string": "‮Ӽǝǝdıuƃ‬ ‮ʇɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ʅıuʞ‬ ‮ısu‬’‮ʇ‬ ‮ɐʌɐıʅɐqʅǝ‬ ‮ɹıƃɥʇ‬ ‮uoʍ‬. ‮ʎon‬ ‮ɔɐu‬ ‮nsǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮oɹ‬ ‮pǝɔıpǝ‬ ‮ʅɐʇǝɹ‬."
+    },
+    "IDENTITY_CHOICE_RATE_LIMITED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮ʍɐs‬ ‮ɔɥɐuƃǝp‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬ ‮ɐƃo‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯıunʇǝ‬."
+    },
+    "IDENTITY_CHOICE_FAILED_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɔɥoıɔǝ‬ ‮ʍɐsu‬’‮ʇ‬ ‮sɐʌǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "IDENTITY_CHOICE_NOT_SAVED_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮ɔonʅpu‬’‮ʇ‬ ‮sɐʌǝ‬ ‮ʎonɹ‬ ‮ɔɥoıɔǝ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "IDENTITY_CHOICE_NOT_CONFIRMED_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮ɥɐsu‬’‮ʇ‬ ‮sʍıʇɔɥǝp‬ ‮ʇo‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬ ‮ʎǝʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_TOAST_I18N": {
+        "string": "‮⊥ɥıs‬ ‮dɥouǝ‬ ‮uoʍ‬ ‮nsǝs‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬’‮s‬ ‮ʅıuʞ‬"
+    },
+    "IDENTITY_CHOICE_KEEP_TOAST_I18N": {
+        "string": "‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮uoʍ‬ ‮nsǝs‬ ‮ʇɥıs‬ ‮dɥouǝ‬’‮s‬ ‮ʅıuʞ‬"
+    },
+    "HOSTED_CLOUD_ON_TOAST_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ıs‬ ‮ou‬"
+    },
+    "SETTINGS_GENERAL_I18N": {
+        "string": "‮פǝuǝɹɐʅ‬"
+    },
+    "SETTINGS_NETWORK_I18N": {
+        "string": "‮Nǝʇʍoɹʞ‬"
+    },
+    "SETTINGS_SUPPORT_I18N": {
+        "string": "‮Snddoɹʇ‬"
+    },
+    "SETTINGS_LEGAL_I18N": {
+        "string": "‮˥ǝƃɐʅ‬"
+    },
+    "HOME_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Hoɯǝ‬"
+    },
+    "SETTINGS_BACK_ACCESSIBILITY_I18N": {
+        "string": "‮Ԑɐɔʞ‬ ‮ʇo‬ ‮Sǝʇʇıuƃs‬"
+    },
+    "SETTINGS_STATION_NAME_I18N": {
+        "string": "‮Sʇɐʇıou‬ ‮uɐɯǝ‬"
+    },
+    "STATION_NAME_HELPER_I18N": {
+        "string": "‮Sɐʌǝp‬ ‮ʍɥǝu‬ ‮ʎon‬ ‮ʅǝɐʌǝ‬ ‮ʇɥıs‬ ‮dɐƃǝ‬."
+    },
+    "STATION_NAME_CLEAR_I18N": {
+        "string": "‮Ↄʅǝɐɹ‬ ‮uɐɯǝ‬"
+    },
+    "STATION_NAME_EMPTY_HINT_I18N": {
+        "string": "‮˥ǝɐʌǝ‬ ‮ǝɯdʇʎ‬ ‮ʇo‬ ‮nsǝ‬ “{{fallback}}”."
+    },
+    "STATION_NAME_KEPT_I18N": {
+        "string": "‮⊥ɥıs‬ ‮uɐɯǝ‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮nsǝp‬, ‮so‬ ‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮uɐɯǝ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮ʞǝdʇ‬."
+    },
+    "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
+        "string": "‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ɐɔɔonuʇ‬ ‮uǝǝps‬ ‮ɐ‬ ‮sʇɐʇıou‬ ‮uɐɯǝ‬, ‮so‬ ‮ʎonɹ‬ ‮ɔnɹɹǝuʇ‬ ‮uɐɯǝ‬ ‮ʍıʅʅ‬ ‮qǝ‬ ‮ʞǝdʇ‬."
+    },
+    "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
+        "string": "‮Sǝup‬ ‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬?"
+    },
+    "DIAGNOSTICS_CONFIRM_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮sǝups‬ ‮ʇǝɔɥuıɔɐʅ‬ ‮ʅoƃs‬ ‮ɟɹoɯ‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬ ‮ʇo‬ ‮Ԁsıdɥou‬ ‮ʇo‬ ‮ɥǝʅd‬ ‮ɟıx‬ ‮dɹoqʅǝɯs‬. ‮Iʇ‬ ‮poǝsu‬’‮ʇ‬ ‮ıuɔʅnpǝ‬ ‮ʍɥɐʇ‬ ‮dǝodʅǝ‬ ‮po‬ ‮ouʅıuǝ‬."
+    },
+    "DIAGNOSTICS_SEND_I18N": {
+        "string": "‮Sǝup‬"
+    },
+    "DIAGNOSTICS_BEING_SENT_I18N": {
+        "string": "‮pıɐƃuosʇıɔ‬ ‮ıs‬ ‮qǝıuƃ‬ ‮sǝuʇ‬, ‮ʇɥɐuʞs‬ ‮ɟoɹ‬ ‮ɥǝʅdıuƃ‬ ‮ns‬ ‮ıɯdɹoʌǝ‬!"
+    },
+    "DIAGNOSTICS_FAILED_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮sǝup‬ ‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬"
+    },
+    "DIAGNOSTICS_UNAVAILABLE_I18N": {
+        "string": "‮pıɐƃuosʇıɔ‬ ‮ıuɟo‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮sǝuʇ‬ ‮ɟɹoɯ‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬"
+    },
+    "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
+        "string": "‮∀ʌɐıʅɐqʅǝ‬ ‮ıu‬ ‮ʇɥǝ‬ ‮Ↄoupnıʇ‬ ‮∀upɹoıp‬ ‮ɐdd‬"
+    },
+    "HOME_ORB_STATION_ACCESSIBILITY_I18N": {
+        "string": "{{station}} ‮sʇɐʇıou‬, {{state}}, {{connected}} ‮ɔouuǝɔʇǝp‬. ‮Sɥoʍs‬ ‮ıʇs‬ ‮ɔɐɹp‬."
+    },
+    "HOME_ORB_POOL_ACCESSIBILITY_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮sɥɐɹıuƃ‬, {{state}}, {{connected}} ‮dǝɹsouɐʅ‬ ‮ɔouuǝɔʇǝp‬. ‮Sɥoʍs‬ ‮ʇɥǝ‬ {{station}} ‮ɔɐɹp‬."
+    },
+    "HOME_ORB_LIVE_I18N": {
+        "string": "‮ʅıʌǝ‬"
+    },
+    "HOME_ORB_OFF_I18N": {
+        "string": "‮oɟɟ‬"
+    },
+    "RYVE_EXPLAINER_TITLE_I18N": {
+        "string": "‮Ǝɐɹu‬ ‮O∀⊥‬ ‮ɹǝʍɐɹps‬ ‮ıu‬ ‮ᴚʎʌǝ‬"
+    },
+    "RYVE_EXPLAINER_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ǝɐɹus‬ ‮O∀⊥‬ ‮ɹǝʍɐɹps‬. ‮ᴚʎʌǝ‬ ‮ıs‬ ‮ʇɥǝ‬ ‮Ԁsıdɥou‬ ‮ʍɐʅʅǝʇ‬ ‮ʍɥǝɹǝ‬ ‮ʎon‬ ‮ɔʅɐıɯ‬ ‮ɐup‬ ‮ʞǝǝd‬ ‮ʇɥǝɯ‬. ‮⊥ɥıs‬ ‮odǝus‬ ‮ʇɥǝ‬ ‮ᴚʎʌǝ‬ ‮ɐdd‬."
+    },
+    "RYVE_GET_TITLE_I18N": {
+        "string": "‮פǝʇ‬ ‮ᴚʎʌǝ‬ ‮ʇo‬ ‮ɔʅɐıɯ‬ ‮ʎonɹ‬ ‮ɹǝʍɐɹps‬"
+    },
+    "RYVE_GET_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ǝɐɹus‬ ‮O∀⊥‬ ‮ɹǝʍɐɹps‬. ‮ʎon‬ ‮ɔʅɐıɯ‬ ‮ɐup‬ ‮ʞǝǝd‬ ‮ʇɥǝɯ‬ ‮ıu‬ ‮ᴚʎʌǝ‬, ‮ʇɥǝ‬ ‮Ԁsıdɥou‬ ‮ʍɐʅʅǝʇ‬. ‮Iʇ‬’‮s‬ ‮ɟɹǝǝ‬ ‮ou‬ ‮פooƃʅǝ‬ ‮Ԁʅɐʎ‬ ‮ɐup‬ ‮ʇɥǝ‬ ‮∀dd‬ ‮Sʇoɹǝ‬."
+    },
+    "GET_RYVE_EXTERNAL_I18N": {
+        "string": "‮פǝʇ‬ ‮ᴚʎʌǝ‬ ↗"
+    },
+    "RYVE_STORE_FAILURE_I18N": {
+        "string": "‮⊥ɥǝ‬ ‮sʇoɹǝ‬ ‮ɔonʅpu‬’‮ʇ‬ ‮qǝ‬ ‮odǝuǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "RYVE_FAILURE_TITLE_I18N": {
+        "string": "‮Ↄonʅpu‬’‮ʇ‬ ‮odǝu‬ ‮ᴚʎʌǝ‬"
+    },
+    "RYVE_IDENTITY_UNAVAILABLE_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬’‮s‬ ‮pǝʇɐıʅs‬ ‮ɐɹǝu‬’‮ʇ‬ ‮ɹǝɐpʎ‬ ‮ʎǝʇ‬, ‮so‬ ‮ʇɥǝɹǝ‬’‮s‬ ‮uoʇɥıuƃ‬ ‮ʇo‬ ‮odǝu‬ ‮ıu‬ ‮ᴚʎʌǝ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ıu‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬."
+    },
+    "RYVE_QR_ACCESSIBILITY_I18N": {
+        "string": "‮Òᴚ‬ ‮ɔopǝ‬ ‮ʇo‬ ‮ɔʅɐıɯ‬ ‮ɹǝʍɐɹps‬ ‮ıu‬ ‮ᴚʎʌǝ‬"
+    },
+    "RYVE_TOO_MANY_TITLE_I18N": {
+        "string": "‮⊥oo‬ ‮ɯɐuʎ‬ ‮sʇɐʇıous‬ ‮ɟoɹ‬ ‮ouǝ‬ ‮ɔʅɐıɯ‬"
+    },
+    "RYVE_TOO_MANY_BODY_I18N": {
+        "string": "‮ᴚʎʌǝ‬ ‮ɔɐu‬ ‮ɐpp‬ ‮nd‬ ‮ʇo‬ 16 ‮sʇɐʇıous‬ ‮ɐʇ‬ ‮ouɔǝ‬, ‮ɐup‬ ‮ʎon‬ ‮ɥɐʌǝ‬ {{count}}. ‮Noʇɥıuƃ‬ ‮ʍɐs‬ ‮sǝuʇ‬ ‮ʇo‬ ‮ᴚʎʌǝ‬."
+    },
+    "RYVE_INVALID_CLAIM_I18N": {
+        "string": "‮ʎonɹ‬ ‮sʇɐʇıou‬’‮s‬ ‮ɔʅɐıɯ‬ ‮pǝʇɐıʅs‬ ‮ɔonʅpu‬’‮ʇ‬ ‮qǝ‬ ‮ɹǝɐp‬, ‮so‬ ‮uoʇɥıuƃ‬ ‮ʍɐs‬ ‮sǝuʇ‬ ‮ʇo‬ ‮ᴚʎʌǝ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬ ‮ʅɐʇǝɹ‬."
+    },
+    "RYVE_QR_TOO_LONG_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ɔʅɐıɯ‬ ‮ıs‬ ‮ʇoo‬ ‮ʅouƃ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮Òᴚ‬ ‮ɔopǝ‬. ‮∩sǝ‬ ‮Odǝu‬ ‮ıu‬ ‮ᴚʎʌǝ‬ ‮ıusʇǝɐp‬."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_TITLE_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬"
+    },
+    "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
+        "string": "‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬: {{connected}} ‮oɟ‬ {{cap}} ‮dǝɹsouɐʅ‬ ‮ɔouuǝɔʇıous‬ ‮ɐɔɹoss‬ ‮ʎonɹ‬ ‮sʇɐʇıous‬. ‮Odǝus‬ ‮Ԁǝɹsouɐʅ‬ ‮Ԁɐıɹıuƃ‬."
+    },
+    "HOME_TAP_TO_TURN_ON_I18N": {
+        "string": "‮⊥ɐd‬ ‮ʇo‬ ‮ʇnɹu‬ ‮ou‬"
+    },
+    "HOME_TURN_ON_ACCESSIBILITY_HINT_I18N": {
+        "string": "‮⊥nɹus‬ ‮ou‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ou‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬"
+    },
+    "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮pǝʌıɔǝ‬ ‮sʇɐʇıou‬, ‮oɟɟ‬. ‮⊥ɐd‬ ‮ʇo‬ ‮ʇnɹu‬ ‮ou‬."
+    },
+    "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ɔʅɐıɯ‬ ‮ıs‬ ‮ʇoo‬ ‮ʅouƃ‬ ‮ɟoɹ‬ ‮ɐ‬ ‮Òᴚ‬ ‮ɔopǝ‬. ‮Iusʇɐʅʅ‬ ‮ᴚʎʌǝ‬ ‮ou‬ ‮ʇɥıs‬ ‮dɥouǝ‬ ‮ʇo‬ ‮ɔʅɐıɯ‬ ‮ıʇ‬."
+    },
+    "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: ‮oɟɟ‬"
+    },
+    "HOME_HOLD_TO_TURN_OFF_I18N": {
+        "string": "‮Hoʅp‬ ‮ʇo‬ ‮ʇnɹu‬ ‮oɟɟ‬"
+    },
+    "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
+        "string": "‮ponqʅǝ‬-‮ʇɐd‬ ‮ʇo‬ ‮ʇnɹu‬ ‮oɟɟ‬"
+    },
+    "DASHBOARD_CONDUIT_LOCAL_I18N": {
+        "string": "‮˥oɔɐʅ‬"
+    },
+    "DASHBOARD_CONDUIT_CLOUD_I18N": {
+        "string": "‮Ↄʅonp‬"
     }
 }

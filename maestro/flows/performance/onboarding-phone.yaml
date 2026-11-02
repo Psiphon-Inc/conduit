@@ -1,4 +1,5 @@
-# Performance setup: destructive fresh-state phone/info onboarding screen.
+# Performance setup: destructive fresh-state second first-launch page (What
+# is Conduit?, the 2.5 phone/connection-light animation).
 appId: ${APP_ID}
 ---
 - clearState
@@ -7,11 +8,11 @@ appId: ${APP_ID}
           all: allow
 - extendedWaitUntil:
       visible:
-          id: "onboarding-next"
+          id: "onboarding-welcome-next"
       timeout: 180000
 - tapOn:
-      id: "onboarding-next"
+      id: "onboarding-welcome-next"
 - waitForAnimationToEnd:
       timeout: 5000
 - assertVisible:
-      id: "onboarding-next"
+      id: "onboarding-explanation-next"

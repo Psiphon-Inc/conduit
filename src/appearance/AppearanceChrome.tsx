@@ -2,11 +2,16 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import React from "react";
+import { View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { AppearanceCrossfade } from "@/src/appearance/AppearanceCrossfade";
 import { reportAppearanceFailure } from "@/src/appearance/appearanceErrors";
 
-/** Keeps navigation and system bars in sync with the selected app appearance. */
+/**
+ * Keeps navigation and system bars in sync with the selected app appearance
+ * and hosts the whole-app appearance crossfade above the app content.
+ */
 export function AppearanceChrome({ children }: { children: React.ReactNode }) {
     const { skin } = useAppAppearance();
     React.useEffect(() => {
@@ -37,7 +42,10 @@ export function AppearanceChrome({ children }: { children: React.ReactNode }) {
     return (
         <ThemeProvider value={theme}>
             <StatusBar style={skin.statusBar} />
-            {children}
+            <View style={{ flex: 1 }}>
+                {children}
+                <AppearanceCrossfade />
+            </View>
         </ThemeProvider>
     );
 }

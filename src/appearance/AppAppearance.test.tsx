@@ -5,10 +5,15 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
     AppAppearanceProvider,
+    type SystemAppearance,
     useAppAppearance,
 } from "@/src/appearance/AppAppearance";
 import { SkinRadioOption } from "@/src/appearance/SkinRadioOption";
 import { APP_SKINS } from "@/src/appearance/appSkins";
+import {
+    AppAppearancePreferenceSchema,
+    resolveAppAppearanceSkin,
+} from "@/src/appearance/appearancePreference";
 import {
     type SkinPreferenceStorage,
     loadAppSkinPreference,
@@ -41,23 +46,27 @@ function RendererPaintProbe() {
 // Exercise preference ordering independently of the dropdown's measured layout.
 // The real browser verifier covers the compact row and modal interactions.
 function PreferenceControls() {
-    const { selectSkin, persistence } = useAppAppearance();
+    const { selectPreference, preference, persistence } = useAppAppearance();
     return (
         <>
-            {Object.values(APP_SKINS).map((skin) => (
+            {AppAppearancePreferenceSchema.options.map((id) => (
                 <SkinRadioOption
-                    key={skin.id}
-                    id={skin.id}
-                    label={skin.id}
-                    onSelect={selectSkin}
+                    key={id}
+                    id={id}
+                    label={id}
+                    onSelect={selectPreference}
                 />
             ))}
             <Text testID="skin-persistence">{persistence}</Text>
+            <Text testID="skin-preference">{preference}</Text>
         </>
     );
 }
 
-async function mountAppearance(storage: SkinPreferenceStorage) {
+async function mountAppearance(
+    storage: SkinPreferenceStorage,
+    systemAppearance?: SystemAppearance,
+) {
     const client = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: Infinity } },
     });
@@ -65,7 +74,10 @@ async function mountAppearance(storage: SkinPreferenceStorage) {
     await act(async () => {
         renderer = create(
             <QueryClientProvider client={client}>
-                <AppAppearanceProvider storage={storage}>
+                <AppAppearanceProvider
+                    storage={storage}
+                    systemAppearance={systemAppearance}
+                >
                     <PreferenceControls />
                     <RendererPaintProbe />
                 </AppAppearanceProvider>
@@ -135,6 +147,61 @@ test("Skin option selection updates renderer paint and survives a new query clie
     restarted.client.clear();
 });
 
+test.each(["light", "dark", null, "unknown"])(
+    "system preference resolves %p without changing paint IDs",
+    (scheme) => {
+        expect(resolveAppAppearanceSkin("match-system", scheme)).toBe(
+            scheme === "dark" ? "classic-dark" : "current",
+        );
+        for (const skin of Object.values(APP_SKINS)) {
+            expect(resolveAppAppearanceSkin(skin.id, scheme)).toBe(skin.id);
+        }
+    },
+);
+
+test("Match system follows live appearance events and retains stored intent", async () => {
+    const storage = new MemorySkinStorage();
+    await storage.setItem(ASYNCSTORAGE_APP_SKIN_KEY, "match-system");
+    let scheme: string | null = "light";
+    const listeners = new Set<() => void>();
+    const systemAppearance: SystemAppearance = {
+        getColorScheme: () => scheme,
+        addChangeListener: (listener) => {
+            listeners.add(listener);
+            return {
+                remove: () => {
+                    listeners.delete(listener);
+                },
+            };
+        },
+    };
+    const { renderer, client } = await mountAppearance(
+        storage,
+        systemAppearance,
+    );
+    await settleQueryUpdates();
+    for (const colorScheme of ["dark", "light", null]) {
+        await act(async () => {
+            scheme = colorScheme;
+            listeners.forEach((listener) => listener());
+        });
+        expect(
+            renderer.root.findByProps({ testID: "renderer-paint" }).props
+                .children,
+        ).toBe(colorScheme === "dark" ? "classic-dark" : "current");
+        expect(
+            renderer.root.findByProps({ testID: "skin-preference" }).props
+                .children,
+        ).toBe("match-system");
+        expect(storage.values.get(ASYNCSTORAGE_APP_SKIN_KEY)).toBe(
+            "match-system",
+        );
+    }
+    await act(async () => renderer.unmount());
+    expect(listeners.size).toBe(0);
+    client.clear();
+});
+
 test("a late hydration read cannot overwrite a selection; rapid writes preserve tap order", async () => {
     let finishRead: (value: string) => void = () => {};
     let finishWrite: () => void = () => {};
@@ -182,43 +249,51 @@ test("a late hydration read cannot overwrite a selection; rapid writes preserve 
     client.clear();
 });
 
-test("storage failure keeps selected paint usable and exposes a retryable warning", async () => {
-    const cause = new Error("Storage unavailable");
-    const storage: SkinPreferenceStorage = {
-        getItem: async () => {
-            throw cause;
-        },
-        setItem: async () => {
-            throw cause;
-        },
-    };
-    const readResult = await loadAppSkinPreference(storage);
-    expect(readResult.skinId).toBe("current");
-    expect(readResult.status).toBe("unavailable");
-    if (readResult.status === "unavailable")
-        expect(readResult.error.cause).toBe(cause);
-    const writeResult = await saveAppSkinPreference("classic-dark", storage);
-    expect(writeResult.status).toBe("unavailable");
-    if (writeResult.status === "unavailable")
-        expect(writeResult.error.cause).toBe(cause);
-    const { renderer, client } = await mountAppearance(storage);
-    await settleQueryUpdates();
-    await act(async () =>
-        renderer.root
-            .findByProps({ testID: "skin-classic-dark" })
-            .props.onPress(),
-    );
-    await settleQueryUpdates();
-    expect(
-        renderer.root.findByProps({ testID: "renderer-paint" }).props.children,
-    ).toBe("classic-dark");
-    expect(
-        renderer.root.findByProps({ testID: "skin-persistence" }).props
-            .children,
-    ).toBe("unavailable");
-    await act(async () => renderer.unmount());
-    client.clear();
-});
+test.each(["classic-dark", "match-system"] as const)(
+    "storage failure keeps %s selected and exposes a retryable warning",
+    async (preference) => {
+        const cause = new Error("Storage unavailable");
+        const storage: SkinPreferenceStorage = {
+            getItem: async () => {
+                throw cause;
+            },
+            setItem: async () => {
+                throw cause;
+            },
+        };
+        const readResult = await loadAppSkinPreference(storage);
+        expect(readResult.skinId).toBe("current");
+        expect(readResult.status).toBe("unavailable");
+        if (readResult.status === "unavailable")
+            expect(readResult.error.cause).toBe(cause);
+        const writeResult = await saveAppSkinPreference(preference, storage);
+        expect(writeResult.status).toBe("unavailable");
+        if (writeResult.status === "unavailable")
+            expect(writeResult.error.cause).toBe(cause);
+        const { renderer, client } = await mountAppearance(storage);
+        await settleQueryUpdates();
+        await act(async () =>
+            renderer.root
+                .findByProps({ testID: `skin-${preference}` })
+                .props.onPress(),
+        );
+        await settleQueryUpdates();
+        expect(
+            renderer.root.findByProps({ testID: "renderer-paint" }).props
+                .children,
+        ).toBe(preference === "classic-dark" ? "classic-dark" : "current");
+        expect(
+            renderer.root.findByProps({ testID: "skin-preference" }).props
+                .children,
+        ).toBe(preference);
+        expect(
+            renderer.root.findByProps({ testID: "skin-persistence" }).props
+                .children,
+        ).toBe("unavailable");
+        await act(async () => renderer.unmount());
+        client.clear();
+    },
+);
 
 test.each([
     null,

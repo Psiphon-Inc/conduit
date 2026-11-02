@@ -1,0 +1,198 @@
+# Flow: local/quiet-hours-boundary
+# Android, SLOW (~4 min), outside the safe suites (device-lab variants and
+# scripts/e2e-local.sh list their flows explicitly; this one is never listed).
+# A short schedule across a Quiet hours boundary on the phone, without an
+# overnight wait or a phone-clock change:
+#   1. starts the station (Home LIVE/OFF switch; confirms the restart prompt
+#      if the station already reports connected peers);
+#   2. turns Quiet hours on and sets From = now + 2 min, To = From + 30 min in
+#      local time through the system time picker (`pick-system-time.yaml`);
+#      these edits only stage (no prompt), then Done applies them at once and
+#      confirms the restart prompt if the station reports connected peers;
+#   3. records the schedule, waits until ~1 min past the boundary, and checks
+#      what the app can honestly observe: the station is still running
+#      (`conduit-running`, Quiet hours “keeps running”), the Home row still
+#      shows the schedule, and no apply/restart failure notice appeared;
+#   4. turns Quiet hours off again (switch, then Done, confirming a prompt).
+#
+# OBSERVABILITY GAP (documented, not faked): neither the app nor the native
+# bridge exposes whether tunnel-core's reduced window is active or the
+# effective limits (src/inproxy/README.md “Tunnel-core scope of reduced
+# limits”). This flow therefore proves the schedule is applied and survives
+# the boundary with the station running; it cannot assert that Public peers
+# were reduced. On a real-proxy build, collect logcat across the boundary:
+# `onInproxyProxyActivity … announcing=N` (InproxyForegroundService) is the
+# total Public + Personal announcing count, which falls towards
+# reduced Public + Personal as announcements cycle (reductions are soft).
+# The mock build runs the UI path only; its mock proxy ignores the schedule.
+#
+# Clock assumption: `evalScript` runs on the Maestro host, so the host and
+# the phone must share the time zone and agree within a minute (true for a
+# phone attached to the Maestro host). A pick that would wrap past
+# midnight is avoided by starting no later than 23:27.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - android
+    - slow
+    - quiet-hours-boundary
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+# --- 1. Station on ------------------------------------------------------------
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+# --- 2. Quiet hours on, From = now + 2 min, To = From + 30 min ----------------
+- runFlow: ../../subflows/swipe-to-end.yaml
+- runFlow:
+      when:
+          notVisible:
+              id: "home-station-settings"
+      commands:
+          - tapOn:
+                id: "home-station-settings-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-station-settings"
+                timeout: 10000
+          - runFlow: ../../subflows/swipe-to-end.yaml
+- tapOn:
+      id: "home-quiet-hours"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-page"
+      timeout: 30000
+# Edits only stage: no restart prompt until Done.
+- tapOn:
+      id: "quiet-hours-switch"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-from"
+      timeout: 30000
+# Boundary times on the host clock (see “Clock assumption”).
+# To is set first (From = now + 2 min could otherwise equal the default To,
+# 17:00); To = From + 30 min, or + 31 when that would equal the default From
+# (09:00), so neither pick makes the times equal (inline error, Done
+# disabled).
+- evalScript: "${var d = new Date(Date.now() + 2 * 60000); var m = Math.min(d.getHours() * 60 + d.getMinutes(), 23 * 60 + 27); output.boundaryStart = m; output.boundaryEnd = m + 30 === 9 * 60 ? m + 31 : m + 30}"
+- evalScript: '${var m = Number(output.boundaryStart); var h = Math.floor(m / 60); var n = m % 60; output.savedHour24 = String(h); output.savedHour12 = String(h % 12 === 0 ? 12 : h % 12); output.savedAmPm = h < 12 ? "AM" : "PM"; output.savedMinute = (n < 10 ? "0" : "") + n}'
+- evalScript: '${var m = Number(output.boundaryEnd); var h = Math.floor(m / 60); var n = m % 60; output.pickHour24 = String(h); output.pickHour12 = String(h % 12 === 0 ? 12 : h % 12); output.pickAmPm = h < 12 ? "AM" : "PM"; output.pickMinute = (n < 10 ? "0" : "") + n}'
+- tapOn:
+      id: "quiet-hours-to"
+- runFlow: ../../subflows/pick-system-time.yaml
+- evalScript: "${output.pickHour24 = output.savedHour24; output.pickHour12 = output.savedHour12; output.pickAmPm = output.savedAmPm; output.pickMinute = output.savedMinute}"
+- tapOn:
+      id: "quiet-hours-from"
+- runFlow: ../../subflows/pick-system-time.yaml
+- assertNotVisible:
+      id: "quiet-hours-time-error"
+- assertNotVisible:
+      id: "runtime-settings-confirm"
+# Done applies the whole schedule; a running station with connected (or not
+# yet counted) peers asks first.
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-done"
+      commands:
+          - swipe:
+                start: 7%, 60%
+                end: 7%, 35%
+                duration: 800
+- tapOn:
+      id: "quiet-hours-done"
+# The prompt opens with a short morph; give it a moment before deciding.
+- extendedWaitUntil:
+      visible:
+          id: "runtime-settings-confirm"
+      timeout: 3000
+      optional: true
+- runFlow:
+      when:
+          visible:
+              id: "runtime-settings-confirm"
+      commands:
+          - tapOn:
+                id: "runtime-settings-confirm"
+- extendedWaitUntil:
+      notVisible:
+          id: "quiet-hours-done"
+      timeout: 30000
+- repeat:
+      times: 3
+      while:
+          notVisible:
+              id: "quiet-hours-back"
+      commands:
+          - swipe:
+                start: 7%, 35%
+                end: 7%, 60%
+                duration: 800
+- takeScreenshot: quiet-hours-boundary-before
+# --- 3. Across the boundary ---------------------------------------------------
+- tapOn:
+      id: "quiet-hours-back"
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 30000
+# Maestro has no sleep: wait for an element that stays visible to disappear,
+# optionally, for 3.5 min (start is ≤ 2 min ahead plus picker time).
+- extendedWaitUntil:
+      notVisible:
+          id: "app-ready"
+      timeout: 210000
+      optional: true
+- assertVisible:
+      id: "conduit-running"
+- runFlow: ../../subflows/swipe-to-end.yaml
+- assertVisible:
+      id: "home-quiet-hours"
+- assertNotVisible:
+      id: "home-quiet-hours"
+      text: ".*, Off"
+- assertNotVisible:
+      id: "home-this-device-notice-apply-failed"
+- takeScreenshot: quiet-hours-boundary-after
+# --- 4. Clean up: Quiet hours off ---------------------------------------------
+- tapOn:
+      id: "home-quiet-hours"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-page"
+      timeout: 30000
+- tapOn:
+      id: "quiet-hours-switch"
+- extendedWaitUntil:
+      visible:
+          id: "quiet-hours-off-helper"
+      timeout: 30000
+- tapOn:
+      id: "quiet-hours-done"
+# The prompt opens with a short morph; give it a moment before deciding.
+- extendedWaitUntil:
+      visible:
+          id: "runtime-settings-confirm"
+      timeout: 3000
+      optional: true
+- runFlow:
+      when:
+          visible:
+              id: "runtime-settings-confirm"
+      commands:
+          - tapOn:
+                id: "runtime-settings-confirm"
+- extendedWaitUntil:
+      notVisible:
+          id: "quiet-hours-done"
+      timeout: 30000

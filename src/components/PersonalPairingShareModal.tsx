@@ -16,491 +16,331 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as Clipboard from "expo-clipboard";
-import { Image } from "expo-image";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    Share,
-    Text,
-    View,
-} from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
-import {
-    useAppAppearance,
-    useAppearanceStyles,
-} from "@/src/appearance/AppAppearance";
-import { normalizeLanguageCode } from "@/src/common/localeUtils";
-import { isValidNickname, normalizeNickname } from "@/src/common/precis";
-import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
-import { ASYNCSTORAGE_PAIRING_LANGUAGE_KEY } from "@/src/constants";
-import { useConduitName } from "@/src/hooks";
-import { buildPairingShareOutput } from "@/src/pairing/token";
-import { playSound } from "@/src/sound";
-import { palette } from "@/src/styles";
+import {
+    type ModalSourceRect,
+    MorphModalPanel,
+} from "@/src/components/home/MorphModalPanel";
+import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
+import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
+import { SharingFromRow } from "@/src/components/pairing/SharingFromRow";
+import { usePairingShare } from "@/src/components/pairing/usePairingShare";
+import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
+import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 
-interface LanguageOption {
-    code: string;
-    label: string;
-}
-
-const LANGUAGE_OPTIONS: LanguageOption[] = [
-    { code: "fa", label: "فارسی" },
-    { code: "ar", label: "العربية" },
-    { code: "en", label: "English" },
-    { code: "tr", label: "Türkçe" },
-    { code: "de", label: "Deutsch" },
-    { code: "es", label: "Español" },
-    { code: "fr", label: "Français" },
-    { code: "hi", label: "हिन्दी" },
-    { code: "id", label: "Bahasa Indonesia" },
-    { code: "pt-BR", label: "Português (Brasil)" },
-    { code: "pt-PT", label: "Português (Portugal)" },
-    { code: "sw", label: "Kiswahili" },
-    { code: "ur", label: "اردو" },
-    { code: "vi", label: "Tiếng Việt" },
-];
-
-const PRIMARY_CTA_PURPLE = "#A475E3";
-
+/**
+ * Centred Personal Pairing modal (Figma `1164:2`) opened from Home's PP button
+ * and Settings. `personalCompartmentId` must be the acknowledged identity
+ * (Android native readback / active hosted conduit); `null` while applying or
+ * unavailable disables Copy and Share. Copy/Share/language come from the
+ * shared `usePairingShare` owner, also used by the Personal Pairing page.
+ * Link reset is only offered on that page, never here. The language
+ * picker expands inline so no second app modal is stacked. The link's QR sits
+ * behind the shared “Reveal QR” gate (`PairingQR`), disabled with Copy/Share.
+ * It follows the name/language rows so those keep their place; the actions
+ * stay pinned and the content scrolls above 80% height.
+ */
 export function PersonalPairingShareModal({
     personalCompartmentId,
     wrapperBaseUrl,
+    source = null,
 }: {
     personalCompartmentId: string | null;
     wrapperBaseUrl?: string | null;
+    source?: ModalSourceRect | null;
 }) {
-    const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
-    const { t, i18n } = useTranslation();
-    const { data: storedConduitName } = useConduitName();
-    const { closeModal, pushModal } = useModal();
+    const { t } = useTranslation();
+    const { closeModal } = useModal();
+    const pairing = usePairingShare({ personalCompartmentId, wrapperBaseUrl });
+    const [languagesOpen, setLanguagesOpen] = React.useState(false);
+    const win = useWindowDimensions();
+    // Panel: 16px screen margin each side, 24px padding each side.
+    const qrSize = pairingQRSize(win.width - 80, 200);
 
-    const [selectedLanguage, setSelectedLanguageState] = React.useState("en");
-    const [notice, setNotice] = React.useState<string | null>(null);
-
-    const normalizedName = normalizeNickname(storedConduitName ?? "");
-    const hasValidName =
-        normalizedName.length > 0 && isValidNickname(normalizedName);
-    const canSharePairingLink = hasValidName && personalCompartmentId != null;
-
-    React.useEffect(() => {
-        void AsyncStorage.getItem(ASYNCSTORAGE_PAIRING_LANGUAGE_KEY).then(
-            (stored) => {
-                const validCodes = LANGUAGE_OPTIONS.map((o) => o.code);
-                if (stored && validCodes.includes(stored)) {
-                    setSelectedLanguageState(stored);
-                } else {
-                    const initialLanguage = normalizeLanguageCode(
-                        i18n.language,
-                        validCodes,
-                    );
-                    setSelectedLanguageState(initialLanguage);
-                }
-            },
-        );
-    }, [i18n.language]);
-
-    const shareMessageCopy = i18n.getFixedT(selectedLanguage)(
-        "PERSONAL_PAIRING_SHARE_MESSAGE_I18N.string",
-    );
-    const selectedLanguageLabel =
-        LANGUAGE_OPTIONS.find((option) => option.code === selectedLanguage)
-            ?.label ??
-        LANGUAGE_OPTIONS[0]?.label ??
-        "English";
-
-    async function sharePairingLink(): Promise<void> {
-        if (!personalCompartmentId) {
-            setNotice(t("PERSONAL_PAIRING_NOT_READY_I18N.string"));
-            return;
-        }
-
-        const pairingName = normalizeNickname(storedConduitName ?? "");
-        if (!pairingName || !isValidNickname(pairingName)) {
-            setNotice(t("PERSONAL_PAIRING_INVALID_NAME_I18N.string"));
-            return;
-        }
-
-        const shareOutput = buildPairingShareOutput(
-            personalCompartmentId,
-            pairingName,
-            wrapperBaseUrl,
-        );
-        const shareLink = shareOutput.wrapperUrl ?? shareOutput.deepLink;
-        const shareMessage = `${shareMessageCopy}\n\n${shareLink}`;
-
-        try {
-            await Share.share({ message: shareMessage });
-            setNotice(null);
-        } catch {
-            await Clipboard.setStringAsync(shareOutput.rawToken);
-            playSound("copyToClipboard");
-            setNotice(t("SHARE_UNAVAILABLE_TOKEN_COPIED_I18N.string"));
-        }
-    }
-
-    const handleClose = React.useCallback(() => {
-        closeModal();
-    }, [closeModal]);
-
-    const openLanguagePicker = React.useCallback(() => {
-        pushModal(
-            <LanguagePickerModal
-                languages={LANGUAGE_OPTIONS}
-                selected={selectedLanguage}
-                onSelect={(language) => {
-                    setSelectedLanguageState(language);
-                    void AsyncStorage.setItem(
-                        ASYNCSTORAGE_PAIRING_LANGUAGE_KEY,
-                        language,
-                    );
-                }}
-            />,
-        );
-    }, [pushModal, selectedLanguage]);
+    const textStyle = {
+        fontFamily: "JuraMedium",
+        fontSize: 14,
+        lineHeight: 18,
+        letterSpacing: 0.28,
+        color: skin.home.text,
+    } as const;
 
     return (
-        <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
+        <MorphModalPanel
+            source={source}
+            onDismissed={closeModal}
+            accessibilityLabel={t("PERSONAL_PAIRING_TITLE_I18N.string")}
+            testID="pairing-modal"
+            actions={() => (
+                <>
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                        <OutlineControl
+                            testID="pairing-modal-copy"
+                            accessibilityLabel={t("PAIRING_COPY_I18N.string")}
+                            disabled={!pairing.canShare}
+                            onPress={() => void pairing.copy()}
+                        >
+                            <Icon
+                                name="copy"
+                                color={skin.home.text}
+                                size={16}
+                            />
+                            <Text
+                                style={[textStyle, { fontFamily: "JuraBold" }]}
+                            >
+                                {t("PAIRING_COPY_I18N.string")}
+                            </Text>
+                        </OutlineControl>
+                        <PrimaryShareButton
+                            disabled={!pairing.canShare}
+                            label={t("SHARE_LINK_I18N.string")}
+                            onPress={() => void pairing.share()}
+                        />
+                    </View>
+                    {pairing.notice ? (
+                        <Text
+                            accessibilityRole="alert"
+                            style={[textStyle, { textAlign: "center" }]}
+                        >
+                            {pairing.notice}
+                        </Text>
+                    ) : null}
+                </>
+            )}
         >
-            <Pressable
-                onPress={handleClose}
-                style={{
-                    flex: 1,
-                    justifyContent: "flex-end",
-                    backgroundColor: palette.modalBgOverlay,
-                }}
-            >
-                <Pressable
-                    onPress={(event) => {
-                        event.stopPropagation();
-                    }}
-                    style={[
-                        ss.modalBottom90,
-                        {
-                            overflow: "hidden",
-                            maxHeight: "64%",
-                            backgroundColor: skin.background,
-                        },
-                    ]}
-                >
+            {(close) => (
+                <>
                     <View
                         style={{
-                            paddingTop: 12,
-                            paddingHorizontal: 16,
-                            paddingBottom: 4,
-                            alignItems: "flex-end",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 10,
                         }}
                     >
+                        <Text
+                            accessibilityRole="header"
+                            style={{
+                                flex: 1,
+                                fontFamily: "JuraBold",
+                                fontSize: 18,
+                                lineHeight: 23,
+                                letterSpacing: 0.54,
+                                color: skin.home.text,
+                            }}
+                        >
+                            {t("PERSONAL_PAIRING_TITLE_I18N.string")}
+                        </Text>
                         <Pressable
+                            testID="pairing-modal-close"
                             accessibilityRole="button"
                             accessibilityLabel={t(
                                 "CLOSE_PERSONAL_PAIRING_ACCESSIBILITY_I18N.string",
                             )}
-                            onPress={handleClose}
-                            hitSlop={10}
-                            style={{}}
-                        >
-                            <Icon
-                                name="close"
-                                color={palette.lightGrey}
-                                size={22}
-                            />
-                        </Pressable>
-                    </View>
-
-                    <ScrollView
-                        contentContainerStyle={[
-                            ss.doublePadded,
-                            {
-                                flexGrow: 1,
-                                paddingTop: 12,
-                                paddingBottom: 24,
-                            },
-                        ]}
-                        showsVerticalScrollIndicator={false}
-                    >
-                        <View style={[ss.column, { gap: 18 }]}>
-                            <Text
-                                style={[
-                                    ss.bodyFont,
-                                    ss.blackText,
-                                    ss.centeredText,
-                                    { fontSize: 22 },
-                                ]}
-                            >
-                                {t(
-                                    "PERSONAL_PAIRING_SHARE_MODAL_TITLE_I18N.string",
-                                )}
-                            </Text>
-
-                            <Text
-                                style={[
-                                    ss.blackText,
-                                    {
-                                        fontSize: 18,
-                                        fontFamily: "JuraRegular",
-                                    },
-                                ]}
-                            >
-                                {t("PERSONAL_PAIRING_DESCRIPTION_I18N.string")}
-                            </Text>
-
-                            <EditableConduitAlias
-                                fallbackName={t(
-                                    "DEFAULT_CONDUIT_NAME_I18N.string",
-                                )}
-                                fontSize={18}
-                            />
-
-                            {!hasValidName ? (
-                                <Text
-                                    style={[
-                                        ss.bodyFont,
-                                        {
-                                            color: palette.red,
-                                            marginTop: -10,
-                                        },
-                                    ]}
-                                >
-                                    {t("STATION_NAME_REQUIRED_I18N.string")}
-                                </Text>
-                            ) : null}
-
-                            {!personalCompartmentId ? (
-                                <Text
-                                    style={[
-                                        ss.bodyFont,
-                                        {
-                                            color: palette.red,
-                                            marginTop: -10,
-                                        },
-                                    ]}
-                                >
-                                    {t(
-                                        "PERSONAL_PAIRING_NOT_READY_I18N.string",
-                                    )}
-                                </Text>
-                            ) : null}
-
-                            <View style={[ss.column, { gap: 8 }]}>
-                                <View
-                                    style={{
-                                        flexDirection: "row",
-                                        alignItems: "flex-start",
-                                        justifyContent: "space-between",
-                                        gap: 12,
-                                    }}
-                                >
-                                    <Text
-                                        style={[
-                                            ss.bodyFont,
-                                            {
-                                                color: "rgba(35, 31, 32, 0.56)",
-                                                fontSize: 17,
-                                                paddingTop: 10,
-                                            },
-                                        ]}
-                                    >
-                                        {t("SHARE_IN_I18N.string")}
-                                    </Text>
-                                    <Pressable
-                                        onPress={openLanguagePicker}
-                                        style={{
-                                            width: 224,
-                                            flexDirection: "row",
-                                            alignItems: "center",
-                                            justifyContent: "space-between",
-                                            borderWidth: 1,
-                                            borderColor: skin.accent,
-                                            borderRadius: 8,
-                                            backgroundColor: skin.background,
-                                            paddingHorizontal: 14,
-                                            height: 48,
-                                        }}
-                                    >
-                                        <Text
-                                            style={[
-                                                ss.bodyFont,
-                                                ss.blackText,
-                                                { fontSize: 20 },
-                                            ]}
-                                        >
-                                            {selectedLanguageLabel}
-                                        </Text>
-                                        <Icon
-                                            name="chevron-down"
-                                            color={palette.lightGrey}
-                                            size={18}
-                                        />
-                                    </Pressable>
-                                </View>
-                            </View>
-                        </View>
-
-                        <View
+                            onPress={close}
                             style={{
-                                marginTop: "auto",
-                                gap: 10,
-                                marginBottom: 12,
+                                width: 44,
+                                height: 44,
+                                margin: -10,
+                                alignItems: "center",
+                                justifyContent: "center",
                             }}
                         >
-                            <Pressable
-                                disabled={!canSharePairingLink}
-                                onPress={() => {
-                                    void sharePairingLink();
-                                }}
-                                style={[
-                                    ss.row,
-                                    ss.alignCenter,
-                                    ss.justifyCenter,
-                                    {
-                                        alignSelf: "stretch",
-                                        borderRadius: 12,
-                                        backgroundColor: PRIMARY_CTA_PURPLE,
-                                        height: 52,
-                                        marginTop: 4,
-                                        overflow: "hidden",
-                                        opacity: canSharePairingLink ? 1 : 0.4,
-                                    },
-                                ]}
+                            <CloseGlyph testID="pairing-modal-close-glyph" />
+                        </Pressable>
+                    </View>
+                    <Text
+                        style={[
+                            textStyle,
+                            { fontFamily: "JuraRegular", lineHeight: 18 },
+                        ]}
+                    >
+                        {t("PERSONAL_PAIRING_DESCRIPTION_I18N.string")}
+                    </Text>
+                    <View style={{ gap: 12 }}>
+                        <SharingFromRow
+                            variant="modal"
+                            testIDPrefix="pairing-modal"
+                            name={pairing.name}
+                            hasValidName={pairing.hasValidName}
+                        />
+                        <View
+                            style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 12,
+                            }}
+                        >
+                            <Text style={textStyle}>
+                                {t("SHARE_IN_I18N.string")}
+                            </Text>
+                            <OutlineControl
+                                testID="pairing-modal-language"
+                                accessibilityLabel={`${t("SHARE_IN_I18N.string")}: ${pairing.selectedLanguageLabel}`}
+                                expanded={languagesOpen}
+                                onPress={() => setLanguagesOpen((v) => !v)}
+                                compact
                             >
-                                <Image
-                                    source={require("@/assets/images/icons/share.svg")}
-                                    tintColor={palette.white}
-                                    style={{ width: 22, height: 22 }}
-                                    contentFit="contain"
+                                <Text
+                                    style={[
+                                        textStyle,
+                                        { fontFamily: "JuraBold" },
+                                    ]}
+                                >
+                                    {pairing.selectedLanguageLabel}
+                                </Text>
+                                <Icon
+                                    name="chevron-down"
+                                    color={skin.home.text}
+                                    size={12}
                                 />
-                                <Text
-                                    style={[
-                                        ss.whiteText,
-                                        ss.bodyFont,
-                                        { fontSize: 24 },
-                                    ]}
-                                >
-                                    {t("SHARE_LINK_I18N.string")}
-                                </Text>
-                            </Pressable>
-
-                            {notice ? (
-                                <Text
-                                    style={[
-                                        ss.tinyFont,
-                                        ss.blackText,
-                                        ss.centeredText,
-                                    ]}
-                                >
-                                    {notice}
-                                </Text>
-                            ) : null}
+                            </OutlineControl>
                         </View>
-                    </ScrollView>
-                </Pressable>
-            </Pressable>
-        </KeyboardAvoidingView>
+                        {languagesOpen ? (
+                            <PairingLanguageList
+                                selected={pairing.selectedLanguage}
+                                onSelect={(code) => {
+                                    pairing.selectLanguage(code);
+                                    setLanguagesOpen(false);
+                                }}
+                            />
+                        ) : null}
+                    </View>
+                    <PairingQR
+                        link={pairing.link}
+                        size={qrSize}
+                        testID="pairing-modal"
+                        onRevealed={pairing.markQRRevealed}
+                    />
+                    {personalCompartmentId == null ? (
+                        <Text
+                            testID="pairing-modal-unavailable"
+                            accessibilityRole="alert"
+                            style={textStyle}
+                        >
+                            {t("PERSONAL_PAIRING_NOT_READY_I18N.string")}
+                        </Text>
+                    ) : null}
+                </>
+            )}
+        </MorphModalPanel>
     );
 }
 
-function LanguagePickerModal({
-    languages,
-    selected,
-    onSelect,
+function OutlineControl({
+    testID,
+    accessibilityLabel,
+    onPress,
+    disabled = false,
+    expanded,
+    compact = false,
+    children,
 }: {
-    languages: LanguageOption[];
-    selected: string;
-    onSelect: (language: string) => void;
+    readonly testID: string;
+    readonly accessibilityLabel: string;
+    readonly onPress: () => void;
+    readonly disabled?: boolean;
+    readonly expanded?: boolean;
+    readonly compact?: boolean;
+    readonly children: React.ReactNode;
 }) {
-    const ss = useAppearanceStyles();
     const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-    const { popModal } = useModal();
-
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
     return (
         <Pressable
-            onPress={() => popModal()}
-            style={{
-                flex: 1,
-                justifyContent: "flex-end",
-                backgroundColor: palette.modalBgOverlay,
-            }}
+            {...interaction}
+            testID={testID}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityState={{ disabled, expanded }}
+            aria-expanded={expanded}
+            disabled={disabled}
+            onPress={onPress}
+            style={[
+                {
+                    // Copy (and Share below) keep a 48 dp target.
+                    minHeight: compact ? 44 : 48,
+                    paddingHorizontal: compact ? 12 : 16,
+                    borderRadius: compact ? 8 : 12,
+                    borderWidth: 1,
+                    borderStyle: disabled ? "dashed" : "solid",
+                    borderColor: skin.home.outlineBorder,
+                    backgroundColor: hovered
+                        ? skin.home.tileSurface
+                        : skin.home.outlineSurface,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                },
+                focusStyle,
+            ]}
         >
-            <Pressable
-                onPress={(e) => e.stopPropagation()}
+            {children}
+        </Pressable>
+    );
+}
+
+function PrimaryShareButton({
+    label,
+    onPress,
+    disabled,
+}: {
+    readonly label: string;
+    readonly onPress: () => void;
+    readonly disabled: boolean;
+}) {
+    const { skin } = useAppAppearance();
+    const { hovered, focusStyle, ...interaction } = useControlInteraction(
+        skin.accent,
+    );
+    return (
+        <Pressable
+            {...interaction}
+            testID="pairing-modal-share"
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            onPress={onPress}
+            style={[
+                {
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 12,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    paddingHorizontal: 16,
+                    backgroundColor: disabled
+                        ? skin.disabledPrimarySurface
+                        : skin.home.actionPrimary,
+                    borderWidth: disabled ? 1 : hovered ? 2 : 0,
+                    borderStyle: disabled ? "dashed" : "solid",
+                    borderColor: skin.home.outlineBorder,
+                },
+                focusStyle,
+            ]}
+        >
+            <Text
                 style={{
-                    backgroundColor: skin.background,
-                    borderTopLeftRadius: 20,
-                    borderTopRightRadius: 20,
-                    paddingTop: 12,
-                    paddingBottom: 40,
-                    maxHeight: "70%",
+                    fontFamily: "JuraBold",
+                    fontSize: 16,
+                    color: disabled
+                        ? skin.home.text
+                        : skin.home.onActionPrimary,
                 }}
             >
-                <View
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        paddingHorizontal: 20,
-                        paddingBottom: 12,
-                    }}
-                >
-                    <Text style={[ss.bodyFont, ss.blackText, { fontSize: 18 }]}>
-                        {t("SHARE_IN_I18N.string")}
-                    </Text>
-                    <Pressable onPress={() => popModal()} hitSlop={10}>
-                        <Icon
-                            name="close"
-                            color={palette.lightGrey}
-                            size={22}
-                        />
-                    </Pressable>
-                </View>
-                <ScrollView>
-                    {languages.map((option) => {
-                        const isSelected = option.code === selected;
-                        return (
-                            <Pressable
-                                key={option.code}
-                                onPress={() => {
-                                    onSelect(option.code);
-                                    popModal();
-                                }}
-                                style={{
-                                    paddingHorizontal: 24,
-                                    paddingVertical: 14,
-                                    backgroundColor: isSelected
-                                        ? palette.purpleTint5
-                                        : palette.white,
-                                }}
-                            >
-                                <Text
-                                    style={[
-                                        ss.bodyFont,
-                                        ss.blackText,
-                                        {
-                                            fontSize: 20,
-                                            color: isSelected
-                                                ? skin.accent
-                                                : skin.text,
-                                        },
-                                    ]}
-                                >
-                                    {option.label}
-                                </Text>
-                            </Pressable>
-                        );
-                    })}
-                </ScrollView>
-            </Pressable>
+                {label}
+            </Text>
         </Pressable>
     );
 }

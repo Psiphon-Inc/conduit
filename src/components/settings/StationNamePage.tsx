@@ -1,0 +1,190 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
+import React from "react";
+import { useTranslation } from "react-i18next";
+import { Platform, TextInput, View } from "react-native";
+
+import {
+    limitStationNameDraft,
+    persistConduitAlias,
+    resolveStationNameEdit,
+} from "@/src/common/conduitAlias";
+import { MAX_NICKNAME_LENGTH } from "@/src/common/precis";
+import { SettingsCaption } from "@/src/components/settings/SettingsRows";
+import { StationNameField } from "@/src/components/settings/StationNameField";
+import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
+import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
+import { useConduitName } from "@/src/hooks";
+import {
+    useHostedExperienceActions,
+    useHostedExperienceState,
+} from "@/src/hosted/experience/hooks";
+import { playSound } from "@/src/sound";
+
+/**
+ * Commits the Station name draft exactly when the page is left, never per
+ * keystroke: unmount covers the back row, swipe, Android Back, browser Back
+ * and leaving through a navigation tab (tab roots replace this page); web
+ * Escape goes back; `pagehide` covers closing or reloading the browser page.
+ * Backgrounding (AppState / visibility) is deliberately not a leave. The
+ * same normalized name is never written twice.
+ */
+export function useStationNameLeaveCommit(commit: () => void): void {
+    const commitRef = React.useRef(commit);
+    commitRef.current = commit;
+    React.useEffect(() => () => commitRef.current(), []);
+    React.useEffect(() => {
+        if (Platform.OS !== "web" || typeof window === "undefined") return;
+        // Capture phase: the focused text field must not swallow Escape.
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape") return;
+            commitRef.current();
+            if (router.canGoBack()) router.back();
+            else router.replace(SETTINGS_HREF);
+        };
+        const onPageHide = () => commitRef.current();
+        window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("pagehide", onPageHide);
+        return () => {
+            window.removeEventListener("keydown", onKeyDown, true);
+            window.removeEventListener("pagehide", onPageHide);
+        };
+    }, []);
+}
+
+/**
+ * Settings › Station name (S11; look-reference `1463:6854`): “‹
+ * Settings”, title, one glass field (no visible label; the input is labelled “Station name” for assistive tech) focused
+ * on open with a clear × and the hint “Input your Conduit name”, helper
+ * “Saved when you leave this page.”. Max 32; empty falls back to
+ * “Conduit Station”. Persists through the shared alias writer (hosted
+ * account when signed in, else SecureStore), so every name consumer and the
+ * hosted alias cache stay on one owner.
+ */
+export function StationNamePage() {
+    const { t } = useTranslation();
+    const queryClient = useQueryClient();
+    const { data: storedName, isPending } = useConduitName();
+    const ready = !isPending;
+    const { authPhase } = useHostedExperienceState();
+    const { updateAccountAlias } = useHostedExperienceActions();
+    const authenticated = authPhase === "authenticated";
+    const stored = storedName ?? "";
+    const fallback = t("CONDUIT_STATION_I18N.string");
+    // null until the user edits: an unedited page never writes.
+    const [draft, setDraft] = React.useState<string | null>(null);
+    const value = draft ?? stored;
+    const input = React.useRef<TextInput>(null);
+
+    const latest = React.useRef({
+        draft,
+        stored,
+        authenticated,
+        updateAccountAlias,
+    });
+    latest.current = { draft, stored, authenticated, updateAccountAlias };
+    const lastWritten = React.useRef<string | null>(null);
+    const commit = React.useCallback(() => {
+        const current = latest.current;
+        if (current.draft === null) return;
+        const edit = resolveStationNameEdit({
+            draft: current.draft,
+            stored: current.stored,
+            authenticated: current.authenticated,
+        });
+        if (edit.kind !== "save" || edit.name === lastWritten.current) return;
+        lastWritten.current = edit.name;
+        void persistConduitAlias(edit.name, {
+            queryClient,
+            updateAccountAlias: current.authenticated
+                ? current.updateAccountAlias
+                : null,
+        })
+            // Same confirmation as the pairing “Sharing from” row's editor.
+            .then(() => playSound("successConfirm", { haptic: false }))
+            .catch((error: unknown) => {
+                // The name row rolls back to the stored name; nothing to show here.
+                lastWritten.current = null;
+                console.error("Failed to persist station name:", error);
+            });
+    }, [queryClient]);
+    useStationNameLeaveCommit(commit);
+
+    React.useEffect(() => {
+        // autoFocus alone can miss while the push transition settles.
+        const timer = setTimeout(() => input.current?.focus(), 150);
+        return () => clearTimeout(timer);
+    }, []);
+
+    const edit = resolveStationNameEdit({
+        draft: value,
+        stored,
+        authenticated,
+    });
+    const message =
+        edit.kind === "rejected"
+            ? edit.reason === "required"
+                ? t("STATION_NAME_REQUIRED_SIGNED_IN_I18N.string")
+                : `${t("STATION_NAME_KEPT_I18N.string")} ${t(
+                      "CONDUIT_ALIAS_VALIDATION_ERROR_I18N.string",
+                      { maxLength: MAX_NICKNAME_LENGTH },
+                  )}`
+            : null;
+
+    return (
+        <>
+            <ScreenHeader
+                variant="subpage"
+                title={t("SETTINGS_STATION_NAME_I18N.string")}
+                titleTestID="station-name-title"
+                back={{
+                    label: t("SETTINGS_I18N.string"),
+                    accessibilityLabel: t(
+                        "SETTINGS_BACK_ACCESSIBILITY_I18N.string",
+                    ),
+                    fallbackHref: SETTINGS_HREF,
+                    testID: "station-name-back",
+                }}
+            />
+            <View style={{ gap: 12, paddingTop: 8 }}>
+                <StationNameField
+                    inputRef={input}
+                    testIDs={{
+                        field: "station-name-field",
+                        input: "station-name-input",
+                        clear: "station-name-clear",
+                    }}
+                    // No visible label: the page title names it.
+                    accessibilityLabel={t("SETTINGS_STATION_NAME_I18N.string")}
+                    autoFocus={ready}
+                    editable={ready}
+                    value={value}
+                    onChangeText={(text) =>
+                        setDraft(limitStationNameDraft(text))
+                    }
+                    placeholder={t("INPUT_YOUR_CONDUIT_NAME_I18N.string")}
+                    clearLabel={t("STATION_NAME_CLEAR_I18N.string")}
+                    onClear={() => setDraft("")}
+                />
+                <SettingsCaption
+                    testID="station-name-helper"
+                    text={t("STATION_NAME_HELPER_I18N.string")}
+                />
+                {message ? (
+                    <SettingsCaption
+                        testID="station-name-error"
+                        text={message}
+                        error
+                    />
+                ) : value.trim().length === 0 && !authenticated ? (
+                    <SettingsCaption
+                        testID="station-name-empty-hint"
+                        text={t("STATION_NAME_EMPTY_HINT_I18N.string", {
+                            fallback,
+                        })}
+                    />
+                ) : null}
+            </View>
+        </>
+    );
+}

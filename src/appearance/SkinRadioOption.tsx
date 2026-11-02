@@ -12,25 +12,31 @@ import {
     useAppAppearance,
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
-import { APP_SKINS, type AppSkinId } from "@/src/appearance/appSkins";
+import { APP_SKINS } from "@/src/appearance/appSkins";
+import { type AppAppearancePreference } from "@/src/appearance/appearancePreference";
 
 /** Native screen-reader radio option; selection applies to the entire row. */
-export function SkinRadioOption({
+export function SkinRadioOption<Preference extends AppAppearancePreference>({
     id,
     label,
     onSelect,
     focusOnMount = false,
 }: {
-    id: AppSkinId;
+    id: Preference;
     label: string;
-    onSelect: (id: AppSkinId) => void;
+    onSelect: (id: Preference) => void;
     focusOnMount?: boolean;
 }) {
-    const { skin } = useAppAppearance();
+    const { skin, preference } = useAppAppearance();
     const option = React.useRef<View>(null);
     const ss = useAppearanceStyles();
-    const checked = skin.id === id;
-    const optionSkin = APP_SKINS[id];
+    const checked = preference === id;
+    const optionSkin =
+        id === "current"
+            ? APP_SKINS.current
+            : id === "classic-dark"
+              ? APP_SKINS["classic-dark"]
+              : skin;
     return (
         <Pressable
             ref={option}

@@ -1,0 +1,431 @@
+import React from "react";
+import { BackHandler, Platform } from "react-native";
+import { type ReactTestRenderer, act, create } from "react-test-renderer";
+
+import { GuidedFlow } from "@/src/components/guidedFlow/GuidedFlow";
+import { GUIDED_FLOW_PRESENT_TIMEOUT_MS } from "@/src/components/guidedFlow/GuidedFlow";
+import {
+    GuidedFlowPresenceProvider,
+    useGuidedFlowPresence,
+} from "@/src/components/guidedFlow/presence";
+import type {
+    GuidedFlowHandle,
+    GuidedFlowPersistence,
+    GuidedFlowStep,
+} from "@/src/components/guidedFlow/types";
+
+const mockBeginMeasurementSession = jest.fn(() => 1);
+const mockTargets = new Map<
+    string,
+    {
+        owner: symbol;
+        rectangle: { x: number; y: number; width: number; height: number };
+        measurementSession: number;
+    }
+>();
+
+jest.mock("@/src/components/guidedFlow/targetRegistry", () => ({
+    useHighlightTargetRegistry: () => ({
+        beginMeasurementSession: mockBeginMeasurementSession,
+        measurementSession: 1,
+        targets: mockTargets,
+    }),
+}));
+
+jest.mock("@/src/components/guidedFlow/SpotlightOverlay", () => ({
+    SpotlightOverlay: () => null,
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ top: 40, right: 0, bottom: 20, left: 0 }),
+}));
+
+const steps: readonly GuidedFlowStep[] = [
+    {
+        id: "one",
+        targetId: "target.one",
+        title: "First step",
+        body: "First body",
+        placement: "below",
+        spotlight: { shape: "circle" },
+    },
+    {
+        id: "two",
+        targetId: "target.two",
+        title: "Second step",
+        body: "Second body",
+        placement: "above",
+        spotlight: { shape: "rounded-rectangle", cornerRadius: 12 },
+    },
+];
+
+function registerTargets(): void {
+    mockTargets.set("target.one", {
+        owner: Symbol("one"),
+        rectangle: { x: 100, y: 100, width: 80, height: 80 },
+        measurementSession: 1,
+    });
+    mockTargets.set("target.two", {
+        owner: Symbol("two"),
+        rectangle: { x: 20, y: 400, width: 232, height: 158 },
+        measurementSession: 1,
+    });
+}
+
+function createPersistence(
+    completed = false,
+): GuidedFlowPersistence & { markComplete: jest.Mock } {
+    return {
+        isComplete: jest.fn(async () => completed),
+        markComplete: jest.fn(async () => undefined),
+    };
+}
+
+let presence: ReturnType<typeof useGuidedFlowPresence> = {
+    flowActive: false,
+    activeTargetId: null,
+};
+function PresenceProbe() {
+    presence = useGuidedFlowPresence();
+    return null;
+}
+
+async function advance(ms: number): Promise<void> {
+    await act(async () => {
+        jest.advanceTimersByTime(ms);
+    });
+}
+
+async function mount(
+    props: Partial<React.ComponentProps<typeof GuidedFlow>> & {
+        ref?: React.Ref<GuidedFlowHandle>;
+    } = {},
+): Promise<ReactTestRenderer> {
+    let renderer: ReactTestRenderer | null = null;
+    await act(async () => {
+        renderer = create(
+            <GuidedFlowPresenceProvider>
+                <GuidedFlow
+                    flowId="test-flow"
+                    steps={steps}
+                    skipLabel="Skip tour"
+                    continueLabel="Next"
+                    doneLabel="Done"
+                    counterLabel={(current, total) => `${current} of ${total}`}
+                    {...props}
+                />
+                <PresenceProbe />
+            </GuidedFlowPresenceProvider>,
+        );
+    });
+    // Storage resolves; the hole settles (350ms) before the callout shows.
+    await advance(400);
+    return renderer!;
+}
+
+function byTestID(renderer: ReactTestRenderer, testID: string) {
+    return renderer.root.findAll(
+        (node) => node.props.testID === testID && typeof node.type !== "string",
+    );
+}
+
+function press(renderer: ReactTestRenderer, testID: string): Promise<void> {
+    const node = renderer.root.findAll(
+        (candidate) =>
+            candidate.props.testID === testID &&
+            typeof candidate.props.onPress === "function",
+    )[0];
+    if (!node) throw new Error(`No pressable ${testID}`);
+    return act(async () => node.props.onPress());
+}
+
+describe("GuidedFlow", () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockBeginMeasurementSession.mockClear();
+        mockTargets.clear();
+        registerTargets();
+        presence = { flowActive: false, activeTargetId: null };
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it("walks the steps with a counter, Skip on all but the last, and persists Done", async () => {
+        const persistence = createPersistence();
+        const onEnd = jest.fn();
+        const renderer = await mount({ persistence, onEnd });
+
+        expect(byTestID(renderer, "test-flow-step-one")).not.toHaveLength(0);
+        expect(byTestID(renderer, "test-flow-skip")).not.toHaveLength(0);
+        expect(
+            renderer.root.findAll((node) => node.props.children === "1 of 2"),
+        ).not.toHaveLength(0);
+        expect(presence).toMatchObject({
+            flowActive: true,
+            activeTargetId: "target.one",
+        });
+
+        await press(renderer, "test-flow-continue");
+        await advance(400);
+        expect(byTestID(renderer, "test-flow-step-two")).not.toHaveLength(0);
+        expect(byTestID(renderer, "test-flow-skip")).toHaveLength(0);
+        expect(presence.activeTargetId).toBe("target.two");
+        // One measurement session for the whole run.
+        expect(mockBeginMeasurementSession).toHaveBeenCalledTimes(1);
+
+        await press(renderer, "test-flow-done");
+        expect(persistence.markComplete).toHaveBeenCalledTimes(1);
+        expect(onEnd).toHaveBeenCalledWith("done");
+        await advance(300);
+        expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+        expect(presence.flowActive).toBe(false);
+    });
+
+    it("Skip ends the flow at any step and persists completion", async () => {
+        const persistence = createPersistence();
+        const onEnd = jest.fn();
+        const renderer = await mount({ persistence, onEnd });
+
+        await press(renderer, "test-flow-skip");
+        expect(onEnd).toHaveBeenCalledWith("skip");
+        expect(persistence.markComplete).toHaveBeenCalledTimes(1);
+        await advance(300);
+        expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+    });
+
+    it("Skip from a later step persists the same completion", async () => {
+        const threeSteps: readonly GuidedFlowStep[] = [
+            ...steps,
+            { ...steps[0], id: "three" },
+        ];
+        const persistence = createPersistence();
+        const onEnd = jest.fn();
+        const renderer = await mount({
+            persistence,
+            onEnd,
+            steps: threeSteps,
+        });
+        await press(renderer, "test-flow-continue");
+        await advance(400);
+        expect(byTestID(renderer, "test-flow-step-two")).not.toHaveLength(0);
+        await press(renderer, "test-flow-skip");
+        expect(onEnd).toHaveBeenCalledWith("skip");
+        expect(persistence.markComplete).toHaveBeenCalledTimes(1);
+        await advance(300);
+        expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+    });
+
+    it("follows a target that moves (re-measured after a host scroll)", async () => {
+        const persistence = createPersistence();
+        const counterLabel = (current: number, total: number) =>
+            `${current} of ${total}`;
+        // A fresh element each time, so an update re-renders.
+        const tree = () => (
+            <GuidedFlowPresenceProvider>
+                <GuidedFlow
+                    flowId="test-flow"
+                    steps={steps}
+                    persistence={persistence}
+                    skipLabel="Skip tour"
+                    continueLabel="Next"
+                    doneLabel="Done"
+                    counterLabel={counterLabel}
+                />
+            </GuidedFlowPresenceProvider>
+        );
+        let renderer: ReactTestRenderer | null = null;
+        await act(async () => {
+            renderer = create(tree());
+        });
+        await advance(400);
+        const top = () =>
+            byTestID(renderer!, "test-flow-callout")[0]?.props.style.top;
+        const before = top();
+        expect(typeof before).toBe("number");
+        // The registry reports the target 200px lower (a host scroll).
+        mockTargets.set("target.one", {
+            owner: Symbol("one"),
+            rectangle: { x: 100, y: 300, width: 80, height: 80 },
+            measurementSession: 1,
+        });
+        await act(async () => renderer!.update(tree()));
+        await advance(400);
+        expect(top()).toBe(before + 200);
+        expect(persistence.markComplete).not.toHaveBeenCalled();
+    });
+
+    it("treats Android Back as Skip while it is active", async () => {
+        const platform = Platform.OS;
+        Platform.OS = "android";
+        const handlers: (() => boolean | null | undefined)[] = [];
+        const spy = jest
+            .spyOn(BackHandler, "addEventListener")
+            .mockImplementation((_event, handler) => {
+                handlers.push(handler as () => boolean);
+                return { remove: () => undefined };
+            });
+        try {
+            const persistence = createPersistence();
+            const onEnd = jest.fn();
+            const renderer = await mount({ persistence, onEnd });
+            expect(handlers.length).toBeGreaterThan(0);
+
+            let consumed: boolean | null | undefined = false;
+            await act(async () => {
+                consumed = handlers[handlers.length - 1]();
+            });
+            expect(consumed).toBe(true);
+            expect(onEnd).toHaveBeenCalledWith("skip");
+            expect(persistence.markComplete).toHaveBeenCalledTimes(1);
+            await advance(300);
+            expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+        } finally {
+            spy.mockRestore();
+            Platform.OS = platform;
+        }
+    });
+
+    it("leaves Android Back alone while its targets are still measuring", async () => {
+        const platform = Platform.OS;
+        Platform.OS = "android";
+        const handlers: (() => boolean | null | undefined)[] = [];
+        const spy = jest
+            .spyOn(BackHandler, "addEventListener")
+            .mockImplementation((_event, handler) => {
+                handlers.push(handler as () => boolean);
+                return { remove: () => undefined };
+            });
+        try {
+            mockTargets.clear();
+            const persistence = createPersistence();
+            const onEnd = jest.fn();
+            const renderer = await mount({ persistence, onEnd });
+            // Active but invisible: no Back handler, so Back is not swallowed
+            // and nothing is persisted for a tour never seen.
+            expect(byTestID(renderer, "test-flow-preparing")).not.toHaveLength(
+                0,
+            );
+            expect(handlers).toHaveLength(0);
+            expect(onEnd).not.toHaveBeenCalled();
+            expect(persistence.markComplete).not.toHaveBeenCalled();
+            // (Once visible, Back skips: the test below.)
+        } finally {
+            spy.mockRestore();
+            Platform.OS = platform;
+        }
+    });
+
+    it("never stays up when completion can't be written", async () => {
+        const persistence = createPersistence();
+        persistence.markComplete.mockRejectedValue(new Error("disk full"));
+        const renderer = await mount({ persistence });
+
+        await press(renderer, "test-flow-skip");
+        await advance(300);
+        expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+        expect(presence.flowActive).toBe(false);
+    });
+
+    it("stays out of the way when completion can't be read", async () => {
+        const persistence: GuidedFlowPersistence = {
+            isComplete: jest.fn(async () => {
+                throw new Error("storage unavailable");
+            }),
+            markComplete: jest.fn(async () => undefined),
+        };
+        const onActiveChange = jest.fn();
+        const renderer = await mount({ persistence, onActiveChange });
+
+        expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+        expect(byTestID(renderer, "test-flow-preparing")).toHaveLength(0);
+        expect(onActiveChange).not.toHaveBeenCalledWith(true);
+    });
+
+    it("does not present a completed flow until replayed, and replays from step one", async () => {
+        const persistence = createPersistence(true);
+        const ref = React.createRef<GuidedFlowHandle>();
+        const renderer = await mount({ persistence, ref });
+        expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+
+        await act(async () => ref.current?.replay());
+        await advance(400);
+        expect(byTestID(renderer, "test-flow-step-one")).not.toHaveLength(0);
+    });
+
+    it("ignores a stale completion read once a replay starts", async () => {
+        let resolveCompletion!: (completed: boolean) => void;
+        const persistence: GuidedFlowPersistence = {
+            isComplete: jest.fn(
+                () =>
+                    new Promise<boolean>((resolve) => {
+                        resolveCompletion = resolve;
+                    }),
+            ),
+            markComplete: jest.fn(async () => undefined),
+        };
+        const ref = React.createRef<GuidedFlowHandle>();
+        const renderer = await mount({ persistence, ref });
+        await act(async () => ref.current?.replay());
+        await advance(400);
+        await act(async () => {
+            resolveCompletion(true);
+        });
+        expect(byTestID(renderer, "test-flow-step-one")).not.toHaveLength(0);
+    });
+
+    it("stands down when a target never registers, persisting nothing and never blocking", async () => {
+        mockTargets.clear();
+        const persistence = createPersistence();
+        const onActiveChange = jest.fn();
+        const renderer = await mount({ persistence, onActiveChange });
+
+        expect(onActiveChange).toHaveBeenLastCalledWith(true);
+        const preparing = byTestID(renderer, "test-flow-preparing");
+        expect(preparing).not.toHaveLength(0);
+        // Invisible while measuring: no touch blocking, nav not hidden.
+        expect(preparing[0].props.pointerEvents).toBe("none");
+        expect(presence.flowActive).toBe(false);
+
+        await advance(GUIDED_FLOW_PRESENT_TIMEOUT_MS + 100);
+        expect(byTestID(renderer, "test-flow-preparing")).toHaveLength(0);
+        expect(onActiveChange).toHaveBeenLastCalledWith(false);
+        expect(persistence.markComplete).not.toHaveBeenCalled();
+    });
+
+    it("blocks every touch on the host while visible", async () => {
+        const renderer = await mount({ persistence: createPersistence() });
+        const blocker = byTestID(renderer, "test-flow-blocker")[0];
+        expect(blocker.props.onStartShouldSetResponder()).toBe(true);
+        expect(blocker.props.pointerEvents).not.toBe("none");
+    });
+
+    it("waits while disabled and presents once enabled", async () => {
+        const persistence = createPersistence();
+        let renderer: ReactTestRenderer | null = null;
+        const tree = (enabled: boolean) => (
+            <GuidedFlowPresenceProvider>
+                <GuidedFlow
+                    flowId="test-flow"
+                    steps={steps}
+                    persistence={persistence}
+                    enabled={enabled}
+                    skipLabel="Skip tour"
+                    continueLabel="Next"
+                    doneLabel="Done"
+                    counterLabel={(current, total) => `${current} of ${total}`}
+                />
+            </GuidedFlowPresenceProvider>
+        );
+        await act(async () => {
+            renderer = create(tree(false));
+        });
+        await advance(400);
+        expect(persistence.isComplete).not.toHaveBeenCalled();
+        expect(byTestID(renderer!, "test-flow-overlay")).toHaveLength(0);
+
+        await act(async () => renderer!.update(tree(true)));
+        await advance(400);
+        expect(byTestID(renderer!, "test-flow-step-one")).not.toHaveLength(0);
+    });
+});

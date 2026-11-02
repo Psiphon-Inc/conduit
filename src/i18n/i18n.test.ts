@@ -21,7 +21,7 @@ import * as fs from "fs";
 import i18n, { createInstance } from "i18next";
 import path from "path";
 
-import i18nService from "@/src/i18n/i18n";
+import i18nService, { resolveI18nLanguages } from "@/src/i18n/i18n";
 import translationEN from "@/src/i18n/locales/en/translation.json";
 
 jest.mock("expo-localization", () => ({
@@ -91,6 +91,80 @@ describe("i18n service", () => {
         expect(untranslated.t("RETRY_SIGN_IN_I18N.string")).toBe(
             translationEN.RETRY_SIGN_IN_I18N.string,
         );
+    });
+
+    describe("fallback chain always ends in English", () => {
+        // A key no locale translates: it must render in English everywhere.
+        const resourcesWithGap = {
+            en: {
+                translation: {
+                    ...translationEN,
+                    ONLY_IN_ENGLISH_I18N: { string: "Only in English" },
+                },
+            },
+            de: { translation: { HOME_I18N: { string: "Startseite" } } },
+            "pt-BR": { translation: { HOME_I18N: { string: "Início" } } },
+        };
+        test.each([
+            [
+                "de (no region)",
+                { languageTag: "de", languageCode: "de" },
+                "de",
+                ["en"],
+                "Startseite",
+            ],
+            [
+                "de-DE",
+                { languageTag: "de-DE", languageCode: "de" },
+                "de",
+                ["en"],
+                "Startseite",
+            ],
+            [
+                "pt-BR",
+                { languageTag: "pt-BR", languageCode: "pt" },
+                "pt-BR",
+                ["en"],
+                "Início",
+            ],
+            [
+                "unsupported (ja-JP)",
+                { languageTag: "ja-JP", languageCode: "ja" },
+                "en",
+                [],
+                translationEN.HOME_I18N.string,
+            ],
+            [
+                "en-XA (pseudo, base en)",
+                { languageTag: "en-XA", languageCode: "en" },
+                "en-XA",
+                ["en"],
+                undefined,
+            ],
+        ])("%s", async (_label, locale, lng, fallbackLng, home) => {
+            const resolved = resolveI18nLanguages([locale]);
+            expect(resolved).toEqual({ lng, fallbackLng });
+            if (home === undefined) return;
+            const instance = createInstance();
+            await instance.init({
+                compatibilityJSON: "v3",
+                lng: resolved.lng,
+                fallbackLng:
+                    resolved.fallbackLng.length > 0
+                        ? resolved.fallbackLng
+                        : false,
+                resources: resourcesWithGap,
+            });
+            expect(instance.t("HOME_I18N.string")).toBe(home);
+            // Missing in the locale: English, never the raw key.
+            expect(instance.t("ONLY_IN_ENGLISH_I18N.string")).toBe(
+                "Only in English",
+            );
+        });
+
+        test("the app's own instance falls back to English", () => {
+            expect(i18n.options.fallbackLng).toStrictEqual(["en"]);
+        });
     });
 
     describe("translation keys only occur once in en", () => {

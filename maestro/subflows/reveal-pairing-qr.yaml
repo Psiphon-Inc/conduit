@@ -1,0 +1,34 @@
+# Reusable subflow: mark the Personal Pairing page's link "used" by
+# revealing its QR code, then hide it again. The page must be open with a
+# ready link (open-personal-pairing.yaml).
+#
+# Copy, Share and QR reveal all mark the shown ID used
+# (`usePairingShare().markQRRevealed` → `markPersonalPairingLinkUsed`).
+# Copy is avoided on purpose: Android 13+ then shows a clipboard preview chip
+# that can take the next tap and open the system clipboard editor, putting
+# the full link on screen and in screenshots. The QR's accessibility label
+# never contains the encoded link, and hiding the code right away keeps the
+# scannable image on screen as briefly as possible.
+#
+# Selectors (src/components/pairing/PairingQR.tsx, RevealableQR.tsx; the
+# page passes testID `pairing-page`): `pairing-page-qr-reveal` (control),
+# `pairing-page-qr-code` (revealed code; tapping it hides it).
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-qr-reveal"
+          enabled: true
+      timeout: 30000
+- tapOn:
+      id: "pairing-page-qr-reveal"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-qr-code"
+      timeout: 10000
+- tapOn:
+      id: "pairing-page-qr-code"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-qr-reveal"
+      timeout: 10000

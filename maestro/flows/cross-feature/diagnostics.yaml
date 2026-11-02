@@ -1,0 +1,113 @@
+# Flow: cross-feature/diagnostics
+# Android, MOCK BUILD ONLY unless an upload is approved (cross-feature row
+# “diagnostics”; S12, `src/components/settings/DiagnosticsConfirmModal.tsx`). On the real build
+# Send schedules the real FeedbackWorker, which uploads this phone's
+# diagnostic logs to Psiphon — queue it on e2e-real-smoke only with explicit
+# approval (it would then also be the first device proof of an actual
+# upload result).
+#
+# HARD GATE: the flow refuses to run unless `-e ALLOW_DIAGNOSTICS_SEND=1` is
+# passed. The app shows no mock-only marker (the E2E markers are the same in
+# both builds; `src/app/(app)/_layout.tsx`), so the build cannot be detected
+# from the UI: whoever passes the variable attests that the build is the
+# mock APK (or that a real upload is approved). On the mock build nothing is uploaded: the mock observes
+# `pending` after 1.2 s by default (`EXPO_PUBLIC_MOCK_FEEDBACK_RESULT` unset);
+# both that and a `succeeded` build show “Diagnostic is being sent, thanks
+# for helping us improve!”. The failure toast fails the flow.
+#   1. Settings › Send Diagnostic opens the centred confirm (title, body,
+#      Send, Cancel); Android Back while idle cancels it (no toast);
+#   2. reopened, Cancel closes it (no toast);
+#   3. reopened, Send → Loading (Cancel hidden) → the confirm closes → one
+#      result toast → Settings still usable.
+# Not covered (needs a build env or a real failing worker): the failure
+# toast's Try again path (Jest `diagnostics.test.tsx`, visual
+# `verify-settings.mjs` diagnostics=failed). No sharing to external apps is
+# involved anywhere in this path.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - local-mock
+    - android
+    - cross-feature
+---
+- assertTrue:
+      condition: ${typeof ALLOW_DIAGNOSTICS_SEND !== "undefined" && ALLOW_DIAGNOSTICS_SEND == "1"}
+      label: "ALLOW_DIAGNOSTICS_SEND=1 (mock build, or a real upload approved)"
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- extendedWaitUntil:
+      visible:
+          id: "settings-diagnostic"
+      timeout: 10000
+# --- 1. Confirm content; Android Back cancels while idle --------------------------
+- tapOn:
+      id: "settings-diagnostic"
+- extendedWaitUntil:
+      visible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- assertVisible:
+      text: "Send diagnostic info\\?"
+- assertVisible:
+      text: "This sends technical logs from this device to Psiphon to help fix problems.*"
+- assertVisible:
+      id: "diagnostics-send"
+- assertVisible:
+      id: "diagnostics-cancel"
+- waitForAnimationToEnd:
+      timeout: 2000
+- pressKey: back
+- extendedWaitUntil:
+      notVisible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- assertVisible:
+      id: "settings-diagnostic"
+# --- 2. Cancel --------------------------------------------------------------------
+- tapOn:
+      id: "settings-diagnostic"
+- extendedWaitUntil:
+      visible:
+          id: "diagnostics-cancel"
+      timeout: 10000
+- tapOn:
+      id: "diagnostics-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+- extendedWaitUntil:
+      visible:
+          text: "Diagnostic (info|is being sent).*"
+      timeout: 3000
+      optional: true
+      label: "Watch 3 s for an unexpected diagnostics toast"
+- assertNotVisible:
+      text: "Diagnostic (info|is being sent).*"
+# --- 3. Send → result toast -------------------------------------------------------
+- tapOn:
+      id: "settings-diagnostic"
+- extendedWaitUntil:
+      visible:
+          id: "diagnostics-send"
+      timeout: 10000
+- tapOn:
+      id: "diagnostics-send"
+- extendedWaitUntil:
+      notVisible:
+          id: "diagnostics-dialog"
+      timeout: 90000
+- extendedWaitUntil:
+      visible:
+          text: "Diagnostic is being sent, thanks for helping us improve!"
+      timeout: 15000
+- assertNotVisible:
+      text: "Couldn.t send diagnostic info"
+- takeScreenshot: cross-feature-diagnostics-result
+- assertVisible:
+      id: "settings-diagnostic"

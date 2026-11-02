@@ -17,6 +17,11 @@
  *
  */
 import { View } from "react-native";
+// The 2.5 onboarding animation. Views: 0 Welcome (orb pulsing in its
+// chains), 1 explanation (chains break; a Psiphon user's connection light
+// flies from a phone through the orb to the Psiphon network). 2.6 shows
+// them in the first-launch pages' illustration panel
+// (`src/app/(app)/onboarding.tsx`); views 2–4 are unused there.
 import { SharedValue } from "react-native-reanimated";
 
 import { Chains } from "@/src/components/canvas/Chains";
@@ -27,15 +32,24 @@ interface OnboardingSceneProps {
     currentView: SharedValue<number>;
     sceneWidth: number;
     sceneHeight: number;
+    /** Reduce Motion: each view shows its final frame, nothing loops. */
+    reducedMotion?: boolean;
 }
 export function OnboardingScene({
     currentView,
     sceneWidth,
     sceneHeight,
+    reducedMotion = false,
 }: OnboardingSceneProps) {
-    const commonProps = { currentView, sceneWidth, sceneHeight };
+    const commonProps = {
+        currentView,
+        sceneWidth,
+        sceneHeight,
+        reducedMotion,
+    };
     return (
         <View
+            testID="onboarding-scene"
             pointerEvents="none"
             style={{ width: sceneWidth, height: sceneHeight }}
         >

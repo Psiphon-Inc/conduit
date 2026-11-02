@@ -21,7 +21,6 @@ import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
 
-import { isE2E } from "@/src/common/e2e";
 import {
     ASYNCSTORAGE_SOUND_ENABLED_KEY,
     QUERYKEY_SOUND_ENABLED,
@@ -59,8 +58,9 @@ const hapticForEffect: Record<SoundEffect, () => Promise<void>> = {
 
 /**
  * Fire-and-forget playback of a sound effect plus its default haptic.
- * Never throws. No-ops entirely under E2E. The haptic fires even when the
- * sound preference is off (haptics are independent of the sound toggle),
+ * Never throws. E2E builds (`EXPO_PUBLIC_E2E`) play sounds and haptics
+ * exactly like normal builds. The haptic fires
+ * even when the sound preference is off (haptics are independent of the sound toggle),
  * unless `options.haptic === false`.
  */
 export function playSound(
@@ -68,9 +68,6 @@ export function playSound(
     options?: { haptic?: boolean },
 ): void {
     try {
-        if (isE2E()) {
-            return;
-        }
         const nowMs = Date.now();
         const lastPlayed = lastPlayedAtMs[effect];
         if (

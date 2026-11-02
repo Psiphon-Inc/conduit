@@ -1,0 +1,43 @@
+# Tour subflow (TOUR_SKIP_PURCHASE=1 only): leave the plan step without
+# purchasing and capture Home signed in without a Cloud station (360).
+#
+# Same steps as maestro/flows/cross-feature/paywall-leave.yaml: Android Back (at
+# most twice, while setup is on screen) returns Home with the navigation;
+# no Cloud card, no Cloud orb, no `hosted-active`. `hosted-purchase` and
+# `hosted-restore` are never tapped. The signed-in disposable account is
+# deleted by account.yaml (no subscription, so nothing else to clean up).
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - repeat:
+                times: 2
+                while:
+                    visible:
+                        id: "hosted-setup-ready"
+                commands:
+                    - pressKey: back
+                    - waitForAnimationToEnd:
+                          timeout: 2000
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - assertVisible:
+                id: "nav-home"
+          - assertVisible:
+                id: "home-card-this-device"
+          - assertNotVisible:
+                id: "home-card-cloud"
+          - assertNotVisible:
+                id: "home-orb-left"
+          - assertNotVisible:
+                id: "hosted-active"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 360-home-signed-in-no-cloud

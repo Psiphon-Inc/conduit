@@ -21,6 +21,7 @@ flows:
     - flows/onboarding/*
     - flows/local/*
     - flows/hosted/*
+    - tour/tour.yaml
 
 # Non-secret defaults available to every flow (override per-run with `-e`).
 env:

@@ -36,6 +36,11 @@ Outputs:
   conduit-sim.zip
 
 Usage: $0 [--android|--android-real|--android-mock|--ios] [--skip-build] [--destructive]
+
+Each Android suite includes maestro/tour/tour.yaml alongside the existing
+flows in the same Cloud upload. It captures current and classic-dark
+appearance, deleting each dev test account at the end of its pass after
+capturing the purchase/account screens (Test Store purchases).
 EOF
 }
 
@@ -102,13 +107,14 @@ test_alias_prefix() {
 LOG_DIR="${TMPDIR:-/tmp}/conduit-e2e-cloud"
 mkdir -p "$LOG_DIR"
 
-ANDROID_REAL_SAFE_FLOWS=(
+ANDROID_REAL_FLOWS=(
   "$MAESTRO_DIR/flows/smoke/launch-android.yaml"
   "$MAESTRO_DIR/flows/onboarding/first-run.yaml"
   "$MAESTRO_DIR/flows/hosted/setup.yaml"
+  "$MAESTRO_DIR/tour/tour.yaml"
 )
-ANDROID_MOCK_SAFE_FLOWS=(
-  "${ANDROID_REAL_SAFE_FLOWS[@]}"
+ANDROID_MOCK_FLOWS=(
+  "${ANDROID_REAL_FLOWS[@]}"
   "$MAESTRO_DIR/flows/local/settings-peers.yaml"
   "$MAESTRO_DIR/flows/local/toggle.yaml"
 )
@@ -150,6 +156,10 @@ stage_maestro_workspace() {
     rel="${flow#$MAESTRO_DIR/}"
     mkdir -p "$root/$(dirname "$rel")"
     cp "$flow" "$root/$rel"
+    # Keep the tour's relative runFlow paths intact within this same suite.
+    if [ "$rel" = "tour/tour.yaml" ]; then
+      cp -R "$MAESTRO_DIR/tour/subflows" "$root/tour/subflows"
+    fi
   done
 
   printf '%s\n' "$root"
@@ -157,7 +167,7 @@ stage_maestro_workspace() {
 
 cloud_android_real() {
   local flows_dir
-  flows_dir="$(stage_maestro_workspace android-real "${ANDROID_REAL_SAFE_FLOWS[@]}")"
+  flows_dir="$(stage_maestro_workspace android-real "${ANDROID_REAL_FLOWS[@]}")"
   run_cloud_with_retry "android-real" \
     --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidreal)" \
@@ -166,7 +176,7 @@ cloud_android_real() {
 
 cloud_android_mock() {
   local flows_dir
-  flows_dir="$(stage_maestro_workspace android-mock "${ANDROID_MOCK_SAFE_FLOWS[@]}")"
+  flows_dir="$(stage_maestro_workspace android-mock "${ANDROID_MOCK_FLOWS[@]}")"
   run_cloud_with_retry "android-mock" \
     --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidmock)" \

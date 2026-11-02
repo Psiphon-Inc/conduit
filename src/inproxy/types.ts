@@ -22,6 +22,7 @@ import { Base64Unpadded64Bytes } from "@/src/common/validators";
 import {
     INPROXY_MAX_CLIENTS_MAX,
     INPROXY_MAX_CLIENTS_TOTAL_MAX,
+    INPROXY_MIN_PERSONAL_CLIENTS,
 } from "@/src/constants";
 import { PairingConfigurationSchema } from "@/src/inproxy/pairingConfiguration";
 import { PersonalCompartmentIdSchema } from "@/src/pairing/compartmentId";
@@ -249,7 +250,7 @@ export const IpcEventSchema = z.object({
 
 const InproxyTimeSchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/);
 
-// These are the user-configurable parameters for the inproxy.
+/** Runtime limits use integer bytes/s and UTC HH:MM; reduced usage is all five fields or none. */
 export const InproxyParametersSchema = z
     .object({
         privateKey: Base64Unpadded64Bytes,
@@ -309,6 +310,27 @@ export const InproxyParametersSchema = z
         }
 
         if (
+            params.reducedStartTime !== undefined &&
+            params.reducedStartTime === params.reducedEndTime
+        ) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Reduced start and end times must differ",
+            });
+        }
+        if (
+            (params.reducedLimitUpstreamBytesPerSecond ?? 0) >
+                params.limitUpstreamBytesPerSecond ||
+            (params.reducedLimitDownstreamBytesPerSecond ?? 0) >
+                params.limitDownstreamBytesPerSecond
+        ) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Reduced byte rates cannot exceed normal byte rates",
+            });
+        }
+
+        if (
             params.maxClients + params.maxPersonalClients >
             INPROXY_MAX_CLIENTS_TOTAL_MAX
         ) {
@@ -326,6 +348,16 @@ export const InproxyParametersSchema = z
                 code: z.ZodIssueCode.custom,
                 message:
                     "Personal compartment ID is required when personal peers are enabled",
+            });
+        }
+        if (
+            params.personalCompartmentId !== undefined &&
+            params.maxPersonalClients < INPROXY_MIN_PERSONAL_CLIENTS
+        ) {
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message:
+                    "Personal peers must be at least 1 when a compartment ID is set",
             });
         }
     });
@@ -353,11 +385,36 @@ export type InproxyRegionalBreakdownByWindow = z.infer<
 export type InproxyEvent = z.infer<typeof InproxyEventSchema>;
 export type IpcEvent = z.infer<typeof IpcEventSchema>;
 
+/** Native `awaitFeedbackResult` wire values (FeedbackWorkResult in Kotlin). */
+export const FeedbackWorkResultSchema = z.enum([
+    "succeeded",
+    "failed",
+    "retrying",
+    "pending",
+    "unknown",
+]);
+export type FeedbackWorkResult = z.infer<typeof FeedbackWorkResultSchema>;
+
+/**
+ * What a diagnostics send actually achieved, never inferred from the tap:
+ * `sent` — FeedbackWorker reported the upload complete; `queued` — scheduled
+ * but not (yet) observed complete (timeout, offline, or an adapter that
+ * cannot observe); `failed` — scheduling failed, the work failed/was
+ * cancelled, or its first attempt failed and awaits retry; `unavailable` —
+ * this platform has no native diagnostics (web, iOS).
+ */
+export type DiagnosticsSendResult =
+    | "sent"
+    | "queued"
+    | "failed"
+    | "unavailable";
+
 export interface InproxyContextValue {
     inproxyParameters: InproxyParameters;
     isPersonalPairingReady: boolean;
     toggleInproxy: () => Promise<void>;
-    sendFeedback: () => Promise<void>;
+    /** Schedules diagnostics and resolves the observed result; never rejects. */
+    sendFeedback: () => Promise<DiagnosticsSendResult>;
     selectInproxyParameters: (params: InproxyParameters) => Promise<void>;
     logErrorToDiagnostic: (error: Error) => void;
 }

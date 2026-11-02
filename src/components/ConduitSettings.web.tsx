@@ -1,19 +1,9 @@
-import { Image as ExpoImage } from "expo-image";
 import * as Linking from "expo-linking";
-import { useRouter } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { ScrollView } from "react-native";
 
-import {
-    useAppAppearance,
-    useAppearanceStyles,
-} from "@/src/appearance/AppAppearance";
-import { SkinPicker } from "@/src/appearance/SkinPicker";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
-import { EditableConduitAlias } from "@/src/components/EditableConduitAlias";
-import { GitHash } from "@/src/components/GitHash";
-import { Icon } from "@/src/components/Icon";
 import { useModal } from "@/src/components/ModalStore";
 import {
     AddToHomeScreenSettingsIcon,
@@ -22,232 +12,126 @@ import {
     useIsWebAppStandalone,
 } from "@/src/components/WebAddToHomeScreenPrompt.web";
 import {
-    LEARN_MORE_URL,
-    PRIVACY_POLICY_URL,
-    TERMS_OF_USE_URL,
-} from "@/src/constants";
-import { useConduitName } from "@/src/hooks";
+    SettingsGroup,
+    SettingsRow,
+    SettingsTitle,
+} from "@/src/components/settings/SettingsRows";
+import {
+    AccountRow,
+    AppearanceRow,
+    LegalRows,
+    PersonalPairingRow,
+    RewardsRow,
+    SettingsVersion,
+    SoundEffectsRow,
+    StationNameRow,
+} from "@/src/components/settings/SettingsSections";
+import { LEARN_MORE_URL, TERMS_OF_USE_URL } from "@/src/constants";
 import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
-import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
+import { useNavigationScrollPadding } from "@/src/layout/NavigationClearance";
+import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 
+/**
+ * Settings tab root (web): same groups and rows as native. Web has no local
+ * station, so there is no This Device section, and native diagnostics are
+ * unavailable: the Send Diagnostic row says so and never simulates an
+ * upload. More Info keeps opening the existing Learn more page (the
+ * Home tour is native only; its local-station steps don't exist here).
+ */
 export function ConduitSettings({ inline = false }: { inline?: boolean }) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const router = useRouter();
     const { t } = useTranslation();
     const { openModal } = useModal();
-    const { data: conduitName } = useConduitName();
     const hostedState = useHostedExperienceState();
     const isIOSWebDevice = useIsIOSWebDevice();
     const isStandalone = useIsWebAppStandalone();
-    const {
-        openPersonalPairingModal,
-        openRyveClaimModal,
-        isPersonalPairingPreparing,
-        hostedRyveClaim,
-    } = useConduitActions();
+    const { isPersonalPairingPreparing } = useConduitActions();
     const showPersonalPairingSettingsAction = isEntitlementAllowed(
         hostedState.entitlementSnapshot,
     );
     const showAddToHomeScreenAction = isIOSWebDevice && !isStandalone;
-    const soundEnabled = useSoundEnabled();
-
-    function onSoundEnabledToggle(enabled: boolean) {
-        void setSoundEnabled(enabled);
-        if (enabled) {
-            // Audible sample of the new setting.
-            playSound("successConfirm");
-        }
-    }
-
-    function renderSettingsAction({
-        icon,
-        label,
-        subtitle,
-        onPress,
-    }: {
-        icon: React.ReactNode;
-        label: string;
-        subtitle?: string;
-        onPress: () => void;
-    }) {
-        return (
-            <Pressable
-                onPress={onPress}
-                style={{
-                    minHeight: 60,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 16,
-                    borderBottomWidth: 1,
-                    borderBottomColor: skin.border,
-                    paddingVertical: 8,
-                }}
-            >
-                <View
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 10,
-                        flex: 1,
-                    }}
-                >
-                    {icon}
-                    <View style={{ flex: 1, gap: 4 }}>
-                        <Text style={[ss.bodyFont, ss.blackText]}>{label}</Text>
-                        {subtitle ? (
-                            <Text
-                                style={[
-                                    ss.tinyFont,
-                                    ss.blackText,
-                                    { opacity: 0.6 },
-                                ]}
-                            >
-                                {subtitle}
-                            </Text>
-                        ) : null}
-                    </View>
-                </View>
-                <Icon name="chevron-right" color={skin.accent} size={16} />
-            </Pressable>
-        );
-    }
+    const scrollRef = React.useRef<ScrollView>(null);
+    const navigationScroll = useNavigationScroll(scrollRef, inline);
+    const navigationPadding = useNavigationScrollPadding();
 
     return (
         <ScrollView
+            ref={scrollRef}
+            {...navigationScroll}
             contentContainerStyle={{
                 flexGrow: 1,
-                paddingHorizontal: 20,
-                paddingTop: 12,
-                paddingBottom: inline ? 24 : 12,
-                gap: 18,
+                paddingHorizontal: 16,
+                paddingTop: 8,
+                paddingBottom: inline ? navigationPadding.paddingBottom : 12,
+                gap: 20,
             }}
         >
-            <View style={{ gap: 10 }}>
-                <Text style={[ss.bodyFont, ss.blackText]}>Hosted Conduit</Text>
-                <EditableConduitAlias />
-            </View>
+            <SettingsTitle title={t("SETTINGS_I18N.string")} />
 
-            <View>
-                {showAddToHomeScreenAction
-                    ? renderSettingsAction({
-                          icon: <AddToHomeScreenSettingsIcon />,
-                          label: t("ADD_CONDUIT_TO_HOME_SCREEN_I18N.string"),
-                          subtitle: t(
-                              "ADD_TO_HOME_SCREEN_SETTINGS_DESCRIPTION_I18N.string",
-                          ),
-                          onPress: () => openModal(<WebAddToHomeScreenModal />),
-                      })
-                    : null}
-
-                {showPersonalPairingSettingsAction
-                    ? renderSettingsAction({
-                          icon: (
-                              <ExpoImage
-                                  source={require("@/assets/images/icons/p2p_24px.svg")}
-                                  tintColor={skin.text}
-                                  style={{ width: 20, height: 20 }}
-                                  contentFit="contain"
-                              />
-                          ),
-                          label: t("SETTINGS_PERSONAL_PAIRING_I18N.string"),
-                          subtitle: isPersonalPairingPreparing
-                              ? t("PREPARING_PERSONAL_PAIRING_I18N.string")
-                              : t(
-                                    "SETTINGS_PERSONAL_PAIRING_DESCRIPTION_I18N.string",
-                                ),
-                          onPress: () => openPersonalPairingModal(),
-                      })
-                    : null}
-
-                {hostedRyveClaim
-                    ? renderSettingsAction({
-                          icon: (
-                              <ExpoImage
-                                  source={require("@/assets/images/icons/ryve.svg")}
-                                  tintColor={skin.text}
-                                  style={{ width: 20, height: 20 }}
-                                  contentFit="contain"
-                              />
-                          ),
-                          label: t("REWARDS_I18N.string"),
-                          subtitle: t("CLAIM_REWARDS_IN_RYVE_I18N.string"),
-                          onPress: () =>
-                              openRyveClaimModal(hostedRyveClaim, conduitName),
-                      })
-                    : null}
-
-                {renderSettingsAction({
-                    icon: (
-                        <ExpoImage
-                            source={require("@/assets/images/icons/account.svg")}
-                            tintColor={skin.text}
-                            style={{ width: 20, height: 20 }}
-                            contentFit="contain"
-                        />
-                    ),
-                    label: t("ACCOUNT_I18N.string"),
-                    subtitle: t("ACCOUNT_SETTINGS_DESCRIPTION_I18N.string"),
-                    onPress: () => router.push("/(app)/account"),
-                })}
-
-                {/* Sound effects toggle */}
-                <SkinPicker />
-                <View
-                    style={{
-                        minHeight: 60,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 16,
-                        borderBottomWidth: 1,
-                        borderBottomColor: skin.border,
-                        paddingVertical: 8,
-                    }}
-                >
-                    <View
-                        style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 10,
-                            flex: 1,
-                        }}
-                    >
-                        <Icon name="speaker" color={skin.text} size={20} />
-                        <Text style={[ss.bodyFont, ss.blackText]}>
-                            {t("SETTINGS_SOUND_EFFECTS_I18N.string")}
-                        </Text>
-                    </View>
-                    <Switch
-                        value={soundEnabled}
-                        onValueChange={onSoundEnabledToggle}
+            <SettingsGroup
+                heading={t("SETTINGS_GENERAL_I18N.string")}
+                testID="settings-general"
+            >
+                <StationNameRow />
+                <AccountRow />
+                <AppearanceRow />
+                <SoundEffectsRow />
+                {showAddToHomeScreenAction ? (
+                    <SettingsRow
+                        testID="settings-add-to-home-screen"
+                        leading={<AddToHomeScreenSettingsIcon />}
+                        label={t("ADD_CONDUIT_TO_HOME_SCREEN_I18N.string")}
+                        secondary={t(
+                            "ADD_TO_HOME_SCREEN_SETTINGS_DESCRIPTION_I18N.string",
+                        )}
+                        chevron
+                        divider
+                        onPress={() => openModal(<WebAddToHomeScreenModal />)}
                     />
-                </View>
+                ) : null}
+            </SettingsGroup>
 
-                {renderSettingsAction({
-                    icon: <Icon name="question" color={skin.text} size={20} />,
-                    label: t("MORE_INFO_I18N.string"),
-                    onPress: () => void Linking.openURL(LEARN_MORE_URL),
-                })}
+            <SettingsGroup
+                heading={t("SETTINGS_NETWORK_I18N.string")}
+                testID="settings-network"
+            >
+                {showPersonalPairingSettingsAction ? (
+                    <PersonalPairingRow
+                        preparing={isPersonalPairingPreparing}
+                    />
+                ) : null}
+                <RewardsRow divider={showPersonalPairingSettingsAction} />
+            </SettingsGroup>
 
-                {renderSettingsAction({
-                    icon: <Icon name="shield" color={skin.text} size={20} />,
-                    label: t("PRIVACY_POLICY_I18N.string"),
-                    onPress: () => void Linking.openURL(PRIVACY_POLICY_URL),
-                })}
+            <SettingsGroup
+                heading={t("SETTINGS_SUPPORT_I18N.string")}
+                testID="settings-support"
+            >
+                <SettingsRow
+                    testID="settings-more-info"
+                    accessibilityRole="link"
+                    icon="more-info"
+                    label={t("MORE_INFO_I18N.string")}
+                    chevron
+                    onPress={() => void Linking.openURL(LEARN_MORE_URL)}
+                />
+                <SettingsRow
+                    testID="settings-diagnostic-unavailable"
+                    icon="send"
+                    label={t("SEND_DIAGNOSTIC_I18N.string")}
+                    secondary={t("DIAGNOSTICS_WEB_UNAVAILABLE_I18N.string")}
+                    divider
+                />
+            </SettingsGroup>
 
-                {renderSettingsAction({
-                    icon: <Icon name="notepad" color={skin.text} size={20} />,
-                    label: t("TERMS_OF_USE_I18N.string"),
-                    onPress: () => void Linking.openURL(TERMS_OF_USE_URL),
-                })}
-            </View>
+            <SettingsGroup
+                heading={t("SETTINGS_LEGAL_I18N.string")}
+                testID="settings-legal"
+            >
+                <LegalRows termsOfUseUrl={TERMS_OF_USE_URL} />
+            </SettingsGroup>
 
-            <View style={{ gap: 8 }}>
-                <GitHash />
-            </View>
+            <SettingsVersion />
         </ScrollView>
     );
 }

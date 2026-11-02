@@ -1,4 +1,7 @@
 # Flow: hosted/account
+# Signed-in Account page: identity, subscription, Sign out and
+# Delete account rows; both confirms open and Cancel without any change.
+# Never confirms deletion or sign-out (no account is deleted here).
 appId: ca.psiphon.conduit
 tags:
     - hosted
@@ -18,5 +21,43 @@ tags:
       visible:
           id: "account-signout"
       timeout: 30000
+- assertVisible:
+      id: "account-identity"
+- assertVisible:
+      id: "account-delete"
+- tapOn:
+      id: "account-signout"
+- extendedWaitUntil:
+      visible:
+          id: "account-signout-cancel"
+      timeout: 10000
+- assertVisible:
+      text: "Sign out?"
+- assertVisible:
+      id: "account-signout-confirm"
+- tapOn:
+      id: "account-signout-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "account-signout-dialog"
+      timeout: 10000
+- assertVisible:
+      id: "account-signout"
+- tapOn:
+      id: "account-delete"
+- extendedWaitUntil:
+      visible:
+          id: "account-delete-cancel"
+      timeout: 10000
+- assertVisible:
+      text: "Delete your account?"
+- assertVisible:
+      id: "account-delete-confirm"
+- tapOn:
+      id: "account-delete-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "account-delete-dialog"
+      timeout: 10000
 - assertVisible:
       id: "account-delete"

@@ -20,7 +20,8 @@ import { interpolate } from "react-native-reanimated";
 
 import type { OrbEvolutionLevel } from "@/src/components/orb-scene/OrbScene";
 
-const MAX_LIGHTS_PER_LANE = 12;
+/** Most connection lights drawn per orb (2.5 lanes, 2.6 Home orbs). */
+export const MAX_LIGHTS_PER_LANE = 12;
 
 /**
  * Returns a scale multiplier based on an orb's visual mode

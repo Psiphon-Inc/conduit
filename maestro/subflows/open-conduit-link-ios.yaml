@@ -1,0 +1,8 @@
+# iOS can require a first-use confirmation before delivering a custom-scheme URL.
+# An optional tap waits for a delayed dialog; a visibility guard checks only once.
+appId: ca.psiphon.conduit
+---
+- openLink: "${LINK}"
+- tapOn:
+      text: "^Open$"
+      optional: true

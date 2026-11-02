@@ -1,0 +1,61 @@
+# Tour subflow: signed-out Dashboard with the station off (11x
+# screenshots).
+#
+# 2.6 Dashboard: station selector `dash-station-local` (This Device) /
+# `dash-station-hosted` (Cloud). This Device off shows the DATA SHARED card
+# with total 0, “Off” and the device-off panel (`dash-empty-device-off`, “Go
+# to Home”). Cloud without a station shows the stand-alone “No Cloud station
+# yet” card (`dash-empty-no-cloud`, “Set up Conduit Cloud”); a remembered
+# earlier sign-in would show `dash-empty-cloud-signed-out` instead. Each
+# capture waits for the first-load skeleton (`dash-skeleton`) to clear.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: dashboard
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-station-local"
+                timeout: 60000
+          - tapOn:
+                id: "dash-station-local"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-skeleton"
+                timeout: 30000
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-empty-device-off"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 110-dashboard-signedout-device-off
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "dash-station-hosted"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "dash-skeleton"
+                timeout: 30000
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-empty-(no-cloud|cloud-signed-out)"
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 115-dashboard-signedout-cloud

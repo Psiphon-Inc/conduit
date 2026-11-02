@@ -34,6 +34,7 @@ import {
 } from "@/src/hosted/sessionClient";
 import {
     useHostedHomeWidgetStats,
+    useHostedStatsLiveQueries,
     useHostedStatsLiveQuery,
     useHostedStatsRecentQuery,
     useHostedStatsSessionQuery,
@@ -552,6 +553,9 @@ describe("useHostedStatsRecentQuery", () => {
             publicBytesTransferred: 30,
             bytesUp: 10,
             bytesDown: 20,
+            // The fixture omits the Personal split: its 0 is a schema
+            // fallback, flagged so the Dashboard never plots it as data.
+            segmentBytesReported: false,
         });
 
         const options = findQueryOptions(
@@ -674,6 +678,319 @@ describe("useHostedStatsLiveQuery", () => {
                 .getAll()
                 .map((query) => query.queryKey),
         ).toContainEqual(["hostedStatsLive", "api", null, null]);
+    });
+});
+
+describe("useHostedStatsLiveQueries", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    afterEach(() => {
+        unmountAll();
+        jest.useRealTimers();
+    });
+
+    const live = (proxyId: string, total: number) => ({
+        ...LIVE_PAYLOAD,
+        proxy_id: proxyId,
+        segments: {
+            ...LIVE_PAYLOAD.segments,
+            total: { ...LIVE_PAYLOAD.segments.total, connected_users: total },
+        },
+    });
+    const session = { statsToken: "stats.token.1", proxyId: "st_1" };
+
+    it("reads every non-selected ID; a failing ID stays unknown and never borrows another ID's numbers", async () => {
+        const getLive = jest.fn(async (_token: string, proxyId: string) => {
+            if (proxyId === "st_bad")
+                throw new HostedApiClientRequestError("Forbidden", 403);
+            // A response for the wrong ID must not be shown for this one.
+            if (proxyId === "st_wrong") return live("st_2", 99);
+            return live(proxyId, proxyId === "st_2" ? 7 : 0);
+        });
+        const hostedClient = makeHostedClient({ getLive });
+        const queryClient = makeQueryClient();
+        queryClient.setQueryData(SESSION_KEY, makeSession());
+        const result = renderHook(queryClient, () =>
+            useHostedStatsLiveQueries(
+                makeInput({ hostedClient }),
+                session,
+                ["st_1", "st_2", "st_bad", "st_wrong", "st_2"],
+                true,
+                10_000,
+            ),
+        );
+        await waitFor(() => {
+            expect(result.current?.byProxyId.has("st_2")).toBe(true);
+            expect(
+                queryClient.getQueryCache().find({
+                    queryKey: [
+                        "hostedStatsLive",
+                        "api",
+                        "stats.token.1",
+                        "st_bad",
+                    ],
+                })?.state.status,
+            ).toBe("error");
+        });
+        // The selected target is the owner's query, not fetched here.
+        expect(getLive.mock.calls.map((call) => call[1]).sort()).toEqual([
+            "st_2",
+            "st_bad",
+            "st_wrong",
+        ]);
+        const byId = result.current!.byProxyId;
+        expect([...byId.keys()]).toEqual(["st_2"]);
+        expect(byId.get("st_2")?.segments.total.connectedUsers).toBe(7);
+        expect(byId.has("st_bad")).toBe(false);
+        expect(byId.has("st_wrong")).toBe(false);
+    });
+
+    it("a non-401 4xx is not retried and stops that ID's polling", async () => {
+        jest.useFakeTimers();
+        const getLive = jest.fn(async () => {
+            throw new HostedApiClientRequestError("Not found", 404);
+        });
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { gcTime: Infinity } },
+        });
+        mountedQueryClients.push(queryClient);
+        queryClient.setQueryData(SESSION_KEY, makeSession());
+        renderHook(queryClient, () =>
+            useHostedStatsLiveQueries(
+                makeInput({ hostedClient: makeHostedClient({ getLive }) }),
+                session,
+                ["st_gone"],
+                true,
+                10_000,
+            ),
+        );
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(5_000);
+        });
+        expect(getLive).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(60_000);
+        });
+        expect(getLive).toHaveBeenCalledTimes(1);
+    });
+
+    it("refetch refetches every non-selected key", async () => {
+        const getLive = jest.fn(async (_token: string, proxyId: string) =>
+            live(proxyId, 1),
+        );
+        const queryClient = makeQueryClient();
+        queryClient.setQueryData(SESSION_KEY, makeSession());
+        const result = renderHook(queryClient, () =>
+            useHostedStatsLiveQueries(
+                makeInput({ hostedClient: makeHostedClient({ getLive }) }),
+                session,
+                ["st_1", "st_2", "st_3"],
+                true,
+                false,
+            ),
+        );
+        await waitFor(() => {
+            expect(result.current?.byProxyId.size).toBe(2);
+        });
+        expect(getLive).toHaveBeenCalledTimes(2);
+        await act(async () => {
+            await result.current!.refetch();
+        });
+        expect(getLive).toHaveBeenCalledTimes(4);
+        expect(
+            getLive.mock.calls
+                .slice(2)
+                .map((call) => call[1])
+                .sort(),
+        ).toEqual(["st_2", "st_3"]);
+    });
+
+    it("does not fetch while disabled, and does not poll with refetchInterval false", async () => {
+        jest.useFakeTimers();
+        const getLive = jest.fn(async (_token: string, proxyId: string) =>
+            live(proxyId, 1),
+        );
+        const queryClient = makeQueryClient();
+        queryClient.setQueryData(SESSION_KEY, makeSession());
+        const input = makeInput({
+            hostedClient: makeHostedClient({ getLive }),
+        });
+        renderHook(queryClient, () =>
+            useHostedStatsLiveQueries(input, session, ["st_2"], false, 10_000),
+        );
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(30_000);
+        });
+        expect(getLive).not.toHaveBeenCalled();
+        unmountAll();
+
+        const polled = makeQueryClient();
+        polled.setQueryData(SESSION_KEY, makeSession());
+        renderHook(polled, () =>
+            useHostedStatsLiveQueries(input, session, ["st_2"], true, false),
+        );
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(60_000);
+        });
+        expect(getLive).toHaveBeenCalledTimes(1);
+    });
+
+    it("a transient 5xx is retried once, polling continues and the row keeps its last value", async () => {
+        jest.useFakeTimers();
+        let failing = false;
+        const getLive = jest.fn(async (_token: string, proxyId: string) => {
+            if (failing)
+                throw new HostedApiClientRequestError("Unavailable", 503);
+            return live(proxyId, 7);
+        });
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { gcTime: Infinity } },
+        });
+        mountedQueryClients.push(queryClient);
+        queryClient.setQueryData(SESSION_KEY, makeSession());
+        const result = renderHook(queryClient, () =>
+            useHostedStatsLiveQueries(
+                makeInput({ hostedClient: makeHostedClient({ getLive }) }),
+                session,
+                ["st_2"],
+                true,
+                10_000,
+            ),
+        );
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(100);
+        });
+        expect(
+            result.current?.byProxyId.get("st_2")?.segments.total
+                .connectedUsers,
+        ).toBe(7);
+        failing = true;
+        // Next poll fails, retries once (~1 s backoff) and fails again.
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(10_000 + 2_000);
+        });
+        const afterFailure = getLive.mock.calls.length;
+        expect(afterFailure).toBe(3);
+        expect(
+            result.current?.byProxyId.get("st_2")?.segments.total
+                .connectedUsers,
+        ).toBe(7);
+        // Polling continues after a transient failure.
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(12_000);
+        });
+        expect(getLive.mock.calls.length).toBeGreaterThan(afterFailure);
+        expect(result.current?.byProxyId.has("st_2")).toBe(true);
+    });
+
+    it("keeps an ID's value while a new token's query is still loading", async () => {
+        let resolveSecond: (() => void) | null = null;
+        const getLive = jest.fn(
+            async (token: string, proxyId: string) =>
+                new Promise<ReturnType<typeof live>>((resolve) => {
+                    if (token === "stats.token.1") resolve(live(proxyId, 4));
+                    else resolveSecond = () => resolve(live(proxyId, 9));
+                }),
+        );
+        const queryClient = makeQueryClient();
+        queryClient.setQueryData(SESSION_KEY, makeSession());
+        const input = makeInput({
+            hostedClient: makeHostedClient({ getLive }),
+        });
+        const result: {
+            current: ReturnType<typeof useHostedStatsLiveQueries> | null;
+        } = { current: null };
+        const tree = (current: typeof session) => (
+            <QueryClientProvider client={queryClient}>
+                <TokenProbe
+                    use={() =>
+                        useHostedStatsLiveQueries(
+                            input,
+                            current,
+                            ["st_2"],
+                            true,
+                            false,
+                        )
+                    }
+                    result={result}
+                />
+            </QueryClientProvider>
+        );
+        let renderer!: ReactTestRenderer;
+        act(() => {
+            renderer = create(tree(session));
+        });
+        mountedRenderers.push(renderer);
+        await waitFor(() => {
+            expect(
+                result.current?.byProxyId.get("st_2")?.segments.total
+                    .connectedUsers,
+            ).toBe(4);
+        });
+        // Token recovery: same IDs, new token (new keys, no data yet).
+        act(() => {
+            renderer.update(
+                tree({ statsToken: "stats.token.2", proxyId: "st_1" }),
+            );
+        });
+        await flushPromises();
+        // New key, no data yet: the row keeps 4, never “–”.
+        expect(
+            result.current?.byProxyId.get("st_2")?.segments.total
+                .connectedUsers,
+        ).toBe(4);
+        await act(async () => resolveSecond?.());
+        await waitFor(() => {
+            expect(
+                result.current?.byProxyId.get("st_2")?.segments.total
+                    .connectedUsers,
+            ).toBe(9);
+        });
+    });
+
+    it("recovers a 401 through the owner, keeping the selected target", async () => {
+        const getLive = jest
+            .fn()
+            .mockRejectedValueOnce(
+                new HostedApiClientRequestError("Expired", 401),
+            )
+            .mockImplementation(async (_token: string, proxyId: string) =>
+                live(proxyId, 3),
+            );
+        const createStatsSession = jest.fn().mockResolvedValue({
+            stats_token: "stats.token.2",
+            expires_in_seconds: 600,
+            targets: [
+                { proxy_id: "st_9", source: "hosted" },
+                { proxy_id: "st_1", source: "hosted" },
+            ],
+        });
+        const queryClient = makeQueryClient();
+        queryClient.setQueryData(SESSION_KEY, makeSession());
+        const result = renderHook(queryClient, () =>
+            useHostedStatsLiveQueries(
+                makeInput({
+                    hostedClient: makeHostedClient({
+                        getLive,
+                        createStatsSession,
+                    }),
+                }),
+                session,
+                ["st_2"],
+                true,
+                false,
+            ),
+        );
+        await waitFor(() => {
+            expect(result.current?.byProxyId.has("st_2")).toBe(true);
+        });
+        expect(getLive).toHaveBeenLastCalledWith("stats.token.2", "st_2");
+        expect(queryClient.getQueryData(STATS_SESSION_KEY)).toMatchObject({
+            statsToken: "stats.token.2",
+            proxyId: "st_1",
+        });
     });
 });
 
@@ -872,6 +1189,18 @@ function renderHook<T>(
         );
     });
     return result;
+}
+
+/** Renders `use()` into `result` (for re-rendering with new inputs). */
+function TokenProbe<T>({
+    use,
+    result,
+}: {
+    use: () => T;
+    result: { current: T | null };
+}) {
+    result.current = use();
+    return null;
 }
 
 function findQueryOptions(

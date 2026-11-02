@@ -21,21 +21,64 @@ import React from "react";
 import { useAppIsActive } from "@/src/hooks";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
-import { RecentWindow, SummaryWindow } from "@/src/hosted/contracts";
+import {
+    type DashboardWindow,
+    isDashboardLiveWindow,
+} from "@/src/hosted/dashboard/dashboardChart";
+import { type DashboardLiveData } from "@/src/hosted/dashboard/transforms";
 import { createHostedSessionClient } from "@/src/hosted/sessionClient";
 import {
+    useHostedStatsLiveQueries,
     useHostedStatsLiveQuery,
     useHostedStatsRecentQuery,
     useHostedStatsSessionQuery,
-    useHostedStatsSummaryQuery,
 } from "@/src/hosted/statsQueries";
 
+/** Recent series refresh while the Dashboard is focused and foregrounded. */
+export const DASHBOARD_RECENT_POLL_MS = 60_000;
+/** The Live (5m) recent series refreshes like the pre-2.6 5m window. */
+export const DASHBOARD_LIVE_RECENT_POLL_MS = 10_000;
+/** Live connected counts (YOUR CONDUITS) refresh faster. */
+export const DASHBOARD_LIVE_POLL_MS = 10_000;
+
+/**
+ * Cloud queries for Dashboard v1: the stats session, the recent series for
+ * the selected window (chart and total; every 60 s, Live every 10 s), and
+ * live counts (YOUR CONDUITS). Polling runs only while the Dashboard is
+ * focused and the app is foregrounded; the recent series polls only while
+ * Cloud is the selected station (`polling`), the live counts whenever
+ * YOUR CONDUITS lists Cloud rows (`livePolling`:
+ * the rows list every conduit whatever the selection).
+ *
+ * YOUR CONDUITS shows one row per Cloud Conduit ID. For a hosted target the
+ * stats API sums every active Cloud conduit of the account by scope
+ * (`resolveCloudLiveAttribution`), so the selected target's live response
+ * (`accountLive`) is the account's, and per-ID live queries would only
+ * repeat it. The route passes `conduitProxyIds` only in `per-proxy` mode
+ * (a proxy ID active under two scopes, where the API answers per proxy):
+ * then every other ID uses `useHostedStatsLiveQueries` (same token, polling
+ * gates and `fetchStatsWithRecovery`, which keeps the selected target on a
+ * 401; a non-401 4xx stops that ID's polling), and `liveByProxyId` maps
+ * each response only to the ID that asked for it.
+ * Summary and regional queries are not used: summaries have no 48h window and
+ * country sections are gated (hidden country/impact sections).
+ */
 export function useHostedDashboardStatsQueries(input: {
     enabled: boolean;
     isFocused: boolean;
-    recentWindow: RecentWindow;
-    summaryWindow: SummaryWindow;
-    regionalBreakdownWindow: RecentWindow;
+    /** Poll the recent series (chart) only while Cloud is selected. */
+    polling: boolean;
+    /**
+     * Poll the live counts (YOUR CONDUITS Cloud rows); defaults to
+     * `polling`. Same focus/foreground gates and stats owner rules.
+     */
+    livePolling?: boolean;
+    window: DashboardWindow;
+    /**
+     * Cloud conduit `proxy_id`s that need their own live query (`per-proxy`
+     * attribution only; empty in `account` mode).
+     */
+    conduitProxyIds?: readonly string[];
 }) {
     const config = React.useMemo(readHostedRuntimeConfig, []);
     const hostedClient = React.useMemo(
@@ -56,57 +99,76 @@ export function useHostedDashboardStatsQueries(input: {
         [config.baseUrl, hostedClient, sessionClient],
     );
     const appIsActive = useAppIsActive();
-    const shouldPoll = input.isFocused && appIsActive;
+    const shouldPoll = input.isFocused && appIsActive && input.polling;
+    const shouldPollLive =
+        input.isFocused && appIsActive && (input.livePolling ?? input.polling);
     const statsEnabled = input.enabled && Boolean(config.baseUrl);
     const statsSessionQuery = useHostedStatsSessionQuery(
         statsDeps,
         statsEnabled,
     );
-    const summaryQuery = useHostedStatsSummaryQuery(
-        statsDeps,
-        statsSessionQuery.data,
-        input.summaryWindow,
-        statsEnabled,
-    );
-    const summaryThirtyDayQuery = useHostedStatsSummaryQuery(
-        statsDeps,
-        statsSessionQuery.data,
-        "30d",
-        statsEnabled,
-    );
     const recentQuery = useHostedStatsRecentQuery(
         statsDeps,
         statsSessionQuery.data,
-        input.recentWindow,
-        statsEnabled,
-        shouldPoll ? (input.recentWindow === "5m" ? 10_000 : 60_000) : false,
-    );
-    const regionalRecentQuery = useHostedStatsRecentQuery(
-        statsDeps,
-        statsSessionQuery.data,
-        input.regionalBreakdownWindow,
+        input.window,
         statsEnabled,
         shouldPoll
-            ? input.regionalBreakdownWindow === "5m"
-                ? 10_000
-                : 60_000
+            ? isDashboardLiveWindow(input.window)
+                ? DASHBOARD_LIVE_RECENT_POLL_MS
+                : DASHBOARD_RECENT_POLL_MS
             : false,
     );
     const liveQuery = useHostedStatsLiveQuery(
         statsDeps,
         statsSessionQuery.data,
         statsEnabled,
-        shouldPoll ? 10_000 : false,
+        shouldPollLive ? DASHBOARD_LIVE_POLL_MS : false,
     );
+
+    // Every other Cloud Conduit ID: the owner's per-ID live queries (token
+    // recovery without replacing the selected target; a non-401 4xx stops
+    // that ID's polling).
+    const otherLive = useHostedStatsLiveQueries(
+        statsDeps,
+        statsSessionQuery.data,
+        input.conduitProxyIds ?? [],
+        statsEnabled,
+        shouldPollLive ? DASHBOARD_LIVE_POLL_MS : false,
+    );
+    // Refresh on open: the route refetches every Cloud row's live count.
+    // Stable identity, so a token refresh or a re-polled snapshot does not
+    // re-trigger the route's refresh.
+    const refetchSelectedLive = liveQuery.refetch;
+    const refetchOtherLive = otherLive.refetch;
+    const refetchLive = React.useCallback(async () => {
+        await Promise.all([refetchSelectedLive(), refetchOtherLive()]);
+    }, [refetchOtherLive, refetchSelectedLive]);
+    const selectedLiveData = liveQuery.data;
+    const selectedProxyId = statsSessionQuery.data?.proxyId ?? null;
+    const otherByProxyId = otherLive.byProxyId;
+    const liveByProxyId = React.useMemo<
+        ReadonlyMap<string, DashboardLiveData>
+    >(() => {
+        const map = new Map(otherByProxyId);
+        // The selected ID's own response only (never another ID's numbers).
+        if (selectedLiveData && selectedLiveData.stationId === selectedProxyId)
+            map.set(selectedLiveData.stationId, selectedLiveData);
+        return map;
+    }, [otherByProxyId, selectedLiveData, selectedProxyId]);
+    // The selected target's own response: account-wide in `account` mode.
+    const accountLive =
+        selectedLiveData && selectedLiveData.stationId === selectedProxyId
+            ? selectedLiveData
+            : null;
 
     return {
         statsEnabled,
         shouldPoll,
         statsSessionQuery,
-        summaryQuery,
-        summaryThirtyDayQuery,
         recentQuery,
-        regionalRecentQuery,
         liveQuery,
+        liveByProxyId,
+        accountLive,
+        refetchLive,
     };
 }

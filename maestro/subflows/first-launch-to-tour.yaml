@@ -1,0 +1,67 @@
+# Reusable subflow: fresh install with notifications NOT yet
+# allowed, through Welcome, What is Conduit? (Next, Next), Your privacy and
+# Stay up to date (Not now) to the first Home tour step. Leaves the tour on step 1 (`home-tour-step-orb`).
+#
+# Unlike reset-app.yaml it launches with notifications denied, so Stay up to
+# date shows (it is skipped when notifications are already allowed). Not now
+# never asks the system.
+appId: ca.psiphon.conduit
+---
+- clearState
+- runFlow:
+      when:
+          platform: iOS
+      commands:
+          - clearKeychain
+- launchApp:
+      permissions:
+          notifications: deny
+# Page 1: Welcome (2.5 chains animation), page 2: What is Conduit?
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 180000
+- assertVisible:
+      text: "Welcome to Conduit!"
+- assertNotVisible:
+      id: "floating-bottom-nav"
+- tapOn:
+      id: "onboarding-welcome-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-explanation-next"
+      timeout: 10000
+- assertVisible:
+      text: "What is Conduit\\?"
+- tapOn:
+      id: "onboarding-explanation-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
+- assertVisible:
+      text: "Your privacy"
+- assertVisible:
+      id: "onboarding-privacy-policy"
+- assertNotVisible:
+      id: "floating-bottom-nav"
+- tapOn:
+      id: "onboarding-privacy-accept"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-notifications-not-now"
+      timeout: 30000
+- assertVisible:
+      text: "Stay up to date"
+- assertVisible:
+      id: "onboarding-notifications-enable"
+- assertNotVisible:
+      id: "floating-bottom-nav"
+- tapOn:
+      id: "onboarding-notifications-not-now"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-orb"
+      timeout: 30000
+- assertVisible:
+      text: "This is your station.*"

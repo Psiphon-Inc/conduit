@@ -19,7 +19,13 @@
 import { requireNativeModule } from "expo-modules-core";
 
 type ExpoPsiphonTunnelCoreNativeModule = {
+    /** Resolves the FeedbackWorker WorkManager request ID (scheduling only). */
     sendFeedback: (inproxyId: string) => Promise<null | string>;
+    /** Resolves `succeeded | failed | retrying | pending | unknown`; never rejects on Android. */
+    awaitFeedbackResult?: (
+        workId: string,
+        timeoutMs: number,
+    ) => Promise<string>;
     logInfo: (tag: string, message: string) => void;
     logWarn: (tag: string, message: string) => void;
     logError: (tag: string, message: string) => void;

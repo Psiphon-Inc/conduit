@@ -21,6 +21,19 @@ export function isE2E(): boolean {
     return value === "true" || value === "1";
 }
 
+/**
+ * E2E builds that keep motion reduced: Reanimated `ReduceMotion.Always` and
+ * the still orb scene. Only the Android mock build sets
+ * `EXPO_PUBLIC_E2E_REDUCED_MOTION=1` (`scripts/e2e-build.sh android-mock`),
+ * because idle animation loops can saturate the UI thread and starve
+ * Maestro's input driver on the mock CI runs. The real E2E build (the build used
+ * for manual device walkthroughs) animates like a release build. Test markers and test
+ * inputs stay on `isE2E()`.
+ */
+export function isE2EReducedMotion(): boolean {
+    return isE2E() && process.env.EXPO_PUBLIC_E2E_REDUCED_MOTION === "1";
+}
+
 export function isPerf(): boolean {
     return process.env.EXPO_PUBLIC_PERF === "1";
 }

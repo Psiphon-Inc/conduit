@@ -1,8 +1,26 @@
 #!/usr/bin/env node
 // Run the physical-device Android performance protocol against a perf APK.
-// Maestro owns fresh-state setup and onboarding. The measured open/back action
+// Maestro owns fresh-state setup and onboarding. The measured interaction
 // uses adb input so a second Maestro physical-driver bootstrap cannot interrupt
 // ADB or extend the capture window.
+//
+// Measured interaction (current Home since the 2.6 orb rebuild): orbs no
+// longer open a modal; tapping one shines it and focuses its station card.
+// Mirroring `maestro/flows/performance/mock-interaction.yaml`, the runner taps
+// the This Device card header (`home-card-this-device-toggle`) to collapse
+// it, then the centre orb (`orb-primary`) to shine it and expand the card
+// again. The old orb/modal-close coordinates (540,703 / 906,900) and their
+// `PERF_MODAL_CLOSE_X/Y` overrides are gone.
+//
+// Targets are found by testID, not calibrated coordinates: before counters
+// reset (outside the capture window) the runner reads `uiautomator dump` and
+// taps the centre of each node's bounds (React Native exposes testID as the
+// Android resource-id, which is what Maestro's `id:` selectors match). The
+// resolved points are recorded in each run JSON. If the dump is unavailable
+// (e.g. uiautomator cannot reach an idle state), set all of
+// `PERF_CARD_TOGGLE_X/Y` and `PERF_ORB_TAP_X/Y` to device pixels; there are no
+// built-in defaults, so a stale layout fails loudly instead of tapping blank
+// sky.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -10,8 +28,6 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const PACKAGE = process.env.PERF_PACKAGE ?? "ca.psiphon.conduit.perf";
-const SERIAL =
-    process.env.PERF_DEVICE ?? process.env.ANDROID_SERIAL ?? "33251FDH2005K2";
 const runs = Number(
     process.argv.find((arg) => arg.startsWith("--runs="))?.split("=")[1] ?? 3,
 );
@@ -21,18 +37,30 @@ const label =
 const workload =
     process.argv.find((arg) => arg.startsWith("--workload="))?.slice(11) ??
     "baseline-seven-light";
-const orbTapX = process.env.PERF_ORB_TAP_X ?? "540";
-const orbTapY = process.env.PERF_ORB_TAP_Y ?? "703";
-const modalCloseX = process.env.PERF_MODAL_CLOSE_X ?? "906";
-const modalCloseY = process.env.PERF_MODAL_CLOSE_Y ?? "900";
+// Measured taps, in order, by testID (see header).
+const TAP_TARGETS = [
+    {
+        name: "cardToggle",
+        testID: "home-card-this-device-toggle",
+        env: ["PERF_CARD_TOGGLE_X", "PERF_CARD_TOGGLE_Y"],
+    },
+    {
+        name: "orbTap",
+        testID: "orb-primary",
+        env: ["PERF_ORB_TAP_X", "PERF_ORB_TAP_Y"],
+    },
+];
 
 if (!apk || !Number.isInteger(runs) || runs < 1) {
     console.error(
-        "Usage: node scripts/perf-run-android.mjs --apk=/path/app.apk " +
-            "--label=skia|native [--runs=3]",
+        "Usage: [PERF_DEVICE=<adb serial>] node scripts/perf-run-android.mjs " +
+            "--apk=/path/app.apk --label=skia|native [--runs=3]\n" +
+            "Without PERF_DEVICE or ANDROID_SERIAL the single attached " +
+            "device is used.",
     );
     process.exit(2);
 }
+const SERIAL = resolveDeviceSerial();
 const apkPath = resolve(apk);
 const apkBytes = statSync(apkPath).size;
 const apkSha256 = createHash("sha256")
@@ -63,6 +91,81 @@ function maestro(flow, debugOutput) {
             resolve(flow),
         ],
         { stdio: "inherit" },
+    );
+}
+
+/** Centre of the node whose resource-id is `testID` in a uiautomator dump. */
+function centreOfTestID(xml, testID) {
+    for (const [node] of xml.matchAll(/<node\b[^>]*>/g)) {
+        const id = /\bresource-id="([^"]*)"/.exec(node)?.[1];
+        if (id !== testID && !id?.endsWith(`:id/${testID}`)) continue;
+        const bounds = /\bbounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"/.exec(
+            node,
+        );
+        if (!bounds) continue;
+        const [left, top, right, bottom] = bounds.slice(1).map(Number);
+        if (right <= left || bottom <= top) continue;
+        return {
+            x: Math.round((left + right) / 2),
+            y: Math.round((top + bottom) / 2),
+        };
+    }
+    return null;
+}
+
+/** Env overrides when all are set, else testID bounds from uiautomator. */
+async function resolveTapTargets() {
+    const fromEnv = TAP_TARGETS.map(({ env: [x, y] }) => [
+        process.env[x],
+        process.env[y],
+    ]);
+    const isSet = (value) => value != null && value !== "";
+    const setCount = fromEnv.flat().filter(isSet).length;
+    if (setCount > 0 && setCount < fromEnv.flat().length) {
+        // Overrides are all-or-nothing: a partial set is ignored, so say so
+        // instead of silently tapping uiautomator bounds.
+        const missing = TAP_TARGETS.flatMap(({ env }) => env).filter(
+            (name) => !isSet(process.env[name]),
+        );
+        console.warn(
+            `Ignoring partial tap overrides: set all of ${TAP_TARGETS.flatMap(
+                ({ env }) => env,
+            ).join(", ")} (missing ${missing.join(
+                ", ",
+            )}); resolving targets by testID instead.`,
+        );
+    }
+    if (fromEnv.flat().every(isSet)) {
+        return TAP_TARGETS.map((target, index) => ({
+            ...target,
+            source: "env",
+            x: Number(fromEnv[index][0]),
+            y: Number(fromEnv[index][1]),
+        }));
+    }
+    const dumpPath = "/sdcard/conduit-perf-ui.xml";
+    let lastError = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+            shell("uiautomator", "dump", dumpPath);
+            const xml = shell("cat", dumpPath);
+            shell("rm", "-f", dumpPath);
+            const targets = TAP_TARGETS.map((target) => {
+                const centre = centreOfTestID(xml, target.testID);
+                if (!centre)
+                    throw new Error(`testID ${target.testID} not on screen`);
+                return { ...target, source: "uiautomator", ...centre };
+            });
+            return targets;
+        } catch (error) {
+            lastError = error;
+            await sleep(2_000);
+        }
+    }
+    throw new Error(
+        `Could not resolve measured tap targets by testID (${lastError?.message}). ` +
+            `Set ${TAP_TARGETS.flatMap((target) => target.env).join(", ")} ` +
+            "to device pixels and rerun.",
     );
 }
 
@@ -166,13 +269,44 @@ function perfAggregate(summaries) {
     );
 }
 
-function assertPhysicalDeviceReady() {
-    const attached = execFileSync("adb", ["devices"], { encoding: "utf8" })
+function attachedDeviceSerials() {
+    return execFileSync("adb", ["devices"], { encoding: "utf8" })
         .split("\n")
         .slice(1)
         .map((line) => line.trim().split(/\s+/))
         .filter((parts) => parts[0] && parts[1] === "device")
         .map((parts) => parts[0]);
+}
+
+// The device under test: PERF_DEVICE or ANDROID_SERIAL, else the single
+// attached device. There is no built-in default serial.
+function resolveDeviceSerial() {
+    const configured = process.env.PERF_DEVICE || process.env.ANDROID_SERIAL;
+    if (configured) return configured;
+    let attached;
+    try {
+        attached = attachedDeviceSerials();
+    } catch (error) {
+        console.error(
+            `Could not list devices with adb (${error.message}). Install ` +
+                "adb, or set PERF_DEVICE (or ANDROID_SERIAL) to the phone's " +
+                "adb serial.",
+        );
+        process.exit(2);
+    }
+    if (attached.length === 1) return attached[0];
+    console.error(
+        attached.length === 0
+            ? "No Android device attached. Attach one phone, or set " +
+                  "PERF_DEVICE (or ANDROID_SERIAL) to its adb serial."
+            : `Several Android devices attached (${attached.join(", ")}). ` +
+                  "Set PERF_DEVICE (or ANDROID_SERIAL) to the one to measure.",
+    );
+    process.exit(2);
+}
+
+function assertPhysicalDeviceReady() {
+    const attached = attachedDeviceSerials();
     if (attached.length !== 1 || attached[0] !== SERIAL) {
         throw new Error(
             `Expected only ${SERIAL}; adb reports: ${attached.join(", ") || "none"}`,
@@ -244,15 +378,17 @@ async function runOnce(index) {
     // Settle after onboarding and mock startup. Baseline and stress builds use
     // deterministic workloads; this interval is intentionally outside capture.
     await sleep(30_000);
+    const taps = await resolveTapTargets();
 
     resetCounters();
     const startedAt = new Date().toISOString();
     await sleep(20_000);
     const preInteractionLogcat = shell("logcat", "-d", "-s", "ReactNativeJS:V");
     shell("logcat", "-c");
-    shell("input", "tap", orbTapX, orbTapY);
-    await sleep(1_000);
-    shell("input", "tap", modalCloseX, modalCloseY);
+    for (const [index, tap] of taps.entries()) {
+        if (index > 0) await sleep(1_000);
+        shell("input", "tap", String(tap.x), String(tap.y));
+    }
     await sleep(20_000);
 
     const gfxinfo = shell("dumpsys", "gfxinfo", PACKAGE);
@@ -274,13 +410,12 @@ async function runOnce(index) {
         apkSha256,
         startedAt,
         capturedAt: new Date().toISOString(),
-        interaction: {
-            orbTap: { x: Number(orbTapX), y: Number(orbTapY) },
-            modalCloseTap: {
-                x: Number(modalCloseX),
-                y: Number(modalCloseY),
-            },
-        },
+        interaction: Object.fromEntries(
+            taps.map(({ name, testID, source, x, y }) => [
+                name,
+                { testID, source, x, y },
+            ]),
+        ),
         device: deviceMetadata(),
         gfxinfo: parseGfxinfo(gfxinfo),
         memory: parseMeminfo(meminfo),

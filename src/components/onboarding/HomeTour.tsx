@@ -1,0 +1,195 @@
+/*
+ * Copyright (c) 2026, Psiphon Inc.
+ * All rights reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+import React from "react";
+import { useTranslation } from "react-i18next";
+
+import {
+    GuidedFlow,
+    type GuidedFlowEndReason,
+    type GuidedFlowHandle,
+    type GuidedFlowPersistence,
+    type GuidedFlowStep,
+} from "@/src/components/guidedFlow";
+import {
+    consumeHomeTourReplay,
+    useHomeTourReplayRequested,
+} from "@/src/components/onboarding/homeTourReplay";
+import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
+import {
+    consumeHomeTourAutoStart,
+    homeTourAutoStartForSession,
+    markHomeTourComplete,
+} from "@/src/components/onboarding/onboardingState";
+
+export const HOME_TOUR_FLOW_ID = "home-tour";
+
+/** Step ids, in order (test IDs `home-tour-step-<id>`). */
+export type HomeTourStepId = "orb" | "switch" | "this-device" | "nav";
+
+/**
+ * The steps (copy: the 2026-10-28 revision). The switch and
+ * This Device steps need the local station, so they are left out where Home
+ * has none (native iOS): there the tour is the orb and the nav. Web never
+ * runs the tour for real (no automatic start; More Info opens Learn more);
+ * only the visual lab renders it there, with all four steps.
+ */
+export function homeTourSteps(
+    t: (key: string) => string,
+    includeLocalStation: boolean,
+): GuidedFlowStep[] {
+    const steps: (GuidedFlowStep & { id: HomeTourStepId })[] = [
+        {
+            id: "orb",
+            targetId: HOME_TOUR_TARGET_IDS.orb,
+            title: t("HOME_TOUR_ORB_TITLE_I18N.string"),
+            body: t("HOME_TOUR_ORB_BODY_I18N.string"),
+            placement: "below",
+            // Figma `1532:9733`: a 220px ring around the 176px orb.
+            spotlight: { shape: "circle", padding: 22 },
+        },
+        {
+            id: "switch",
+            targetId: HOME_TOUR_TARGET_IDS.stationSwitch,
+            title: t("HOME_TOUR_SWITCH_TITLE_I18N.string"),
+            body: t("HOME_TOUR_SWITCH_BODY_I18N.string"),
+            placement: "below",
+            spotlight: {
+                shape: "rounded-rectangle",
+                cornerRadius: 18,
+                padding: 6,
+            },
+        },
+        {
+            id: "this-device",
+            targetId: HOME_TOUR_TARGET_IDS.thisDevice,
+            title: t("HOME_TOUR_THIS_DEVICE_TITLE_I18N.string"),
+            body: t("HOME_TOUR_THIS_DEVICE_BODY_I18N.string"),
+            placement: "below",
+            spotlight: {
+                shape: "rounded-rectangle",
+                cornerRadius: 24,
+                padding: 4,
+            },
+        },
+        {
+            id: "nav",
+            targetId: HOME_TOUR_TARGET_IDS.nav,
+            title: t("HOME_TOUR_NAV_TITLE_I18N.string"),
+            body: t("HOME_TOUR_NAV_BODY_I18N.string"),
+            placement: "above",
+            spotlight: {
+                shape: "rounded-rectangle",
+                cornerRadius: 28,
+                padding: 6,
+            },
+        },
+    ];
+    return includeLocalStation
+        ? steps
+        : steps.filter((step) => step.id === "orb" || step.id === "nav");
+}
+
+const appPersistence: GuidedFlowPersistence = {
+    isComplete: async () => !(await homeTourAutoStartForSession()),
+    markComplete: markHomeTourComplete,
+};
+
+/**
+ * The four-step Home spotlight tour. It only explains: it never calls a
+ * station owner, every touch on Home (the spotlit target included) is
+ * blocked while it shows, and Done/Skip/Back leave Home as it was.
+ *
+ * `app` mode starts by itself once after the new first launch
+ * (`onboardingState.ts`, native only) and replays on a native More Info
+ * request (`homeTourReplay.ts`); `lab` mode (visual lab) runs whenever
+ * enabled and persists nothing.
+ */
+export const HomeTour = React.forwardRef<
+    GuidedFlowHandle,
+    {
+        readonly enabled: boolean;
+        readonly includeLocalStation: boolean;
+        readonly mode?: "app" | "lab";
+        readonly onActiveChange?: (active: boolean) => void;
+        readonly onStepWillChange?: (step: GuidedFlowStep) => void;
+        readonly onEnd?: (reason: GuidedFlowEndReason) => void;
+    }
+>(function HomeTour(
+    {
+        enabled,
+        includeLocalStation,
+        mode = "app",
+        onActiveChange,
+        onStepWillChange,
+        onEnd,
+    },
+    ref,
+) {
+    const { t } = useTranslation();
+    const flow = React.useRef<GuidedFlowHandle>(null);
+    React.useImperativeHandle(ref, () => ({
+        replay: () => flow.current?.replay(),
+    }));
+    const steps = React.useMemo(
+        () => homeTourSteps(t, includeLocalStation),
+        [includeLocalStation, t],
+    );
+    const replayRequested = useHomeTourReplayRequested();
+    React.useEffect(() => {
+        if (mode !== "app" || !enabled || !replayRequested) return;
+        consumeHomeTourReplay();
+        flow.current?.replay();
+    }, [enabled, mode, replayRequested]);
+
+    // Stable for GuidedFlow (it reports `false` again on a callback
+    // change): the host's latest callback is read through a ref.
+    const onActiveChangeRef = React.useRef(onActiveChange);
+    onActiveChangeRef.current = onActiveChange;
+    const wasActive = React.useRef(false);
+    const handleActiveChange = React.useCallback(
+        (active: boolean) => {
+            if (wasActive.current === active) return;
+            if (wasActive.current && mode === "app") consumeHomeTourAutoStart();
+            wasActive.current = active;
+            onActiveChangeRef.current?.(active);
+        },
+        [mode],
+    );
+    const counterLabel = React.useCallback(
+        (current: number, total: number) =>
+            t("HOME_TOUR_STEP_COUNTER_I18N.string", { current, total }),
+        [t],
+    );
+
+    return (
+        <GuidedFlow
+            ref={flow}
+            flowId={HOME_TOUR_FLOW_ID}
+            steps={steps}
+            persistence={mode === "app" ? appPersistence : undefined}
+            enabled={enabled}
+            skipLabel={t("HOME_TOUR_SKIP_I18N.string")}
+            continueLabel={t("HOME_TOUR_NEXT_I18N.string")}
+            doneLabel={t("HOME_TOUR_DONE_I18N.string")}
+            counterLabel={counterLabel}
+            onActiveChange={handleActiveChange}
+            onStepWillChange={onStepWillChange}
+            onEnd={onEnd}
+        />
+    );
+});

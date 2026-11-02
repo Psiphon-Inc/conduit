@@ -1,0 +1,100 @@
+# Performance workload: scroll the Home feed's glass cards over the live orb
+# scene (card backdrop blur, `src/components/ui/GlassCardBlur.tsx`).
+#
+# For the REAL E2E build (`scripts/e2e-build.sh android-real`, the build the
+# `e2e-real-smoke` device runs use): its orbs animate, while the mock build pins reduced motion
+# (`isE2EReducedMotion`). Compare the job's logcat jank (Choreographer
+# “Skipped N frames”, HWUI “Davey! duration=”) between a build with
+# `CARD_BACKDROP_BLUR_ENABLED = true` and one with it `false`, using
+# `scripts/perf-logcat-jank.sh`. Window the logcat by the `perf-start` /
+# `perf-end` screenshot times (Maestro cannot write to logcat).
+#
+# Destructive: wipes app state. Not in config.yaml's suite (flows/performance
+# is never listed), so whole-workspace runs skip it.
+#
+# Geometry (Pixel 7, percent coordinates like the onboarding/tour flows):
+# swipes run at x = 12%, clear of Android's edge-back zone and left of every
+# Home control while Station settings stay closed (card content starts at
+# 33dp; no slider there, see maestro/subflows/scroll-home-to-top.yaml), and
+# between 35% and 70% of the height: inside the feed, above the floating nav.
+appId: ca.psiphon.conduit
+tags:
+    - performance
+    - android
+    - destructive
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+# --- Turn the local station on (the scene animates only while LIVE) ----------
+- tapOn:
+      id: "home-station-switch"
+# The real tunnel can take a while. Never fail here: an idle scene still
+# measures the blur, but the run must say so.
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 90000
+      optional: true
+      label: "Wait up to 90 s for LIVE (conduit-running)"
+- runFlow:
+      when:
+          notVisible:
+              id: "conduit-running"
+      commands:
+          - evalScript: ${console.log('PERF home-scroll-blur - station never went LIVE within 90 s; the orb scene is idle (blur still measured)')}
+          - takeScreenshot: perf-scene-idle
+- runFlow:
+      when:
+          visible:
+              id: "conduit-running"
+      commands:
+          - evalScript: ${console.log('PERF home-scroll-blur - station LIVE; the orb scene animates')}
+# --- Expand This Device so the feed is tall enough to scroll -----------------
+- runFlow: ../../subflows/scroll-home-to-top.yaml
+- repeat:
+      times: 4
+      while:
+          notVisible:
+              id: "home-card-this-device-toggle"
+      commands:
+          - swipe:
+                start: 12%, 60%
+                end: 12%, 40%
+                duration: 800
+- runFlow:
+      when:
+          notVisible:
+              id: "home-card-this-device-body"
+      commands:
+          - tapOn:
+                id: "home-card-this-device-toggle"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-card-this-device-body"
+                timeout: 10000
+- runFlow: ../../subflows/scroll-home-to-top.yaml
+# --- Measured section: 20 slow up/down swipe pairs over the feed --------------
+- takeScreenshot: perf-start
+- evalScript: ${console.log('PERF home-scroll-blur - measured section start')}
+- repeat:
+      times: 20
+      commands:
+          - swipe:
+                start: 12%, 70%
+                end: 12%, 35%
+                duration: 900
+                waitToSettleTimeoutMs: 0
+                label: "perf swipe up"
+          - swipe:
+                start: 12%, 35%
+                end: 12%, 70%
+                duration: 900
+                waitToSettleTimeoutMs: 0
+                label: "perf swipe down"
+- evalScript: ${console.log('PERF home-scroll-blur - measured section end')}
+- takeScreenshot: perf-end

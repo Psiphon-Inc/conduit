@@ -26,6 +26,7 @@ import {
 import { syncHostedProfileCaches } from "@/src/hosted/accountQueries";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { ConduitsSnapshot } from "@/src/hosted/contracts";
+import { isAwaitingCloudStation } from "@/src/hosted/experience/cloudStationReady";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import {
     HostedSessionDependencies,
@@ -38,6 +39,12 @@ type HostedClient = ReturnType<typeof createHostedApiClient>;
 interface HostedConduitDependencies extends HostedSessionDependencies {
     hostedClient: HostedClient;
     isOnline?: boolean;
+    /**
+     * Polling while waiting for a Cloud station, owned by the
+     * hosted experience provider: `true` = poll at the provisioning
+     * interval, `false` = paused, absent = HCB's hint only.
+     */
+    cloudSetupPolling?: boolean;
 }
 
 export function useHostedConduitsQuery(
@@ -59,26 +66,59 @@ export function useHostedConduitsQuery(
         retry: input.isOnline === false ? false : 3,
         queryFn: async () => fetchHostedConduitsSnapshot(queryClient, input),
         refetchOnReconnect: true,
-        refetchInterval: (query) => {
-            if (input.isOnline === false) {
-                return false;
-            }
-
-            if (query.state.error) {
-                return 10_000;
-            }
-
-            const snapshot = query.state.data as
-                | ConduitsSnapshot
-                | null
-                | undefined;
-            const pollAfterSeconds =
-                snapshot?.poll_after_seconds ??
-                snapshot?.conduits[0]?.poll_after_seconds ??
-                null;
-            return pollAfterSeconds == null ? false : pollAfterSeconds * 1000;
-        },
+        refetchInterval: (query) =>
+            resolveConduitsRefetchInterval({
+                isOnline: input.isOnline,
+                error: query.state.error,
+                snapshot: query.state.data,
+                cloudSetupPolling: input.cloudSetupPolling,
+            }),
     });
+}
+
+/** HCB's provisioning poll interval (`poll_after_seconds` 10). */
+export const CLOUD_SETUP_POLL_MS = 10_000;
+
+/**
+ * Conduits snapshot poll interval. Offline: none. After an error: 10 s.
+ * While the account waits for its Cloud station (`isAwaitingCloudStation`)
+ * and the caller passes `cloudSetupPolling`, the caller's window wins:
+ * `true` polls every `CLOUD_SETUP_POLL_MS` even when the snapshot carries
+ * no hint (zero conduits), `false` pauses (backgrounded or the bounded
+ * window ran out). Otherwise HCB's `poll_after_seconds` hint, if any.
+ */
+export function resolveConduitsRefetchInterval({
+    isOnline,
+    error,
+    snapshot,
+    cloudSetupPolling,
+}: {
+    readonly isOnline?: boolean;
+    readonly error: unknown;
+    readonly snapshot: ConduitsSnapshot | null | undefined;
+    readonly cloudSetupPolling?: boolean;
+}): number | false {
+    if (isOnline === false) {
+        return false;
+    }
+
+    if (error) {
+        return 10_000;
+    }
+
+    if (
+        cloudSetupPolling !== undefined &&
+        snapshot &&
+        isAwaitingCloudStation(snapshot)
+    ) {
+        return cloudSetupPolling ? CLOUD_SETUP_POLL_MS : false;
+    }
+
+    const pollAfterSeconds =
+        snapshot?.poll_after_seconds ??
+        snapshot?.conduits[0]?.poll_after_seconds ??
+        null;
+    return pollAfterSeconds == null ? false : pollAfterSeconds * 1000;
 }
 
 export async function fetchHostedConduitsSnapshot(

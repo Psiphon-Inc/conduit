@@ -1,4 +1,13 @@
 # Flow: hosted/dashboard
+# Dashboard v1: connected station selector, Live/48h/7d/30d windows
+# (Live keeps the pre-2.6 `dash-window-5m` ID; with no stored choice the
+# Dashboard opens on Live — each window is tapped
+# explicitly, so the flow holds either way) and the Connected/Data chart
+# selector. An owned Cloud station shows the Data card (chart, or the Cloud
+# no-data message). YOUR CONDUITS lists every conduit whatever the selector:
+# the LOCAL row, then one row per Cloud Conduit ID
+# (Personal and Public merged; a purchase deploys two Cloud conduits), each
+# with its Identicon badge — also with This Device selected.
 appId: ca.psiphon.conduit
 tags:
     - hosted
@@ -13,17 +22,50 @@ tags:
       env:
           DEST: dashboard
 - tapOn:
+      id: "dash-station-hosted"
+- extendedWaitUntil:
+      visible:
+          id: "dash-data-card"
+      timeout: 60000
+# Loading skeleton: until the station's first load the Data card shows a skeleton with
+# the window/metric controls disabled; it is replaced by content, an empty
+# state or the error state (bounded at 10 s).
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-skeleton"
+      timeout: 30000
+- tapOn:
       id: "dash-window-5m"
+- assertVisible:
+      id: "dash-status"
 - tapOn:
       id: "dash-window-48h"
 - tapOn:
       id: "dash-window-7d"
 - tapOn:
       id: "dash-window-30d"
+- tapOn:
+      id: "dash-metric-connected"
+- tapOn:
+      id: "dash-metric-data"
+- assertVisible:
+      id: "dash-total"
+- assertVisible:
+      id: "dash-status"
+# A window without data yet keeps the previous chart dimmed
+# (`dash-chart-pending`) until its data (or an error) arrives.
+- extendedWaitUntil:
+      notVisible:
+          id: "dash-chart-pending"
+      timeout: 30000
 - runFlow:
-      when:
-          visible:
-              id: "dash-conduits-expand"
-      commands:
-          - tapOn:
-                id: "dash-conduits-expand"
+      file: ../../subflows/dashboard-all-conduits.yaml
+- scrollUntilVisible:
+      element:
+          id: "dash-station-local"
+      direction: UP
+      timeout: 20000
+- tapOn:
+      id: "dash-station-local"
+- runFlow:
+      file: ../../subflows/dashboard-all-conduits.yaml

@@ -18,7 +18,7 @@
  */
 import React from "react";
 import { View } from "react-native";
-import Svg, { Rect } from "react-native-svg";
+import Svg, { Path, Rect } from "react-native-svg";
 
 import { palette } from "@/src/styles";
 
@@ -29,14 +29,192 @@ interface QRDisplayProps {
     foregroundColor?: string;
 }
 
-interface QRModule {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
+/**
+ * QR symbol tables (ISO/IEC 18004), index = version - 1, versions 1–40.
+ * Error correction columns are [L, M, Q, H].
+ */
+const QR_MAX_VERSION = 40;
+
+/** Total codewords (data + error correction) per version. */
+const QR_TOTAL_CODEWORDS = [
+    26, 44, 70, 100, 134, 172, 196, 242, 292, 346, 404, 466, 532, 581, 655, 733,
+    815, 901, 991, 1085, 1156, 1258, 1364, 1474, 1588, 1706, 1828, 1921, 2051,
+    2185, 2323, 2465, 2611, 2761, 2876, 3034, 3196, 3362, 3532, 3706,
+];
+
+/** Error correction codewords per version, [L, M, Q, H]. */
+const QR_EC_CODEWORDS = [
+    [7, 10, 13, 17],
+    [10, 16, 22, 28],
+    [15, 26, 36, 44],
+    [20, 36, 52, 64],
+    [26, 48, 72, 88],
+    [36, 64, 96, 112],
+    [40, 72, 108, 130],
+    [48, 88, 132, 156],
+    [60, 110, 160, 192],
+    [72, 130, 192, 224],
+    [80, 150, 224, 264],
+    [96, 176, 260, 308],
+    [104, 198, 288, 352],
+    [120, 216, 320, 384],
+    [132, 240, 360, 432],
+    [144, 280, 408, 480],
+    [168, 308, 448, 532],
+    [180, 338, 504, 588],
+    [196, 364, 546, 650],
+    [224, 416, 600, 700],
+    [224, 442, 644, 750],
+    [252, 476, 690, 816],
+    [270, 504, 750, 900],
+    [300, 560, 810, 960],
+    [312, 588, 870, 1050],
+    [336, 644, 952, 1110],
+    [360, 700, 1020, 1200],
+    [390, 728, 1050, 1260],
+    [420, 784, 1140, 1350],
+    [450, 812, 1200, 1440],
+    [480, 868, 1290, 1530],
+    [510, 924, 1350, 1620],
+    [540, 980, 1440, 1710],
+    [570, 1036, 1530, 1800],
+    [570, 1064, 1590, 1890],
+    [600, 1120, 1680, 1980],
+    [630, 1204, 1770, 2100],
+    [660, 1260, 1860, 2220],
+    [720, 1316, 1950, 2310],
+    [750, 1372, 2040, 2430],
+];
+
+/** Error correction blocks per version, [L, M, Q, H]. */
+const QR_EC_BLOCKS = [
+    [1, 1, 1, 1],
+    [1, 1, 1, 1],
+    [1, 1, 2, 2],
+    [1, 2, 2, 4],
+    [1, 2, 4, 4],
+    [2, 4, 4, 4],
+    [2, 4, 6, 5],
+    [2, 4, 6, 6],
+    [2, 5, 8, 8],
+    [4, 5, 8, 8],
+    [4, 5, 8, 11],
+    [4, 8, 10, 11],
+    [4, 9, 12, 16],
+    [4, 9, 16, 16],
+    [6, 10, 12, 18],
+    [6, 10, 17, 16],
+    [6, 11, 16, 19],
+    [6, 13, 18, 21],
+    [7, 14, 21, 25],
+    [8, 16, 20, 25],
+    [8, 17, 23, 25],
+    [9, 17, 23, 34],
+    [9, 18, 25, 30],
+    [10, 20, 27, 32],
+    [12, 21, 29, 35],
+    [12, 23, 34, 37],
+    [12, 25, 34, 40],
+    [13, 26, 35, 42],
+    [14, 28, 38, 45],
+    [15, 29, 40, 48],
+    [16, 31, 43, 51],
+    [17, 33, 45, 54],
+    [18, 35, 48, 57],
+    [19, 37, 51, 60],
+    [19, 38, 53, 63],
+    [20, 40, 56, 66],
+    [21, 43, 59, 70],
+    [22, 45, 62, 74],
+    [24, 47, 65, 77],
+    [25, 49, 68, 81],
+];
+
+/** Alignment pattern centre coordinates per version. */
+const QR_ALIGNMENT_POSITIONS = [
+    [],
+    [6, 18],
+    [6, 22],
+    [6, 26],
+    [6, 30],
+    [6, 34],
+    [6, 22, 38],
+    [6, 24, 42],
+    [6, 26, 46],
+    [6, 28, 50],
+    [6, 30, 54],
+    [6, 32, 58],
+    [6, 34, 62],
+    [6, 26, 46, 66],
+    [6, 26, 48, 70],
+    [6, 26, 50, 74],
+    [6, 30, 54, 78],
+    [6, 30, 56, 82],
+    [6, 30, 58, 86],
+    [6, 34, 62, 90],
+    [6, 28, 50, 72, 94],
+    [6, 26, 50, 74, 98],
+    [6, 30, 54, 78, 102],
+    [6, 28, 54, 80, 106],
+    [6, 32, 58, 84, 110],
+    [6, 30, 58, 86, 114],
+    [6, 34, 62, 90, 118],
+    [6, 26, 50, 74, 98, 122],
+    [6, 30, 54, 78, 102, 126],
+    [6, 26, 52, 78, 104, 130],
+    [6, 30, 56, 82, 108, 134],
+    [6, 34, 60, 86, 112, 138],
+    [6, 30, 58, 86, 114, 142],
+    [6, 34, 62, 90, 118, 146],
+    [6, 30, 54, 78, 102, 126, 150],
+    [6, 24, 50, 76, 102, 128, 154],
+    [6, 28, 54, 80, 106, 132, 158],
+    [6, 32, 58, 84, 110, 136, 162],
+    [6, 26, 54, 82, 110, 138, 166],
+    [6, 30, 58, 86, 114, 142, 170],
+];
+
+/** Format-information error correction bits (L=1, M=0, Q=3, H=2) → table column. */
+function ecColumn(errorCorrectLevel: number): number {
+    return [1, 0, 3, 2].indexOf(errorCorrectLevel);
+}
+
+/** Character count indicator bits for byte mode at `version`. */
+function byteModeLengthBits(version: number): number {
+    return version < 10 ? 8 : 16;
+}
+
+/** Data codewords of `version` at `errorCorrectLevel`. */
+function dataCodewords(version: number, errorCorrectLevel: number): number {
+    return (
+        QR_TOTAL_CODEWORDS[version - 1] -
+        QR_EC_CODEWORDS[version - 1][ecColumn(errorCorrectLevel)]
+    );
+}
+
+/**
+ * Smallest version (1–40) holding `byteCount` bytes in one byte-mode
+ * segment at `errorCorrectLevel`, or null when even version 40 is too small.
+ */
+function smallestVersionFor(
+    byteCount: number,
+    errorCorrectLevel: number,
+): number | null {
+    for (let version = 1; version <= QR_MAX_VERSION; version++) {
+        const bits = 4 + byteModeLengthBits(version) + byteCount * 8;
+        if (bits <= dataCodewords(version, errorCorrectLevel) * 8)
+            return version;
+    }
+    return null;
 }
 
 class QRCodeGenerator {
+    /**
+     * Error correction level L (format bits 01, ~7% recovery), used for every
+     * payload: the highest capacity, so a long claim bundle still fits, and
+     * the level every existing code (pairing, single-station claims) already
+     * used. Format bits: L=1, M=0, Q=3, H=2.
+     */
     private static readonly ERROR_CORRECT_LEVEL = 1;
     private static readonly MODE_NUMBER = 1;
     private static readonly MODE_ALPHA_NUM = 2;
@@ -56,6 +234,17 @@ class QRCodeGenerator {
     addData(data: string) {
         const newData = new QR8bitByte(data);
         this.dataList.push(newData);
+        this.typeNumber = null;
+        this.codewords = null;
+    }
+
+    /** Smallest version 1–40 for the added data, or null when none holds it. */
+    version(): number | null {
+        try {
+            return this.getTypeNumber();
+        } catch {
+            return null;
+        }
     }
 
     make() {
@@ -79,7 +268,9 @@ class QRCodeGenerator {
             this.setupTypeNumber(test);
         }
 
-        this.mapData(this.createData(), maskPattern);
+        // The codewords don't depend on the mask: computed once per make.
+        this.codewords ??= this.createData();
+        this.mapData(this.codewords, maskPattern);
     }
     private setupTypeNumber(test: boolean) {
         const bits = this.getBCHTypeNumber(this.getTypeNumber());
@@ -111,45 +302,26 @@ class QRCodeGenerator {
         return this.getTypeNumber() * 4 + 17;
     }
 
+    private typeNumber: number | null = null;
+    private codewords: number[] | null = null;
+
+    /** Smallest version 1–40 that holds the data; throws when none does. */
     private getTypeNumber(): number {
+        if (this.typeNumber !== null) return this.typeNumber;
         const totalDataCount = this.dataList.reduce(
             (acc, data) => acc + data.getLength(),
             0,
         );
-
-        // Data capacity for each version at different error correction levels
-        // [L, M, Q, H] - where L=1, M=0, Q=3, H=2
-        const capacities = [
-            [17, 14, 11, 7], // Version 1
-            [32, 26, 20, 14], // Version 2
-            [53, 42, 32, 24], // Version 3
-            [78, 62, 46, 34], // Version 4
-            [106, 84, 60, 44], // Version 5
-            [134, 106, 74, 58], // Version 6
-            [154, 122, 86, 64], // Version 7
-            [192, 152, 108, 84], // Version 8
-            [230, 180, 130, 98], // Version 9
-            [271, 213, 151, 119], // Version 10
-        ];
-
-        for (let version = 1; version <= capacities.length; version++) {
-            const levelIndex =
-                this.errorCorrectLevel === 1
-                    ? 0
-                    : this.errorCorrectLevel === 0
-                      ? 1
-                      : this.errorCorrectLevel === 3
-                        ? 2
-                        : 3;
-            const capacity = capacities[version - 1][levelIndex];
-            if (totalDataCount <= capacity) {
-                return version;
-            }
-        }
-
-        throw new Error(
-            `Data too long for QR Code: ${totalDataCount} characters (max supported: version 10)`,
+        const version = smallestVersionFor(
+            totalDataCount,
+            this.errorCorrectLevel,
         );
+        if (version === null)
+            throw new Error(
+                `Data too long for QR Code: ${totalDataCount} bytes (max supported: version ${QR_MAX_VERSION})`,
+            );
+        this.typeNumber = version;
+        return version;
     }
 
     private setupPositionProbePattern(row: number, col: number) {
@@ -220,20 +392,7 @@ class QRCodeGenerator {
     }
 
     private getPatternPosition(): number[] {
-        const typeNumber = this.getTypeNumber();
-        const positions = [
-            [], // Version 1 - no alignment patterns
-            [6, 18], // Version 2
-            [6, 22], // Version 3
-            [6, 26], // Version 4
-            [6, 30], // Version 5
-            [6, 34], // Version 6
-            [6, 22, 38], // Version 7
-            [6, 24, 42], // Version 8
-            [6, 26, 46], // Version 9
-            [6, 28, 50], // Version 10
-        ];
-        return positions[typeNumber - 1] || [];
+        return QR_ALIGNMENT_POSITIONS[this.getTypeNumber() - 1];
     }
 
     private setupTypeInfo(test: boolean, maskPattern: number) {
@@ -495,104 +654,27 @@ class QRCodeGenerator {
         return data;
     }
 
+    /**
+     * Reed-Solomon blocks of the version and level: the codewords are split
+     * into `blocks` blocks with an equal number of error correction codewords;
+     * when they don't divide evenly, the last blocks hold one more data
+     * codeword.
+     */
     private getRSBlocks(): RSBlock[] {
-        const rsBlock = this.getRsBlockTable(
-            this.getTypeNumber(),
-            this.errorCorrectLevel,
-        );
-
+        const version = this.getTypeNumber();
+        const column = ecColumn(this.errorCorrectLevel);
+        const total = QR_TOTAL_CODEWORDS[version - 1];
+        const blocks = QR_EC_BLOCKS[version - 1][column];
+        const ecPerBlock = QR_EC_CODEWORDS[version - 1][column] / blocks;
+        const longBlocks = total % blocks;
+        const shortTotal = Math.floor(total / blocks);
         const list: RSBlock[] = [];
-
-        // Handle both 3-element and 6-element arrays
-        for (let i = 0; i < rsBlock.length; i += 3) {
-            const count = rsBlock[i];
-            const totalCount = rsBlock[i + 1];
-            const dataCount = rsBlock[i + 2];
-
-            for (let j = 0; j < count; j++) {
-                list.push(new RSBlock(totalCount, dataCount));
-            }
+        for (let i = 0; i < blocks; i++) {
+            const blockTotal =
+                i < blocks - longBlocks ? shortTotal : shortTotal + 1;
+            list.push(new RSBlock(blockTotal, blockTotal - ecPerBlock));
         }
-
         return list;
-    }
-
-    private getRsBlockTable(
-        typeNumber: number,
-        errorCorrectLevel: number,
-    ): number[] {
-        const rsBlockTable: { [key: string]: number[] } = {
-            // Version 1
-            "1-1": [1, 26, 19], // L
-            "1-0": [1, 26, 16], // M
-            "1-3": [1, 26, 13], // Q
-            "1-2": [1, 26, 9], // H
-
-            // Version 2
-            "2-1": [1, 44, 34],
-            "2-0": [1, 44, 28],
-            "2-3": [1, 44, 22],
-            "2-2": [1, 44, 16],
-
-            // Version 3
-            "3-1": [1, 70, 55],
-            "3-0": [1, 70, 44],
-            "3-3": [2, 35, 17],
-            "3-2": [2, 35, 13],
-
-            // Version 4
-            "4-1": [1, 100, 80],
-            "4-0": [2, 50, 32],
-            "4-3": [2, 50, 24],
-            "4-2": [4, 25, 9],
-
-            // Version 5
-            "5-1": [1, 134, 108],
-            "5-0": [2, 67, 43],
-            "5-3": [2, 33, 15, 2, 34, 16],
-            "5-2": [2, 33, 11, 2, 34, 12],
-
-            // Version 6
-            "6-1": [2, 86, 68],
-            "6-0": [4, 43, 27],
-            "6-3": [4, 43, 19],
-            "6-2": [4, 43, 15],
-
-            // Version 7
-            "7-1": [2, 98, 78],
-            "7-0": [4, 49, 31],
-            "7-3": [2, 32, 14, 4, 33, 15],
-            "7-2": [4, 39, 13, 1, 40, 14],
-
-            // Version 8
-            "8-1": [2, 121, 97],
-            "8-0": [2, 60, 38, 2, 61, 39],
-            "8-3": [4, 40, 18, 2, 41, 19],
-            "8-2": [4, 40, 14, 2, 41, 15],
-
-            // Version 9
-            "9-1": [2, 146, 116],
-            "9-0": [3, 58, 36, 2, 59, 37],
-            "9-3": [4, 36, 16, 4, 37, 17],
-            "9-2": [4, 36, 12, 4, 37, 13],
-
-            // Version 10
-            "10-1": [2, 86, 68, 2, 87, 69],
-            "10-0": [4, 69, 43, 1, 70, 44],
-            "10-3": [6, 43, 19, 2, 44, 20],
-            "10-2": [6, 43, 15, 2, 44, 16],
-        };
-
-        const key = `${typeNumber}-${errorCorrectLevel}`;
-        const result = rsBlockTable[key];
-
-        if (!result) {
-            throw new Error(
-                `No RS block data for version ${typeNumber}, error level ${errorCorrectLevel}`,
-            );
-        }
-
-        return result;
     }
 
     private getTotalDataCount(): number {
@@ -753,18 +835,22 @@ abstract class QRData {
     abstract write(buffer: QRBitBuffer): void;
 }
 
+/** Byte mode segment: the UTF-8 bytes of the text (ASCII links unchanged). */
 class QR8bitByte extends QRData {
+    private bytes: Uint8Array;
+
     constructor(data: string) {
         super(QRCodeGenerator.MODE_8BIT_BYTE, data);
+        this.bytes = new TextEncoder().encode(data);
     }
 
     getLength(): number {
-        return this.data.length;
+        return this.bytes.length;
     }
 
     write(buffer: QRBitBuffer) {
-        for (let i = 0; i < this.data.length; i++) {
-            buffer.put(this.data.charCodeAt(i), 8);
+        for (const byte of this.bytes) {
+            buffer.put(byte, 8);
         }
     }
 }
@@ -849,64 +935,104 @@ class RSBlock {
 
 QRCodeGenerator.initializeTables();
 
+/**
+ * Smallest module edge (px/dp) a dense QR code is drawn with. A heuristic,
+ * not measured: no scan tests back it (it assumes a phone camera reads
+ * ~2 CSS px modules from a screen at a normal distance; real limits depend
+ * on display density, camera and scanner). Callers whose code can be dense
+ * (claim bundles) size it with `qrModuleCount` and show a fallback instead
+ * of a smaller code. Revisit with device scan evidence.
+ */
+export const QR_MIN_MODULE_PX = 2;
+
+/**
+ * Modules per side of `data`'s code (version × 4 + 17, byte mode, level L,
+ * smallest of versions 1–40), or null when `data` is empty or longer than
+ * version 40 holds (2953 bytes).
+ */
+export function qrModuleCount(data: string): number | null {
+    if (data.length === 0) return null;
+    const generator = new QRCodeGenerator();
+    generator.addData(data);
+    const version = generator.version();
+    return version === null ? null : version * 4 + 17;
+}
+
+/**
+ * Whether `QRDisplay` renders `data` (true exactly when it would not
+ * throw): non-empty and at most 2953 bytes (version 40, level L). Callers
+ * with variable-length content check first instead of rendering a
+ * component that would throw; legibility at a given size is the caller's
+ * check (`qrModuleCount`, `QR_MIN_MODULE_PX`).
+ */
+export function canEncodeQRData(data: string): boolean {
+    return qrModuleCount(data) !== null;
+}
+
+/**
+ * The dark modules of `data`'s code as one SVG path in module units (the
+ * code is `moduleCount` units square): each horizontal run of dark modules
+ * in a row is one `M{x} {y}h{run}v1h-{run}z` rectangle. One path instead of
+ * one element per module keeps a dense code (claim bundle, up to 177 × 177
+ * modules) at three SVG nodes.
+ */
+function qrModulesPath(data: string): {
+    readonly moduleCount: number;
+    readonly path: string;
+} {
+    const generator = new QRCodeGenerator();
+    generator.addData(data);
+    generator.make();
+    const moduleCount = generator.getModuleCount();
+    const runs: string[] = [];
+    for (let row = 0; row < moduleCount; row++) {
+        let col = 0;
+        while (col < moduleCount) {
+            if (!generator.isDark(row, col)) {
+                col++;
+                continue;
+            }
+            const start = col;
+            while (col < moduleCount && generator.isDark(row, col)) col++;
+            const run = col - start;
+            runs.push(`M${start} ${row}h${run}v1h-${run}z`);
+        }
+    }
+    return { moduleCount, path: runs.join("") };
+}
+
+/**
+ * The code for `data`, `size` px square: background plus one path of
+ * square dark modules (no quiet zone; callers add one). Static: the former
+ * Skia version pulsed rounded module corners from a requestAnimationFrame
+ * loop; scannability is the requirement, so modules are plain squares.
+ */
 export const QRDisplay: React.FC<QRDisplayProps> = ({
     data,
     size = 200,
     backgroundColor = palette.white,
     foregroundColor = palette.black,
 }) => {
-    const modules = React.useMemo(() => {
-        const generator = new QRCodeGenerator();
-        generator.addData(data);
-        generator.make();
-
-        const moduleCount = generator.getModuleCount();
-        const moduleSize = size / moduleCount;
-        const result: QRModule[] = [];
-
-        for (let row = 0; row < moduleCount; row++) {
-            for (let col = 0; col < moduleCount; col++) {
-                if (generator.isDark(row, col)) {
-                    result.push({
-                        x: col * moduleSize,
-                        y: row * moduleSize,
-                        width: moduleSize,
-                        height: moduleSize,
-                    });
-                }
-            }
-        }
-        return { modules: result, moduleSize };
-    }, [data, size]);
-
-    // Static rounded-module treatment. The former Skia version pulsed the
-    // corner radius from a requestAnimationFrame loop, re-rendering hundreds
-    // of rects through React state every frame; scannability is the hard
-    // requirement here, decoration is not.
-    const cornerRadius = modules.moduleSize * 0.2;
+    const { moduleCount, path } = React.useMemo(
+        () => qrModulesPath(data),
+        [data],
+    );
 
     return (
         <View style={{ width: size, height: size }}>
-            <Svg width={size} height={size}>
+            <Svg
+                width={size}
+                height={size}
+                viewBox={`0 0 ${moduleCount} ${moduleCount}`}
+            >
                 <Rect
                     x={0}
                     y={0}
-                    width={size}
-                    height={size}
+                    width={moduleCount}
+                    height={moduleCount}
                     fill={backgroundColor}
                 />
-                {modules.modules.map((module, index) => (
-                    <Rect
-                        key={index}
-                        x={module.x}
-                        y={module.y}
-                        width={module.width}
-                        height={module.height}
-                        rx={cornerRadius}
-                        ry={cornerRadius}
-                        fill={foregroundColor}
-                    />
-                ))}
+                <Path d={path} fill={foregroundColor} />
             </Svg>
         </View>
     );

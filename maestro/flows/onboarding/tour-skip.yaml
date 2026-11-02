@@ -1,0 +1,37 @@
+# Flow: Home tour Skip
+# Skip tour from step 2 ends the tour on Home with the station OFF, and a
+# relaunch (state kept) shows neither the first-launch pages nor the tour.
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - android
+---
+- runFlow: ../../subflows/first-launch-to-tour.yaml
+- tapOn:
+      id: "home-tour-continue"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-switch"
+      timeout: 10000
+- tapOn:
+      id: "home-tour-skip"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
+- assertNotVisible:
+      id: "conduit-running"
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-(overlay|preparing)"
+      timeout: 8000
+      optional: true
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"

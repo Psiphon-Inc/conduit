@@ -15,11 +15,41 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import { ConduitView } from "@/src/hosted/contracts";
+import type { QueryClient } from "@tanstack/react-query";
+
+import {
+    HostedApiClientRequestError,
+    HostedPersonalCompartmentIdRateLimitedError,
+    createHostedPersonalCompartmentIdClient,
+} from "@/src/hosted/apiClient";
+import { ConduitView, ConduitsSnapshot } from "@/src/hosted/contracts";
+import {
+    deriveHostedStationPhaseFromConduits,
+    isEntitlementAllowed,
+    normalizeHostedEntitlementStatus,
+} from "@/src/hosted/experience/stateMachine";
 import { HostedStationPhase } from "@/src/hosted/experience/types";
+import { normalizeHostedBaseUrl } from "@/src/hosted/http";
+import { hostedQueryKeys } from "@/src/hosted/queryKeys";
+import type { HostedSession } from "@/src/hosted/sessionClient";
+import {
+    PersonalCompartmentId,
+    PersonalCompartmentIdSchema,
+} from "@/src/pairing/compartmentId";
+import {
+    type HostedPairingSnapshot,
+    type HostedRollResult,
+    type PersonalPairingResetAttempt,
+    PersonalPairingResetError,
+} from "@/src/pairing/reset";
 
 interface HostedPersonalPairingState {
-    hostedPersonalCompartmentId: string | null;
+    /**
+     * The acknowledged hosted pairing ID: reported by an `active` personal
+     * conduit, valid, and only while pairing is ready. A `provisioning`
+     * conduit's ID (for example right after a roll) is desired, not shareable.
+     */
+    hostedPersonalCompartmentId: PersonalCompartmentId | null;
     ready: boolean;
     preparing: boolean;
 }
@@ -30,9 +60,6 @@ export function resolveHostedPersonalPairingState(input: {
     stationPhase: HostedStationPhase;
     conduits: ConduitView[];
 }): HostedPersonalPairingState {
-    const hostedPersonalCompartmentId = selectHostedPersonalCompartmentId(
-        input.conduits,
-    );
     const activeShareableConduit =
         input.conduits.find(
             (conduit) =>
@@ -45,11 +72,15 @@ export function resolveHostedPersonalPairingState(input: {
                 conduit.status === "active" && conduit.personal_compartment_id,
         );
 
+    const parsedId = PersonalCompartmentIdSchema.safeParse(
+        activeShareableConduit?.personal_compartment_id?.trim(),
+    );
+    // A malformed ID is not shareable, so pairing is not ready (still preparing).
     const ready =
         input.hasHostedSession &&
         input.entitlementAllowed &&
         input.stationPhase === "active" &&
-        activeShareableConduit != null;
+        parsedId.success;
     const preparing =
         input.hasHostedSession &&
         input.entitlementAllowed &&
@@ -59,22 +90,122 @@ export function resolveHostedPersonalPairingState(input: {
             input.stationPhase === "active");
 
     return {
-        hostedPersonalCompartmentId,
+        hostedPersonalCompartmentId: ready ? parsedId.data : null,
         ready,
         preparing,
     };
 }
 
-function selectHostedPersonalCompartmentId(
-    conduits: ConduitView[],
-): string | null {
-    const preferred = conduits.find(
-        (conduit) => conduit.traffic_scope === "personal",
+/**
+ * Current hosted account and acknowledged pairing ID straight from the query
+ * cache (session and conduits snapshot), with the same rules as the hosted
+ * experience state. Reset polling reads this after each fetch instead of the
+ * last render, which lags the cache by at least one notification tick.
+ */
+export function readHostedPairingSnapshot(
+    queryClient: QueryClient,
+    baseUrl: string,
+): HostedPairingSnapshot {
+    const normalizedBaseUrl = normalizeHostedBaseUrl(baseUrl, {
+        trimWhitespace: true,
+    });
+    const session = queryClient.getQueryData<HostedSession | null>(
+        hostedQueryKeys.session(normalizedBaseUrl),
     );
-    return (
-        preferred?.personal_compartment_id ??
-        conduits.find((conduit) => conduit.personal_compartment_id)
-            ?.personal_compartment_id ??
-        null
+    if (!session) return { accountId: null, acknowledgedId: null };
+    const snapshot = queryClient.getQueryData<ConduitsSnapshot | null>(
+        hostedQueryKeys.conduits(normalizedBaseUrl, session.accountId),
     );
+    const conduits = snapshot?.conduits ?? [];
+    const { hostedPersonalCompartmentId } = resolveHostedPersonalPairingState({
+        hasHostedSession: true,
+        entitlementAllowed: isEntitlementAllowed(
+            normalizeHostedEntitlementStatus(
+                snapshot?.entitlement.status ?? "inactive",
+            ),
+        ),
+        stationPhase: deriveHostedStationPhaseFromConduits(
+            conduits.map((conduit) => conduit.status),
+        ),
+        conduits,
+    });
+    return {
+        accountId: session.accountId,
+        acknowledgedId: hostedPersonalCompartmentId,
+    };
+}
+
+/**
+ * Roll and replace share one rate limit; kept under its original name for the
+ * reset adapter and its tests.
+ */
+export const HostedPersonalCompartmentRollRateLimitedError =
+    HostedPersonalCompartmentIdRateLimitedError;
+
+/**
+ * Rolls the account's personal compartment ID: the server generates the new
+ * ID, updates every personal conduit (which goes `provisioning` until its
+ * service restarts with it) and returns it. No `expected_personal_compartment_id`
+ * is sent: whatever ID the account had stops working, and the device adopts
+ * the returned one. The same `Idempotency-Key` replays the same result.
+ * Request/response bodies are never logged (they carry private identity).
+ */
+export async function rollHostedPersonalCompartmentId(input: {
+    baseUrl: string;
+    accessToken: string;
+    idempotencyKey: string;
+    fetchImpl?: typeof fetch;
+}): Promise<HostedRollResult> {
+    return createHostedPersonalCompartmentIdClient({
+        baseUrl: input.baseUrl,
+        fetchImpl: input.fetchImpl,
+    }).rollPersonalCompartmentId(input.accessToken, input.idempotencyKey);
+}
+
+/**
+ * Pairing reset adapter: rolls with the current session, refreshing once on
+ * a 401 (same recovery as `withHostedSessionRecovery`), and refuses to roll
+ * for any account other than the one the reset started with. Failures map to
+ * `PersonalPairingResetError` reasons for the confirm dialog.
+ */
+export async function rollHostedPersonalCompartmentIdForReset(input: {
+    baseUrl: string;
+    attempt: PersonalPairingResetAttempt;
+    accountId: string;
+    ensureSession: () => Promise<HostedSession>;
+    refreshSession: () => Promise<HostedSession>;
+    fetchImpl?: typeof fetch;
+}): Promise<HostedRollResult> {
+    if (!input.baseUrl) throw new PersonalPairingResetError("unavailable");
+    const roll = async (session: HostedSession) => {
+        if (session.accountId !== input.accountId)
+            throw new PersonalPairingResetError("stale");
+        return rollHostedPersonalCompartmentId({
+            baseUrl: input.baseUrl,
+            accessToken: session.accessToken,
+            idempotencyKey: input.attempt.idempotencyKey,
+            fetchImpl: input.fetchImpl,
+        });
+    };
+    try {
+        const session = await input.ensureSession();
+        try {
+            return await roll(session);
+        } catch (error) {
+            if (
+                !(error instanceof HostedApiClientRequestError) ||
+                error.status !== 401
+            )
+                throw error;
+            return await roll(await input.refreshSession());
+        }
+    } catch (error) {
+        if (error instanceof PersonalPairingResetError) throw error;
+        if (error instanceof HostedPersonalCompartmentIdRateLimitedError)
+            throw new PersonalPairingResetError(
+                "rate-limited",
+                error.retryAfterSeconds,
+            );
+        throw new PersonalPairingResetError("request-failed");
+    }
 }

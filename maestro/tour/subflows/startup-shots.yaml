@@ -1,0 +1,55 @@
+# Tour subflow: native startup evidence right after a cold `launchApp`
+# (000, 005). Device runs that keep only the screenshot taken after
+# Maestro exits use these with TOUR_STOP_AT on the REAL E2E
+# build (`e2e-real-smoke`), which animates the loader like a release build.
+#
+#   000-cold-start-splash  taken with no wait at all after the launch: the
+#                          flat purple native splash with the white C, or
+#                          (if Maestro returns late) the start of the loader.
+#   005-startup-loader     taken as soon as the animated wordmark
+#                          (`startup-loader-animation`, mounted only while
+#                          the play-once GIF runs, before the full-logo hold
+#                          swap; src/components/canvas/PsiphonConduitLoading.tsx)
+#                          is on screen inside the JS loader (`startup-loader`,
+#                          src/app/index.tsx).
+#
+# Timing is best effort: `launchApp` returns once the app is launched, and
+# Maestro's screenshot and exit take a few hundred ms, so the final device
+# screenshot of a 000 job may already show the loader.
+#
+# Mock build (`e2e-mock-smoke`, EXPO_PUBLIC_E2E_REDUCED_MOTION=1): the loader
+# is the static final frame with no minimum display and no animation, so
+# `startup-loader-animation` never mounts and 005 is skipped (TOUR_STOP_AT
+# 005 then fails with "stop target never reached"). 000 is still taken there
+# (nothing on screen can tell the builds apart that early); it is not
+# evidence of the animated startup.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 000-cold-start-splash
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - extendedWaitUntil:
+                visible:
+                    id: "startup-loader-animation"
+                timeout: 10000
+                optional: true
+                label: "Watch 10 s for the animated startup loader (real build)"
+          - runFlow:
+                when:
+                    visible:
+                        id: "startup-loader-animation"
+                commands:
+                    - runFlow:
+                          file: shot.yaml
+                          env:
+                              SHOT: 005-startup-loader

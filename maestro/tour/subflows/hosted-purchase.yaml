@@ -1,0 +1,156 @@
+# Tour subflow: RevenueCat Test Store purchase, including the cancel branch
+# (340, 341, 345 when shown, 350). Default runs only: appearance-pass skips this file
+# with TOUR_SKIP_PURCHASE=1 (dev HCB creates a real host on purchase).
+#
+# E2E builds use Test Store (test_*) keys, which show a native confirmation
+# dialog with "Test valid purchase" / "Test failed purchase" / "Cancel"
+# buttons. The tour first captures the dialog and cancels (purchase-cancelled
+# branch), then repeats with a valid test purchase: the setting-up screen
+# (when the backend is not instant) and the active Cloud station on
+# Home (`hosted-active`) with the toast “Conduit Cloud is on”, as
+# maestro/subflows/purchase-plan.yaml.
+#
+# "Test failed purchase" is intentionally not exercised: its error/recovery
+# UI is not instrumented yet (a known coverage gap).
+#
+# PLAN (workspace env, default "") optionally forces `plan-${PLAN}`;
+# otherwise the app's default selected plan is used - same contract as
+# maestro/subflows/purchase-plan.yaml.
+appId: ca.psiphon.conduit
+---
+# Belt and braces: this file must never run with TOUR_SKIP_PURCHASE=1.
+- runFlow:
+      when:
+          true: ${output.tourSkipPurchase == "1"}
+      file: fail.yaml
+      env:
+          MESSAGE: "hosted-purchase must not run with TOUR_SKIP_PURCHASE 1"
+
+# Branch A - open the Test Store dialog.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                when:
+                    true: ${PLAN != null && PLAN != ""}
+                commands:
+                    - tapOn:
+                          id: "plan-${PLAN}"
+          # Continue sits below the glass plan cards (setup frame scrolls;
+          # no sliders, so scrollUntilVisible is safe).
+          - scrollUntilVisible:
+                element:
+                    id: "hosted-purchase"
+                direction: DOWN
+                timeout: 30000
+          - tapOn:
+                id: "hosted-purchase"
+          - extendedWaitUntil:
+                visible:
+                    text: "(?i)test valid purchase"
+                timeout: 30000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 340-hosted-purchase-teststore-dialog
+
+# Cancel: back on the plan step.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                text: "(?i)cancel"
+          - extendedWaitUntil:
+                notVisible:
+                    text: "(?i)test valid purchase"
+                timeout: 15000
+          # Figma S3 5b: the plan step shows “Purchase cancelled. You haven’t
+          # been charged.” (`hosted-setup-notice`) when the store reports
+          # the cancel; waited for, not required.
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-setup-notice"
+                timeout: 10000
+                optional: true
+                label: "Catch the purchase-cancelled notice"
+          - scrollUntilVisible:
+                element:
+                    id: "hosted-purchase"
+                direction: DOWN
+                timeout: 30000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 341-hosted-purchase-after-cancel
+
+# Branch B - valid test purchase through to active hosted entitlement.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          # Continue sits below the glass plan cards (setup frame scrolls;
+          # no sliders, so scrollUntilVisible is safe).
+          - scrollUntilVisible:
+                element:
+                    id: "hosted-purchase"
+                direction: DOWN
+                timeout: 30000
+          - tapOn:
+                id: "hosted-purchase"
+          - extendedWaitUntil:
+                visible:
+                    text: "(?i)test valid purchase"
+                timeout: 30000
+          - tapOn:
+                text: "(?i)test valid purchase"
+          # While the Cloud station is being set up the screen says
+          # “Setting up your Cloud station…” with Go to Home as its only
+          # action. A fast backend may skip it, so 345 is conditional.
+          - extendedWaitUntil:
+                visible:
+                    id: "(hosted-setup-setting-up|hosted-active)"
+                timeout: 180000
+          - runFlow:
+                when:
+                    visible:
+                        id: "hosted-setup-setting-up"
+                commands:
+                    - assertVisible:
+                          text: "Setting up your Cloud station.*"
+                    - assertVisible:
+                          id: "hosted-setup-go-home"
+                    - runFlow:
+                          file: shot.yaml
+                          env:
+                              SHOT: 345-hosted-setting-up
+
+# Go to Home (if the setting-up screen showed; leaving never cancels setup);
+# the active Cloud station on Home with the “Conduit Cloud is on” toast.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                when:
+                    visible:
+                        id: "hosted-setup-setting-up"
+                commands:
+                    - tapOn:
+                          id: "hosted-setup-go-home"
+                          optional: true
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-active"
+                timeout: 180000
+          - extendedWaitUntil:
+                visible:
+                    text: "Conduit Cloud is on"
+                timeout: 15000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 350-home-hosted-active

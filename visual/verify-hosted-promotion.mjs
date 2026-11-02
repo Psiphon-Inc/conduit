@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-import { ARTIFACT_ROOT, BASE_URL, ensureDir } from "./lib.mjs";
+import { BASE_URL, PACKAGE_EVIDENCE_ROOT, ensureDir } from "./lib.mjs";
 
 // Real app placements, local preference storage and lifecycle events; no backend
 // credentials or account mutations. Keep this separate from skin visual state.
-const output = ensureDir(join(ARTIFACT_ROOT, "hosted-promotion"));
+const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "hosted-promotion"));
 const key = "hostedPromotionDismissedAt";
 const start = Date.UTC(2026, 8, 14);
 const cooldown = 60 * 24 * 60 * 60 * 1000;
@@ -17,12 +17,16 @@ async function assertHomeActionUsable(page, { plain = true } = {}) {
         await page
             .getByTestId("home-hosted-promotion")
             .waitFor({ state: "detached" });
+    } else {
+        // While the preference hydrates, web shows the plain fallback first;
+        // measure the promotion's action only once the card has replaced it.
+        await page.getByTestId("home-hosted-promotion").waitFor();
     }
     await action.waitFor();
     assert.equal(await action.getAttribute("role"), "button");
     assert.equal(await action.isEnabled(), true);
     if (plain) {
-        assert.equal(await action.innerText(), "Host a Conduit");
+        assert.equal(await action.innerText(), "Set up Conduit Cloud");
         assert.equal(
             await page.getByTestId("home-hosted-promotion").count(),
             0,
@@ -44,19 +48,25 @@ async function assertHomeActionUsable(page, { plain = true } = {}) {
             bounds.y >= 0 &&
             bounds.x + bounds.width <= viewport.width &&
             bounds.y + bounds.height <= viewport.height,
-        "Home action must fit within the viewport",
+        `Home action must fit within the viewport (bounds ${JSON.stringify(
+            bounds,
+        )}, viewport ${JSON.stringify(viewport)}, url ${page.url()})`,
     );
     // Exercise the actual home action, not a direct URL or dashboard recovery path.
     await action.click();
     await page.getByTestId("signin-google").waitFor();
-    if (plain) {
-        await page.getByTestId("hosted-setup-explanation").waitFor();
-        assert.equal(
-            await page.getByTestId("hosted-setup-promotion").count(),
-            0,
-        );
-    }
-    await page.getByRole("button", { name: "Back", exact: true }).click();
+    // S3 sign in (Figma `1453:6029`) is never promotional: same screen
+    // whatever the preference, with no dismissal control.
+    await page.getByTestId("hosted-setup-explanation").waitFor();
+    assert.equal(await page.getByTestId("hosted-setup-promotion").count(), 0);
+    assert.equal(
+        await page
+            .getByTestId("hosted-setup-sign-in")
+            .getByTestId("dismiss-hosted-promotion")
+            .count(),
+        0,
+    );
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await action.waitFor();
     await page.getByTestId("orb-primary").waitFor();
 }
@@ -74,7 +84,7 @@ try {
     const home = page.getByTestId("home-hosted-promotion");
     const hero = page.getByTestId("hosted-setup-promotion");
     const close = page.getByRole("button", {
-        name: "Dismiss hosting promotion for 60 days",
+        name: "Dismiss Conduit Cloud promotion for 60 days",
     });
     const setupAction = page.getByTestId("signin-google");
     async function navigate(path) {
@@ -122,56 +132,54 @@ try {
     await page.reload();
     await assertHomeActionUsable(page);
 
+    // Setup keeps every sign-in control and shows no promotion either way.
     await page.getByTestId("hosted-cta").click();
     await setupAction.waitFor();
     await page.getByTestId("hosted-setup-explanation").waitFor();
-    assert.equal(
-        await hero.count(),
-        0,
-        "Home dismissal must suppress hosted introduction, not sign-in",
-    );
+    assert.equal(await hero.count(), 0, "Setup has no promotional content");
     await page.screenshot({
         path: join(output, "setup-dismissed-action-retained.png"),
     });
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByTestId("nav-home").waitFor();
     await page.reload();
-    await setupAction.waitFor();
-    await page.getByTestId("hosted-setup-explanation").waitFor();
-    assert.equal(await hero.count(), 0, "Saved cooldown must survive reload");
+    await assertHomeActionUsable(page);
 
+    // 60-day boundary on resume (Home is the only placement).
     await resumeAt(start + cooldown - 1);
     assert.equal(
-        await hero.count(),
+        await home.count(),
         0,
         "Must remain suppressed until the full 60 days",
     );
     await resumeAt(start + cooldown);
-    await hero.waitFor();
+    await home.waitFor();
     await page.screenshot({
-        path: join(output, "setup-promotion-returned.png"),
+        path: join(output, "home-promotion-returned.png"),
     });
     await close.click();
-    await hero.waitFor({ state: "detached" });
+    await home.waitFor({ state: "detached" });
     await page.waitForFunction(
         ({ key, timestamp }) => localStorage.getItem(key) === String(timestamp),
         { key, timestamp: start + cooldown },
-    );
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByTestId("nav-home").waitFor();
-    assert.equal(
-        await home.count(),
-        0,
-        "Hosted dismissal must also suppress Home",
     );
     await assertHomeActionUsable(page);
     await page.reload();
     await assertHomeActionUsable(page);
 
-    // Navigation stays available after both promotional placements disappear.
+    // Navigation stays available after the promotion disappears.
     await page.getByTestId("nav-dashboard").click();
-    await setupAction.waitFor(); // Web without a station routes its empty dashboard to setup.
+    // Web without a station shows the Dashboard's No Cloud card, whose
+    // Outline action opens the existing setup owner.
+    await page.getByTestId("dash-empty-no-cloud").waitFor();
+    await page.getByTestId("dash-set-up-cloud").click();
+    await setupAction.waitFor();
     assert.equal(await hero.count(), 0);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByTestId("dash-empty-no-cloud").waitFor();
+    await page.getByTestId("nav-home").click();
     await resumeAt(start + 2 * cooldown);
-    await hero.waitFor();
+    await home.waitFor();
     await page.evaluate((key) => {
         const original = Storage.prototype.setItem;
         Storage.prototype.setItem = function (name, value) {
@@ -180,12 +188,12 @@ try {
         };
     }, key);
     await close.click();
-    await hero.waitFor({ state: "detached" });
+    await home.waitFor({ state: "detached" });
     assert.equal(
         await page.evaluate((key) => localStorage.getItem(key), key),
         String(start + cooldown),
     );
-    await setupAction.waitFor();
+    await page.getByTestId("hosted-cta").waitFor();
     assert.deepEqual(errors, [], "No uncaught app errors");
     await context.close();
 
@@ -197,9 +205,8 @@ try {
         { width: 320, height: 740 },
     ]) {
         for (const scenario of [
-            "plain-back",
+            "plain-close",
             "dismiss-home",
-            "dismiss-setup",
             "saved-dismissal",
             "read-failure",
         ]) {
@@ -250,29 +257,17 @@ try {
                 }
                 if (scenario === "dismiss-home") {
                     await p.getByTestId("dismiss-hosted-promotion").click();
-                } else if (
-                    scenario === "dismiss-setup" ||
-                    scenario === "plain-back"
-                ) {
+                } else if (scenario === "plain-close") {
                     await p.getByTestId("home-hosted-promotion").waitFor();
                     await p.getByTestId("hosted-cta").click();
                     await p.getByTestId("signin-google").waitFor();
-                    if (scenario === "dismiss-setup") {
-                        await p
-                            .getByTestId("hosted-setup-promotion")
-                            .getByTestId("dismiss-hosted-promotion")
-                            .click();
-                    }
                     await p
-                        .getByRole("button", { name: "Back", exact: true })
+                        .getByRole("button", { name: "Close", exact: true })
                         .click();
                 }
-                const plain = scenario !== "plain-back";
+                const plain = scenario !== "plain-close";
                 await assertHomeActionUsable(p, { plain });
-                if (
-                    scenario === "dismiss-home" ||
-                    scenario === "dismiss-setup"
-                ) {
+                if (scenario === "dismiss-home") {
                     await p.waitForFunction(
                         ({ key, start }) =>
                             localStorage.getItem(key) === String(start),
@@ -317,7 +312,7 @@ try {
                 new MutationObserver(() => {
                     if (
                         document.querySelector(
-                            '[data-testid="hosted-setup-promotion"]',
+                            '[data-testid="home-hosted-promotion"]',
                         )
                     )
                         window.promotionPaints++;
@@ -327,11 +322,11 @@ try {
         );
         const p = await fresh.newPage();
         await p.clock.setFixedTime(start);
-        await p.goto(new URL("/hosted-setup", BASE_URL).toString());
-        await p.getByTestId("signin-google").waitFor();
+        await p.goto(new URL("/", BASE_URL).toString());
+        await p.getByTestId("hosted-cta").waitFor();
         if (raw === String(start)) {
             assert.equal(
-                await p.getByTestId("hosted-setup-promotion").count(),
+                await p.getByTestId("home-hosted-promotion").count(),
                 0,
             );
             assert.equal(
@@ -340,12 +335,13 @@ try {
                 "Hydration must not flash a previously dismissed promo",
             );
         } else {
-            await p.getByTestId("hosted-setup-promotion").waitFor();
+            // Invalid or future data counts as no dismissal.
+            await p.getByTestId("home-hosted-promotion").waitFor();
         }
         await fresh.close();
     }
     console.log(
-        `Hosted promotion verification passed: shared dismissal, persistence, 60-day boundary/resume, repeat dismissal, actionable Home after either dismissal/Back/reload/read failure at desktop/mobile/narrow widths, retained setup/navigation, failed-write suppression, invalid data and no hydration flash. Captures: ${output}`,
+        `Hosted promotion verification passed: Home dismissal, persistence, 60-day boundary/resume, repeat dismissal, actionable Home after dismissal/setup close/reload/read failure at desktop/mobile/narrow widths, S3 setup never promotional, retained setup/navigation, failed-write suppression, invalid data and no hydration flash. Captures: ${output}`,
     );
 } finally {
     await browser.close();

@@ -1,0 +1,21 @@
+# Flow: Android Back skips the Home tour
+# Back on a tour step is Skip tour: the tour ends, the app stays on Home and
+# the station stays OFF.
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - android
+---
+- runFlow: ../../subflows/first-launch-to-tour.yaml
+- back
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
+# Still in the app, on Home.
+- assertVisible:
+      id: "home-screen"
+- assertVisible:
+      id: "floating-bottom-nav"
+- assertNotVisible:
+      id: "conduit-running"

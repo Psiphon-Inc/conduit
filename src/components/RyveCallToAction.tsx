@@ -16,416 +16,128 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
-import * as Linking from "expo-linking";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
     Platform,
-    Pressable,
     Text,
+    type TextStyle,
     View,
     useWindowDimensions,
 } from "react-native";
 
-import {
-    useAppAppearance,
-    useAppearanceStyles,
-} from "@/src/appearance/AppAppearance";
-import { useConduitKeyPair } from "@/src/auth/hooks";
-import { keyPairToBase64nopad } from "@/src/common/cryptography";
-import { Icon } from "@/src/components/Icon";
-import { useModal } from "@/src/components/ModalStore";
-import { QRDisplay } from "@/src/components/QRDisplay";
-import {
-    RyveClaimMaterial,
-    buildRyveClaimDeepLink,
-    canOpenRyveClaimDeepLink,
-    getRyveInstallUrl,
-    resolvePreferredRyveName,
-} from "@/src/components/ryveClaim";
-import { useConduitName } from "@/src/hooks";
-import { palette } from "@/src/styles";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { QR_MIN_MODULE_PX, qrModuleCount } from "@/src/components/QRDisplay";
+import { RevealableQR } from "@/src/components/RevealableQR";
 
-const COMPACT_WEB_MODAL_WIDTH = 430;
+/** White margin around the claim QR (px), inside its size. */
+const CLAIM_QR_QUIET_ZONE = 12;
+/** Claim QR size for ordinary codes (px, quiet zone included). */
+const CLAIM_QR_BASE_SIZE = 240;
+/** Module edge a dense code (claim bundle) grows towards, room permitting. */
+const CLAIM_QR_TARGET_MODULE_PX = 3;
 
-function RyveModalShell({
-    children,
-    onClose,
-}: {
-    children: React.ReactNode;
-    onClose?: () => void;
-}) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-    const { closeModal } = useModal();
-    const win = useWindowDimensions();
-    const handleClose = onClose ?? closeModal;
-    const compactWeb =
-        Platform.OS === "web" && win.width <= COMPACT_WEB_MODAL_WIDTH;
-
-    return (
-        <Pressable
-            onPress={handleClose}
-            style={{
-                flex: 1,
-                justifyContent: "flex-end",
-                backgroundColor: palette.modalBgOverlay,
-            }}
-        >
-            <Pressable
-                onPress={(event) => {
-                    event.stopPropagation();
-                }}
-                style={[
-                    ss.modalBottom90,
-                    {
-                        overflow: "hidden",
-                        height: compactWeb ? "90%" : "75%",
-                        backgroundColor: skin.background,
-                    },
-                ]}
-            >
-                <View
-                    style={{
-                        paddingTop: 12,
-                        paddingHorizontal: 16,
-                        paddingBottom: 4,
-                        alignItems: "flex-end",
-                    }}
-                >
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t(
-                            "CLOSE_RYVE_MODAL_ACCESSIBILITY_I18N.string",
-                        )}
-                        onPress={handleClose}
-                        hitSlop={10}
-                    >
-                        <Icon
-                            name="close"
-                            color={palette.lightGrey}
-                            size={22}
-                        />
-                    </Pressable>
-                </View>
-                <View style={{ flex: 1 }}>{children}</View>
-            </Pressable>
-        </Pressable>
+/**
+ * Size (px, quiet zone included) of the claim QR for `link` in the claim
+ * panel, or null when no legible code fits — the panel then shows the
+ * too-long message instead.
+ *
+ * Ordinary codes (one station) keep 240 px. A denser code (a claim bundle,
+ * up to QR version 40) grows towards 3 px modules, up to the panel's content
+ * width (`MorphModalPanel`: 16 px screen margins, max width 400 on web / 360
+ * native, 0.5 px border, 24 px padding). It is drawn only if its modules
+ * stay at least `QR_MIN_MODULE_PX` (2 px, a heuristic) at that size; never
+ * smaller. In practice 2–4
+ * stations render on a 320 px phone, about 8 on 390 px, and a full
+ * 16-station bundle never fits (beyond version 40 with names, or under 2 px
+ * modules without).
+ */
+export function ryveClaimQRSize(
+    link: string,
+    windowWidth: number,
+    platform: string = Platform.OS,
+): number | null {
+    const modules = qrModuleCount(link);
+    if (modules === null) return null;
+    const panelWidth = Math.min(
+        windowWidth - 32,
+        platform === "web" ? 400 : 360,
     );
+    // 0.5 px border and 24 px padding on each side.
+    const contentWidth = Math.floor(panelWidth - 49);
+    const wanted = Math.max(
+        CLAIM_QR_BASE_SIZE,
+        modules * CLAIM_QR_TARGET_MODULE_PX + CLAIM_QR_QUIET_ZONE * 2,
+    );
+    const size = Math.max(160, Math.min(wanted, contentWidth));
+    const modulePx = (size - CLAIM_QR_QUIET_ZONE * 2) / modules;
+    return modulePx >= QR_MIN_MODULE_PX ? size : null;
 }
 
-function RyveCenteredMessage({ message }: { message: string }) {
-    const ss = useAppearanceStyles();
-    return (
-        <View
-            style={{
-                width: "100%",
-                height: "100%",
-                alignItems: "center",
-                justifyContent: "center",
-                paddingHorizontal: 24,
-            }}
-        >
-            <Text style={[ss.bodyFont, ss.blackText, ss.centeredText]}>
-                {message}
-            </Text>
-        </View>
-    );
-}
-
-export function RyveClaimModalContent({
-    claim,
-    preferredName,
-    openToQr,
-    onClose,
+/**
+ * The claim QR section of the Ryve claim modal (`RyveClaimModal`): “Scan
+ * this QR code…” and the code behind the shared Reveal QR gate, for claiming
+ * from another phone. `link` is the one link the modal's Open in Ryve opens
+ * (`planRyveClaim`), so the button and QR never carry different identities;
+ * a link with no legible QR at this width (`ryveClaimQRSize`: beyond QR
+ * version 40, or modules under 2 px, e.g. a large bundle) shows a truthful
+ * message instead of a QR: “Use Open in Ryve instead” when that button is
+ * offered, otherwise (Android without Ryve) “Install Ryve on this phone to
+ * claim it”, never pointing at a hidden control.
+ */
+export function RyveClaimQR({
+    link,
+    textStyle,
+    openInRyveOffered,
 }: {
-    claim: RyveClaimMaterial;
-    preferredName?: string;
-    openToQr?: boolean;
-    onClose?: () => void;
+    readonly link: string;
+    readonly textStyle: TextStyle;
+    /** Whether the modal offers Open in Ryve next to this QR. */
+    readonly openInRyveOffered: boolean;
 }) {
-    const ss = useAppearanceStyles();
+    const { t } = useTranslation();
     const { skin } = useAppAppearance();
     const win = useWindowDimensions();
-    const { t } = useTranslation();
-    const conduitName = useConduitName();
-    const resolvedPreferredName = resolvePreferredRyveName(
-        preferredName,
-        conduitName.data,
+    const qrSize = React.useMemo(
+        () => ryveClaimQRSize(link, win.width),
+        [link, win.width],
     );
-    const claimDeepLink = React.useMemo(() => {
-        const link = buildRyveClaimDeepLink(claim, resolvedPreferredName);
-        return link;
-    }, [claim, resolvedPreferredName]);
-
-    const [qrRevealed, setQrRevealed] = React.useState(Boolean(openToQr));
-    const [canOpenInRyve, setCanOpenInRyve] = React.useState<boolean | null>(
-        null,
-    );
-    const compactWeb =
-        Platform.OS === "web" && win.width <= COMPACT_WEB_MODAL_WIDTH;
-    const qrSize = Math.min(
-        win.width * (compactWeb ? 0.76 : 0.8),
-        win.height * (compactWeb ? 0.38 : 0.48),
-        300,
-    );
-
-    const ryveInstallUrl = React.useMemo(() => getRyveInstallUrl(), []);
-
-    React.useEffect(() => {
-        let isMounted = true;
-
-        void canOpenRyveClaimDeepLink(claimDeepLink).then((canOpen) => {
-            if (!isMounted) {
-                return;
-            }
-            setCanOpenInRyve(canOpen);
-        });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [claimDeepLink]);
-
-    const handlePrimaryAction = React.useCallback(async () => {
-        const installed = await canOpenRyveClaimDeepLink(claimDeepLink);
-        setCanOpenInRyve(installed);
-
-        if (installed) {
-            await Linking.openURL(claimDeepLink);
-            return;
-        }
-
-        await Linking.openURL(ryveInstallUrl);
-    }, [claimDeepLink, ryveInstallUrl]);
-
-    const primaryActionLabel =
-        canOpenInRyve === false
-            ? t("GET_RYVE_I18N.string")
-            : t("OPEN_IN_RYVE_I18N.string");
-
+    const encodable = qrSize !== null;
     return (
-        <RyveModalShell onClose={onClose}>
-            <View
-                style={[
-                    ss.flex,
-                    ss.column,
-                    ss.alignCenter,
-                    {
-                        flexDirection: "column",
-                        gap: 20,
-                        paddingHorizontal: 24,
-                        paddingBottom: 24,
-                    },
-                ]}
+        <View style={{ gap: 12 }}>
+            <Text
+                testID={encodable ? undefined : "ryve-claim-qr-too-long"}
+                style={textStyle}
             >
-                <Text
-                    style={[
-                        ss.bodyFont,
-                        ss.blackText,
-                        ss.centeredText,
-                        { fontSize: 22 },
-                    ]}
-                >
-                    {t("CLAIM_REWARDS_I18N.string")}
-                </Text>
-
-                <Pressable
-                    onPress={() => {
-                        void handlePrimaryAction();
-                    }}
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        borderRadius: 12,
-                        height: 52,
-                        overflow: "hidden",
-                        gap: 10,
-                        alignSelf: "stretch",
-                    }}
-                >
-                    <LinearGradient
-                        style={{
-                            position: "absolute",
-                            left: 0,
-                            top: 0,
-                            width: "100%",
-                            height: "100%",
-                        }}
-                        pointerEvents="none"
-                        start={{ x: 0, y: 0.5 }}
-                        end={{ x: 1, y: 0.5 }}
-                        colors={skin.setupButtons.rewardsGradient}
-                    />
-                    <Text style={[ss.whiteText, ss.bodyFont, { fontSize: 24 }]}>
-                        {primaryActionLabel}
-                    </Text>
-                    <Icon name="right-arrow" color={palette.white} size={20} />
-                </Pressable>
-                <View
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 10,
-                    }}
-                >
-                    <View
-                        style={{
-                            width: 20,
-                            borderBottomWidth: 1,
-                            borderBottomColor: skin.mutedText,
-                        }}
-                    />
-                    <Text style={[ss.tinyFont, ss.greyText, ss.centeredText]}>
-                        {t("OR_I18N.string")}
-                    </Text>
-                    <View
-                        style={{
-                            width: 20,
-                            borderBottomWidth: 1,
-                            borderBottomColor: skin.mutedText,
-                        }}
-                    />
-                </View>
-
-                <Text
-                    style={[
-                        ss.blackText,
-                        ss.centeredText,
-                        { fontSize: 18, fontFamily: "JuraRegular" },
-                    ]}
-                >
-                    {t("SCAN_THIS_FROM_RYVE_APP_I18N.string")}
-                </Text>
-
-                {qrRevealed ? (
-                    <Pressable onPress={() => setQrRevealed(false)}>
-                        <QRDisplay data={claimDeepLink} size={qrSize} />
-                    </Pressable>
-                ) : (
-                    <View
-                        style={{
-                            width: qrSize,
-                            height: qrSize,
-                            justifyContent: "center",
-                            alignItems: "center",
-                            borderRadius: 15,
-                            overflow: "hidden",
-                            borderWidth: 1,
-                        }}
-                    >
-                        <Pressable
-                            onPress={() => setQrRevealed(true)}
-                            style={{
-                                paddingVertical: 12,
-                                paddingHorizontal: 24,
-                                borderColor: skin.accent,
-                                borderWidth: 1,
-                                borderRadius: 12,
-                            }}
-                        >
-                            <Text
-                                style={[
-                                    ss.bodyFont,
-                                    {
-                                        color: skin.accent,
-                                        fontSize: 14,
-                                    },
-                                ]}
-                            >
-                                {t("REVEAL_QR_I18N.string")}
-                            </Text>
-                        </Pressable>
-                    </View>
+                {t(
+                    encodable
+                        ? "SCAN_THIS_FROM_RYVE_APP_I18N.string"
+                        : openInRyveOffered
+                          ? "RYVE_QR_TOO_LONG_I18N.string"
+                          : "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N.string",
                 )}
-            </View>
-        </RyveModalShell>
-    );
-}
-
-function RyveModalContent({ openToQr }: { openToQr?: boolean }) {
-    const { t } = useTranslation();
-    const conduitKeyPair = useConduitKeyPair();
-
-    if (!conduitKeyPair.data) {
-        return (
-            <RyveModalShell>
-                <RyveCenteredMessage
-                    message={t("LOADING_CONDUIT_DATA_I18N.string")}
-                />
-            </RyveModalShell>
-        );
-    }
-
-    const keydata = keyPairToBase64nopad(conduitKeyPair.data);
-    if (keydata instanceof Error) {
-        return (
-            <RyveModalShell>
-                <RyveCenteredMessage
-                    message={t("ERROR_FORMATTING_KEYDATA_I18N.string")}
-                />
-            </RyveModalShell>
-        );
-    }
-
-    return (
-        <RyveClaimModalContent
-            claim={{ version: 1, key: keydata }}
-            openToQr={openToQr}
-        />
-    );
-}
-
-export function RyveCallToAction({
-    triggerLabel,
-    compact,
-    openToQr,
-    renderTrigger,
-}: {
-    triggerLabel?: string;
-    compact?: boolean;
-    openToQr?: boolean;
-    renderTrigger?: (onPress: () => void) => React.ReactNode;
-}) {
-    const ss = useAppearanceStyles();
-    const { skin } = useAppAppearance();
-    const { t } = useTranslation();
-    const { openModal } = useModal();
-
-    const handleOpen = React.useCallback(() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        openModal(<RyveModalContent openToQr={openToQr} />);
-    }, [openModal, openToQr]);
-
-    if (renderTrigger) {
-        return <>{renderTrigger(handleOpen)}</>;
-    }
-
-    return (
-        <Pressable onPress={handleOpen}>
-            <View
-                style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "flex-start",
-                    borderRadius: 100,
-                    width: compact ? undefined : "100%",
-                    paddingHorizontal: compact ? 16 : 35,
-                    paddingVertical: 10,
-                    backgroundColor: skin.background,
-                    borderColor: skin.accent,
-                    borderWidth: 1,
-                }}
-            >
-                <Text style={[ss.purpleText, ss.bodyFont]}>
-                    {triggerLabel ?? t("CLAIM_REWARDS_IN_RYVE_I18N.string")}
-                </Text>
-            </View>
-        </Pressable>
+            </Text>
+            {encodable ? (
+                <View style={{ alignItems: "center" }}>
+                    <RevealableQR
+                        data={link}
+                        size={qrSize}
+                        testID="ryve-claim-qr"
+                        qrAccessibilityLabel={t(
+                            "RYVE_QR_ACCESSIBILITY_I18N.string",
+                        )}
+                        qrAccessibilityHint={t(
+                            "HIDE_QR_ACCESSIBILITY_HINT_I18N.string",
+                        )}
+                        appearance={{
+                            controlColor: skin.home.text,
+                            focusColor: skin.accent,
+                            quietZone: CLAIM_QR_QUIET_ZONE,
+                            placeholder: "compact",
+                        }}
+                    />
+                </View>
+            ) : null}
+        </View>
     );
 }

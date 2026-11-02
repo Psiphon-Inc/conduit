@@ -1,11 +1,12 @@
 {
     "expo": {
-        "name": "conduit",
+        "name": "Conduit",
         "slug": "conduit",
         "version": "2.5.1",
         "orientation": "portrait",
         "scheme": "ca.psiphon.conduit",
         "userInterfaceStyle": "automatic",
+        "primaryColor": "#4E3677",
         "ios": {
             "supportsTablet": true,
             "bundleIdentifier": "ca.psiphon.conduit",
@@ -104,9 +105,13 @@
             [
                 "expo-splash-screen",
                 {
-                    "backgroundColor": "#FEFEFE",
-                    "image": "./assets/images/conduit-launcher.png",
-                    "imageWidth": 200
+                    "backgroundColor": "#4E3677",
+                    "image": "./assets/images/splash-icon.png",
+                    "imageWidth": 200,
+                    "dark": {
+                        "backgroundColor": "#4E3677",
+                        "image": "./assets/images/splash-icon.png"
+                    }
                 }
             ],
             "expo-asset",
@@ -121,7 +126,10 @@
                     }
                 }
             ],
-            "./plugins/withConduitAndroid.js"
+            "./plugins/withConduitAndroid.js",
+            "./plugins/withConduitAndroidAccent.js",
+            "./plugins/withRevenueCatSwiftCompatibility.js",
+            "./plugins/withConduitIosScenes.js"
         ],
         "experiments": {
             "typedRoutes": true

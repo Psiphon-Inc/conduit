@@ -1,0 +1,79 @@
+# Flow: replay the Home tour from Settings › Support › More Info
+# Android e2e-mock only. With the station LIVE, More Info returns to Home and
+# runs the same four steps; the spotlit switch can't be operated, and after
+# Done the station is still LIVE (the tour never starts or stops it).
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - local
+    - local-mock
+    - android
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- runFlow: ../../subflows/open-settings-root.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- tapOn:
+      id: "settings-more-info"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-orb"
+      timeout: 30000
+- tapOn:
+      id: "home-tour-continue"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-switch"
+      timeout: 10000
+# The spotlit switch is explained, never operated. While LIVE a tap would
+# only hint “Hold to turn off”, so the real blocker check (OFF: a tap would
+# turn it on) is in first-run.yaml; here a tap through the hole (anchored on
+# the spotlight ring, Home being hidden from assistive technology) must
+# neither stop the station nor hint.
+- tapOn:
+      id: "guided-flow-spotlight-ring"
+- assertVisible:
+      id: "home-tour-step-switch"
+- assertVisible:
+      id: "conduit-running"
+- tapOn:
+      id: "home-tour-continue"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-this-device"
+      timeout: 10000
+- tapOn:
+      id: "home-tour-continue"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-nav"
+      timeout: 10000
+- tapOn:
+      id: "home-tour-done"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
+# ON stays ON, and the tap on the spotlit switch reached nothing (toasts
+# requested during the tour would show now).
+- assertVisible:
+      id: "conduit-running"
+- assertNotVisible:
+      text: "Hold to turn off"
+- longPressOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000

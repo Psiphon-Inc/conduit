@@ -1,0 +1,143 @@
+# Tour subflow: name the station, then the Personal Pairing page and the
+# Home PP modal with a shareable link (15x/16x screenshots).
+#
+# Settings › Station name (no field label, placeholder “Input your
+# Conduit name”): the field is focused on open (keyboard up);
+# the name is saved when the page is left (back row), never per keystroke.
+# “Tour Station” is a test string, not an identity. With a valid name the
+# acknowledged local link becomes shareable, so the Personal Pairing page
+# (Settings › Personal Pairing) shows the link group
+# (`pairing-page-link-ready`) and enables Copy.
+#
+# Evidence hygiene: the page shows only the scheme-less excerpt of the link
+# (`previewPairingLink`), never the full link; the QR stays behind its Reveal
+# QR gate (`pairing-page-qr-reveal` / `pairing-modal-qr-reveal`, never
+# tapped). Nothing is copied, shared, revealed or reset, so the link is not
+# marked used.
+appId: ca.psiphon.conduit
+---
+# Station name page with a typed draft.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow: ../../subflows/open-settings-root.yaml
+          - tapOn:
+                id: "settings-station-name"
+          - extendedWaitUntil:
+                visible:
+                    id: "station-name-input"
+                    enabled: true
+                timeout: 30000
+          - tapOn:
+                id: "station-name-input"
+          - eraseText
+          - inputText: "Tour Station"
+          - assertVisible:
+                id: "station-name-input"
+                text: "Tour Station"
+          - assertVisible:
+                id: "station-name-helper"
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 150-settings-station-name
+
+# Leave through the back row (saves), then Settings › Personal Pairing.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "station-name-back"
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-station-name"
+                    text: ".*Tour Station.*"
+                timeout: 30000
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "settings-personal-pairing"
+                commands:
+                    - swipe:
+                          start: 10%, 55%
+                          end: 10%, 40%
+                          duration: 800
+          - tapOn:
+                id: "settings-personal-pairing"
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-page-link-ready"
+                timeout: 60000
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-page-copy"
+                    enabled: true
+                timeout: 60000
+          - assertVisible:
+                id: "pairing-page-qr-reveal"
+          - assertNotVisible:
+                id: "pairing-page-qr-code"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 160-personal-pairing-page
+
+# Home PP modal, now named and shareable (QR hidden).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "pairing-back"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "pairing-page"
+                timeout: 10000
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-pairing-button"
+                timeout: 60000
+          - tapOn:
+                id: "home-pairing-button"
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-modal-close"
+                timeout: 10000
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-modal-copy"
+                    enabled: true
+                timeout: 180000
+          - assertVisible:
+                id: "pairing-modal-name"
+                text: "Tour Station"
+          - assertNotVisible:
+                id: "pairing-modal-name-needed"
+          - assertNotVisible:
+                id: "pairing-modal-qr-code"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 165-home-pairing-modal-ready
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "pairing-modal-close"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "pairing-modal"
+                timeout: 10000

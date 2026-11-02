@@ -1,0 +1,50 @@
+# Flow: startup-sequence (device evidence of the cold-start sequence)
+# Cold-starts an ALREADY-ONBOARDED app (no clearState) and records the
+# startup sequence: flat purple native splash with the white C → JS loader
+# (play-once "C Conduit" wordmark held on the full logo) → fade → Home, with
+# no bottom navigation before Home. Evidence for review, not a pass/fail
+# timing check: screenshot timing on device is approximate, so review the
+# recording. Slow-start, startup-error and missing-onLoad paths are
+# Jest-only (src/components/canvas/startupLoader.test.tsx).
+#
+# Use the REAL E2E build: it animates like a release build. The mock build
+# (EXPO_PUBLIC_E2E_REDUCED_MOTION=1) shows the static final frame and skips
+# the hold, so it only proves the hand-off. The native splash only reflects
+# app.json after a fresh native build (prebuild); Expo Go and dev builds do
+# not show it.
+#
+# Artefacts (Maestro's output directory): startup-sequence.mp4 and
+# startup-1-launch / startup-2-loader / startup-3-handoff / startup-4-home.
+appId: ca.psiphon.conduit
+tags:
+    - startup
+---
+# Precondition: onboarded. Launch without clearing state and finish
+# onboarding if this install has not done it yet (no-op otherwise).
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# Cold start: kill the process, then launch again with state kept.
+- stopApp
+- startRecording: startup-sequence
+- launchApp:
+      stopApp: true
+- takeScreenshot: startup-1-launch
+# The loader is up ~2.3 s on the real build; the mock build may already
+# have handed over, hence optional.
+- extendedWaitUntil:
+      visible:
+          id: "startup-loader"
+      timeout: 10000
+      optional: true
+- takeScreenshot: startup-2-loader
+- extendedWaitUntil:
+      notVisible:
+          id: "startup-loader"
+      timeout: 30000
+- takeScreenshot: startup-3-handoff
+- runFlow: ../../subflows/wait-for-ready.yaml
+- assertVisible:
+      id: "app-ready"
+- takeScreenshot: startup-4-home
+- stopRecording

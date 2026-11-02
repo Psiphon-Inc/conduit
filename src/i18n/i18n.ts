@@ -100,10 +100,17 @@ function findMatching(language: string): string {
     return "";
 }
 
-// loop through phone locales looking for matching languages
-function findBestLanguage(): { languageTag: string; languageCode: string } {
-    const locales = getLocales();
+/** The fields of `expo-localization`'s `getLocales()` entries used here. */
+export interface DeviceLocale {
+    readonly languageTag: string;
+    readonly languageCode: string | null;
+}
 
+// loop through phone locales looking for matching languages
+function findBestLanguage(locales: readonly DeviceLocale[]): {
+    languageTag: string;
+    languageCode: string;
+} {
     let languageTag: string;
     let languageCode: string;
     for (let i = 0; i < locales.length; i++) {
@@ -131,6 +138,27 @@ function findBestLanguage(): { languageTag: string; languageCode: string } {
     return { languageTag: "", languageCode: "" };
 }
 
+/**
+ * `lng` and the fallback chain for the device locales. The chain always ends
+ * in English, so a key a locale lacks renders in English, never as its raw
+ * key: a region-less device language (e.g. `de`) used to make `fallbackLng`
+ * that same language. A matched base language (e.g. `en` for `en-XA`) comes
+ * first; empty entries and `lng` itself are left out. There is no `pt`
+ * resource, so `pt-BR`/`pt-PT` fall back to English directly.
+ */
+export function resolveI18nLanguages(locales: readonly DeviceLocale[]): {
+    lng: string;
+    fallbackLng: string[];
+} {
+    const { languageTag, languageCode } = findBestLanguage(locales);
+    const lng = languageTag || "en";
+    const fallbackLng = [languageCode, "en"].filter(
+        (code, index, codes) =>
+            code !== "" && code !== lng && codes.indexOf(code) === index,
+    );
+    return { lng, fallbackLng };
+}
+
 class i18nService {
     initialized = false;
 
@@ -140,13 +168,14 @@ class i18nService {
         }
         this.initialized = true;
 
-        const { languageTag, languageCode } = findBestLanguage();
+        const { lng, fallbackLng } = resolveI18nLanguages(getLocales());
 
         // The app has to be restarted to change the language
         i18n.use(initReactI18next).init({
             compatibilityJSON: "v3",
-            lng: languageTag || "en", // Default en
-            fallbackLng: languageCode || "en", // Default en
+            lng, // Default en
+            // Always ends in en; empty when lng is en.
+            fallbackLng: fallbackLng.length > 0 ? fallbackLng : false,
             resources: resources,
             interpolation: {
                 escapeValue: false,

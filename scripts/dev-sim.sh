@@ -134,7 +134,7 @@ metro_running() {
 }
 
 metro_responding() {
-  curl -fsS "http://127.0.0.1:$METRO_PORT/status" 2>/dev/null | grep -q "packager-status:running"
+  curl -fsS "http://localhost:$METRO_PORT/status" 2>/dev/null | grep -q "packager-status:running"
 }
 
 metro_start() {
@@ -206,12 +206,12 @@ build_install_launch() {
 
 set_metro_location() {
   xcrun simctl spawn "$(sim_udid)" \
-    defaults write "$APP_ID" RCT_jsLocation "127.0.0.1:$METRO_PORT" 2>/dev/null || true
+    defaults write "$APP_ID" RCT_jsLocation "localhost:$METRO_PORT" 2>/dev/null || true
 }
 
 app_launch() {
   set_metro_location
-  xcrun simctl launch "$(sim_udid)" "$APP_ID" >/dev/null && ok "Launched $APP_ID (Metro 127.0.0.1:$METRO_PORT)"
+  xcrun simctl launch "$(sim_udid)" "$APP_ID" >/dev/null && ok "Launched $APP_ID (Metro localhost:$METRO_PORT)"
 }
 
 app_terminate() {
@@ -254,7 +254,7 @@ cmd_doctor() {
   fi
 
   set_metro_location
-  ok "Metro location set ($APP_ID -> 127.0.0.1:$METRO_PORT)"
+  ok "Metro location set ($APP_ID -> localhost:$METRO_PORT)"
 
   if command -v maestro >/dev/null 2>&1; then
     ok "maestro on PATH ($(command -v maestro))"

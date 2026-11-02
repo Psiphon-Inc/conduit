@@ -1,0 +1,136 @@
+# Tour subflow: signed-out Home with the station off, the Personal Pairing
+# modal before the station has a name, and the Ryve claim modal from the OAT
+# button (10x screenshots).
+#
+# 2.6 Home (Home feed): a fixed three-orb scene
+# (centre `orb-primary` = This Device, pool orb `home-orb-pool`; no Cloud
+# orb without a Cloud station) behind a scrolling feed: the Home card in the
+# top slot (“Keep your station on 24/7” / Set up Conduit Cloud,
+# `hosted-cta`, disabled while hosted status loads), the global Personal
+# Pairing card (only with personal peers connected, so absent here), This
+# Device (expanded on a fresh start; off, it shows “Tap to turn on”,
+# `home-this-device-turn-on`, in place of the count), Cloud (only when
+# owned). The header holds the LIVE/OFF switch and the PP button.
+#
+# After the fresh install the station has no name, so the PP modal's
+# “Sharing from” row (`pairing-modal-sharing-from`) shows the filled chip
+# “Name your station” (`pairing-modal-name-needed`) and Copy/Share are
+# disabled. The row is not tapped (that would open the in-place name field;
+# the tour names the station on Settings › Station name instead). Nothing
+# is copied, shared or revealed; the QR stays hidden. While a modal is open
+# the bottom nav stays rendered, dimmed and inert under the scrim; the tour
+# never taps it then (each modal is closed before the next nav tap).
+#
+# OAT button (`nav-ryve`): every tap opens the Ryve claim modal
+# (`ryve-claim`): Open in Ryve with Ryve installed,
+# Get Ryve ↗ without, and the claim QR behind Reveal QR. Only the modal's X
+# (`ryve-claim-close`) is tapped — never Open in Ryve, Get Ryve or Reveal QR.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 60000
+          # The Home card leads the feed: back to the top of Home.
+          - runFlow: ../../subflows/scroll-home-to-top.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-cta"
+                    enabled: true
+                timeout: 120000
+          - extendedWaitUntil:
+                visible:
+                    id: "home-this-device-turn-on"
+                timeout: 60000
+          - assertVisible:
+                id: "orb-primary"
+          - assertVisible:
+                id: "home-orb-pool"
+          - assertNotVisible:
+                id: "conduit-running"
+          - assertNotVisible:
+                id: "home-personal-pairing"
+          # Let the orb scene and the Home card entrance settle.
+          - waitForAnimationToEnd:
+                timeout: 5000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 100-home-signed-out
+
+# Personal Pairing modal from the header PP button, name still missing.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "home-pairing-button"
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-modal-close"
+                timeout: 10000
+          # “Sharing from” shows the filled chip “Name your station”
+          # (`pairing-modal-name-needed`); the field is not open.
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-modal-name-needed"
+                timeout: 30000
+          - assertNotVisible:
+                id: "pairing-modal-name-input"
+          - assertNotVisible:
+                id: "pairing-modal-qr-code"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 105-home-pairing-modal-unnamed
+
+# Ryve claim modal from the OAT button (QR hidden, nothing opened).
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "pairing-modal-close"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "pairing-modal"
+                timeout: 10000
+          - tapOn:
+                id: "nav-ryve"
+          - extendedWaitUntil:
+                visible:
+                    id: "ryve-claim"
+                timeout: 15000
+          - assertNotVisible:
+                id: "ryve-claim-failure"
+          - assertVisible:
+                id: "ryve-claim-qr-reveal"
+          - assertNotVisible:
+                id: "ryve-claim-qr-code"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 107-home-ryve-claim
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - tapOn:
+                id: "ryve-claim-close"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "ryve-claim"
+                timeout: 10000

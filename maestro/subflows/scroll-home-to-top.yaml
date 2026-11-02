@@ -1,0 +1,22 @@
+# Reusable subflow (Android Home): scroll Home's feed back to its top, where
+# the Home card (`hosted-cta`: “Keep your station on 24/7”, Sign in, Restore)
+# takes the first slot since the Home feed decision.
+# Swipes run down at x = 12%: clear of Android's edge-back gesture zone, and
+# left of every Home control with This Device's Station settings closed (the
+# card content starts at 33dp; a closed card has no slider). Callers run it
+# with Station settings closed — open, the Speed slider's track starts near
+# 35dp and could take the swipe (use swipe-to-end.yaml's 7% lane there).
+# Stops as soon as the Home card is on screen; a Home without a Home card
+# (Cloud owned) just ends at the top. Bounded.
+appId: ca.psiphon.conduit
+---
+- repeat:
+      times: 4
+      while:
+          notVisible:
+              id: "hosted-cta"
+      commands:
+          - swipe:
+                start: 12%, 30%
+                end: 12%, 70%
+                duration: 400

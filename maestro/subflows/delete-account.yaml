@@ -1,20 +1,20 @@
-# Reusable subflow: delete the current hosted account through the real UI.
-# Tolerates starting anywhere: re-tapping the Settings tab keeps the nested
-# stack where it was, so if a previous step already opened the Account
-# subscreen, `settings-account` is not visible and the tap is skipped.
+# Reusable subflow: delete the current hosted account through the real UI
+# (Delete account row → centred confirm → "Delete account").
+# Tolerates starting anywhere: the Settings tab always lands on the Settings
+# root (tapping the active tab on a sub-page such as Account pops back to
+# it), so the flow waits for the Account row and opens it.
 appId: ca.psiphon.conduit
 ---
 - runFlow:
       file: go-to.yaml
       env:
           DEST: settings
-- runFlow:
-      when:
-          visible:
-              id: "settings-account"
-      commands:
-          - tapOn:
-                id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "settings-account"
+      timeout: 30000
+- tapOn:
+      id: "settings-account"
 - extendedWaitUntil:
       visible:
           id: "account-delete"
@@ -31,6 +31,12 @@ appId: ca.psiphon.conduit
       notVisible:
           id: "account-delete-confirm"
       timeout: 120000
+# Success closes the confirm to the signed-out Account page (toast
+# "Account deleted"); a failure would keep the confirm open with its error.
+- extendedWaitUntil:
+      visible:
+          id: "account-signed-out"
+      timeout: 30000
 - extendedWaitUntil:
       visible:
           id: "app-ready"

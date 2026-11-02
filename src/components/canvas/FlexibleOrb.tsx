@@ -31,6 +31,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { explanationLayout } from "@/src/components/canvas/onboardingSceneLayout";
 import {
     InnerShadowLayer,
     OrbBodyGradient,
@@ -40,6 +41,8 @@ interface FlexibleOrbProps {
     currentView: SharedValue<number>;
     sceneWidth: number;
     sceneHeight: number;
+    /** Reduce Motion: the orb sits at each view's resting size/position. */
+    reducedMotion?: boolean;
 }
 
 /**
@@ -52,12 +55,15 @@ export function FlexibleOrb({
     currentView,
     sceneHeight,
     sceneWidth,
+    reducedMotion = false,
 }: FlexibleOrbProps) {
     const { skin } = useAppAppearance();
     const initialRadius = sceneHeight / 4;
     // Largest spring target across views, with bounce overshoot headroom;
     // the wrapper renders at this size and scales down.
     const baseRadius = sceneHeight / 2.5;
+    // View 1 (explanation): sized to fit between the scene's bands.
+    const explanation = explanationLayout(sceneWidth, sceneHeight).orb;
     const radius = useSharedValue(initialRadius);
     const cx = useSharedValue(sceneWidth);
     const cy = sceneHeight / 2;
@@ -70,6 +76,22 @@ export function FlexibleOrb({
             return currentView.value;
         },
         (current, previous) => {
+            if (reducedMotion) {
+                cancelAnimation(radius);
+                cancelAnimation(cx);
+                const rest = [
+                    [initialRadius, 0.5],
+                    [explanation.radius, explanation.cx / sceneWidth],
+                    [sceneHeight / 3, 0.5],
+                    [sceneHeight / 4.5, 0.3],
+                    [sceneHeight / 3.5, 0.3],
+                ][Math.min(Math.max(current, 0), 4)];
+                radius.value = rest[0];
+                cx.value = sceneWidth * rest[1];
+                privacyPolicyOpacity.value = current === 3 ? 1 : 0;
+                backgroundOpacity.value = current === 4 ? 1 : 0;
+                return;
+            }
             if (previous === 0) {
                 cancelAnimation(radius);
             }
@@ -99,14 +121,14 @@ export function FlexibleOrb({
                     ),
                 );
             } else if (current === 1) {
-                radius.value = withSpring(sceneHeight / 2.5, {
+                radius.value = withSpring(explanation.radius, {
                     mass: 5.2,
                     damping: 10,
                     stiffness: 100,
                 });
                 cx.value = withDelay(
                     500,
-                    withSpring(sceneWidth * 0.6, {
+                    withSpring(explanation.cx, {
                         mass: 5.2,
                         damping: 10,
                         stiffness: 100,
@@ -145,6 +167,7 @@ export function FlexibleOrb({
                 backgroundOpacity.value = withTiming(1, { duration: 1000 });
             }
         },
+        [reducedMotion, explanation.cx, explanation.radius],
     );
 
     const orbStyle = useAnimatedStyle(() => {
@@ -194,6 +217,7 @@ export function FlexibleOrb({
                 />
             </Animated.View>
             <Animated.View
+                testID="onboarding-scene-orb"
                 pointerEvents="none"
                 style={[
                     {

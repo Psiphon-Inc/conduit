@@ -21,47 +21,56 @@ import { useIsFocused } from "expo-router/react-navigation";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
-    ActivityIndicator,
     InteractionManager,
-    Platform,
+    type NativeScrollEvent,
+    type NativeSyntheticEvent,
     View,
     useWindowDimensions,
 } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
+import {
+    GestureHandlerRootView,
+    type ScrollView,
+} from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useConduitKeyPair } from "@/src/auth/hooks";
-import { isPerf } from "@/src/common/e2e";
 import { formatExpiresAt } from "@/src/common/formatters";
 import { ActionsArea } from "@/src/components/ActionsArea";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
-import { ConduitStatus } from "@/src/components/ConduitStatus";
-import { HostedConduitModal } from "@/src/components/HostedConduitModal";
-import { LocalConduitModal } from "@/src/components/LocalConduitModal";
-import { LogoWordmark } from "@/src/components/LogoWordmark";
-import { useModal } from "@/src/components/ModalStore";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
-import { SkyBox, SkyBoxGradientState } from "@/src/components/SkyBox";
-import { StatsSyncStatusRow } from "@/src/components/StatsSyncStatusRow";
 import {
-    OrbEvolutionLevel,
-    OrbScene,
-    OrbSceneActivityLane,
-    OrbSceneHostedOrbPressEvent,
-    OrbSceneProvisioningMarker,
-    OrbVisualMode,
-} from "@/src/components/orb-scene/OrbScene";
+    type GuidedFlowStep,
+    useGuidedFlowPresence,
+    useRemeasureHighlightTargets,
+} from "@/src/components/guidedFlow";
+import { CloudCard } from "@/src/components/home/CloudCard";
+import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
+import { HomeLayout } from "@/src/components/home/HomeLayout";
+import { HomeSky } from "@/src/components/home/HomeSky";
+import { measureModalSource } from "@/src/components/home/MorphModalPanel";
+import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
+import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
+import { StationSwitch } from "@/src/components/home/StationSwitch";
+import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
 import {
-    resolveEvolutionLevel,
-    toOrbLevelFromCount,
-} from "@/src/components/orb-scene/orbUtils";
+    resolveCloudCapacity,
+    resolveHomePersonalPairing,
+} from "@/src/components/home/homeStationModel";
+import {
+    type HomeStationCardId,
+    isCloudStationLive,
+    resolveHomeOrbs,
+} from "@/src/components/home/orb/homeOrbSemantics";
+import {
+    type StationSwitchFailure,
+    useOptimisticStationSwitch,
+} from "@/src/components/home/useOptimisticStationSwitch";
+import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
+import { HomeTour } from "@/src/components/onboarding/HomeTour";
+import { useFirstStationOnToast } from "@/src/components/onboarding/useFirstStationOnToast";
+import { PERSONAL_PAIRING_FROM_HOME_HREF } from "@/src/components/pairing/pairingRoutes";
+import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
+import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
-import { useConduitName } from "@/src/hooks";
-import {
-    resolveHostedConduitBytes,
-    resolveHostedConduitConnectedCount,
-} from "@/src/hosted/conduitDisplay";
-import { readHostedRuntimeConfig } from "@/src/hosted/config";
 import {
     HostedCallToActionMode,
     resolveHostedCallToActionMode,
@@ -73,82 +82,80 @@ import {
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
-import {
-    OrbHostedTrack,
-    deriveHostedProvisioningMarkers,
-} from "@/src/hosted/homeOrbScene";
 import { useHostedHomeWidgetData } from "@/src/hosted/homeStats";
 import { supportsLocalConduitExperience } from "@/src/hosted/platform";
 import { useInproxyContext } from "@/src/inproxy/context";
 import {
-    useInproxyActivityStatsReady,
     useInproxyCurrentCommonConnectedClients,
-    useInproxyCurrentConnectedClients,
     useInproxyCurrentPersonalConnectedClients,
     useInproxyMustUpgrade,
     useInproxyStatus,
-    useInproxyTotalBytesTransferred,
 } from "@/src/inproxy/hooks";
-import { getProxyId } from "@/src/inproxy/utils";
+import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
+import { useNavigationClearance } from "@/src/layout/NavigationClearance";
+import { useNavigationScroll } from "@/src/layout/NavigationScroll";
 
-const COMPACT_WEB_WIDTH = 430;
-const COMPACT_WEB_TOP_PADDING = 14;
-const COMPACT_WEB_BOTTOM_NAV_RESERVE = 84;
-const COMPACT_WEB_ACTIONS_BOTTOM_OFFSET = 8;
+const SWITCH_FAILURE_MESSAGE: Record<StationSwitchFailure, string> = {
+    "start-failed": "HOME_STATION_START_FAILED_I18N.string",
+    "stop-failed": "HOME_STATION_STOP_FAILED_I18N.string",
+    "upgrade-required": "UPGRADE_REQUIRED_LOCAL_CONDUIT_I18N.string",
+    preparing: "HOME_STATION_PREPARING_I18N.string",
+};
+
+const noSubscription = () => () => {};
+const noSnapshot = () => null;
+
+/**
+ * This device's configured personal cap. Web has no local station and no
+ * runtime settings owner (`context.web.tsx`), so it reads `null` there.
+ */
+function useLocalPersonalCap(): number | null {
+    const owner = React.useContext(RuntimeSettingsContext);
+    const snapshot = React.useSyncExternalStore(
+        owner?.subscribe ?? noSubscription,
+        owner?.getSnapshot ?? noSnapshot,
+        owner?.getSnapshot ?? noSnapshot,
+    );
+    return snapshot?.baseline.maxPersonalClients ?? null;
+}
 
 export default function HomeScreen() {
     const router = useRouter();
     const isFocused = useIsFocused();
     const win = useWindowDimensions();
     const insets = useSafeAreaInsets();
-    const runtimeConfig = React.useMemo(readHostedRuntimeConfig, []);
-    const conduitKeyPair = useConduitKeyPair();
+    const navigationClearance = useNavigationClearance();
     const state = useHostedExperienceState();
     const initialSessionResolved = useHostedExperienceInitialSessionResolved();
     const hostedSnapshotBootstrapPending =
         useHostedExperienceSnapshotBootstrapPending();
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
-    const { data: conduitName } = useConduitName();
     const { isPersonalPairingReady, toggleInproxy } = useInproxyContext();
+    const localPersonalCap = useLocalPersonalCap();
     const { data: inproxyStatus } = useInproxyStatus();
     const { data: inproxyMustUpgrade } = useInproxyMustUpgrade();
-    const { data: localActivityStatsReady } = useInproxyActivityStatsReady();
-    const { data: localConnectedPeers } = useInproxyCurrentConnectedClients();
+    const lastInproxyFailure = useInproxyLastFailure();
     const { data: localPublicConnected } =
         useInproxyCurrentCommonConnectedClients();
     const { data: localPersonalConnected } =
         useInproxyCurrentPersonalConnectedClients();
-    const { data: localTotalBytesTransferred } =
-        useInproxyTotalBytesTransferred();
     const { t, i18n } = useTranslation();
-    const { openModal, closeModal, isOpen: bgBlur } = useModal();
-    const { openPersonalPairingModal } = useConduitActions();
-    const [orbHint, setOrbHint] = React.useState<string | null>(null);
-    const [selectedHostedConduitId, setSelectedHostedConduitId] =
-        React.useState<string | null>(null);
-    const [preferredMainConduitId, setPreferredMainConduitId] = React.useState<
-        string | null
-    >(null);
+    const {
+        openPersonalPairingModal,
+        isPersonalPairingPreparing,
+        isPersonalPairingShareReady,
+    } = useConduitActions();
+    const { showToast } = useToast();
+    const scrollRef = React.useRef<ScrollView>(null);
+    const navigationScroll = useNavigationScroll(scrollRef);
+    const pairingButtonRef = React.useRef<View>(null);
     const [heavyContentReady, setHeavyContentReady] = React.useState(false);
-    const orbHintTimeoutRef = React.useRef<ReturnType<
-        typeof setTimeout
-    > | null>(null);
 
-    const compactWeb = Platform.OS === "web" && win.width <= COMPACT_WEB_WIDTH;
-    const compactWebReservedHeight = compactWeb
-        ? COMPACT_WEB_TOP_PADDING + COMPACT_WEB_BOTTOM_NAV_RESERVE
-        : 0;
-    const totalUsableHeight = Math.max(
-        0,
-        win.height - (insets.top + insets.bottom) - compactWebReservedHeight,
-    );
     const totalUsableWidth = Math.min(
         win.width - (insets.left + insets.right),
         APP_MAX_CONTENT_WIDTH,
     );
-    const logoHeight = totalUsableHeight * (compactWeb ? 0.055 : 0.06);
-    const orbSceneHeight = totalUsableHeight * (compactWeb ? 0.42 : 0.45);
-    const actionsAreaHeight = totalUsableHeight * (compactWeb ? 0.22 : 0.2);
 
     React.useEffect(() => {
         if (!isFocused) {
@@ -222,13 +229,10 @@ export default function HomeScreen() {
     const showHostedProvisioningAction = hostedProvisioningReason != null;
 
     const showLocalExperience = supportsLocalConduitExperience();
-    const isIosNoSubscriptionState =
-        Platform.OS === "ios" && !entitlementAllowed;
     const shouldLoadHostedStats =
         initialSessionResolved && hasHostedSession && hasActiveHostedConduit;
 
     const {
-        summary,
         recent,
         isLoading: isMetricsLoading,
         updatedAt: hostedStatsUpdatedAt,
@@ -238,498 +242,119 @@ export default function HomeScreen() {
     const personalConnected = recent?.personalActiveUsers ?? 0;
     const publicConnected = recent?.publicActiveUsers ?? 0;
 
-    const entitlementRecord =
-        (state.conduitsSnapshot?.entitlement as Record<
-            string,
-            unknown
-        > | null) ?? null;
-    const rawEvolutionLevel = entitlementRecord?.["evolution_level"];
-    const remoteEvolutionLevel = resolveEvolutionLevel(rawEvolutionLevel);
-    const hostedConduitsForScene = React.useMemo(
-        () =>
-            entitlementAllowed
-                ? conduits
-                      .filter(
-                          (conduit) =>
-                              conduit.status === "active" ||
-                              conduit.status === "provisioning",
-                      )
-                      .sort((a, b) => {
-                          // Public first (small orb, index 0),
-                          // personal second (large orb, index 1).
-                          const scopeRank = (
-                              scope: "personal" | "public" | undefined,
-                          ) => {
-                              if (scope === "public") {
-                                  return 0;
-                              }
-                              if (scope === "personal") {
-                                  return 1;
-                              }
-                              return 2;
-                          };
-
-                          const rankDiff =
-                              scopeRank(a.traffic_scope) -
-                              scopeRank(b.traffic_scope);
-                          if (rankDiff !== 0) {
-                              return rankDiff;
-                          }
-
-                          return a.conduit_id.localeCompare(b.conduit_id);
-                      })
-                      .slice(0, 2)
-                : [],
-        [conduits, entitlementAllowed],
-    );
-
-    const showHostedSummary =
-        entitlementAllowed && hostedConduitsForScene.length > 0;
     const localRunning = inproxyStatus === "RUNNING";
-    const localStatusMetricsPending = localRunning && !localActivityStatsReady;
+    const stationSwitch = useOptimisticStationSwitch({
+        status: inproxyStatus,
+        toggle: toggleInproxy,
+        failure: lastInproxyFailure,
+        blockedReason: inproxyMustUpgrade
+            ? "upgrade-required"
+            : !isPersonalPairingReady
+              ? "preparing"
+              : null,
+        onFailure: (failure) => showToast(t(SWITCH_FAILURE_MESSAGE[failure])),
+    });
+    // Orbs follow the optimistic LIVE/OFF state; rollback dims them again.
+    const localPowered = showLocalExperience && stationSwitch.displayedOn;
+    const showCloudCard =
+        hasHostedSession && entitlementAllowed && hasActiveHostedConduit;
     const hostedStatusMetricsPending =
-        showHostedSummary &&
-        shouldLoadHostedStats &&
-        isMetricsLoading &&
-        !recent;
-    const personalPairingStatusMetricsPending =
-        localStatusMetricsPending || hostedStatusMetricsPending;
-    const localSceneConnectedPeers = localRunning ? localConnectedPeers : 0;
-    const localPersonalPairingConnected =
-        showLocalExperience && localRunning ? localPersonalConnected : 0;
-    const hostedPersonalPairingConnected = showHostedSummary
-        ? personalConnected
-        : 0;
-    const personalPairingConnected =
-        localPersonalPairingConnected + hostedPersonalPairingConnected;
-    const localStationName =
-        conduitName && conduitName.trim().length > 0
-            ? conduitName.trim()
-            : t("CONDUIT_STATION_I18N.string");
-    const localProxyId = React.useMemo(() => {
-        if (!conduitKeyPair.data?.publicKey) {
-            return null;
-        }
-
-        return getProxyId(conduitKeyPair.data);
-    }, [conduitKeyPair.data]);
-    const hostedStationName =
-        conduitName && conduitName.trim().length > 0
-            ? conduitName.trim()
-            : t("HOSTED_CONDUIT_FALLBACK_I18N.string");
-    const orbStatusLead = showLocalExperience
-        ? localStationName
-        : isIosNoSubscriptionState
-          ? ""
-          : hostedStationName;
-
-    const skyBoxGradientState: SkyBoxGradientState = entitlementAllowed
-        ? localRunning
-            ? 3
-            : 2
-        : localRunning
-          ? 1
-          : 0;
-
-    const hostedTracks = React.useMemo<OrbHostedTrack[]>(
-        () =>
-            hostedConduitsForScene.map((conduit) => {
-                const scope = conduit.traffic_scope ?? "personal";
-                const connectedCount =
-                    scope === "public" ? publicConnected : personalConnected;
-                return {
-                    id: conduit.conduit_id,
-                    connectedCount,
-                    conduitStatus: conduit.status,
-                    hostStatus: conduit.host_state?.status,
-                };
-            }),
-        [hostedConduitsForScene, personalConnected, publicConnected],
+        showCloudCard && shouldLoadHostedStats && isMetricsLoading && !recent;
+    const stationCardIds = React.useMemo(
+        () => [
+            ...(showLocalExperience ? ["this-device"] : []),
+            ...(showCloudCard ? ["cloud"] : []),
+        ],
+        [showCloudCard, showLocalExperience],
     );
-    const usePerfStressScene =
-        isPerf() && process.env.EXPO_PUBLIC_PERF_STRESS_SCENE === "1";
-    const useDevSimulatedSceneData =
-        __DEV__ && runtimeConfig.devSimulatedDataEnabled;
-    const useSimulatedSceneData =
-        useDevSimulatedSceneData || usePerfStressScene;
-    const [simulatedHostedTick, setSimulatedHostedTick] = React.useState(0);
-    React.useEffect(() => {
-        if (!useDevSimulatedSceneData || usePerfStressScene) {
-            return;
-        }
-        const interval = setInterval(() => {
-            setSimulatedHostedTick((tick) => tick + 1);
-        }, 1400);
-        return () => {
-            clearInterval(interval);
-        };
-    }, [useDevSimulatedSceneData, usePerfStressScene]);
-    const simulatedHostedTracks = React.useMemo<OrbHostedTrack[]>(() => {
-        if (!useSimulatedSceneData) {
-            return [];
-        }
+    const hasRecentHostedSignIn = !hasHostedSession && lastAuthProvider != null;
+    const showRenew = state.entitlementSnapshot === "canceled_not_expired";
+    // The Home card sits above the station cards in the feed, so an open
+    // card never collides with it: cards keep their normal default.
+    const stationCards = useSingleOpenStationCard(stationCardIds);
+    const showPairingButton =
+        showLocalExperience ||
+        isPersonalPairingShareReady ||
+        isPersonalPairingPreparing;
 
-        if (usePerfStressScene) {
-            return [
-                {
-                    id: "perf-hosted-active",
-                    connectedCount: 12,
-                    conduitStatus: "active",
-                },
-                {
-                    id: "perf-hosted-idle",
-                    connectedCount: 0,
-                    conduitStatus: "active",
-                },
-            ];
-        }
+    // Only the nav floats over the feed.
+    const cardFocus = useStationCardFocus({
+        open: stationCards.open,
+        scrollRef,
+        obscuredBottom: navigationClearance,
+    });
 
-        const cycleA = [2, 3, 1, 4, 2];
-        const cycleB = [1, 0, 2, 1, 3];
-        const indexA = simulatedHostedTick % cycleA.length;
-        const indexB = (simulatedHostedTick + 2) % cycleB.length;
-
-        return [
-            {
-                id: "dev-sim-hosted-primary",
-                connectedCount: cycleA[indexA],
-                conduitStatus: "active",
-            },
-            {
-                id: "dev-sim-hosted-secondary",
-                connectedCount: cycleB[indexB],
-                conduitStatus: "active",
-            },
-        ];
-    }, [simulatedHostedTick, usePerfStressScene, useSimulatedSceneData]);
-    const orbSceneHostedTracks = isIosNoSubscriptionState
-        ? []
-        : useSimulatedSceneData
-          ? simulatedHostedTracks
-          : hostedTracks;
-
-    const orbSlotMap = React.useMemo(() => {
-        if (
-            !preferredMainConduitId ||
-            showLocalExperience ||
-            orbSceneHostedTracks.length < 2
-        ) {
-            return undefined;
-        }
-        const idx = orbSceneHostedTracks.findIndex(
-            (t) => t.id === preferredMainConduitId,
-        );
-        if (idx < 0 || idx === orbSceneHostedTracks.length - 1) {
-            return undefined;
-        }
-        const map = orbSceneHostedTracks.map((_, i) => i);
-        const lastIdx = orbSceneHostedTracks.length - 1;
-        map[idx] = lastIdx;
-        map[lastIdx] = idx;
-        return map;
-    }, [preferredMainConduitId, orbSceneHostedTracks, showLocalExperience]);
-    const derivedConduitOrbCount =
-        (showLocalExperience ? 1 : 0) + orbSceneHostedTracks.length;
-    const derivedOrbEvolutionLevel = toOrbLevelFromCount(
-        derivedConduitOrbCount,
+    // Home tour. It only explains: it never touches the station
+    // owners, and while it shows Home is inert and hidden from assistive
+    // technology (the tour's overlay blocks every touch).
+    const tourVisible = useGuidedFlowPresence().flowActive;
+    const remeasureTourTargets = useRemeasureHighlightTargets();
+    const remeasureFrame = React.useRef<number | null>(null);
+    const handleTourActiveChange = React.useCallback((active: boolean) => {
+        // Start from the top so no card covers the fixed main orb.
+        if (active) scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }, []);
+    const cardReveal = cardFocus.reveal;
+    const handleTourStepWillChange = React.useCallback(
+        (step: GuidedFlowStep) => {
+            if (step.id !== "this-device") return;
+            // Scroll the card into view; the hole follows (remeasure on
+            // scroll, plus once after a non-animated or settled scroll).
+            cardReveal("this-device");
+            setTimeout(remeasureTourTargets, 450);
+        },
+        [cardReveal, remeasureTourTargets],
     );
-    const maxSceneEvolutionLevel: OrbEvolutionLevel = showLocalExperience
-        ? 3
-        : 2;
-    const baseOrbEvolutionLevel: OrbEvolutionLevel = showLocalExperience
-        ? toOrbLevelFromCount(derivedConduitOrbCount)
-        : entitlementAllowed
-          ? (remoteEvolutionLevel ?? derivedOrbEvolutionLevel)
-          : 0;
-    const orbEvolutionLevel = Math.min(
-        baseOrbEvolutionLevel,
-        maxSceneEvolutionLevel,
-    ) as OrbEvolutionLevel;
+    useFirstStationOnToast({
+        running: showLocalExperience && inproxyStatus === "RUNNING",
+        suppressed: tourVisible,
+    });
 
-    const orbActivityLanes = React.useMemo(() => {
-        if (isIosNoSubscriptionState) {
-            return [];
-        }
+    // Real live counts only (connection lights are capped by `clampLights`,
+    // never fabricated).
+    const homeOrbs = resolveHomeOrbs({
+        thisDevice: showLocalExperience
+            ? {
+                  live: localPowered,
+                  publicConnected: localRunning
+                      ? (localPublicConnected ?? 0)
+                      : 0,
+                  personalConnected: localRunning
+                      ? (localPersonalConnected ?? 0)
+                      : 0,
+              }
+            : null,
+        cloud: showCloudCard
+            ? {
+                  live: isCloudStationLive(conduits),
+                  publicConnected,
+                  personalConnected,
+              }
+            : null,
+    });
 
-        const lanes: OrbSceneActivityLane[] = [];
-
-        if (showLocalExperience) {
-            if (orbEvolutionLevel === 1) {
-                lanes.push({
-                    id: "local",
-                    orbIndex: 0,
-                    connectedCount: localSceneConnectedPeers,
-                    exitXRatio: 0.5,
-                    exitYRatio: 0.0,
-                });
-                return lanes;
-            }
-
-            if (orbEvolutionLevel === 2) {
-                if (orbSceneHostedTracks[0]) {
-                    lanes.push({
-                        id: orbSceneHostedTracks[0].id,
-                        orbIndex: 0,
-                        connectedCount: orbSceneHostedTracks[0].connectedCount,
-                        exitXRatio: 0.46,
-                        exitYRatio: 0.22,
-                    });
-                }
-                lanes.push({
-                    id: "local",
-                    orbIndex: 1,
-                    connectedCount: localSceneConnectedPeers,
-                    exitXRatio: 0.5,
-                    exitYRatio: 0.075,
-                });
-                return lanes;
-            }
-
-            if (orbEvolutionLevel >= 3) {
-                if (orbSceneHostedTracks[0]) {
-                    lanes.push({
-                        id: orbSceneHostedTracks[0].id,
-                        orbIndex: 0,
-                        connectedCount: orbSceneHostedTracks[0].connectedCount,
-                        exitXRatio: 0.43,
-                        exitYRatio: 0.22,
-                    });
-                }
-                lanes.push({
-                    id: "local",
-                    orbIndex: 1,
-                    connectedCount: localSceneConnectedPeers,
-                    exitXRatio: 0.5,
-                    exitYRatio: 0.075,
-                });
-                if (orbSceneHostedTracks[1]) {
-                    lanes.push({
-                        id: orbSceneHostedTracks[1].id,
-                        orbIndex: 2,
-                        connectedCount: orbSceneHostedTracks[1].connectedCount,
-                        exitXRatio: 0.57,
-                        exitYRatio: 0.18,
-                    });
-                }
-            }
-
-            return lanes;
-        }
-
-        orbSceneHostedTracks.forEach((track, index) => {
-            lanes.push({
-                id: track.id,
-                orbIndex: index,
-                connectedCount: track.connectedCount,
-                exitXRatio:
-                    orbEvolutionLevel <= 1
-                        ? 0.5
-                        : index === 0
-                          ? 0.46
-                          : index === 1
-                            ? 0.54
-                            : 0.58,
-                exitYRatio:
-                    orbEvolutionLevel <= 1
-                        ? 0.22
-                        : index === 0
-                          ? 0.22
-                          : index === 1
-                            ? 0.2
-                            : 0.18,
-            });
-        });
-
-        return lanes;
-    }, [
-        isIosNoSubscriptionState,
-        orbSceneHostedTracks,
-        localSceneConnectedPeers,
-        orbEvolutionLevel,
-        showLocalExperience,
-    ]);
-
-    const hostedConduitByOrbIndex = React.useMemo(() => {
-        const mapping = new Map<
-            number,
-            (typeof hostedConduitsForScene)[number]
-        >();
-        if (showLocalExperience) {
-            if (orbEvolutionLevel >= 2 && hostedConduitsForScene[0]) {
-                mapping.set(0, hostedConduitsForScene[0]);
-            }
-            if (orbEvolutionLevel >= 3 && hostedConduitsForScene[1]) {
-                mapping.set(2, hostedConduitsForScene[1]);
-            }
-            return mapping;
-        }
-
-        hostedConduitsForScene.forEach((conduit, index) => {
-            mapping.set(index, conduit);
-        });
-        return mapping;
-    }, [hostedConduitsForScene, orbEvolutionLevel, showLocalExperience]);
-    const selectedHostedOrbIndex = React.useMemo(() => {
-        if (!selectedHostedConduitId) {
-            return null;
-        }
-        const lane = orbActivityLanes.find(
-            (entry) => entry.id === selectedHostedConduitId,
-        );
-        return lane?.orbIndex ?? null;
-    }, [orbActivityLanes, selectedHostedConduitId]);
-    const provisioningMarkers = React.useMemo<OrbSceneProvisioningMarker[]>(
-        () =>
-            deriveHostedProvisioningMarkers(
-                orbSceneHostedTracks,
-                orbActivityLanes,
-            ),
-        [orbActivityLanes, orbSceneHostedTracks],
-    );
-
-    const orbVisualModes = React.useMemo(() => {
-        if (isIosNoSubscriptionState) {
-            return ["off", "off", "off"] as OrbVisualMode[];
-        }
-
-        const modes: OrbVisualMode[] = ["off", "off", "off"];
-        const hostedMode = (connectedCount: number): OrbVisualMode => {
-            return connectedCount > 0 ? "in_use" : "announcing";
-        };
-
-        if (showLocalExperience) {
-            const localMode: OrbVisualMode = localRunning
-                ? localConnectedPeers > 0
-                    ? "in_use"
-                    : "announcing"
-                : "off";
-
-            if (orbEvolutionLevel === 1) {
-                modes[0] = localMode;
-                return modes;
-            }
-
-            if (orbEvolutionLevel === 2) {
-                if (orbSceneHostedTracks[0]) {
-                    modes[0] = hostedMode(
-                        orbSceneHostedTracks[0].connectedCount,
-                    );
-                }
-                modes[1] = localMode;
-                return modes;
-            }
-
-            if (orbEvolutionLevel >= 3) {
-                if (orbSceneHostedTracks[0]) {
-                    modes[0] = hostedMode(
-                        orbSceneHostedTracks[0].connectedCount,
-                    );
-                }
-                modes[1] = localMode;
-                if (orbSceneHostedTracks[1]) {
-                    modes[2] = hostedMode(
-                        orbSceneHostedTracks[1].connectedCount,
-                    );
-                }
-            }
-            return modes;
-        }
-
-        orbSceneHostedTracks.forEach((track, index) => {
-            if (index > 2) {
-                return;
-            }
-            modes[index] = hostedMode(track.connectedCount);
-        });
-
-        return modes;
-    }, [
-        isIosNoSubscriptionState,
-        orbSceneHostedTracks,
-        localConnectedPeers,
-        localRunning,
-        orbEvolutionLevel,
-        showLocalExperience,
-    ]);
-
-    const localOrbIndex: number | null = showLocalExperience
-        ? orbEvolutionLevel === 1
-            ? 0
-            : orbEvolutionLevel >= 2
-              ? 1
-              : null
-        : null;
-
-    const orbTapAction =
-        showLocalExperience || orbEvolutionLevel === 0
-            ? handleOrbPress
-            : undefined;
-    const orbLongPressAction =
-        showLocalExperience && localRunning ? handleOrbLongPress : undefined;
-    const statusOpacity =
-        showLocalExperience && !localRunning && !entitlementAllowed ? 0 : 1;
-
-    const showDefaultOrbHint: string | null =
-        orbHint == null
-            ? isIosNoSubscriptionState
-                ? null
-                : showLocalExperience && inproxyStatus !== "RUNNING"
-                  ? t("TAP_TO_TURN_ON_I18N.string")
-                  : !showLocalExperience && isMetricsLoading
-                    ? t("SYNCING_HOSTED_USAGE_METRICS_I18N.string")
-                    : null
-            : orbHint;
+    // “Tap to turn on” and the off main orb use the header switch's owner.
+    const turnStationOn = () => stationSwitch.setOn(true);
 
     function openPairingModal(): void {
-        openPersonalPairingModal();
-    }
-
-    function clearOrbHintTimeout() {
-        if (orbHintTimeoutRef.current) {
-            clearTimeout(orbHintTimeoutRef.current);
-            orbHintTimeoutRef.current = null;
-        }
-    }
-
-    function showOrbHint(message: string) {
-        clearOrbHintTimeout();
-        setOrbHint(message);
-        orbHintTimeoutRef.current = setTimeout(() => {
-            setOrbHint(null);
-        }, 2600);
-    }
-
-    React.useEffect(() => {
-        return () => {
-            clearOrbHintTimeout();
-        };
-    }, []);
-
-    function dismissHostedModal() {
-        closeModal();
-        setSelectedHostedConduitId(null);
-    }
-
-    React.useEffect(() => {
-        if (!selectedHostedConduitId) {
-            return;
-        }
-        const stillExists = conduits.some(
-            (conduit) => conduit.conduit_id === selectedHostedConduitId,
+        // The PP button stays mounted so the modal can morph out of (and back into) it.
+        void measureModalSource(pairingButtonRef.current).then((source) =>
+            openPersonalPairingModal(source),
         );
-        if (!stillExists) {
-            dismissHostedModal();
-        }
-    }, [conduits, selectedHostedConduitId]);
+    }
+
+    function openQuietHours(): void {
+        // Quiet hours page; pushed so Back returns Home.
+        router.push(QUIET_HOURS_FROM_HOME_HREF);
+    }
 
     function handleHostedPrimaryAction(): void {
-        dismissHostedModal();
         if (hostedCallToActionMode === "loading") {
             return;
         }
 
         if (hostedCallToActionMode === "preparing") {
-            showOrbHint(t("PREPARING_PERSONAL_PAIRING_I18N.string"));
+            showToast(t("PREPARING_PERSONAL_PAIRING_I18N.string"));
             return;
         }
 
@@ -741,267 +366,231 @@ export default function HomeScreen() {
         router.push("/(app)/hosted-setup");
     }
 
-    function handleOrbPress(): void {
-        dismissHostedModal();
-        if (!showLocalExperience) {
-            handleHostedPrimaryAction();
-            return;
-        }
-
-        if (inproxyMustUpgrade) {
-            showOrbHint(t("UPGRADE_REQUIRED_LOCAL_CONDUIT_I18N.string"));
-            return;
-        }
-
-        if (!isPersonalPairingReady) {
-            showOrbHint(t("PREPARING_I18N.string"));
-            return;
-        }
-
-        if (inproxyStatus === "RUNNING") {
-            openModal(
-                <LocalConduitModal
-                    connectedCount={localConnectedPeers ?? 0}
-                    bytesTransferred={localTotalBytesTransferred ?? 0}
-                    proxyId={localProxyId}
-                    onClose={dismissHostedModal}
-                    onTurnOff={() => {
-                        dismissHostedModal();
-                        void toggleInproxy();
-                    }}
-                />,
-            );
-            return;
-        }
-
-        void toggleInproxy();
-    }
-
-    function handleOrbLongPress(): void {
-        dismissHostedModal();
-        if (!showLocalExperience) {
-            handleHostedPrimaryAction();
-            return;
-        }
-
-        if (inproxyMustUpgrade) {
-            showOrbHint(t("UPGRADE_REQUIRED_LOCAL_CONDUIT_I18N.string"));
-            return;
-        }
-
-        if (!isPersonalPairingReady) {
-            showOrbHint(t("PREPARING_I18N.string"));
-            return;
-        }
-
-        if (inproxyStatus === "RUNNING") {
-            clearOrbHintTimeout();
-            setOrbHint(null);
-            void toggleInproxy();
-            return;
+    function onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
+        cardFocus.onScroll(event);
+        // A scroll moves the tour's This Device target without a layout
+        // event: measure again (once per frame) so the spotlight follows.
+        if (tourVisible && remeasureFrame.current === null) {
+            remeasureFrame.current = requestAnimationFrame(() => {
+                remeasureFrame.current = null;
+                remeasureTourTargets();
+            });
         }
     }
 
-    function handleHostedOrbPress(event: OrbSceneHostedOrbPressEvent): void {
-        const conduit = hostedConduitByOrbIndex.get(event.orbIndex);
-        if (!conduit) {
-            return;
-        }
-        setSelectedHostedConduitId(conduit.conduit_id);
-        const connectedCount = resolveHostedConduitConnectedCount(
-            conduit.traffic_scope,
-            personalConnected,
-            publicConnected,
-        );
-        const bytesTransferred = resolveHostedConduitBytes(
-            conduit.traffic_scope,
-            summary?.personal.bytesTransferred ?? 0,
-            summary?.public.bytesTransferred ?? 0,
-        );
-        // The big center slot is the last index in the non-local layout.
-        // Only offer "set as main" when the tapped orb is a satellite.
-        const isAlreadyMain =
-            showLocalExperience ||
-            orbSceneHostedTracks.length < 2 ||
-            (orbSlotMap
-                ? orbSlotMap[event.orbIndex] === orbSceneHostedTracks.length - 1
-                : event.orbIndex === orbSceneHostedTracks.length - 1);
+    // Global Personal Pairing card (`resolveHomePersonalPairing`): personal
+    // connections of this device and of every account Cloud station (HCB's
+    // account-wide `personal_active_users`) against their summed caps.
+    const personalPairing = resolveHomePersonalPairing({
+        pending: hostedStatusMetricsPending,
+        thisDevice: showLocalExperience
+            ? {
+                  running: localRunning,
+                  personalConnected: localPersonalConnected,
+                  personalCap: localPersonalCap,
+              }
+            : null,
+        cloud: showCloudCard
+            ? {
+                  personalActiveUsers: recent
+                      ? recent.personalActiveUsers
+                      : null,
+                  conduits,
+              }
+            : null,
+    });
 
-        openModal(
-            <HostedConduitModal
-                conduit={conduit}
-                connectedCount={connectedCount}
-                bytesTransferred={bytesTransferred}
-                onClose={dismissHostedModal}
-                onSetAsMain={
-                    isAlreadyMain
-                        ? undefined
-                        : () => {
-                              setPreferredMainConduitId(conduit.conduit_id);
-                              dismissHostedModal();
-                          }
-                }
-            />,
-        );
-    }
+    const stationCard = (id: HomeStationCardId, card: React.ReactNode) => (
+        <View key={id} onLayout={cardFocus.onCardLayout(id)}>
+            {card}
+        </View>
+    );
+
+    const homeLoading =
+        (!showLocalExperience &&
+            (!initialSessionResolved || isHostedEntitlementResolving)) ||
+        !heavyContentReady;
 
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
-            <SkyBox gradientState={skyBoxGradientState} />
-            <SafeAreaView includeBottomInset={false}>
-                <View
-                    style={{
-                        flex: 1,
-                        width: "100%",
-                        maxWidth: APP_MAX_CONTENT_WIDTH,
-                        alignSelf: "center",
-                        paddingTop: compactWeb ? COMPACT_WEB_TOP_PADDING : 0,
-                    }}
-                >
-                    <LogoWordmark
-                        width={totalUsableWidth}
-                        height={logoHeight}
-                    />
-
-                    {!showLocalExperience &&
-                    (!initialSessionResolved ||
-                        isHostedEntitlementResolving) ? (
-                        <View
-                            style={{
-                                width: totalUsableWidth,
-                                height: orbSceneHeight,
-                                justifyContent: "center",
-                                alignItems: "center",
-                            }}
-                        >
-                            <ActivityIndicator size="small" color="#8B5CF6" />
-                        </View>
-                    ) : !heavyContentReady ? (
-                        <View
-                            style={{
-                                width: totalUsableWidth,
-                                height: orbSceneHeight,
-                                justifyContent: "center",
-                                alignItems: "center",
-                            }}
-                        >
-                            <ActivityIndicator size="small" color="#6B7280" />
-                        </View>
-                    ) : (
-                        <>
-                            {hasActiveHostedConduit ? (
+            <View
+                style={{ flex: 1 }}
+                accessibilityElementsHidden={tourVisible}
+                importantForAccessibility={
+                    tourVisible ? "no-hide-descendants" : "auto"
+                }
+                aria-hidden={tourVisible ? true : undefined}
+            >
+                <HomeSky />
+                <SafeAreaView includeBottomInset={false}>
+                    <HomeLayout
+                        testID="home-screen"
+                        header={
+                            <HomeHeader
+                                stationSwitch={
+                                    showLocalExperience ? (
+                                        <StationSwitch
+                                            value={stationSwitch.displayedOn}
+                                            busy={stationSwitch.pending}
+                                            onValueChange={stationSwitch.setOn}
+                                            onHoldHint={() =>
+                                                showToast(
+                                                    t(
+                                                        "HOME_HOLD_TO_TURN_OFF_I18N.string",
+                                                    ),
+                                                )
+                                            }
+                                        />
+                                    ) : null
+                                }
+                                pairingButton={
+                                    showPairingButton ? (
+                                        <PairingButton
+                                            ref={pairingButtonRef}
+                                            onPress={openPairingModal}
+                                        />
+                                    ) : null
+                                }
+                            />
+                        }
+                        orbs={homeLoading ? null : homeOrbs}
+                        loadingColor={
+                            showLocalExperience ? "#6B7280" : "#8B5CF6"
+                        }
+                        stageWidth={totalUsableWidth}
+                        orbsActive={isFocused}
+                        onFocusStation={cardFocus.focus}
+                        onTurnOn={
+                            showLocalExperience ? turnStationOn : undefined
+                        }
+                        scrollRef={scrollRef}
+                        scrollProps={navigationScroll}
+                        onScroll={onScroll}
+                        onScrollViewLayout={cardFocus.onScrollViewLayout}
+                        stageAccessory={
+                            !homeLoading && hasActiveHostedConduit ? (
                                 <View
                                     testID="hosted-active"
                                     style={{ width: 1, height: 1 }}
                                     pointerEvents="none"
                                 />
-                            ) : null}
-                            <OrbScene
-                                width={totalUsableWidth}
-                                height={orbSceneHeight}
-                                applyBlur={bgBlur}
-                                maxVisibleOrbs={showLocalExperience ? 3 : 2}
-                                evolutionLevel={orbEvolutionLevel}
-                                themeLevel={skyBoxGradientState}
-                                pressHint={showDefaultOrbHint}
-                                activityLanes={orbActivityLanes}
-                                provisioningMarkers={provisioningMarkers}
-                                orbModes={orbVisualModes}
-                                localOrbIndex={localOrbIndex}
-                                highlightedOrbIndex={selectedHostedOrbIndex}
-                                onPress={orbTapAction}
-                                onHostedOrbPress={handleHostedOrbPress}
-                                onLongPress={orbLongPressAction}
-                                statusOpacity={statusOpacity}
-                                orbRadiusScale={1}
-                                statusTopRatio={0.72}
-                                pressDisabled={
-                                    !showLocalExperience &&
-                                    isHostedEntitlementResolving
-                                }
-                                accessibilityLabel={
-                                    showLocalExperience
-                                        ? t(
-                                              "LOCAL_CONDUIT_SCENE_ACCESSIBILITY_I18N.string",
-                                          )
-                                        : t(
-                                              "HOSTED_CONDUIT_SCENE_ACCESSIBILITY_I18N.string",
-                                          )
-                                }
-                                testID="orb-primary"
-                                orbSlotMap={orbSlotMap}
-                            />
-
-                            <ConduitStatus
-                                alias={orbStatusLead}
-                                showLocal={showLocalExperience}
-                                localMetricsPending={localStatusMetricsPending}
-                                localPublicConnected={localPublicConnected}
-                                localIsOnline={localRunning}
-                                showHosted={showHostedSummary}
-                                hostedMetricsPending={
-                                    hostedStatusMetricsPending
-                                }
-                                hostedPublicConnected={publicConnected}
-                                personalPairingMetricsPending={
-                                    personalPairingStatusMetricsPending
-                                }
-                                personalPairingConnected={
-                                    personalPairingConnected
-                                }
-                            />
-                        </>
-                    )}
-
-                    {(shouldLoadHostedStats || hostedStatsUpdatedAt) && (
-                        <View
-                            pointerEvents="none"
-                            style={{
-                                position: "absolute",
-                                left: 0,
-                                right: 0,
-                                bottom: 8,
-                                paddingHorizontal: 16,
-                                zIndex: 3,
-                            }}
-                        >
-                            <StatsSyncStatusRow
-                                updatedAt={hostedStatsUpdatedAt}
-                                isSyncing={isHostedStatsSyncing}
-                            />
-                        </View>
-                    )}
-
-                    <ActionsArea
-                        width={totalUsableWidth}
-                        height={actionsAreaHeight}
-                        hostedCallToActionMode={hostedCallToActionMode}
-                        hasRecentHostedSignIn={
-                            !hasHostedSession && lastAuthProvider != null
+                            ) : null
                         }
-                        showProvisioning={showHostedProvisioningAction}
-                        showRenew={
-                            state.entitlementSnapshot === "canceled_not_expired"
+                        onFeedLayout={cardFocus.onCardsLayout}
+                        feed={
+                            <>
+                                {/* Top slot: the Home card (Cloud CTA, sign-in,
+                                restore, renew, provisioning, web hosting). */}
+                                <ActionsArea
+                                    hostedCallToActionMode={
+                                        hostedCallToActionMode
+                                    }
+                                    hasRecentHostedSignIn={
+                                        hasRecentHostedSignIn
+                                    }
+                                    showProvisioning={
+                                        showHostedProvisioningAction
+                                    }
+                                    showRenew={showRenew}
+                                    renewExpiresAt={formatExpiresAt(
+                                        state.conduitsSnapshot?.entitlement
+                                            ?.expires_at,
+                                        i18n.language,
+                                    )}
+                                    onRenew={() =>
+                                        router.push({
+                                            pathname: "/(app)/hosted-setup",
+                                            params: { intent: "renew" },
+                                        })
+                                    }
+                                    onHostedCallToActionPress={
+                                        handleHostedPrimaryAction
+                                    }
+                                />
+                                {personalPairing ? (
+                                    <PersonalPairingCard
+                                        pool={personalPairing}
+                                        onPress={() =>
+                                            router.push(
+                                                PERSONAL_PAIRING_FROM_HOME_HREF,
+                                            )
+                                        }
+                                    />
+                                ) : null}
+                                {showLocalExperience
+                                    ? stationCard(
+                                          "this-device",
+                                          <ThisDeviceSection
+                                              expanded={
+                                                  stationCards.openId ===
+                                                  "this-device"
+                                              }
+                                              onToggle={() =>
+                                                  stationCards.toggle(
+                                                      "this-device",
+                                                  )
+                                              }
+                                              focused={isFocused}
+                                              onOpenQuietHours={openQuietHours}
+                                              scrollRef={scrollRef}
+                                              emphasis={cardFocus.emphasisFor(
+                                                  "this-device",
+                                              )}
+                                              onTurnOn={
+                                                  stationSwitch.displayedOn
+                                                      ? undefined
+                                                      : turnStationOn
+                                              }
+                                          />,
+                                      )
+                                    : null}
+                                {showCloudCard
+                                    ? stationCard(
+                                          "cloud",
+                                          <CloudCard
+                                              expanded={
+                                                  stationCards.openId ===
+                                                  "cloud"
+                                              }
+                                              onToggle={() =>
+                                                  stationCards.toggle("cloud")
+                                              }
+                                              capacity={resolveCloudCapacity({
+                                                  publicConnected,
+                                                  personalConnected,
+                                              })}
+                                              metricsPending={
+                                                  hostedStatusMetricsPending
+                                              }
+                                              emphasis={cardFocus.emphasisFor(
+                                                  "cloud",
+                                              )}
+                                              sync={
+                                                  shouldLoadHostedStats ||
+                                                  hostedStatsUpdatedAt
+                                                      ? {
+                                                            updatedAt:
+                                                                hostedStatsUpdatedAt,
+                                                            isSyncing:
+                                                                isHostedStatsSyncing,
+                                                        }
+                                                      : null
+                                              }
+                                          />,
+                                      )
+                                    : null}
+                            </>
                         }
-                        renewExpiresAt={formatExpiresAt(
-                            state.conduitsSnapshot?.entitlement?.expires_at,
-                            i18n.language,
-                        )}
-                        onRenew={() =>
-                            router.push({
-                                pathname: "/(app)/hosted-setup",
-                                params: { intent: "renew" },
-                            })
-                        }
-                        onSharePersonalPairing={openPairingModal}
-                        onHostedCallToActionPress={handleHostedPrimaryAction}
-                        bottomOffset={
-                            compactWeb ? COMPACT_WEB_ACTIONS_BOTTOM_OFFSET : 0
-                        }
-                        compact={compactWeb}
+                        navigationClearance={navigationClearance}
                     />
-                </View>
-            </SafeAreaView>
+                </SafeAreaView>
+            </View>
+            <HomeTour
+                enabled={isFocused && !homeLoading}
+                includeLocalStation={showLocalExperience}
+                onActiveChange={handleTourActiveChange}
+                onStepWillChange={handleTourStepWillChange}
+            />
         </GestureHandlerRootView>
     );
 }

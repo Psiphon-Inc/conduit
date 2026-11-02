@@ -31,6 +31,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import {
     CHAIN_LEFT_DETAIL,
     CHAIN_LEFT_FILL,
@@ -41,7 +42,6 @@ import {
     NOTCH_RIGHT_A,
     NOTCH_RIGHT_B,
 } from "@/src/components/canvas/chainPaths";
-import { palette } from "@/src/styles";
 
 const CHAIN_VIEW_WIDTH = 101;
 const CHAIN_VIEW_HEIGHT = 62;
@@ -53,11 +53,15 @@ function ChainPiece({
     height,
     fillPath,
     detailPath,
+    fill,
+    detail,
 }: {
     width: number;
     height: number;
     fillPath: string;
     detailPath: string;
+    fill: string;
+    detail: string;
 }) {
     return (
         <Svg
@@ -66,8 +70,8 @@ function ChainPiece({
             viewBox={`0 0 ${CHAIN_VIEW_WIDTH} ${CHAIN_VIEW_HEIGHT}`}
             style={{ overflow: "visible" }}
         >
-            <Path d={fillPath} fill={palette.white} />
-            <Path d={detailPath} fill={palette.purple} />
+            <Path d={fillPath} fill={fill} />
+            <Path d={detailPath} fill={detail} />
         </Svg>
     );
 }
@@ -83,12 +87,16 @@ export function Chains({
     sceneWidth,
     sceneHeight,
     currentView,
+    reducedMotion = false,
 }: {
     size: number;
     sceneWidth: number;
     sceneHeight: number;
     currentView: SharedValue<number>;
+    /** Reduce Motion: intact chains on view 0, broken (gone) on view 1. */
+    reducedMotion?: boolean;
 }) {
+    const paint = useAppAppearance().skin.firstRun.scene;
     const chainDestWidth = size;
     const chainDestHeight =
         (chainDestWidth / CHAIN_VIEW_WIDTH) * CHAIN_VIEW_HEIGHT;
@@ -107,6 +115,15 @@ export function Chains({
             return currentView.value;
         },
         (current, previous) => {
+            if (reducedMotion) {
+                cancelAnimation(breaker);
+                cancelAnimation(opacity);
+                breaker.value = current === 0 ? 0 : 1;
+                opacity.value = current === 0 ? 1 : 0;
+                notchesOpacity.value = 0;
+                notchesSlider.value = 0;
+                return;
+            }
             if (previous === 0) {
                 cancelAnimation(breaker);
             }
@@ -157,6 +174,7 @@ export function Chains({
                 }
             }
         },
+        [reducedMotion],
     );
 
     const halfWidth = chainDestWidth / 2;
@@ -249,6 +267,8 @@ export function Chains({
                         height={chainDestHeight}
                         fillPath={CHAIN_LEFT_FILL}
                         detailPath={CHAIN_LEFT_DETAIL}
+                        fill={paint.chainFill}
+                        detail={paint.chainDetail}
                     />
                 </Animated.View>
                 <Animated.View
@@ -267,6 +287,8 @@ export function Chains({
                         height={chainDestHeight}
                         fillPath={CHAIN_RIGHT_FILL}
                         detailPath={CHAIN_RIGHT_DETAIL}
+                        fill={paint.chainFill}
+                        detail={paint.chainDetail}
                     />
                 </Animated.View>
             </Animated.View>
@@ -281,8 +303,8 @@ export function Chains({
                     height={notchDestHeight}
                     viewBox={`0 0 ${NOTCH_VIEW_WIDTH} ${NOTCH_VIEW_HEIGHT}`}
                 >
-                    <Path d={NOTCH_RIGHT_A} fill={palette.purple} />
-                    <Path d={NOTCH_RIGHT_B} fill={palette.purple} />
+                    <Path d={NOTCH_RIGHT_A} fill={paint.chainDetail} />
+                    <Path d={NOTCH_RIGHT_B} fill={paint.chainDetail} />
                 </Svg>
                 <Svg
                     width={notchDestWidth}
@@ -294,8 +316,8 @@ export function Chains({
                         top: 0,
                     }}
                 >
-                    <Path d={NOTCH_LEFT_A} fill={palette.purple} />
-                    <Path d={NOTCH_LEFT_B} fill={palette.purple} />
+                    <Path d={NOTCH_LEFT_A} fill={paint.chainDetail} />
+                    <Path d={NOTCH_LEFT_B} fill={paint.chainDetail} />
                 </Svg>
             </Animated.View>
         </View>

@@ -1,77 +1,93 @@
-# Reusable subflow: advance through first-run onboarding to the Home screen.
+# Reusable subflow: complete the first launch and land on Home.
 #
-# Onboarding is a Skia-rendered carousel; the tappable "next" target is an
-# overlaid Animated.View. The instrumentation pass adds an `onboarding-next`
-# testID to it (src/app/(app)/onboarding.tsx). The number of steps differs by
-# platform (iOS omits the "Hosted" info slide), so we run a bounded set of
-# guarded taps until the onboarding control is gone, then wait for the app shell.
+#   Welcome → Next (`onboarding-welcome-next`)
+#   What is Conduit? → Next (`onboarding-explanation-next`)
+#   Your privacy → Accept and continue (`onboarding-privacy-accept`)
+#   Stay up to date → Not now (`onboarding-notifications-not-now`), only when
+#     shown: reset-app/launch grant every permission, so the page is skipped
+#     whenever notifications are already allowed
+#   Home tour → Skip tour (`home-tour-skip`)
 #
-# If the app was already onboarded (HAS_ONBOARDED in AsyncStorage) it boots
-# straight to Home and `onboarding-next` is never visible - the guarded taps
-# below simply no-ops in that case.
+# Source: src/app/(app)/onboarding.tsx and
+# src/components/onboarding/HomeTour.tsx (guided-flow test IDs
+# `home-tour-(preparing|overlay|callout|step-<id>|skip|continue|done)`).
+#
+# Already onboarded (hasOnboarded in AsyncStorage) the app boots to Home and
+# every guarded block below is a no-op, except the tour guard: a tour that
+# resumes on a later launch (closed before Done/Skip) is skipped too. The
+# station is never touched (the tour only explains), so it stays OFF on a
+# fresh install.
 appId: ca.psiphon.conduit
 ---
 - extendedWaitUntil:
-    visible:
-      id: "app-ready"
-    timeout: 180000
-- runFlow:
-    when:
       visible:
-        id: "onboarding-next"
-    commands:
-      - tapOn:
-          id: "onboarding-next"
-          optional: true
-      - waitForAnimationToEnd:
-          timeout: 2000
+          id: "app-ready"
+      timeout: 180000
+- waitForAnimationToEnd:
+      timeout: 3000
+# Pages 1–2 (the 2.5 animated Welcome and explanation): Next, Next.
 - runFlow:
-    when:
-      visible:
-        id: "onboarding-next"
-    commands:
-      - tapOn:
-          id: "onboarding-next"
-          optional: true
-      - waitForAnimationToEnd:
-          timeout: 2000
+      when:
+          visible:
+              id: "onboarding-welcome-next"
+      commands:
+          - tapOn:
+                id: "onboarding-welcome-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-explanation-next"
+                timeout: 10000
+          - tapOn:
+                id: "onboarding-explanation-next"
+          - extendedWaitUntil:
+                visible:
+                    id: "onboarding-privacy-accept"
+                timeout: 10000
 - runFlow:
-    when:
-      visible:
-        id: "onboarding-next"
-    commands:
-      - tapOn:
-          id: "onboarding-next"
-          optional: true
-      - waitForAnimationToEnd:
-          timeout: 2000
+      when:
+          visible:
+              id: "onboarding-privacy-accept"
+      commands:
+          - tapOn:
+                id: "onboarding-privacy-accept"
+          # Next: Stay up to date, or (permission already granted) Home with
+          # the tour.
+          - extendedWaitUntil:
+                visible:
+                    id: "(onboarding-notifications-not-now|home-tour-(overlay|preparing))"
+                timeout: 30000
+          - runFlow:
+                when:
+                    visible:
+                        id: "onboarding-notifications-not-now"
+                commands:
+                    - tapOn:
+                          id: "onboarding-notifications-not-now"
+          # The tour presents once Home has settled (heavy content gate,
+          # then the spotlight iris); Skip is on the callout.
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-skip"
+                timeout: 30000
+          - tapOn:
+                id: "home-tour-skip"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-tour-overlay"
+                timeout: 10000
+# A tour resumed on a later launch (or still presenting): skip it.
 - runFlow:
-    when:
-      visible:
-        id: "onboarding-next"
-    commands:
-      - tapOn:
-          id: "onboarding-next"
-          optional: true
-      - waitForAnimationToEnd:
-          timeout: 2000
-- runFlow:
-    when:
-      visible:
-        id: "onboarding-next"
-    commands:
-      - tapOn:
-          id: "onboarding-next"
-          optional: true
-      - waitForAnimationToEnd:
-          timeout: 2000
-- runFlow:
-    when:
-      visible:
-        id: "onboarding-next"
-    commands:
-      - tapOn:
-          id: "onboarding-next"
-          optional: true
-      - waitForAnimationToEnd:
-          timeout: 2000
+      when:
+          visible:
+              id: "home-tour-(overlay|preparing)"
+      commands:
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-skip"
+                timeout: 30000
+          - tapOn:
+                id: "home-tour-skip"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "home-tour-overlay"
+                timeout: 10000

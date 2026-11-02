@@ -56,9 +56,8 @@ export function getDefaultInproxyParameters(): InproxyParameters {
 
 /**
  * Resolves the personal peers limit to apply when a personal pairing ID is
- * configured. Values persisted by earlier versions may be 0, which tunnel-core
- * rejects, so the stored value is raised to the minimum and capped by the
- * per-type maximum and the remaining share of the combined total.
+ * configured. Tunnel-core requires at least one personal peer with an ID, so
+ * legacy zero is raised to one. Apply the per-type cap (25) and combined cap (30).
  */
 export function resolveMaxPersonalClients(
     storedMaxPersonalClients: string | null,

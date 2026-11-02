@@ -1,11 +1,75 @@
-# Reusable subflow: block until Android local/personal pairing can be used.
+# Reusable subflow: block until Android local/personal pairing can be shared,
+# leaving the Home pairing modal open.
 #
-# The `local-pairing-ready` marker is attached to the app shell when
-# InproxyProvider has resolved the Android personal compartment ID required by
-# local conduit actions.
+# Readiness is the modal's Copy control turning enabled: it is enabled only for
+# the acknowledged identity (native pairing readback `persisted`/`applied`), the
+# same owner the Personal Pairing page uses, AND a valid station name
+# (`usePairingShare.canShare`). The E2E shell marker
+# `local-pairing-ready` (8×8dp at top 40dp in `src/app/(app)/_layout.tsx`) is
+# not used: on the Pixel 7 it lies inside the status-bar band, and Maestro
+# reported it not visible although the screenshot shows it drawn (a device
+# run on the mock build). It also only proves the
+# desired ID loaded, not native acknowledgement.
+#
+# After `reset-app` the station has no name, so the modal's "Sharing from" row
+# reads "Name your station" (`pairing-modal-name-needed`) and Copy/Share
+# stay disabled. Name the station in place: tapping the row
+# (`pairing-modal-sharing-from`) turns it into the name field
+# (`pairing-modal-name-input`); Enter (the keyboard's Done) saves through the
+# shared `persistConduitAlias` writer and the row shows the name
+# (`pairing-modal-name`); an accepted Done also dismisses the keyboard (a
+# rejected one would keep the field and keyboard up with the reason), so no
+# hideKeyboard (a Back press would close the modal). An
+# already-named station skips this. The draft is erased first so a name that
+# was still loading cannot be appended to. One commit must stick (an
+# earlier regression): the pairing modal is never remounted, so the row shows the new
+# name at once and never falls back to the call to action.
 appId: ca.psiphon.conduit
 ---
 - extendedWaitUntil:
       visible:
-          id: "local-pairing-ready"
+          id: "home-pairing-button"
+      timeout: 180000
+- tapOn:
+      id: "home-pairing-button"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-modal-close"
+      timeout: 10000
+- runFlow:
+      when:
+          visible:
+              id: "pairing-modal-name-needed"
+      commands:
+          - tapOn:
+                id: "pairing-modal-sharing-from"
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-modal-name-input"
+                timeout: 10000
+          - tapOn:
+                id: "pairing-modal-name-input"
+          - eraseText
+          - inputText: "E2E Station"
+          - pressKey: Enter
+          - extendedWaitUntil:
+                notVisible:
+                    id: "pairing-modal-name-input"
+                timeout: 10000
+          - extendedWaitUntil:
+                visible:
+                    id: "pairing-modal-name"
+                timeout: 3000
+          - waitForAnimationToEnd:
+                timeout: 2000
+          # Still named after the modal settled: the first commit stuck.
+          - assertNotVisible:
+                id: "pairing-modal-name-needed"
+          - assertVisible:
+                id: "pairing-modal-name"
+                text: "E2E Station"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-modal-copy"
+          enabled: true
       timeout: 180000

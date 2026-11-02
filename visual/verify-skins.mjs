@@ -3,16 +3,21 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 
 import {
-    ARTIFACT_ROOT,
     BASE_URL,
     READY_SELECTOR,
     ensureDir,
     labUrl,
+    packageEvidenceRoot,
 } from "./lib.mjs";
 
 // Run against an exported web build with EXPO_PUBLIC_VISUAL_LAB=1, or Metro.
 // No hosted account, backend, native tunnel, or saved browser profile is needed.
-const output = ensureDir(join(ARTIFACT_ROOT, "skins"));
+// Settings › Appearance (three radios) replaced the earlier dropdown.
+// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/settings/web)/skins;
+// other verifiers' folders are never written.
+const output = ensureDir(join(packageEvidenceRoot("settings"), "skins"));
+const LIGHT_TEXT = "rgb(26, 15, 48)"; // skin.home.text, Classic Light
+const DARK_TEXT = "rgb(241, 248, 252)"; // skin.home.text, Classic Dark
 const browser = await chromium.launch();
 try {
     const context = await browser.newContext({
@@ -22,169 +27,185 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(new URL("/settings", BASE_URL).toString());
-    const current = page.getByRole("radio", {
-        name: /^Classic Light(?: \(Current\))?$/,
-    });
-    const classic = page.getByRole("radio", {
-        name: /^Classic Dark(?: \(Current\))?$/,
-    });
-    const trigger = page.getByTestId("skin-picker");
-    const dropdown = page.getByTestId("skin-picker-dropdown");
-    async function optionPaints() {
-        return page.locator('input[name="app-skin"]').evaluateAll((inputs) =>
-            inputs.map((input) => {
-                const label = input.closest("label");
-                return {
-                    id: input.value,
-                    text: getComputedStyle(label).color,
-                    gradient: Array.from(label.querySelectorAll("div"))
-                        .map((node) => getComputedStyle(node).backgroundImage)
-                        .find((paint) => paint !== "none"),
-                };
-            }),
-        );
-    }
-    async function openPicker() {
-        await trigger.click();
-        await dropdown.waitFor();
-        for (const [radio, name] of [
-            [current, "Classic Light"],
-            [classic, "Classic Dark"],
-        ]) {
-            const expectedLabel = (await radio.isChecked())
-                ? `${name} (Current)`
-                : name;
-            assert.equal(
-                await page
-                    .getByRole("radio", { name: expectedLabel, exact: true })
-                    .count(),
-                1,
-                "Only the selected option must carry the accessible Current suffix",
-            );
-            assert.equal(
-                await radio.evaluate((input) =>
-                    input.closest("label").textContent.trim(),
-                ),
-                expectedLabel,
-                "Visible and accessible option labels must match",
-            );
-        }
-    }
-    async function expectClosed(label) {
-        await dropdown.waitFor({ state: "detached" });
-        assert((await trigger.getAttribute("aria-label")).includes(label));
+    const radio = (name) => page.getByRole("radio", { name, exact: true });
+    const current = radio("Classic Light");
+    const classic = radio("Classic Dark");
+    const system = radio("Match system");
+    const row = () =>
+        page.locator('[data-testid="skin-picker"]:visible').first();
+    const stored = () => page.evaluate(() => localStorage.getItem("appSkin"));
+    const titleColor = () =>
+        page
+            .locator('[data-testid="appearance-title"]:visible')
+            .first()
+            .evaluate((el) => getComputedStyle(el).color);
+    async function expectRow(label) {
+        await row().getByText(label, { exact: true }).waitFor();
         assert(
-            !(await trigger.getAttribute("aria-label")).includes("(Current)"),
-            "Closed row must show only the skin name",
+            !(await row().getAttribute("aria-label")).includes("(Current)"),
+            "Settings row shows only the preference name",
         );
-        assert.equal(await trigger.getAttribute("aria-expanded"), "false");
     }
-    await trigger.waitFor();
+    async function openAppearance() {
+        await row().click();
+        await page.waitForURL("**/appearance");
+        await page.getByTestId("appearance-options").waitFor();
+    }
+    async function backToSettings() {
+        await page
+            .locator('[data-testid="appearance-back"]:visible')
+            .first()
+            .click();
+        await page.waitForURL("**/settings");
+    }
+    async function crossfadeMs() {
+        return page.evaluate(
+            () =>
+                document.getElementById("conduit-appearance-crossfade")
+                    ?.textContent ?? "",
+        );
+    }
+
+    await page.goto(new URL("/settings", BASE_URL).toString());
+    await row().waitFor({ timeout: 120000 });
+    const rowBounds = await row().boundingBox();
+    assert(
+        rowBounds.height <= 64,
+        "Appearance is one Settings row with its value",
+    );
     assert.equal(
         await current.count(),
         0,
-        "Options must not occupy settings layout",
+        "No options or carousel inside Settings itself",
     );
-    const rowBounds = await trigger.boundingBox();
-    assert(rowBounds.height <= 64, "Appearance must be a single compact row");
-    await openPicker();
-    assert.deepEqual(
-        await trigger.boundingBox(),
-        rowBounds,
-        "Opening overlay must not shift its row",
+    await expectRow("Classic Light");
+    await page.screenshot({ path: join(output, "settings-current.png") });
+
+    // The sub-page: back row, title, one card with three radios, no Save.
+    await openAppearance();
+    assert.equal(
+        await page.getByRole("radio").count(),
+        3,
+        "Exactly three options: Classic Light, Classic Dark, Match system",
     );
-    const menuBounds = await dropdown.boundingBox();
-    assert(
-        menuBounds.y >= rowBounds.y + rowBounds.height,
-        "Dropdown should anchor below this row",
+    assert.equal(
+        await page.getByRole("button", { name: /save/i }).count(),
+        0,
+        "No Save",
     );
-    assert(
-        menuBounds.y + menuBounds.height <= 844,
-        "Dropdown must fit the viewport",
-    );
-    assert(await current.isChecked(), "Classic Light must be the initial skin");
-    const initialOptionPaints = await optionPaints();
-    assert.equal(initialOptionPaints[0].text, "rgb(35, 31, 32)");
-    assert.equal(initialOptionPaints[1].text, "rgb(224, 224, 224)");
-    for (const color of [
-        "rgb(252, 223, 215)",
-        "rgb(240, 224, 235)",
-        "rgb(232, 223, 242)",
-        "rgb(255, 255, 255)",
-    ]) {
-        assert(
-            initialOptionPaints[0].gradient.includes(color),
-            `Light option must show its complete screen gradient: ${color}`,
-        );
-    }
-    for (const color of [
-        "rgb(27, 19, 30)",
-        "rgb(11, 24, 30)",
-        "rgb(0, 0, 0)",
-    ]) {
-        assert(
-            initialOptionPaints[1].gradient.includes(color),
-            `Dark option must show its complete screen gradient: ${color}`,
-        );
-    }
-    await page.screenshot({
-        path: join(output, "settings-dropdown-current.png"),
-    });
-    await page.keyboard.press("Escape");
-    await expectClosed("Classic Light");
-    await page.waitForFunction(
-        () =>
-            document.activeElement?.getAttribute("data-testid") ===
-            "skin-picker",
-    );
-    await page.keyboard.press("Enter");
-    await dropdown.waitFor();
-    await page
-        .getByTestId("skin-picker-backdrop")
-        .click({ position: { x: 4, y: 4 } });
-    await expectClosed("Classic Light");
-    await openPicker();
+    assert(await current.isChecked(), "Classic Light is the initial skin");
+    assert.equal(await titleColor(), LIGHT_TEXT);
+    await page.screenshot({ path: join(output, "appearance-current.png") });
+
+    // Selecting applies at once with a 300ms whole-app crossfade.
     await classic.click();
-    await expectClosed("Classic Dark");
     await page.waitForFunction(
         () => localStorage.getItem("appSkin") === "classic-dark",
     );
-    await page.screenshot({ path: join(output, "settings-classic-dark.png") });
-    await page.reload();
-    await expectClosed("Classic Dark");
-
-    // Browser-native radios supply Space and arrow-key selection, not only clicks.
-    await openPicker();
+    assert(await classic.isChecked());
     await page.waitForFunction(
-        () => document.activeElement?.getAttribute("value") === "classic-dark",
+        (color) =>
+            getComputedStyle(
+                document.querySelector('[data-testid="appearance-title"]'),
+            ).color === color,
+        DARK_TEXT,
     );
+    const hasViewTransitions = await page.evaluate(
+        () => typeof document.startViewTransition === "function",
+    );
+    if (hasViewTransitions)
+        assert((await crossfadeMs()).includes("animation-duration:300ms"));
+    await page.waitForTimeout(400);
+    await page.screenshot({
+        path: join(output, "appearance-classic-dark.png"),
+    });
+    await page.reload();
+    await page.getByTestId("appearance-options").waitFor();
+    assert(await classic.isChecked(), "Choice persists across reload");
+    assert.equal(await titleColor(), DARK_TEXT);
+
+    // Browser-native radios: Space and arrow keys, not only clicks.
     await current.focus();
     await page.keyboard.press("Space");
     await page.waitForFunction(
         () => localStorage.getItem("appSkin") === "current",
     );
-    await expectClosed("Classic Light");
-    await openPicker();
-    await page.waitForFunction(
-        () => document.activeElement?.getAttribute("value") === "current",
-    );
     await page.keyboard.press("ArrowDown");
     await page.waitForFunction(
         () => localStorage.getItem("appSkin") === "classic-dark",
     );
-    await expectClosed("Classic Dark");
-    await openPicker();
     assert(await classic.isChecked());
-    assert.deepEqual(
-        await optionPaints(),
-        initialOptionPaints,
-        "Each option's preview must be independent of the selected skin",
+
+    // Reduce Motion shortens the crossfade to 150ms.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await current.click();
+    await page.waitForFunction(
+        () => localStorage.getItem("appSkin") === "current",
+    );
+    if (hasViewTransitions)
+        assert((await crossfadeMs()).includes("animation-duration:150ms"));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+
+    // Without View Transitions (and on native) the old skin's backdrop is
+    // laid over the new paint and fades out, never intercepting input.
+    await page.evaluate(() => {
+        Document.prototype.startViewTransition = undefined;
+        document.startViewTransition = undefined;
+    });
+    await classic.click();
+    const overlay = page.getByTestId("appearance-crossfade");
+    await overlay.waitFor({ state: "attached", timeout: 2000 });
+    assert.equal(
+        await overlay.evaluate((el) => getComputedStyle(el).pointerEvents),
+        "none",
+    );
+    await page.screenshot({ path: join(output, "appearance-crossfade.png") });
+    await overlay.waitFor({ state: "detached", timeout: 2000 });
+    await current.click();
+    await page.waitForFunction(
+        () => localStorage.getItem("appSkin") === "current",
+    );
+    await page.reload();
+    await page.getByTestId("appearance-options").waitFor();
+    await backToSettings();
+    await expectRow("Classic Light");
+
+    // Match system follows the OS live without rewriting the preference.
+    await page.emulateMedia({ colorScheme: "light" });
+    await openAppearance();
+    await system.click();
+    await page.waitForFunction(
+        () => localStorage.getItem("appSkin") === "match-system",
+    );
+    assert.equal(await titleColor(), LIGHT_TEXT);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(
+        (color) =>
+            getComputedStyle(
+                document.querySelector('[data-testid="appearance-title"]'),
+            ).color === color,
+        DARK_TEXT,
     );
     await page.screenshot({
-        path: join(output, "settings-dropdown-classic-dark.png"),
+        path: join(output, "appearance-match-system-dark.png"),
     });
-    await page.keyboard.press("Escape");
+    assert.equal(await stored(), "match-system");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForFunction(
+        (color) =>
+            getComputedStyle(
+                document.querySelector('[data-testid="appearance-title"]'),
+            ).color === color,
+        LIGHT_TEXT,
+    );
+    await page.reload();
+    await page.getByTestId("appearance-options").waitFor();
+    assert(await system.isChecked());
+    await backToSettings();
+    await expectRow("Match system");
+
+    // A failed write keeps the selection, explains it, and re-selecting retries.
+    await openAppearance();
     await page.evaluate(() => {
         const originalSetItem = Storage.prototype.setItem;
         window.restoreSkinStorage = () => {
@@ -196,68 +217,49 @@ try {
             originalSetItem.call(this, key, value);
         };
     });
-    await openPicker();
-    await current.click();
+    await classic.click();
     await page.getByRole("alert").waitFor();
-    await expectClosed("Classic Light");
-    assert.deepEqual(
-        await trigger.boundingBox(),
-        rowBounds,
-        "Save feedback must not expand the row",
-    );
-    await page.evaluate(() => window.restoreSkinStorage());
-    await openPicker();
-    await dropdown
+    await page
         .getByText(
             "Skin applied, but could not be saved. Select it again to retry.",
+            { exact: true },
         )
         .waitFor();
-    await current.click(); // Already checked: onChange alone cannot perform this retry.
+    assert(await classic.isChecked(), "Selection stays applied");
+    assert.equal(await stored(), "match-system");
+    await page.screenshot({ path: join(output, "appearance-save-failed.png") });
+    await page.evaluate(() => window.restoreSkinStorage());
+    await classic.click(); // Already checked: change alone cannot retry.
     await page.waitForFunction(
-        () => localStorage.getItem("appSkin") === "current",
+        () => localStorage.getItem("appSkin") === "classic-dark",
     );
     await page.getByRole("alert").waitFor({ state: "detached" });
-    await expectClosed("Classic Light");
-    await openPicker();
-    await classic.click();
-    await expectClosed("Classic Dark");
+    // Metro displays the deliberately induced storage diagnostic above navigation.
+    // Dismiss only that known developer toast through its own control, not app UI.
+    const diagnosticDismiss = page.locator("#error-toast button");
+    if (await diagnosticDismiss.count()) {
+        assert(
+            (
+                await page.locator("#error-toast [role=button]").textContent()
+            ).includes("[client-event-error] appearance.operatio"),
+        );
+        await diagnosticDismiss.click();
+    }
+    await backToSettings();
+    await expectRow("Classic Dark");
     await page.getByTestId("nav-home").click();
     await page.waitForTimeout(1200);
     await page.screenshot({ path: join(output, "home-classic-dark.png") });
 
+    // Unknown stored values fall back to Classic Light.
     await page.evaluate(() =>
         localStorage.setItem("appSkin", "unknown-future-skin"),
     );
-    await page.goto(new URL("/settings", BASE_URL).toString());
-    await expectClosed("Classic Light");
-    await page.screenshot({ path: join(output, "settings-current.png") });
-
-    await openPicker();
+    await page.goto(new URL("/appearance", BASE_URL).toString());
+    await page.getByTestId("appearance-options").waitFor();
+    assert(await current.isChecked());
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expectClosed("Classic Light");
-    await openPicker();
-    await page.waitForFunction(
-        () => document.activeElement?.getAttribute("value") === "current",
-    );
-    await page.keyboard.press("Tab");
-    assert(
-        await page
-            .getByRole("dialog")
-            .evaluate((dialog) => dialog.contains(document.activeElement)),
-        "Tab must remain inside the dropdown modal",
-    );
-    await page.screenshot({
-        path: join(output, "settings-dropdown-desktop.png"),
-    });
-    await page.keyboard.press("Escape");
-    await page.setViewportSize({ width: 390, height: 360 });
-    await openPicker();
-    const shortMenu = await dropdown.boundingBox();
-    assert(
-        shortMenu.y >= 0 && shortMenu.y + shortMenu.height <= 360,
-        "Short viewport dropdown must fit above or below the row",
-    );
-    await page.keyboard.press("Escape");
+    await page.screenshot({ path: join(output, "appearance-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
 
     const scenarios = [
@@ -306,28 +308,16 @@ try {
                 const dropdownPaint = await gradientPaint(
                     "preview-local-dropdown",
                 );
-                const buttonPaint = await gradientPaint(
-                    "preview-hosted-primary",
-                );
                 if (skin === "classic-dark") {
                     assert(
                         dropdownPaint.includes("rgb(16, 22, 28)") &&
                             dropdownPaint.includes("rgb(35, 73, 90)"),
                         dropdownPaint,
                     );
-                    assert(
-                        buttonPaint.includes("rgb(35, 73, 90)") &&
-                            buttonPaint.includes("rgb(46, 33, 50)"),
-                        buttonPaint,
-                    );
                 } else {
                     assert(
                         dropdownPaint.includes("rgba(255, 255, 255, 0.94)"),
                         dropdownPaint,
-                    );
-                    assert(
-                        buttonPaint.includes("rgb(126, 92, 184)"),
-                        buttonPaint,
                     );
                 }
             }
@@ -337,13 +327,13 @@ try {
         }
     }
     assert.equal(
-        await page.evaluate(() => localStorage.getItem("appSkin")),
+        await stored(),
         "unknown-future-skin",
         "Visual lab previews must not change the saved preference",
     );
     assert.deepEqual(errors, [], "No uncaught browser errors");
     console.log(
-        `Skin verification passed: compact anchored dropdown, dismissal/focus, selection, reload, keyboard, failed-write retry, invalid storage, control gradient paint, isolated previews and 18 scene captures in ${output}`,
+        `Skin verification passed: Settings Appearance row, three-radio sub-page (no Save/carousel), immediate apply with ${hasViewTransitions ? "View Transition 300/150ms" : "backdrop"} crossfade, reload persistence, keyboard radios, live Match system, failed-write retry, invalid storage, control gradient paint, isolated previews and 18 scene captures in ${output}`,
     );
 } finally {
     await browser.close();

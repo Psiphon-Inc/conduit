@@ -114,9 +114,16 @@ export const useAndroidPersonalCompartmentId =
             queryFn: async () => null,
         });
 
+/**
+ * The station name. Every writer updates this query directly
+ * (`persistConduitAlias`, `src/hosted/aliasCache.ts`), so it is never stale:
+ * a component that mounts while a write is still landing in SecureStore must
+ * not re-read the old value over the new one (an earlier pairing-name bug).
+ */
 export const useConduitName = (): UseQueryResult<string> => {
     return useQuery({
         queryKey: [QUERYKEY_CONDUIT_NAME],
         queryFn: async () => loadCachedAlias(),
+        staleTime: Infinity,
     });
 };

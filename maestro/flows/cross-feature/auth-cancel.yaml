@@ -1,0 +1,193 @@
+# Flow: cross-feature/auth-cancel
+# Android, both E2E builds, SIGNED OUT, no account is created
+# (cross-feature row “auth cancel”). Backs out of the hosted setup/sign-in
+# screen at each step that needs no account and checks Home stays sane:
+#   1. Home “Set up Conduit Cloud” → hosted setup (navigation hidden,
+#      sign-in offered) → Android Back → Home with navigation and the same
+#      card;
+#   2. hosted setup → an address typed into the E2E sign-in field (keyboard
+#      closed, draft read back) but never submitted → Back → Home;
+#      reopening shows sign-in again (nothing was half-submitted) and
+#      Account is still signed out;
+#   3. hosted setup (Figma S3 sign in: “Step 1 of 2”, no promotion) → its
+#      close × (`hosted-setup-close`) → Home with the promotion card still
+#      there → the card's X (60-day suppression, `src/hosted-promotion/hostedPromotionPreference.ts`) →
+#      Home without the promotion card and without a Cloud entry on Home
+#      (native may omit it), the This Device card intact; Settings › Account
+#      still offers Sign in.
+# Setup has no promotional hero, so the promotion X
+# (`dismiss-hosted-promotion`, HostedPromotionCloseButton) exists only on
+# Home's “Set up Conduit Cloud” card.
+# Never taps Sign in with Google (`signin-google`) or Account › Sign in
+# (`account-signin`): both open the system Google chooser, whose cancel path
+# is an `oauth` canary (README “OAuth canaries”): a device Google account
+# could complete a real sign-in. Never submits the E2E fields, never reaches
+# purchase/restore. Paywall cancel with a signed-in disposable account is
+# paywall-leave.yaml.
+appId: ca.psiphon.conduit
+tags:
+    - hosted
+    - android
+    - cross-feature
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# --- 1. Open setup, Back --------------------------------------------------------
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 120000
+- assertVisible:
+      id: "home-hosted-promotion"
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "signin-google"
+      timeout: 60000
+- assertNotVisible:
+      id: "nav-home"
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- assertVisible:
+      id: "nav-home"
+- assertVisible:
+      id: "home-hosted-promotion"
+- assertVisible:
+      id: "home-card-this-device"
+# --- 2. Unsubmitted email, Back -------------------------------------------------
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-email-input"
+      timeout: 60000
+- tapOn:
+      id: "e2e-email-input"
+# Not a `+clerk_test` address: the field's placeholder is
+# “qa+clerk_test@example.com” (src/components/HostedSetupSections.tsx) and
+# Android reports an empty field's placeholder as its text, so only a
+# distinct draft makes the text check below meaningful. Never submitted.
+- inputText: "cancel-draft@example.invalid"
+# The email keyboard covers the lower half of the screen and the field with
+# it (device run at c4838b1), so Maestro cannot see the field until the
+# keyboard is closed. `hideKeyboard` is safe here: the keyboard is up after
+# inputText (sign-in-e2e.yaml does the same on this screen), and leaving
+# this screen saves nothing. The field was visible before the tap, so it is
+# again once the keyboard is gone; the bounded swipe is only a fallback.
+- hideKeyboard
+- repeat:
+      times: 2
+      while:
+          notVisible:
+              id: "e2e-email-input"
+      commands:
+          - swipe:
+                start: 7%, 70%
+                end: 7%, 40%
+                duration: 800
+- extendedWaitUntil:
+      visible:
+          id: "e2e-email-input"
+          text: "cancel-draft@example.invalid"
+      timeout: 10000
+- repeat:
+      times: 2
+      while:
+          visible:
+              id: "hosted-setup-ready"
+      commands:
+          - pressKey: back
+          - waitForAnimationToEnd:
+                timeout: 2000
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-email-input"
+      timeout: 60000
+# No contract says the E2E draft must clear, so it is not asserted (the
+# device run at adb581a showed the field empty: its placeholder had matched).
+- assertVisible:
+      id: "e2e-signin-submit"
+- pressKey: back
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 30000
+- runFlow: ../../subflows/open-settings-root.yaml
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signed-out"
+      timeout: 30000
+- assertNotVisible:
+      id: "account-signed-in"
+# --- 3. Setup's close ×, then dismiss the promotion on Home ---------------------
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+# The Home card leads the feed: back to the top of Home first.
+- runFlow: ../../subflows/scroll-home-to-top.yaml
+- extendedWaitUntil:
+      visible:
+          id: "hosted-cta"
+          enabled: true
+      timeout: 60000
+- tapOn:
+      id: "hosted-cta"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- assertVisible:
+      text: "Step 1 of 2"
+- assertVisible:
+      text: "Set up Conduit Cloud"
+- assertNotVisible:
+      id: "hosted-setup-promotion"
+- tapOn:
+      id: "hosted-setup-close"
+- extendedWaitUntil:
+      visible:
+          id: "home-hosted-promotion"
+      timeout: 30000
+- tapOn:
+      id: "dismiss-hosted-promotion"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-hosted-promotion"
+      timeout: 10000
+- assertVisible:
+      id: "home-screen"
+- assertNotVisible:
+      id: "hosted-cta"
+- assertVisible:
+      id: "home-card-this-device"
+- assertVisible:
+      id: "home-station-switch"
+- takeScreenshot: cross-feature-auth-cancel-home
+- runFlow: ../../subflows/open-settings-root.yaml
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signin"
+      timeout: 30000
+- assertVisible:
+      id: "account-signed-out"

@@ -54,7 +54,12 @@ export function resolvePreferredRyveName(
     return undefined;
 }
 
-export function getRyveInstallUrl(platform = Platform.OS): string {
+/**
+ * Get Ryve ↗ destination: the Google Play listing on Android; elsewhere the
+ * Ryve site, which links both stores (no App Store URL is configured and
+ * native iOS is out of scope).
+ */
+export function getRyveInstallUrl(platform: string = Platform.OS): string {
     return platform === "android"
         ? RYVE_APP_LISTING_GOOGLE
         : RYVE_LEARN_MORE_URL;

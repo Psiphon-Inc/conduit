@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { APP_SKINS, parseAppSkinPreference } from "@/src/appearance/appSkins";
 import { InproxyStatusColorCanvas } from "@/src/components/SkyBox";
 import {
@@ -37,7 +38,37 @@ import {
     findVisualScenario,
 } from "@/src/components/orb-scene/visualScenarios";
 import { clampVisualProgress } from "@/src/components/orb-scene/visualTestControl";
+import {
+    ACCOUNT_STATES_SCENARIO_ID,
+    AccountStatesLab,
+} from "@/src/components/visual-lab/AccountStatesPreview";
 import { AppearanceControlsPreview } from "@/src/components/visual-lab/AppearanceControlsPreview";
+import {
+    CLOUD_SETUP_STATES_SCENARIO_ID,
+    CloudSetupStatesLab,
+} from "@/src/components/visual-lab/CloudSetupStatesPreview";
+import {
+    DASHBOARD_STATES_SCENARIO_ID,
+    DashboardStatesLab,
+} from "@/src/components/visual-lab/DashboardStatesPreview";
+import { HomeStatesPreview } from "@/src/components/visual-lab/HomeStatesPreview";
+import {
+    PAIRING_STATES_SCENARIO_ID,
+    PairingStatesLab,
+} from "@/src/components/visual-lab/PairingStatesPreview";
+import {
+    QUIET_HOURS_STATES_SCENARIO_ID,
+    QuietHoursStatesLab,
+} from "@/src/components/visual-lab/QuietHoursStatesPreview";
+import {
+    RYVE_HANDOFF_SCENARIO_ID,
+    RyveHandoffLab,
+} from "@/src/components/visual-lab/RyveHandoffPreview";
+import {
+    SETTINGS_STATES_SCENARIO_ID,
+    SettingsStatesLab,
+} from "@/src/components/visual-lab/SettingsStatesPreview";
+import { UxFoundationsPreview } from "@/src/components/visual-lab/UxFoundationsPreview";
 import { palette } from "@/src/styles";
 
 /**
@@ -104,11 +135,30 @@ function ScenarioMount({
     progress: number;
     themeOverride?: OrbEvolutionLevel;
 }) {
+    const { skin } = useAppAppearance();
     const visualTest = {
         frozen,
         progress,
         reducedMotion: false,
     };
+    if (scenario.kind === "ux-foundations") {
+        return (
+            <View style={{ width, height }}>
+                <UxFoundationsPreview key={skin.id} initialSkin={skin.id} />
+            </View>
+        );
+    }
+    if (scenario.kind === "home-states") {
+        return (
+            <View style={{ width, height }}>
+                <HomeStatesPreview
+                    key={skin.id}
+                    initialSkin={skin.id}
+                    frozen={frozen}
+                />
+            </View>
+        );
+    }
     if (scenario.kind === "appearance-controls") {
         return (
             <View style={{ width, height }}>
@@ -335,6 +385,23 @@ export function VisualLabScreen() {
         [router],
     );
 
+    if (scenarioId === ACCOUNT_STATES_SCENARIO_ID)
+        return <AccountStatesLab skinId={skinId} ready={ready} />;
+
+    if (scenarioId === SETTINGS_STATES_SCENARIO_ID)
+        return <SettingsStatesLab skinId={skinId} ready={ready} />;
+
+    if (scenarioId === DASHBOARD_STATES_SCENARIO_ID) {
+        return <DashboardStatesLab skinId={skinId} ready={ready} />;
+    }
+    if (scenarioId === PAIRING_STATES_SCENARIO_ID)
+        return <PairingStatesLab skinId={skinId} ready={ready} />;
+    if (scenarioId === QUIET_HOURS_STATES_SCENARIO_ID)
+        return <QuietHoursStatesLab skinId={skinId} ready={ready} />;
+    if (scenarioId === RYVE_HANDOFF_SCENARIO_ID)
+        return <RyveHandoffLab skinId={skinId} ready={ready} />;
+    if (scenarioId === CLOUD_SETUP_STATES_SCENARIO_ID)
+        return <CloudSetupStatesLab skinId={skinId} ready={ready} />;
     if (!scenario) {
         return (
             <div style={{ ...CONTROL_STYLE, padding: 24, color: "#fff" }}>

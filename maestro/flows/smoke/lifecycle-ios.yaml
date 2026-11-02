@@ -1,0 +1,41 @@
+# Run on an already-onboarded app. Covers both cold and warm scene URL delivery
+# and a background/foreground round trip without clearing the Metro location.
+appId: ca.psiphon.conduit
+tags:
+    - smoke
+    - ios
+---
+- launchApp
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow:
+      file: ../../subflows/open-conduit-link-ios.yaml
+      env:
+          LINK: "ca.psiphon.conduit:///settings"
+- extendedWaitUntil:
+      visible:
+          id: "settings-account"
+      timeout: 30000
+- pressKey: Home
+- launchApp:
+      stopApp: false
+- assertVisible:
+      id: "settings-account"
+- runFlow:
+      file: ../../subflows/open-conduit-link-ios.yaml
+      env:
+          LINK: "ca.psiphon.conduit:///"
+- extendedWaitUntil:
+      notVisible:
+          id: "settings-account"
+      timeout: 30000
+- stopApp
+- runFlow:
+      file: ../../subflows/open-conduit-link-ios.yaml
+      env:
+          LINK: "ca.psiphon.conduit:///settings"
+- extendedWaitUntil:
+      visible:
+          id: "settings-account"
+      timeout: 60000
+- assertVisible:
+      id: "app-ready"

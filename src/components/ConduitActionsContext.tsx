@@ -16,39 +16,102 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { randomBytes } from "@noble/hashes/utils.js";
+import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import { Platform } from "react-native";
 
 import { useModal } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
-import { RyveClaimModalContent } from "@/src/components/RyveCallToAction";
+import type { ModalSourceRect } from "@/src/components/home/MorphModalPanel";
 import {
-    RyveClaimMaterial,
-    resolvePreferredRyveName,
-} from "@/src/components/ryveClaim";
-import { useConduitName } from "@/src/hooks";
-import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
+    IDENTITY_CHOICE_LATER_TEST_ID,
+    PersonalPairingIdentityChoiceModal,
+} from "@/src/components/identity/PersonalPairingIdentityChoiceModal";
+import { selectHostedRyveClaims } from "@/src/components/ryve/ryveHandoff";
+import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
+import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
+import { readHostedRuntimeConfig } from "@/src/hosted/config";
+import {
+    useHostedExperienceActions,
+    useHostedExperienceInitialSessionResolved,
+    useHostedExperienceState,
+    useHostedPersonalPairingIdentityChoice,
+} from "@/src/hosted/experience/hooks";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
-import { resolveHostedPersonalPairingState } from "@/src/hosted/personalPairing";
-import { useNativePairingConfiguration } from "@/src/inproxy/pairingConfiguration";
+import {
+    readHostedPairingSnapshot,
+    resolveHostedPersonalPairingState,
+    rollHostedPersonalCompartmentIdForReset,
+} from "@/src/hosted/personalPairing";
+import { useInproxyContext } from "@/src/inproxy/context";
+import {
+    NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+    type PairingConfiguration,
+    useNativePairingConfiguration,
+} from "@/src/inproxy/pairingConfiguration";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
+import {
+    type PersonalCompartmentId,
+    generatePersonalCompartmentId,
+} from "@/src/pairing/compartmentId";
+import {
+    type PersonalPairingIdentityChoiceController,
+    PersonalPairingIdentityChoiceError,
+} from "@/src/pairing/identitySync";
+import {
+    ANDROID_RESET_ACK_TIMEOUT_MS,
+    type NativePairingObserver,
+    type PersonalPairingResetAttempt,
+    PersonalPairingResetError,
+    type PersonalPairingResetScope,
+    resetAndroidPersonalPairing,
+    resetHostedPersonalPairing,
+    waitForNativePairingAcknowledgement,
+} from "@/src/pairing/reset";
+import {
+    markPersonalPairingLinkUsed,
+    reconcileAndroidPersonalCompartmentId,
+} from "@/src/personalCompartmentId";
 
 export interface ConduitActionsContextValue {
-    /** Open the Ryve claim modal for a given claim material */
-    openRyveClaimModal: (
-        claim: RyveClaimMaterial,
-        preferredName?: string,
-    ) => void;
-    /** Open the personal pairing share modal */
-    openPersonalPairingModal: () => void;
-    /** The personal compartment ID (null if not yet available) */
+    /** Open the centred personal pairing modal, morphing from `source` when measured. */
+    openPersonalPairingModal: (source?: ModalSourceRect | null) => void;
+    /**
+     * The acknowledged personal compartment ID shared by every pairing entry
+     * (Home modal, Personal Pairing page): Android native readback, or the
+     * ID of an active hosted personal conduit. Null while applying/unavailable.
+     */
     personalCompartmentId: string | null;
+    /** Hosted wrapper base URL for share links (null: `psiphon://` deep link). */
+    personalPairingWrapperBaseUrl: string | null;
+    /** True when there is an acknowledged link this platform can reset. */
+    canResetPersonalPairingLink: boolean;
+    /**
+     * What a reset changes: this device only (Android signed out), this device
+     * and the hosted account (Android signed in; Cloud personal stations
+     * restart server-side), or the hosted account only (web/iOS).
+     */
+    personalPairingResetScope: PersonalPairingResetScope;
+    /**
+     * Resets the pairing link; resolves only once the new ID is acknowledged,
+     * rejects with `PersonalPairingResetError`. Reuse one `attempt` per
+     * confirm dialog so retries replay rather than roll twice.
+     */
+    resetPersonalPairingLink: (
+        attempt: PersonalPairingResetAttempt,
+    ) => Promise<void>;
     /** True when hosted personal pairing is still being provisioned */
     isPersonalPairingPreparing: boolean;
     /** True when personal pairing can be shown as a share action */
     isPersonalPairingShareReady: boolean;
-    /** The hosted Ryve claim material for the first conduit that has one */
-    hostedRyveClaim: RyveClaimMaterial | undefined;
+    /**
+     * Every hosted conduit's Ryve claim in this snapshot, in snapshot order
+     * (`selectHostedRyveClaims`). The OAT/Rewards owner (`useRyveAction` →
+     * `planRyveClaim`) decides which of them a claim carries.
+     */
+    hostedRyveClaims: readonly RyveClaimMaterial[];
 }
 
 const ConduitActionsContext =
@@ -64,11 +127,27 @@ export function useConduitActions(): ConduitActionsContextValue {
     return value;
 }
 
+/** Null outside the provider (visual lab, isolated tests). */
+export function useOptionalConduitActions(): ConduitActionsContextValue | null {
+    return React.useContext(ConduitActionsContext);
+}
+
 export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     const { openModal } = useModal();
+    const queryClient = useQueryClient();
     const nativePairingConfiguration = useNativePairingConfiguration();
-    const { data: conduitName } = useConduitName();
     const state = useHostedExperienceState();
+    const hostedActions = useHostedExperienceActions();
+    const initialSessionResolved = useHostedExperienceInitialSessionResolved();
+    const identityChoice = useHostedPersonalPairingIdentityChoice();
+    const inproxy = useInproxyContext();
+    // The native runtime owner (absent on web); read directly rather than via
+    // `useInproxyRuntimeSettings()`, which throws where no owner is mounted.
+    const runtimeSettings = React.useContext(RuntimeSettingsContext);
+    const hostedBaseUrl = React.useMemo(
+        () => readHostedRuntimeConfig().baseUrl,
+        [],
+    );
     const conduits = state.conduitsSnapshot?.conduits ?? [];
     const hasHostedSession =
         state.authPhase === "authenticated" && state.session != null;
@@ -102,50 +181,216 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         usesHostedPersonalPairing &&
         hostedPersonalPairing.preparing &&
         !isPersonalPairingShareReady;
+    const personalPairingWrapperBaseUrl =
+        state.session?.personalPairingWrapperBaseUrl ?? null;
+    const hostedAccountId = hasHostedSession
+        ? (state.session?.accountId ?? null)
+        : null;
+    // Before the stored session resolves, Android looks signed out: a local
+    // reset then would be reverted by the account sync that follows.
+    const canResetPersonalPairingLink = usesHostedPersonalPairing
+        ? Boolean(hostedBaseUrl) &&
+          hostedAccountId != null &&
+          personalCompartmentId != null
+        : initialSessionResolved &&
+          personalCompartmentId != null &&
+          (hostedAccountId == null || Boolean(hostedBaseUrl));
+    const personalPairingResetScope: PersonalPairingResetScope =
+        usesHostedPersonalPairing
+            ? "account"
+            : hostedAccountId != null
+              ? "device-and-account"
+              : "device";
 
-    const hostedRyveClaim = React.useMemo(
-        () => conduits.find((c) => c.ryve_claim)?.ryve_claim,
+    // Async reset steps read current values after each await; render-phase
+    // writes are avoided, so the ref is updated after commit.
+    const latest = React.useRef({
+        hostedAccountId,
+        initialSessionResolved,
+        inproxyParameters: inproxy.inproxyParameters,
+        selectInproxyParameters: inproxy.selectInproxyParameters,
+        runtimeSettings,
+    });
+    React.useLayoutEffect(() => {
+        latest.current = {
+            hostedAccountId,
+            initialSessionResolved,
+            inproxyParameters: inproxy.inproxyParameters,
+            selectInproxyParameters: inproxy.selectInproxyParameters,
+            runtimeSettings,
+        };
+    });
+
+    /**
+     * Publishes desired Android identity to the inproxy owner, which
+     * re-hydrates and dispatches it (the hosted-reconciliation path). Shared
+     * by the reset and the identity-sync Choice.
+     */
+    const publishDesired = React.useCallback(
+        async (id: PersonalCompartmentId) => {
+            const desiredKey = [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID];
+            await queryClient.cancelQueries({ queryKey: desiredKey });
+            if (queryClient.getQueryData(desiredKey) !== id) {
+                // Same desired-identity path as hosted reconciliation:
+                // the inproxy owner re-hydrates and dispatches it.
+                queryClient.setQueryData(desiredKey, id);
+                return;
+            }
+            // Unchanged (a retry replaying the server's ID): the identity
+            // effect will not run again. Consult the runtime owner's
+            // current snapshot before anything is written.
+            const {
+                inproxyParameters,
+                selectInproxyParameters,
+                runtimeSettings: owner,
+            } = latest.current;
+            const runtime = owner?.getSnapshot();
+            if (!owner || !runtime) return;
+            if (runtime.error === "load-failed") {
+                // The loaded parameters are validated defaults; selecting
+                // them would overwrite stored settings. Re-read
+                // storage instead; success dispatches the stored values
+                // with the desired ID.
+                owner.reload();
+                return;
+            }
+            // Hydration in progress dispatches the loaded identity itself.
+            if (!runtime.ready) return;
+            // Re-select the loaded configuration through the provider's
+            // identity API; native publishes readback even for
+            // unchanged parameters. Other errors leave it to the
+            // acknowledgement deadline rather than re-writing.
+            if (
+                runtime.error == null &&
+                inproxyParameters.personalCompartmentId === id
+            )
+                await selectInproxyParameters(inproxyParameters);
+        },
+        [queryClient],
+    );
+
+    const resetPersonalPairingLink = React.useCallback(
+        async (attempt: PersonalPairingResetAttempt) => {
+            const rollHosted = (
+                rollAttempt: PersonalPairingResetAttempt,
+                accountId: string,
+            ) =>
+                rollHostedPersonalCompartmentIdForReset({
+                    baseUrl: hostedBaseUrl,
+                    attempt: rollAttempt,
+                    accountId,
+                    ensureSession: hostedActions.refreshSessionIfNeeded,
+                    refreshSession: hostedActions.refreshSession,
+                });
+            // The query cache, not the last render, is read after each poll,
+            // so an acknowledgement on the final poll is not missed.
+            const readHosted = () =>
+                hostedBaseUrl
+                    ? readHostedPairingSnapshot(queryClient, hostedBaseUrl)
+                    : { accountId: null, acknowledgedId: null };
+            if (usesHostedPersonalPairing) {
+                await resetHostedPersonalPairing(attempt, {
+                    read: readHosted,
+                    rollHosted,
+                    poll: hostedActions.pollConduitsOnce,
+                    delay: (ms) =>
+                        new Promise((resolve) => setTimeout(resolve, ms)),
+                    now: Date.now,
+                });
+                return;
+            }
+            if (
+                Platform.OS !== "android" ||
+                !latest.current.initialSessionResolved
+            )
+                throw new PersonalPairingResetError("unavailable");
+            await resetAndroidPersonalPairing(attempt, {
+                pairing: nativePairingObserver(queryClient),
+                currentHostedAccountId: () =>
+                    hostedBaseUrl
+                        ? readHosted().accountId
+                        : latest.current.hostedAccountId,
+                rollHosted,
+                // A signed-in reset links the rolled ID; a signed-out one
+                // is remembered and pushed on the next sign-in.
+                commitDesired: (id, isCurrent, accountId) =>
+                    reconcileAndroidPersonalCompartmentId(
+                        id,
+                        isCurrent,
+                        accountId
+                            ? { kind: "link", accountId }
+                            : { kind: "signed-out-reset" },
+                    ),
+                publishDesired,
+                generate: () => generatePersonalCompartmentId(randomBytes),
+                afterHostedRoll: () => {
+                    void hostedActions.pollConduitsOnce().catch(() => {});
+                },
+            });
+        },
+        [
+            hostedActions,
+            hostedBaseUrl,
+            publishDesired,
+            queryClient,
+            usesHostedPersonalPairing,
+        ],
+    );
+
+    // Identity sync “used”: the station ran with this ID (native readback `applied`).
+    const appliedId =
+        Platform.OS === "android" &&
+        nativePairingConfiguration?.status === "applied"
+            ? nativePairingConfiguration.personalCompartmentId
+            : null;
+    React.useEffect(() => {
+        if (appliedId) void markPersonalPairingLinkUsed(appliedId);
+    }, [appliedId]);
+
+    usePersonalPairingIdentityChoicePrompt({
+        controller: identityChoice,
+        publishDesired,
+        queryClient,
+        pollConduitsOnce: hostedActions.pollConduitsOnce,
+    });
+
+    const hostedRyveClaims = React.useMemo(
+        () => selectHostedRyveClaims(conduits),
         [conduits],
     );
 
-    const openRyveClaimModal = React.useCallback(
-        (claim: RyveClaimMaterial, preferredName?: string) => {
+    const openPersonalPairingModal = React.useCallback(
+        (source?: ModalSourceRect | null) => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            const resolved = resolvePreferredRyveName(
-                preferredName,
-                conduitName,
-            );
             openModal(
-                <RyveClaimModalContent
-                    claim={claim}
-                    preferredName={resolved}
-                />,
+                <LivePersonalPairingShareModal source={source ?? null} />,
             );
         },
-        [conduitName, openModal],
+        [openModal],
     );
-
-    const openPersonalPairingModal = React.useCallback(() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        openModal(<LivePersonalPairingShareModal />);
-    }, [openModal]);
 
     const value = React.useMemo<ConduitActionsContextValue>(
         () => ({
-            openRyveClaimModal,
             openPersonalPairingModal,
             personalCompartmentId,
+            personalPairingWrapperBaseUrl,
+            canResetPersonalPairingLink,
+            personalPairingResetScope,
+            resetPersonalPairingLink,
             isPersonalPairingPreparing,
             isPersonalPairingShareReady,
-            hostedRyveClaim,
+            hostedRyveClaims,
         }),
         [
-            openRyveClaimModal,
             openPersonalPairingModal,
             personalCompartmentId,
+            personalPairingWrapperBaseUrl,
+            canResetPersonalPairingLink,
+            personalPairingResetScope,
+            resetPersonalPairingLink,
             isPersonalPairingPreparing,
             isPersonalPairingShareReady,
-            hostedRyveClaim,
+            hostedRyveClaims,
         ],
     );
 
@@ -156,16 +401,137 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     );
 }
 
+/** Native readback cache as the reset's acknowledgement source. */
+function nativePairingObserver(
+    queryClient: ReturnType<typeof useQueryClient>,
+): NativePairingObserver {
+    return {
+        read: () =>
+            queryClient.getQueryData<PairingConfiguration | null>(
+                NATIVE_PAIRING_CONFIGURATION_QUERY_KEY,
+            ) ?? null,
+        subscribe: (listener) =>
+            queryClient.getQueryCache().subscribe((event) => {
+                if (
+                    event.query.queryKey[0] ===
+                    NATIVE_PAIRING_CONFIGURATION_QUERY_KEY[0]
+                )
+                    listener();
+            }),
+    };
+}
+
 // ModalStore retains this element; subscribing here keeps its contents current.
-function LivePersonalPairingShareModal() {
-    const { personalCompartmentId } = useConduitActions();
-    const state = useHostedExperienceState();
+function LivePersonalPairingShareModal({
+    source,
+}: {
+    source: ModalSourceRect | null;
+}) {
+    const { personalCompartmentId, personalPairingWrapperBaseUrl } =
+        useConduitActions();
     return (
         <PersonalPairingShareModal
+            source={source}
             personalCompartmentId={personalCompartmentId}
-            wrapperBaseUrl={
-                state.session?.personalPairingWrapperBaseUrl ?? null
-            }
+            wrapperBaseUrl={personalPairingWrapperBaseUrl}
         />
     );
+}
+
+/**
+ * Opens the identity-sync device/account Choice when the sync publishes one and no
+ * other modal is open (one app modal at a time). “Use your account's link”
+ * commits and publishes the account's ID, then waits for native readback of
+ * it (the reset acknowledgement rule) before it succeeds; “Keep this phone's link”
+ * succeeds on the hosted replace and refreshes the Cloud snapshot.
+ */
+function usePersonalPairingIdentityChoicePrompt({
+    controller,
+    publishDesired,
+    queryClient,
+    pollConduitsOnce,
+}: {
+    readonly controller: PersonalPairingIdentityChoiceController;
+    readonly publishDesired: (id: PersonalCompartmentId) => Promise<void>;
+    readonly queryClient: ReturnType<typeof useQueryClient>;
+    readonly pollConduitsOnce: () => Promise<void>;
+}) {
+    const { openModal, isOpen } = useModal();
+    const choice = React.useSyncExternalStore(
+        controller.subscribe,
+        controller.getSnapshot,
+        controller.getSnapshot,
+    );
+    const openedChoiceId = React.useRef<number | null>(null);
+    const latest = React.useRef({ publishDesired, pollConduitsOnce });
+    React.useLayoutEffect(() => {
+        latest.current = { publishDesired, pollConduitsOnce };
+    });
+
+    React.useEffect(() => {
+        if (!choice || isOpen || openedChoiceId.current === choice.id) return;
+        openedChoiceId.current = choice.id;
+        const choiceId = choice.id;
+        // Native readback revision before the first try: retries keep it.
+        let baselineRevision: number | null = null;
+        const observer = nativePairingObserver(queryClient);
+        openModal(
+            <LivePersonalPairingIdentityChoiceModal
+                controller={controller}
+                choiceId={choiceId}
+                onUseAccountLink={async () => {
+                    baselineRevision ??= observer.read()?.revision ?? -1;
+                    const id = await controller.adoptAccountLink(choiceId);
+                    await latest.current.publishDesired(id);
+                    try {
+                        await waitForNativePairingAcknowledgement(
+                            observer,
+                            id,
+                            baselineRevision,
+                            ANDROID_RESET_ACK_TIMEOUT_MS,
+                        );
+                    } catch {
+                        throw new PersonalPairingIdentityChoiceError(
+                            "not-acknowledged",
+                        );
+                    }
+                    if (controller.getSnapshot()?.id !== choiceId)
+                        throw new PersonalPairingIdentityChoiceError("stale");
+                    controller.complete(choiceId);
+                }}
+                onKeepDeviceLink={async () => {
+                    const outcome = await controller.keepDeviceLink(choiceId);
+                    if (outcome === "kept")
+                        void latest.current.pollConduitsOnce().catch(() => {});
+                    return outcome;
+                }}
+                onDecideLater={() => controller.decideLater(choiceId)}
+            />,
+            {
+                dismissible: false,
+                initialFocusTestID: IDENTITY_CHOICE_LATER_TEST_ID,
+            },
+        );
+    }, [choice, controller, isOpen, openModal, queryClient]);
+}
+
+// ModalStore retains this element; subscribing keeps the Choice current.
+function LivePersonalPairingIdentityChoiceModal({
+    controller,
+    choiceId,
+    ...actions
+}: {
+    readonly controller: PersonalPairingIdentityChoiceController;
+    readonly choiceId: number;
+} & Pick<
+    React.ComponentProps<typeof PersonalPairingIdentityChoiceModal>,
+    "onUseAccountLink" | "onKeepDeviceLink" | "onDecideLater"
+>) {
+    const snapshot = React.useSyncExternalStore(
+        controller.subscribe,
+        controller.getSnapshot,
+        controller.getSnapshot,
+    );
+    const choice = snapshot?.id === choiceId ? snapshot : null;
+    return <PersonalPairingIdentityChoiceModal choice={choice} {...actions} />;
 }

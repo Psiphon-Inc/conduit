@@ -1,0 +1,71 @@
+# Reusable subflow: answer Android's system time picker (the framework
+# `TimePickerDialog` that `@react-native-community/datetimepicker` opens for
+# the Quiet hours From/To rows) through its keyboard input mode, the robust
+# automation path: the clock face needs coordinate taps, the text fields have
+# stable framework IDs (`android:id/input_hour`, `input_minute`,
+# `am_pm_spinner`, `toggle_mode`, OK = `android:id/button1`).
+#
+# Requires (set by the caller with `evalScript`, read as inherited
+# `output.*`; no `env:` defaults here, see maestro/README.md):
+#   output.pickHour24  – "0".."23" (24-hour devices)
+#   output.pickHour12  – "1".."12" (12-hour devices)
+#   output.pickAmPm    – "AM" | "PM" (12-hour devices; en-US labels)
+#   output.pickMinute  – "00".."59"
+# Works whether the dialog opens on the clock face or already in text mode,
+# and with either 12/24-hour device setting.
+appId: ca.psiphon.conduit
+---
+- extendedWaitUntil:
+      visible:
+          id: "android:id/button1"
+      timeout: 15000
+# Evidence of the dialog's accent (Conduit purple, not AppCompat teal;
+# plugins/withConduitAndroidAccent.js): clock face/header/OK as opened, then
+# the text-input mode with a focused field (cursor and handles).
+- takeScreenshot: system-time-picker-opened
+- runFlow:
+      when:
+          notVisible:
+              id: "android:id/input_hour"
+      commands:
+          - tapOn:
+                id: "android:id/toggle_mode"
+- extendedWaitUntil:
+      visible:
+          id: "android:id/input_hour"
+      timeout: 5000
+- tapOn:
+      id: "android:id/input_hour"
+- takeScreenshot: system-time-picker-input
+- eraseText: 5
+- runFlow:
+      when:
+          visible:
+              id: "android:id/am_pm_spinner"
+      commands:
+          - inputText: ${output.pickHour12}
+- runFlow:
+      when:
+          notVisible:
+              id: "android:id/am_pm_spinner"
+      commands:
+          - inputText: ${output.pickHour24}
+- tapOn:
+      id: "android:id/input_minute"
+- eraseText: 5
+- inputText: ${output.pickMinute}
+- runFlow:
+      when:
+          visible:
+              id: "android:id/am_pm_spinner"
+      commands:
+          - tapOn:
+                id: "android:id/am_pm_spinner"
+          - tapOn:
+                text: ${output.pickAmPm}
+- tapOn:
+      id: "android:id/button1"
+- extendedWaitUntil:
+      notVisible:
+          id: "android:id/button1"
+      timeout: 10000

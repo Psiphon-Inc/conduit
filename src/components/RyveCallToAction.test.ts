@@ -76,17 +76,17 @@ describe("RyveCallToAction", () => {
                 version: 1,
                 key: "a".repeat(86),
             },
-            "Tasker's Hetty 2.0",
+            "Robin's Laptop 2.0",
         );
 
         expect(deepLink).toBe(
-            "network.ryve.app://(app)/conduits?claim=eyJkYXRhIjp7ImtleSI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwibmFtZSI6IlRhc2tlcidzIEhldHR5IDIuMCJ9LCJ2ZXJzaW9uIjoxfQ==",
+            "network.ryve.app://(app)/conduits?claim=eyJkYXRhIjp7ImtleSI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwibmFtZSI6IlJvYmluJ3MgTGFwdG9wIDIuMCJ9LCJ2ZXJzaW9uIjoxfQ==",
         );
     });
 
     it("ignores blank preferred aliases and falls back to the next name", () => {
         expect(
-            resolvePreferredRyveName("   ", "Tasker's Hetty 2.0", undefined),
-        ).toBe("Tasker's Hetty 2.0");
+            resolvePreferredRyveName("   ", "Robin's Laptop 2.0", undefined),
+        ).toBe("Robin's Laptop 2.0");
     });
 });

@@ -1,4 +1,20 @@
 {
+    "RYVE_LINK_FAILURE_I18N": {
+        "string": "ہم Ryve نہیں کھول سکے۔ دوبارہ کوشش کریں، یا بند کر کے Conduit پر واپس آئیں۔",
+        "developer_comment": "Failure when Ryve (or its claim link) could not be opened from the OAT button or Settings › Rewards; offers Try again and Close."
+    },
+    "OPEN_RYVE_I18N": {
+        "string": "Ryve کھولیں",
+        "developer_comment": "Accessible label and delayed hover tooltip for the OAT navigation button."
+    },
+    "DISMISS_HOSTED_PROMOTION_I18N": {
+        "string": "Conduit Cloud کی پیشکش 60 دن کے لیے چھپائیں",
+        "developer_comment": "Accessible close button for optional hosted promotions, shared across app placements."
+    },
+    "SKIN_MATCH_SYSTEM_I18N": {
+        "string": "سسٹم کے مطابق",
+        "developer_comment": "Appearance preference that follows the device's light or dark setting live."
+    },
     "TAP_TO_TURN_ON_I18N": {
         "string": "آن کرنے کے لیے ٹیپ کریں",
         "developer_comment": "Text displayed on a button to turn on a feature."
@@ -39,6 +55,14 @@
     },
     "SEND_DIAGNOSTIC_I18N": {
         "string": "ڈائگنوسٹک بھیجیں"
+    },
+    "RUNTIME_SETTINGS_INVALID_I18N": {
+        "string": "اپنی سیٹنگز چیک کریں: ہم رتبہ ساتھیوں کی درست تعداد اور اوقات استعمال کریں، اور کم استعمال کو عام حدود کے برابر یا ان سے کم رکھیں۔ پھر دوبارہ محفوظ کریں۔",
+        "developer_comment": "Inline runtime-settings validation error. The user can correct peer counts, the daily time window, or reduced limits and retry Save."
+    },
+    "RUNTIME_SETTINGS_FAILED_I18N": {
+        "string": "سیٹنگز کی تبدیلی کی تصدیق نہیں ہو سکی۔ مقامی اسٹیشن چیک کریں اور دوبارہ کوشش کے لیے پھر سے محفوظ کریں۔",
+        "developer_comment": "Inline recoverable runtime-settings storage, dispatch, timeout, or restart failure. Dispatch is not proof that native numeric limits were applied."
     },
     "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N": {
         "string": "کنڈیوئٹ کی سیٹنگزکو تبدیل کرنے کے لیے آپ کے کنڈیوئٹ اسٹیشن کو ری اسٹارٹ کرنے کی ضرورت ہے۔ کسی بھی کنکٹڈ شدہ صارفین کا رابطہ منقطع ہو جائے گا۔"
@@ -99,6 +123,90 @@
     "ONBOARDING_INFO_1_BUTTON_I18N": {
         "string": "اگلا"
     },
+    "ONBOARDING_PRIVACY_TITLE_I18N": {
+        "string": "آپ کی رازداری",
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
+    },
+    "ONBOARDING_PRIVACY_BODY_I18N": {
+        "string": "ہم Conduit کے صارفین سے ذاتی شناخت والی کوئی معلومات جمع نہیں کرتے۔ آپ کے اسٹیشن سے گزرنے والا تمام ڈیٹا انکرپٹڈ ہوتا ہے اور اسے نہ آپ پڑھ سکتے ہیں نہ Psiphon۔ جڑنے والے لوگ آپ کی ڈیوائس تک رسائی حاصل نہیں کر سکتے۔\n\nConduit استعمال کر کے آپ ہماری رازداری کی پالیسی قبول کرتے ہیں۔",
+        "developer_comment": "Body of the Your privacy first-launch page. “Station” is the user's Conduit station."
+    },
+    "ONBOARDING_PRIVACY_ACCEPT_I18N": {
+        "string": "قبول کریں اور جاری رکھیں",
+        "developer_comment": "Required button on the Your privacy page: accepts the privacy policy and continues setup."
+    },
+    "ONBOARDING_NOTIFICATIONS_TITLE_I18N": {
+        "string": "باخبر رہیں",
+        "developer_comment": "Title of the first-launch page that offers notifications."
+    },
+    "ONBOARDING_NOTIFICATIONS_BODY_I18N": {
+        "string": "اطلاعات آن کریں تاکہ ہم آپ کو آپ کے Conduit اسٹیشن کی اہم اپ ڈیٹس کے بارے میں بتا سکیں۔",
+        "developer_comment": "Body of the Stay up to date first-launch page."
+    },
+    "ONBOARDING_NOTIFICATIONS_ENABLE_I18N": {
+        "string": "اطلاعات آن کریں",
+        "developer_comment": "Button on the Stay up to date page: asks the system for notification permission (or opens the app's notification settings)."
+    },
+    "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N": {
+        "string": "ابھی نہیں",
+        "developer_comment": "Text button on the Stay up to date page: continues without turning on notifications."
+    },
+    "ONBOARDING_PAGE_POSITION_I18N": {
+        "string": "صفحہ {{current}} از {{total}}",
+        "developer_comment": "Accessibility label of the page dots on the first-launch pages."
+    },
+    "HOME_TOUR_STEP_COUNTER_I18N": {
+        "string": "{{current}} از {{total}}",
+        "developer_comment": "Step counter on a Home tour callout, e.g. “1 of 4”."
+    },
+    "HOME_TOUR_ORB_TITLE_I18N": {
+        "string": "یہ آپ کا اسٹیشن ہے",
+        "developer_comment": "Home tour step 1 title; points at the big orb. Keep “station” lowercase."
+    },
+    "HOME_TOUR_ORB_BODY_I18N": {
+        "string": "اسے آن کریں اور آپ کا فون Psiphon کے نیٹ ورک میں ایک اسٹیشن بن جائے گا۔ جو لوگ آزادانہ انٹرنیٹ تک نہیں پہنچ سکتے وہ اس کے ذریعے جڑتے ہیں۔ جب تک آپ اسے آن نہ کریں، کچھ نہیں چلتا۔",
+        "developer_comment": "Home tour step 1 body (the orb)."
+    },
+    "HOME_TOUR_SWITCH_TITLE_I18N": {
+        "string": "یہاں سے آن کریں",
+        "developer_comment": "Home tour step 2 title; points at the On/Off switch."
+    },
+    "HOME_TOUR_SWITCH_BODY_I18N": {
+        "string": "آپ کا فون صرف اسی وقت اسٹیشن ہے جب یہ آن ہو۔ جب چاہیں اسے آف کر دیں۔ جب لوگ جڑے ہوں تو یہ ڈیٹا اور بیٹری استعمال کرتا ہے۔",
+        "developer_comment": "Home tour step 2 body (the On/Off switch)."
+    },
+    "HOME_TOUR_THIS_DEVICE_TITLE_I18N": {
+        "string": "کون جڑا ہوا ہے",
+        "developer_comment": "Home tour step 3 title; points at the This Device card."
+    },
+    "HOME_TOUR_THIS_DEVICE_BODY_I18N": {
+        "string": "اس وقت کتنے لوگ آپ کے فون کے ذریعے جڑ رہے ہیں۔ ان کی ٹریفک انکرپٹڈ ہوتی ہے، اس لیے Conduit اسے نہیں پڑھ سکتا، اور آپ نہیں دیکھتے کہ وہ کون ہیں۔",
+        "developer_comment": "Home tour step 3 body (the This Device card)."
+    },
+    "HOME_TOUR_NAV_TITLE_I18N": {
+        "string": "ڈیش بورڈ اور سیٹنگز",
+        "developer_comment": "Home tour step 4 title; points at the bottom navigation."
+    },
+    "HOME_TOUR_NAV_BODY_I18N": {
+        "string": "ڈیش بورڈ دکھاتا ہے کہ آپ کے اسٹیشن نے وقت کے ساتھ کیا شیئر کیا ہے۔ سیٹنگز میں آپ کا اکاؤنٹ، ظاہری شکل اور یہ ٹور موجود ہیں۔ قوانین ہر ملک میں مختلف ہیں، اس لیے اپنے ملک کے قوانین دیکھ لیں۔",
+        "developer_comment": "Home tour step 4 body (the bottom navigation)."
+    },
+    "HOME_TOUR_SKIP_I18N": {
+        "string": "ٹور چھوڑیں",
+        "developer_comment": "Text button on Home tour steps 1–3: ends the tour."
+    },
+    "HOME_TOUR_NEXT_I18N": {
+        "string": "اگلا",
+        "developer_comment": "Primary button on Home tour steps 1–3: shows the next step."
+    },
+    "HOME_TOUR_DONE_I18N": {
+        "string": "ہو گیا",
+        "developer_comment": "Primary button on the last Home tour step: ends the tour."
+    },
+    "HOME_FIRST_STATION_ON_TOAST_I18N": {
+        "string": "آپ کا اسٹیشن آن ہے۔ اب لوگ آپ کے فون کے ذریعے جڑ سکتے ہیں۔",
+        "developer_comment": "One-time message after the user's station starts for the first time."
+    },
     "ONBOARDING_PERMISSIONS_HEADER_I18N": {
         "string": "اطلاعات کی اجازت دیں"
     },
@@ -141,17 +249,11 @@
     "LEARN_MORE_I18N": {
         "string": "مزید جانیں"
     },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "اپنے Conduit کا نام بتائیں"
-    },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "اپنے Conduit کا نام درج کریں"
     },
     "SAVE_I18N": {
         "string": "محفوظ کریں"
-    },
-    "ALIAS_I18N": {
-        "string": "اٹلس"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "جس کے ساتھ بھی آپ ذاتی پیئرنگ شیئر کریں گے وہ یہ متن دیکھے گا"
@@ -188,9 +290,6 @@
     "REVEAL_QR_I18N": {
         "string": "QR دکھائیں"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "کم استعمال کی ونڈو"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "روزانہ ونڈو کے دوران کم استعمال کی حدیں ترتیب دیں۔ مثلاً دن کے وقت جب آپ کو اپنی بینڈوڈتھ اور بیٹری چلانی ہو۔"
     },
@@ -201,7 +300,8 @@
         "string": "ترتیب نہیں دیا گیا"
     },
     "REDUCED_WINDOW_SUMMARY_PREFIX_I18N": {
-        "string": "کم استعمال کے اوقات"
+        "string": "پرسکون اوقات فعال",
+        "developer_comment": "Prefix before the daily Quiet hours window on the Quiet hours page, e.g. 'Quiet hours active 22:00 -> 07:00'."
     },
     "REDUCED_START_TIME_I18N": {
         "string": "آغاز وقت"
@@ -233,11 +333,243 @@
     "PREPARING_PERSONAL_PAIRING_I18N": {
         "string": "ذاتی پیئرنگ تیار ہو رہی ہے..."
     },
+    "ADD_TO_HOME_SCREEN_MODAL_TITLE_I18N": {
+        "string": "آپ کا Conduit Cloud میں خیرمقدم ہے",
+        "developer_comment": "Title for the first-run web app install prompt. Conduit Cloud is the product name and should not be translated."
+    },
     "HOSTED_MANAGE_OPEN_BILLING_I18N": {
         "string": "بلنگ کا نظم کریں"
     },
     "DASHBOARD_I18N": {
         "string": "ڈیش بورڈ"
+    },
+    "DASHBOARD_STATION_SELECTOR_I18N": {
+        "string": "اسٹیشن",
+        "developer_comment": "Accessible name of the Dashboard selector that switches between This Device and Cloud."
+    },
+    "DASHBOARD_THIS_DEVICE_I18N": {
+        "string": "یہ ڈیوائس",
+        "developer_comment": "Dashboard station option for the station running on this phone."
+    },
+    "DASHBOARD_CLOUD_I18N": {
+        "string": "کلاؤڈ",
+        "developer_comment": "Dashboard station option for the user's Conduit Cloud station."
+    },
+    "DASHBOARD_DATA_SHARED_I18N": {
+        "string": "شیئر کیا گیا ڈیٹا",
+        "developer_comment": "Dashboard section heading above the total and chart of data the station shared."
+    },
+    "DASHBOARD_PERIOD_LIVE_I18N": {
+        "string": "پچھلے 5 منٹ",
+        "developer_comment": "Period after the Dashboard total for the Live window, e.g. '12.4 MB · last 5 minutes'."
+    },
+    "DASHBOARD_PERIOD_48H_I18N": {
+        "string": "پچھلے 48 گھنٹے",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 48 hours'."
+    },
+    "DASHBOARD_PERIOD_7D_I18N": {
+        "string": "پچھلے 7 دن",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 7 days'."
+    },
+    "DASHBOARD_PERIOD_30D_I18N": {
+        "string": "پچھلے 30 دن",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 30 days'."
+    },
+    "DASHBOARD_TOTAL_SUFFIX_I18N": {
+        "string": "{{unit}} · {{period}}",
+        "developer_comment": "Unit and period shown after the large Dashboard total number, e.g. 'GB · last 30 days'."
+    },
+    "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N": {
+        "string": "شیئر کیا گیا ڈیٹا، {{period}}: لوڈ ہو رہا ہے",
+        "developer_comment": "Screen reader label for the Dashboard total while it loads."
+    },
+    "DASHBOARD_TOTAL_UNAVAILABLE_ACCESSIBILITY_I18N": {
+        "string": "شیئر کیا گیا ڈیٹا، {{period}}: دستیاب نہیں",
+        "developer_comment": "Screen reader label for the Dashboard total when its data could not be loaded."
+    },
+    "DASHBOARD_WINDOW_SELECTOR_I18N": {
+        "string": "مدت",
+        "developer_comment": "Accessible name of the Dashboard selector for Live (last 5 minutes), 48 hours, 7 days or 30 days."
+    },
+    "DASHBOARD_WINDOW_LIVE_I18N": {
+        "string": "لائیو",
+        "developer_comment": "Short Dashboard period option: live activity over the last 5 minutes. Keep it short (shares a row with 48h, 7d and 30d)."
+    },
+    "DASHBOARD_WINDOW_48H_I18N": {
+        "string": "48 گھنٹے",
+        "developer_comment": "Short Dashboard period option: the last 48 hours."
+    },
+    "DASHBOARD_WINDOW_7D_I18N": {
+        "string": "7 دن",
+        "developer_comment": "Short Dashboard period option: the last 7 days."
+    },
+    "DASHBOARD_WINDOW_30D_I18N": {
+        "string": "30 دن",
+        "developer_comment": "Short Dashboard period option: the last 30 days."
+    },
+    "DASHBOARD_METRIC_SELECTOR_I18N": {
+        "string": "چارٹ",
+        "developer_comment": "Accessible name of the Dashboard selector between the Connected and Data charts."
+    },
+    "DASHBOARD_METRIC_CONNECTED_I18N": {
+        "string": "منسلک",
+        "developer_comment": "Dashboard chart option showing how many people were connected."
+    },
+    "DASHBOARD_METRIC_DATA_I18N": {
+        "string": "ڈیٹا",
+        "developer_comment": "Dashboard chart option showing how much data was shared."
+    },
+    "DASHBOARD_LEGEND_PERSONAL_I18N": {
+        "string": "ذاتی",
+        "developer_comment": "Dashboard chart legend for Personal (paired) connections."
+    },
+    "DASHBOARD_LEGEND_PUBLIC_I18N": {
+        "string": "عوامی",
+        "developer_comment": "Dashboard chart legend for Public connections."
+    },
+    "DASHBOARD_STATUS_OFF_I18N": {
+        "string": "آف",
+        "developer_comment": "Dashboard status when the selected station is off."
+    },
+    "DASHBOARD_STATUS_RUNNING_I18N": {
+        "string": "چل رہا ہے",
+        "developer_comment": "Dashboard status when the station is running and no update time is known yet."
+    },
+    "DASHBOARD_STATUS_RUNNING_UPDATED_I18N": {
+        "string": "چل رہا ہے · اپ ڈیٹ {{time}}",
+        "developer_comment": "Dashboard status for a running station with the time its data was last updated."
+    },
+    "DASHBOARD_STATUS_UPDATED_I18N": {
+        "string": "اپ ڈیٹ {{time}}",
+        "developer_comment": "Dashboard status with the time the data was last updated."
+    },
+    "DASHBOARD_STATUS_STALE_I18N": {
+        "string": "پرانا · اپ ڈیٹ {{time}}",
+        "developer_comment": "Dashboard status when the shown data is older than expected."
+    },
+    "DASHBOARD_STATUS_ERROR_I18N": {
+        "string": "اپ ڈیٹ نہیں ہو سکا · آخری اپ ڈیٹ {{time}}",
+        "developer_comment": "Dashboard status when refreshing failed and older data is shown."
+    },
+    "DASHBOARD_STATUS_ERROR_NO_TIME_I18N": {
+        "string": "اپ ڈیٹ نہیں ہو سکا",
+        "developer_comment": "Dashboard status when refreshing failed and there is no earlier data."
+    },
+    "DASHBOARD_STATUS_LOADING_I18N": {
+        "string": "اپ ڈیٹ ہو رہا ہے…",
+        "developer_comment": "Dashboard status while data is loading."
+    },
+    "DASHBOARD_LOADING_I18N": {
+        "string": "سرگرمی لوڈ ہو رہی ہے…",
+        "developer_comment": "Accessibility label of the Dashboard chart while the data for a newly selected period loads (the previous chart stays on screen, dimmed)."
+    },
+    "DASHBOARD_LOADING_DASHBOARD_I18N": {
+        "string": "ڈیش بورڈ لوڈ ہو رہا ہے",
+        "developer_comment": "Accessibility label of the Dashboard loading placeholder (skeleton), announced once while the page waits for its first data."
+    },
+    "DASHBOARD_ERROR_DEVICE_BODY_I18N": {
+        "string": "اس ڈیوائس کی سرگرمی نہیں پڑھی جا سکی۔ دوبارہ کوشش کریں۔",
+        "developer_comment": "Shown in place of the Dashboard chart when This Device’s activity did not arrive in time. “This Device” is the name of the station running on this phone."
+    },
+    "DASHBOARD_ERROR_BODY_I18N": {
+        "string": "آپ کی کلاؤڈ سرگرمی لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+        "developer_comment": "Shown in place of the Dashboard chart when Cloud data failed to load."
+    },
+    "DASHBOARD_RETRY_I18N": {
+        "string": "دوبارہ کوشش کریں",
+        "developer_comment": "Button that retries loading Dashboard data."
+    },
+    "DASHBOARD_EMPTY_DEVICE_OFF_I18N": {
+        "string": "یہ ڈیوائس آف ہے۔ تاریخچہ جمع کرنا شروع کرنے کے لیے اسے ہوم سے آن کریں۔",
+        "developer_comment": "Dashboard message when This Device is off and has no history for the period."
+    },
+    "DASHBOARD_GO_TO_HOME_I18N": {
+        "string": "ہوم پر جائیں",
+        "developer_comment": "Dashboard button that opens Home, where the station can be turned on."
+    },
+    "DASHBOARD_EMPTY_DEVICE_NO_DATA_I18N": {
+        "string": "اس مدت کا ابھی کوئی ڈیٹا نہیں۔ جب یہ ڈیوائس کچھ دیر آن رہے تو دوبارہ دیکھیں۔",
+        "developer_comment": "Dashboard message when This Device is running but has no data for the period yet."
+    },
+    "DASHBOARD_EMPTY_CLOUD_NO_DATA_I18N": {
+        "string": "اس مدت کا ابھی کوئی ڈیٹا نہیں۔ جب آپ کا کلاؤڈ اسٹیشن کچھ دیر آن رہے تو دوبارہ دیکھیں۔",
+        "developer_comment": "Dashboard message when the Cloud station has no data for the period yet."
+    },
+    "DASHBOARD_NO_CLOUD_TITLE_I18N": {
+        "string": "ابھی کوئی کلاؤڈ اسٹیشن نہیں",
+        "developer_comment": "Dashboard title when the user has no Conduit Cloud station."
+    },
+    "DASHBOARD_NO_CLOUD_BODY_I18N": {
+        "string": "آپ کا فون آف ہو تب بھی Conduit Cloud آپ کے لیے ایک اسٹیشن 24/7 چلاتا ہے۔ اس کی سرگرمی یہاں دکھائی دے گی۔",
+        "developer_comment": "Dashboard explanation of Conduit Cloud when the user has none."
+    },
+    "DASHBOARD_SET_UP_CLOUD_I18N": {
+        "string": "اپنا Conduit Cloud بنائیں",
+        "developer_comment": "Dashboard button that starts Conduit Cloud setup."
+    },
+    "DASHBOARD_UNSUPPORTED_TITLE_I18N": {
+        "string": "یہ ڈیوائس Android پر چلتی ہے",
+        "developer_comment": "Dashboard title in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_UNSUPPORTED_BODY_I18N": {
+        "string": "براؤزر Conduit اسٹیشن نہیں چلا سکتا، اس لیے یہاں اس ڈیوائس کی کوئی سرگرمی نہیں۔ کلاؤڈ کی سرگرمی کلاؤڈ کے تحت دکھائی دیتی ہے۔",
+        "developer_comment": "Dashboard explanation in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
+        "string": "اپنے Conduit Cloud میں سائن ان کریں",
+        "developer_comment": "Dashboard title when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
+    },
+    "DASHBOARD_SIGNED_OUT_BODY_I18N": {
+        "string": "آپ سائن آؤٹ ہیں۔ اپنا اکاؤنٹ اور کوئی بھی کلاؤڈ اسٹیشن دیکھنے کے لیے دوبارہ سائن ان کریں۔",
+        "developer_comment": "Dashboard explanation when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
+    },
+    "DASHBOARD_SIGN_IN_I18N": {
+        "string": "سائن ان کریں",
+        "developer_comment": "Dashboard button that signs the user in to see their Cloud station."
+    },
+    "DASHBOARD_CLOUD_UNAVAILABLE_I18N": {
+        "string": "اس اکاؤنٹ کے لیے کلاؤڈ سرگرمی ابھی دستیاب نہیں۔",
+        "developer_comment": "Dashboard message when the account has no Cloud station data it may read."
+    },
+    "DASHBOARD_YOUR_CONDUITS_I18N": {
+        "string": "آپ کے Conduits",
+        "developer_comment": "Dashboard section heading for the Personal and Public parts of the selected station."
+    },
+    "DASHBOARD_CONDUIT_ID_I18N": {
+        "string": "ID {{id}}…",
+        "developer_comment": "Shortened station ID on the Dashboard, e.g. 'ID OBGE…'."
+    },
+    "DASHBOARD_CONNECTED_SUFFIX_I18N": {
+        "string": "منسلک",
+        "developer_comment": "Shown after a number of people connected right now, e.g. '35 connected'."
+    },
+    "DASHBOARD_CONDUIT_SCOPES_I18N": {
+        "string": "ذاتی {{personal}} · عوامی {{public}}",
+        "developer_comment": "Dashboard station row: how many of the people connected right now use the Personal and the Public part of the station, e.g. 'Personal 4 · Public 18'."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_I18N": {
+        "string": "{{name}}، ID {{id}}، {{connected}} منسلک",
+        "developer_comment": "Screen reader label for a Dashboard station row without the Personal/Public split, e.g. 'Cloud, ID 9C1B, 7 connected'. {{name}} is the row label (Local or Cloud), {{id}} the first four characters of its ID."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
+        "string": "{{name}}، ID {{id}}، {{connected}} منسلک: ذاتی {{personal}}، عوامی {{public}}",
+        "developer_comment": "Screen reader label for the Dashboard LOCAL station row, e.g. 'Local, ID 3F2A, 4 connected: Personal 1, Public 3'. {{name}} is the row label (Local), {{id}} the first four characters of its ID; {{personal}} and {{public}} split the connected people between the Personal and Public parts of the station."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N": {
+        "string": "{{name}}، ID {{id}}، ہر کلاؤڈ اسٹیشن کے لیے الگ سے منسلک تعداد دستیاب نہیں",
+        "developer_comment": "Screen reader label for a Dashboard Cloud station row whose own connected count is not available (shown as “–”), because the service only reports the total for several Cloud stations of the same kind together, e.g. 'Cloud, ID 9C1B, connected count not available for each Cloud station separately'. {{name}} is the row label (Cloud), {{id}} the first four characters of its ID."
+    },
+    "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
+        "string": "شیئر کیا گیا ڈیٹا، {{period}}: ذاتی {{personal}}، عوامی {{public}}۔",
+        "developer_comment": "Screen reader summary of the Dashboard Data chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_CONNECTED_I18N": {
+        "string": "ایک وقت میں سب سے زیادہ منسلک لوگ، {{period}}: ذاتی {{personal}}، عوامی {{public}}۔",
+        "developer_comment": "Screen reader summary of the Dashboard Connected chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_GAPS_I18N": {
+        "string": "اس مدت کے کچھ حصے کا کوئی ڈیٹا نہیں۔",
+        "developer_comment": "Added to the Dashboard chart's screen reader summary when some of the period has no data."
     },
     "DASHBOARD_LOCAL_STATION_I18N": {
         "string": "مقامی",
@@ -256,7 +588,8 @@
         "developer_comment": "Chart notice shown when the local dashboard has no cached history because the local conduit is stopped."
     },
     "HOST_A_STATION_I18N": {
-        "string": "Conduit ہوسٹ کریں"
+        "string": "اپنا Conduit Cloud بنائیں",
+        "developer_comment": "Web Home button that opens Conduit Cloud setup after the promotion card was dismissed. Conduit Cloud is the product name."
     },
     "HOST_A_STATION_IOS_I18N": {
         "string": "ہوسٹڈ Conduit بنائیں",
@@ -289,17 +622,9 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "Ryve میں کھولیں"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "اسٹیشن کا نام درج کریں۔",
-        "developer_comment": "Hint shown in the Personal Pairing share modal when the user has not yet set a valid conduit station name."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "یہ لنک دوستوں اور خاندان کے ساتھ شیئر کریں اور وہ آپ کے Conduit اسٹیشن سے جڑ جائیں گے۔ انہیں یہ لنک Psiphon ایپ میں پیسٹ کرنا ہوگا۔",
         "developer_comment": "Description text shown in the Personal Pairing share modal."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "میرا ہوسٹڈ Conduit",
-        "developer_comment": "Default fallback name for a hosted conduit station."
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "ذاتی پیئرنگ ابھی تیار نہیں ہے۔",
@@ -361,12 +686,100 @@
         "string": "اکاؤنٹ",
         "developer_comment": "Header label for the account section."
     },
+    "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
+        "string": "سیٹنگز پر واپس جائیں",
+        "developer_comment": "Accessibility label for the back row at the top of the Account page, which returns to Settings."
+    },
+    "ACCOUNT_SIGN_IN_DESCRIPTION_I18N": {
+        "string": "آپ کے Conduit Cloud اور سبسکرپشن کے لیے",
+        "developer_comment": "Secondary line under the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_OUT_HELPER_I18N": {
+        "string": "آپ کو Conduit اسٹیشن چلانے کے لیے اکاؤنٹ کی ضرورت نہیں۔",
+        "developer_comment": "Helper text below the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_IN_AS_I18N": {
+        "string": "سائن ان بطور",
+        "developer_comment": "Group heading above the signed-in email on the Account page. Shown in capitals."
+    },
+    "ACCOUNT_SIGNED_IN_FALLBACK_I18N": {
+        "string": "سائن ان ہیں",
+        "developer_comment": "Shown instead of the email on the Account page when the sign-in service did not report an email address."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_GOOGLE_I18N": {
+        "string": "سائن ان بذریعہ Google",
+        "developer_comment": "Account page line under the email when the person signed in with Google."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_APPLE_I18N": {
+        "string": "سائن ان بذریعہ Apple",
+        "developer_comment": "Account page line under the email when the person signed in with Apple."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_EMAIL_I18N": {
+        "string": "ای میل کے ساتھ سائن ان",
+        "developer_comment": "Account page line under the email when the person signed in with an emailed code."
+    },
+    "ACCOUNT_CONDUIT_CLOUD_I18N": {
+        "string": "Conduit Cloud",
+        "developer_comment": "Subscription row title on the Account page; Conduit Cloud is the product name."
+    },
+    "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
+        "string": "تجدید نہیں ہو گی",
+        "developer_comment": "Subscription status chip when the subscription was cancelled but has not ended and its end date is unknown."
+    },
+    "ACCOUNT_NO_SUBSCRIPTION_I18N": {
+        "string": "کوئی فعال سبسکرپشن نہیں",
+        "developer_comment": "Account page subscription line when the signed-in account has no Conduit Cloud subscription."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_TITLE_I18N": {
+        "string": "سائن آؤٹ کریں؟",
+        "developer_comment": "Title of the confirmation dialog before signing out."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_GOOGLE_I18N": {
+        "string": "آپ کسی بھی وقت اسی Google اکاؤنٹ سے دوبارہ سائن ان کر سکتے ہیں۔",
+        "developer_comment": "Sign out confirmation text for people who signed in with Google."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_APPLE_I18N": {
+        "string": "آپ کسی بھی وقت اسی Apple اکاؤنٹ سے دوبارہ سائن ان کر سکتے ہیں۔",
+        "developer_comment": "Sign out confirmation text for people who signed in with Apple."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_I18N": {
+        "string": "آپ کسی بھی وقت اسی اکاؤنٹ سے دوبارہ سائن ان کر سکتے ہیں۔",
+        "developer_comment": "Sign out confirmation text when the sign-in method is an emailed code or unknown."
+    },
+    "ACCOUNT_SIGN_OUT_FAILED_I18N": {
+        "string": "آپ ابھی بھی سائن ان ہیں۔ دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the sign out dialog when signing out failed."
+    },
+    "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
+        "string": "اپنا اکاؤنٹ حذف کریں؟",
+        "developer_comment": "Title of the confirmation dialog before deleting the account."
+    },
+    "ACCOUNT_DELETE_CONFIRM_BODY_I18N": {
+        "string": "اس سے آپ کا Conduit Cloud اسٹیشن حذف ہو جائے گا اور آپ کا اکاؤنٹ ہمارے سرورز سے ہٹا دیا جائے گا۔ اسے واپس نہیں کیا جا سکتا۔\n\nاگر آپ سبسکرپشن کی ادائیگی کرتے ہیں تو اسے App Store یا Google Play میں بھی منسوخ کریں۔ اکاؤنٹ حذف کرنے سے بلنگ نہیں رکتی۔",
+        "developer_comment": "Delete account confirmation text. Keep the blank line between the two paragraphs; the billing warning must stay."
+    },
+    "ACCOUNT_DELETE_FAILED_I18N": {
+        "string": "آپ کا اکاؤنٹ حذف نہیں ہوا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the delete account dialog when deletion failed."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N": {
+        "string": "آپ کا اکاؤنٹ حذف نہیں ہوا۔ پہلے ہمارے کھولے گئے بلنگ پورٹل میں اپنی ویب سبسکرپشن منسوخ کریں، پھر منسوخی یہاں نظر آنے پر دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled before deletion."
+    },
+    "ACCOUNT_SIGN_IN_FAILED_I18N": {
+        "string": "سائن ان مکمل نہیں ہوا۔ براہ کرم دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error under the Sign in row on the Account page when sign-in failed."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N": {
+        "string": "آپ کا اکاؤنٹ حذف نہیں ہوا۔ پہلے Conduit Cloud میں سبسکرپشن کے تحت اپنی ویب سبسکرپشن منسوخ کریں، پھر منسوخی یہاں نظر آنے پر دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled first and the billing portal could not be opened."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "سبسکرپشن تجدید کریں",
         "developer_comment": "Button label to renew a subscription."
     },
     "RENEW_SUBSCRIPTION_DESCRIPTION_I18N": {
-        "string": "آپ کا ہوسٹڈ Conduit {{ expiresAt }} پر بند ہو جائے گا",
+        "string": "آپ کا کلاؤڈ اسٹیشن {{ expiresAt }} پر آف ہو جائے گا",
         "developer_comment": "Subtitle shown on the home screen renew button when the subscription is canceled but not yet expired."
     },
     "RENEWS_EXPIRES_I18N": {
@@ -394,7 +807,7 @@
         "developer_comment": "Final confirmation button for account deletion."
     },
     "ACCOUNT_DELETED_I18N": {
-        "string": "اکاؤنٹ حذف ہو گیا۔",
+        "string": "اکاؤنٹ حذف ہو گیا",
         "developer_comment": "Confirmation shown after account deletion succeeds."
     },
     "PURCHASES_RESTORED_I18N": {
@@ -410,7 +823,7 @@
         "developer_comment": "Label for the personal scope of a hosted conduit compartment."
     },
     "HOSTED_PERSONAL_SCOPE_I18N": {
-        "string": "ہوسٹڈ ذاتی",
+        "string": "کلاؤڈ ذاتی",
         "developer_comment": "Label for the hosted personal conduit scope on Android."
     },
     "SCOPE_COMMON_I18N": {
@@ -418,23 +831,23 @@
         "developer_comment": "Label for the common/public scope of a hosted conduit compartment."
     },
     "HOSTED_PUBLIC_SCOPE_I18N": {
-        "string": "ہوسٹڈ عوامی",
+        "string": "کلاؤڈ عوامی",
         "developer_comment": "Label for the hosted public conduit scope on Android."
     },
     "HOSTED_CONDUIT_FALLBACK_I18N": {
-        "string": "ہوسٹڈ Conduit",
-        "developer_comment": "Fallback display name for a hosted conduit."
+        "string": "کلاؤڈ اسٹیشن",
+        "developer_comment": "Fallback label for a Cloud station conduit whose personal/public scope is unknown."
     },
     "LOADING_HOSTED_STATUS_I18N": {
-        "string": "ہوسٹڈ حالت لوڈ ہو رہی ہے...",
+        "string": "آپ کے Conduit Cloud کی حالت لوڈ ہو رہی ہے...",
         "developer_comment": "Text shown while hosted conduit status is loading."
     },
     "RESTORE_YOUR_CONDUIT_I18N": {
-        "string": "اپنا Conduit بحال کریں",
+        "string": "اپنا کلاؤڈ اسٹیشن بحال کریں",
         "developer_comment": "Title for the restore conduit action card."
     },
     "RESTORE_CONDUIT_DESCRIPTION_I18N": {
-        "string": "اپنی ہوسٹڈ سبسکرپشن دوبارہ جوڑیں اور اپنا محفوظ انفراسٹرکچر بحال کریں۔",
+        "string": "اپنا کلاؤڈ اسٹیشن واپس پانے کے لیے اپنی Conduit Cloud سبسکرپشن دوبارہ جوڑیں۔",
         "developer_comment": "Description for the restore conduit action card."
     },
     "CONDUIT_ALIAS_VALIDATION_ERROR_I18N": {
@@ -550,16 +963,20 @@
         "developer_comment": "Generic loading message shown while a feature is preparing."
     },
     "CONNECTING_TO_YOUR_HOSTED_CONDUIT_I18N": {
-        "string": "آپ کے ہوسٹڈ Conduit سے رابطہ ہو رہا ہے...",
+        "string": "آپ کے Conduit Cloud سے جڑ رہے ہیں...",
         "developer_comment": "Loading message shown while the initial hosted session and conduits snapshot are being loaded."
     },
     "SETTING_UP_INFRASTRUCTURE_I18N": {
-        "string": "آپ کا انفراسٹرکچر سیٹ اپ ہو رہا ہے...",
-        "developer_comment": "Loading message while hosted infrastructure is being provisioned."
+        "string": "آپ کا کلاؤڈ اسٹیشن سیٹ اپ ہو رہا ہے…",
+        "developer_comment": "Title of the screen (and Home card) shown while the Conduit Cloud station the person just bought is being created. Conduit Cloud is the product name; a Cloud station is the person's station running in it."
     },
     "PROVISIONING_LEAVE_HINT_I18N": {
-        "string": "آپ کا انفراسٹرکچر پروویژن ہوتے وقت آپ یہ اسکرین چھوڑ سکتے ہیں۔",
-        "developer_comment": "Helper text on the provisioning screen indicating the user does not need to wait."
+        "string": "اس میں چند منٹ لگ سکتے ہیں۔ آپ یہ اسکرین بند کر سکتے ہیں۔ تیار ہونے پر ہم آپ کو ہوم پر بتا دیں گے۔",
+        "developer_comment": "Body of the Cloud station setting-up screen: setup takes a few minutes, leaving the screen is safe, and Home shows when the station is ready."
+    },
+    "HOSTED_SETUP_GO_TO_HOME_I18N": {
+        "string": "ہوم پر جائیں",
+        "developer_comment": "Only button on the Cloud station setting-up screen. Switches to the Home tab; setup carries on in the background, so leaving does not cancel anything."
     },
     "OPENING_YOUR_DASHBOARD_I18N": {
         "string": "آپ کا ڈیش بورڈ کھل رہا ہے...",
@@ -581,13 +998,29 @@
         "string": "پلان لوڈ دوبارہ آزمائیں",
         "developer_comment": "Button label to retry loading subscription plans."
     },
+    "LOADING_SIGN_IN_I18N": {
+        "string": "سائن ان لوڈ ہو رہا ہے...",
+        "developer_comment": "Status shown while the hosted sign-in SDK loads, before the user can choose a sign-in method. No sign-in attempt has started yet."
+    },
+    "RETRY_SIGN_IN_I18N": {
+        "string": "سائن ان دوبارہ آزمائیں",
+        "developer_comment": "Button to retry loading hosted sign-in controls after the SDK fails to load. On web this reloads the page; it does not submit a sign-in attempt."
+    },
     "SIGN_IN_WITH_GOOGLE_I18N": {
-        "string": "Google سے سائن ان کریں",
+        "string": "بذریعہ Google سائن ان کریں",
         "developer_comment": "Button label for Google sign-in."
     },
     "SIGN_IN_WITH_APPLE_I18N": {
-        "string": "Apple سے سائن ان کریں",
+        "string": "بذریعہ Apple سائن ان کریں",
         "developer_comment": "Button label for Apple sign-in."
+    },
+    "CLOUD_SETUP_STEP_I18N": {
+        "string": "مرحلہ {{step}} از {{total}}",
+        "developer_comment": "Progress pill at the top of the Conduit Cloud setup screens, e.g. \"Step 1 of 2\" (sign in) and \"Step 2 of 2\" (choose a plan). Keep {{step}} and {{total}}."
+    },
+    "CLOUD_SETUP_PRIVACY_NOTE_I18N": {
+        "string": "آپ کا اکاؤنٹ صرف آپ کے کلاؤڈ اسٹیشن کو جوڑنے کے لیے استعمال ہوتا ہے۔ Conduit کبھی نہیں دیکھتا کہ لوگ آن لائن کیا کرتے ہیں۔",
+        "developer_comment": "Small print under Sign in with Google on the Conduit Cloud setup sign-in screen. A Cloud station is the person's station running in Conduit Cloud."
     },
     "CONTINUE_I18N": {
         "string": "جاری رکھیں",
@@ -597,9 +1030,13 @@
         "string": "خریداریوں کو بحال کریں",
         "developer_comment": "Button label to restore previous in-app purchases."
     },
+    "CLOUD_SETUP_PURCHASE_CANCELLED_I18N": {
+        "string": "خریداری منسوخ ہو گئی۔ آپ سے کوئی رقم نہیں لی گئی۔",
+        "developer_comment": "Inline notice on Choose a plan after the person cancels the store purchase sheet. Nothing was charged; they can try again."
+    },
     "CONTINUE_RETRY_INFRA_CHECK_I18N": {
-        "string": "جاری رکھیں: انفراسٹرکچر چیک دوبارہ آزمائیں",
-        "developer_comment": "Button label to retry infrastructure verification."
+        "string": "میرا کلاؤڈ اسٹیشن دوبارہ چیک کریں",
+        "developer_comment": "Button that checks the Cloud station status again when an existing setup needs attention. A Cloud station is the person's station running in Conduit Cloud."
     },
     "MANAGE_SETUP_DETAILS_I18N": {
         "string": "سیٹ اپ کی تفصیلات کا نظم کریں",
@@ -654,11 +1091,11 @@
         "developer_comment": "Hosted onboarding step title for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_SIGN_IN_HELPER_I18N": {
-        "string": "اپنا اکاؤنٹ استعمال کریں تاکہ ہم آپ کا ہوسٹڈ سیٹ اپ نجی اور قابل بحالی رکھ سکیں۔",
+        "string": "اپنا اکاؤنٹ استعمال کریں تاکہ ہم آپ کا Conduit Cloud سیٹ اپ نجی اور قابلِ بحالی رکھ سکیں۔",
         "developer_comment": "Hosted onboarding step helper for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_TITLE_I18N": {
-        "string": "ہوسٹڈ رسائی فعال کریں",
+        "string": "اپنا Conduit Cloud فعال کریں",
         "developer_comment": "Hosted onboarding step title for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_HELPER_I18N": {
@@ -666,11 +1103,11 @@
         "developer_comment": "Hosted onboarding step helper for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_TITLE_I18N": {
-        "string": "اپنا محفوظ انفراسٹرکچر تیار کریں",
+        "string": "اپنا کلاؤڈ اسٹیشن سیٹ اپ کریں",
         "developer_comment": "Hosted onboarding step title for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_HELPER_I18N": {
-        "string": "ہم آپ کا ہوسٹڈ conduit بناتے اور تصدیق کرتے ہیں، پھر آپ اسے شیئر کر سکتے ہیں۔",
+        "string": "ہم آپ کا کلاؤڈ اسٹیشن بناتے اور چیک کرتے ہیں، پھر آپ اسے شیئر کر سکتے ہیں۔",
         "developer_comment": "Hosted onboarding step helper for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_OFFLINE_HEADLINE_I18N": {
@@ -686,11 +1123,11 @@
         "developer_comment": "Hosted onboarding helper shown when the device is offline."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HEADLINE_I18N": {
-        "string": "اپنا ہوسٹڈ conduit دیکھنے کے لیے سائن ان کریں",
+        "string": "اپنے Conduit Cloud میں سائن ان کریں",
         "developer_comment": "Hosted onboarding headline for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_DETAIL_I18N": {
-        "string": "ہم آپ کو آپ کے موجودہ ہوسٹڈ سیٹ اپ اور موجودہ اکاؤنٹ حالت سے دوبارہ جوڑ دیں گے۔",
+        "string": "ہم آپ کو آپ کے Conduit Cloud اکاؤنٹ اور کسی بھی کلاؤڈ اسٹیشن سے دوبارہ جوڑ دیں گے۔",
         "developer_comment": "Hosted onboarding detail for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HELPER_I18N": {
@@ -698,23 +1135,23 @@
         "developer_comment": "Hosted onboarding helper for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N": {
-        "string": "اپنا ہوسٹڈ سیٹ اپ شروع کرنے کے لیے سائن ان کریں",
+        "string": "اپنا Conduit Cloud سیٹ اپ کریں",
         "developer_comment": "Hosted onboarding headline for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N": {
-        "string": "کسی بھی ڈیوائس سے اپنا ہوسٹڈ conduit منظم کرنے کے لیے سائن ان کریں۔",
+        "string": "سائن ان کریں تاکہ آپ کا کلاؤڈ اسٹیشن آپ کے اکاؤنٹ سے جڑ جائے۔",
         "developer_comment": "Hosted onboarding detail for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HELPER_I18N": {
-        "string": "آپ کا اکاؤنٹ آپ کے conduit کو لنک کرتا ہے تاکہ آپ اسے مختلف ڈیوائسز پر مانیٹر، کنفیگر اور شیئر کر سکیں۔",
+        "string": "پھر آپ کسی بھی ڈیوائس سے اسے دیکھ، بدل اور شیئر کر سکتے ہیں۔",
         "developer_comment": "Hosted onboarding helper for new signed-out users."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HEADLINE_I18N": {
-        "string": "آپ کے ہوسٹڈ سیٹ اپ کو توجہ درکار ہے",
+        "string": "آپ کے کلاؤڈ اسٹیشن کو توجہ درکار ہے",
         "developer_comment": "Hosted onboarding headline when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_DETAIL_I18N": {
-        "string": "اپنا ہوسٹڈ conduit دستیاب رکھنے کے لیے رسائی بحال کریں۔",
+        "string": "اپنا کلاؤڈ اسٹیشن دستیاب رکھنے کے لیے رسائی بحال کریں۔",
         "developer_comment": "Hosted onboarding detail when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HELPER_I18N": {
@@ -722,11 +1159,11 @@
         "developer_comment": "Hosted onboarding helper when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HEADLINE_I18N": {
-        "string": "جاری رکھنے کے لیے اپنا ہوسٹڈ پلان دوبارہ فعال کریں",
+        "string": "جاری رکھنے کے لیے Conduit Cloud دوبارہ فعال کریں",
         "developer_comment": "Hosted onboarding headline when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_DETAIL_I18N": {
-        "string": "آپ کا conduit اب بھی اس اکاؤنٹ سے منسلک ہے، لیکن جب تک آپ کا پلان دوبارہ فعال نہیں ہوتا رسائی موقوف ہے۔",
+        "string": "آپ کا کلاؤڈ اسٹیشن اب بھی اس اکاؤنٹ سے جڑا ہے، لیکن آپ کا پلان دوبارہ فعال ہونے تک رسائی معطل ہے۔",
         "developer_comment": "Hosted onboarding detail when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HELPER_I18N": {
@@ -734,7 +1171,7 @@
         "developer_comment": "Hosted onboarding helper when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_WAIT_HEADLINE_I18N": {
-        "string": "ہم آپ کا محفوظ انفراسٹرکچر تیار کر رہے ہیں",
+        "string": "آپ کا کلاؤڈ اسٹیشن تیار ہو رہا ہے",
         "developer_comment": "Hosted onboarding headline while setup is in progress."
     },
     "HOSTED_ONBOARDING_WAIT_DETAIL_I18N": {
@@ -746,11 +1183,11 @@
         "developer_comment": "Hosted onboarding helper while setup is in progress."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HEADLINE_I18N": {
-        "string": "جاری رکھنے کے لیے اپنا ہوسٹڈ پلان فعال کریں",
+        "string": "جاری رکھنے کے لیے Conduit Cloud فعال کریں",
         "developer_comment": "Hosted onboarding headline for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_DETAIL_I18N": {
-        "string": "فعالیت آپ کے ہوسٹڈ conduit کو ان لاک کرتی ہے تاکہ آپ کھلے انٹرنیٹ تک رسائی کی حمایت کر سکیں۔",
+        "string": "فعال کرنے سے آپ کا کلاؤڈ اسٹیشن کھل جاتا ہے تاکہ آپ انٹرنیٹ تک کھلی رسائی کی مدد کر سکیں۔",
         "developer_comment": "Hosted onboarding detail for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HELPER_I18N": {
@@ -764,5 +1201,586 @@
     "UPDATED_AT_I18N": {
         "string": "Updated at {{time}}",
         "developer_comment": "Label showing when stats were last refreshed. {{time}} is a localized time, or \"--\" when unknown."
+    },
+    "HOME_STATION_LIVE_I18N": {
+        "string": "لائیو",
+        "developer_comment": "Home header switch label when This Device's station is on. Short, shown in capitals."
+    },
+    "HOME_STATION_OFF_I18N": {
+        "string": "آف",
+        "developer_comment": "Home header switch label when This Device's station is off. Short, shown in capitals."
+    },
+    "HOME_STATION_SWITCH_ACCESSIBILITY_I18N": {
+        "string": "اس ڈیوائس پر اسٹیشن",
+        "developer_comment": "Screen reader name of the Home switch that turns this phone's station on or off."
+    },
+    "HOME_LOGO_ACCESSIBILITY_I18N": {
+        "string": "Conduit",
+        "developer_comment": "Screen reader name of the Conduit logo at the top of Home."
+    },
+    "HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N": {
+        "string": "ذاتی پیئرنگ",
+        "developer_comment": "Screen reader name of the Home header button that opens the Personal Pairing link."
+    },
+    "HOME_THIS_DEVICE_I18N": {
+        "string": "یہ ڈیوائس",
+        "developer_comment": "Home card title for the station running on this phone."
+    },
+    "HOME_CLOUD_I18N": {
+        "string": "کلاؤڈ",
+        "developer_comment": "Home card title for the user's Conduit Cloud station."
+    },
+    "HOME_STATION_CARD_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: {{cap}} میں سے {{connected}} منسلک",
+        "developer_comment": "Screen reader label for a Home station card header. {{station}} is the card name; {{connected}} people are connected out of a limit of {{cap}}."
+    },
+    "HOME_CONNECTED_SUFFIX_I18N": {
+        "string": "منسلک",
+        "developer_comment": "Shown after the live number of connected people on an expanded Home station card, e.g. '22 connected'."
+    },
+    "HOME_CONNECTED_NOW_I18N": {
+        "string": "اس وقت منسلک",
+        "developer_comment": "Section label above the live Public and Personal connection counts on a Home station card."
+    },
+    "HOME_PUBLIC_I18N": {
+        "string": "عوامی",
+        "developer_comment": "Label for the count of public peers (anyone in Psiphon's network) connected through a station."
+    },
+    "HOME_PERSONAL_I18N": {
+        "string": "ذاتی",
+        "developer_comment": "Label for the count of personal peers (people the user paired with) connected through a station."
+    },
+    "HOME_STATION_SETTINGS_I18N": {
+        "string": "اسٹیشن کی سیٹنگز",
+        "developer_comment": "Disclosure row on the This Device card that shows the peer and speed limits."
+    },
+    "HOME_PUBLIC_PEERS_I18N": {
+        "string": "عوامی ہم رتبہ ساتھی",
+        "developer_comment": "Slider label: the maximum number of public peers this phone's station accepts."
+    },
+    "HOME_PERSONAL_PEERS_I18N": {
+        "string": "ذاتی ہم رتبہ ساتھی",
+        "developer_comment": "Slider label: the maximum number of personal (paired) peers this phone's station accepts."
+    },
+    "HOME_UP_TO_I18N": {
+        "string": "زیادہ سے زیادہ {{value}}",
+        "developer_comment": "Slider value: the configured maximum number of peers, e.g. 'Up to 25'."
+    },
+    "HOME_UP_TO_MBPS_I18N": {
+        "string": "زیادہ سے زیادہ {{value}} MB/s",
+        "developer_comment": "Slider value: the configured maximum speed for each peer in megabytes per second, e.g. 'Up to 2 MB/s'."
+    },
+    "HOME_COMBINED_PEERS_NOTE_I18N": {
+        "string": "دونوں مل کر {{max}} ہم رتبہ ساتھیوں سے زیادہ نہیں ہو سکتے۔",
+        "developer_comment": "Note under the Public and Personal peer sliders: the two limits added together cannot exceed {{max}}."
+    },
+    "HOME_SPEED_PER_PEER_I18N": {
+        "string": "فی ساتھی رفتار",
+        "developer_comment": "Slider label: the maximum speed each connected peer may use."
+    },
+    "HOME_FULL_USE_BANDWIDTH_I18N": {
+        "string": "مکمل استعمال پر اسے آپ کے کنکشن کا تقریباً {{value}} MB/s درکار ہے۔",
+        "developer_comment": "Helper under the speed slider. {{value}} = (public peer limit + personal peer limit) × speed per peer, in megabytes per second."
+    },
+    "HOME_FULL_USE_BANDWIDTH_SPLIT_I18N": {
+        "string": "مکمل استعمال پر اسے آپ کے کنکشن کا تقریباً {{up}} MB/s اپ لوڈ اور {{down}} MB/s ڈاؤن لوڈ درکار ہے۔",
+        "developer_comment": "Helper under the speed slider when upload and download limits differ. Values are (public + personal peer limits) × the per-peer speed for each direction, in megabytes per second."
+    },
+    "HOME_QUIET_HOURS_I18N": {
+        "string": "پرسکون اوقات",
+        "developer_comment": "Row on the This Device card that opens the daily schedule when the station shares less."
+    },
+    "HOME_QUIET_HOURS_DESCRIPTION_I18N": {
+        "string": "شیڈول کے مطابق کم شیئر کریں",
+        "developer_comment": "Secondary text under the Quiet hours row."
+    },
+    "HOME_QUIET_HOURS_OFF_I18N": {
+        "string": "آف",
+        "developer_comment": "Quiet hours row value when no schedule is set."
+    },
+    "HOME_QUIET_HOURS_RANGE_I18N": {
+        "string": "{{start}}–{{end}}",
+        "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
+    },
+    "QUIET_HOURS_OFF_HELPER_I18N": {
+        "string": "آپ کے منتخب کردہ اوقات میں آپ کا اسٹیشن کم شیئر کرتا ہے: کم ساتھی اور کم رفتار۔ یہ چلتا رہتا ہے، اس لیے لوگ جڑے رہتے ہیں۔",
+        "developer_comment": "Quiet hours page text while Quiet hours is off. 'Peers' are the people connecting through the station."
+    },
+    "QUIET_HOURS_SCHEDULE_I18N": {
+        "string": "شیڈول",
+        "developer_comment": "Heading above the From/To times on the Quiet hours page (shown in capitals)."
+    },
+    "QUIET_HOURS_FROM_I18N": {
+        "string": "سے",
+        "developer_comment": "Quiet hours start time row; opens the system time picker."
+    },
+    "QUIET_HOURS_TO_I18N": {
+        "string": "تک",
+        "developer_comment": "Quiet hours end time row; opens the system time picker."
+    },
+    "QUIET_HOURS_DURING_I18N": {
+        "string": "پرسکون اوقات کے دوران",
+        "developer_comment": "Heading above the reduced Public peers and speed sliders (shown in capitals)."
+    },
+    "QUIET_HOURS_PERSONAL_NOTE_I18N": {
+        "string": "ذاتی ساتھیوں کی تعداد معمول کے مطابق رہتی ہے۔ کم رفتار تمام ساتھیوں پر لاگو ہوتی ہے۔",
+        "developer_comment": "Note under the Quiet hours sliders (Public peers, Speed per peer). During Quiet hours the station keeps allowing its usual number of Personal peers (only the number of Public peers is reduced), but the reduced speed per peer applies to every connected peer, Public and Personal alike. Keep both facts: do not say Personal peers are unaffected."
+    },
+    "QUIET_HOURS_EQUAL_TIMES_I18N": {
+        "string": "شروع اور اختتام کا وقت ایک جیسا نہیں ہو سکتا۔",
+        "developer_comment": "Error when the picked Quiet hours start and end are the same."
+    },
+    "QUIET_HOURS_TIME_HINT_I18N": {
+        "string": "وقت منتخب کرنے والا کھولتا ہے",
+        "developer_comment": "Screen reader hint for the Quiet hours From/To rows."
+    },
+    "QUIET_HOURS_DONE_I18N": {
+        "string": "ہو گیا",
+        "developer_comment": "Button on the Quiet hours page that applies the changes the user made on the page (schedule switch, From/To times, sliders). Nothing changes on the station until it is tapped."
+    },
+    "QUIET_HOURS_DISCARD_TITLE_I18N": {
+        "string": "تبدیلیاں رد کریں؟",
+        "developer_comment": "Title of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_BODY_I18N": {
+        "string": "آپ کی پرسکون اوقات کی تبدیلیاں لاگو نہیں ہوئیں۔",
+        "developer_comment": "Body of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_I18N": {
+        "string": "رد کریں",
+        "developer_comment": "Button in the leave confirmation: throws away the unapplied Quiet hours changes and leaves the page."
+    },
+    "QUIET_HOURS_KEEP_EDITING_I18N": {
+        "string": "ترمیم جاری رکھیں",
+        "developer_comment": "Button in the leave confirmation: stays on the Quiet hours page with the changes kept."
+    },
+    "HOME_NEXT_START_SETTINGS_I18N": {
+        "string": "محفوظ کردہ تبدیلیاں اگلی بار آپ کا اسٹیشن شروع ہونے پر استعمال ہوں گی۔",
+        "developer_comment": "Hint on the This Device card when newer saved limits are waiting for the station's next start."
+    },
+    "HOME_SETTINGS_INVALID_I18N": {
+        "string": "یہ حدود ایک ساتھ استعمال نہیں ہو سکتیں۔ سلائیڈرز درست کریں اور دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error on the This Device card when the chosen peer or speed limits are invalid."
+    },
+    "HOME_SETTINGS_APPLY_FAILED_I18N": {
+        "string": "تبدیلی کی تصدیق نہیں ہو سکی۔ اپنا اسٹیشن چیک کریں اور دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error on the This Device card when saving or restarting with new limits failed. Try again resubmits the same change."
+    },
+    "RUNTIME_SETTINGS_LOAD_FAILED_I18N": {
+        "string": "آپ کی محفوظ کردہ اسٹیشن سیٹنگز لوڈ نہیں ہو سکیں۔ انہیں دوبارہ لوڈ کرنے کے لیے دوبارہ کوشش کریں؛ کچھ تبدیل نہیں ہوا۔",
+        "developer_comment": "Inline error when stored station limits could not be read. Try again reloads them; defaults are never saved over them."
+    },
+    "HOME_CLOUD_FIXED_LIMIT_I18N": {
+        "string": "کلاؤڈ کی مقررہ حد {{publicCap}} عوامی اور {{personalCap}} ذاتی ہم رتبہ ساتھی ہے۔ آپ کو کچھ سیٹ کرنے کی ضرورت نہیں۔",
+        "developer_comment": "Explains on the Cloud card that Conduit Cloud's peer limits are fixed by the service."
+    },
+    "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
+        "string": "اپنے Conduit Cloud میں سائن ان کریں",
+        "developer_comment": "Home card title for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SIGN_IN_CLOUD_BODY_I18N": {
+        "string": "آپ سائن آؤٹ ہیں۔ اپنا اکاؤنٹ اور کوئی بھی کلاؤڈ اسٹیشن دیکھنے کے لیے دوبارہ سائن ان کریں۔",
+        "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_TITLE_I18N": {
+        "string": "اپنا اسٹیشن 24/7 آن رکھیں",
+        "developer_comment": "Title of the dismissable Home card that offers Conduit Cloud to people without a Cloud station."
+    },
+    "HOME_SET_UP_CLOUD_BODY_I18N": {
+        "string": "آپ کا اسٹیشن Conduit Cloud کے ذریعے کلاؤڈ میں چلتا ہے، اس لیے آپ کا فون آف ہونے پر بھی لوگ جڑے رہتے ہیں۔",
+        "developer_comment": "Body of the dismissable Home card that offers Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_ACTION_I18N": {
+        "string": "اپنا Conduit Cloud بنائیں",
+        "developer_comment": "Button on the Home card that opens Conduit Cloud setup."
+    },
+    "HOME_STATION_START_FAILED_I18N": {
+        "string": "آپ کا اسٹیشن آن نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station on but it did not start; the switch returns to OFF."
+    },
+    "HOME_STATION_STOP_FAILED_I18N": {
+        "string": "آپ کا اسٹیشن آف نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station off but it did not stop; the switch returns to LIVE."
+    },
+    "HOME_STATION_PREPARING_I18N": {
+        "string": "آپ کا اسٹیشن ابھی تیار ہو رہا ہے۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+        "developer_comment": "Toast when the Home switch is used before the station's pairing identity has loaded."
+    },
+    "PAIRING_LINK_COPIED_I18N": {
+        "string": "پیئرنگ لنک کاپی ہو گیا",
+        "developer_comment": "Toast after the Personal Pairing link was copied to the clipboard."
+    },
+    "PAIRING_SHARING_FROM_I18N": {
+        "string": "یہاں سے شیئرنگ",
+        "developer_comment": "Personal Pairing modal row label before the station name the link points to."
+    },
+    "PAIRING_NAME_YOUR_STATION_I18N": {
+        "string": "اسٹیشن کو نام دیں",
+        "developer_comment": "Call to action in the Personal Pairing “Sharing from” row while the station has no valid name; tapping it edits the name in place."
+    },
+    "PAIRING_SHARING_FROM_HINT_I18N": {
+        "string": "وہ نام بدلتا ہے جو آپ سے جڑنے والے دیکھتے ہیں",
+        "developer_comment": "Screen reader hint for the Personal Pairing “Sharing from” row."
+    },
+    "PAIRING_COPY_I18N": {
+        "string": "کاپی کریں",
+        "developer_comment": "Personal Pairing modal button that copies the pairing link."
+    },
+    "PAIRING_BACK_ACCESSIBILITY_I18N": {
+        "string": "سیٹنگز پر واپس جائیں",
+        "developer_comment": "Accessibility label for the back row at the top of the Personal Pairing page, which returns to Settings."
+    },
+    "PAIRING_PAGE_INTRO_I18N": {
+        "string": "یہ لنک دوستوں اور گھر والوں کے ساتھ شیئر کریں اور وہ آپ کے Conduit اسٹیشن سے جڑ جائیں گے۔ انہیں یہ لنک Psiphon ایپ میں پیسٹ کرنا ہو گا۔",
+        "developer_comment": "Introduction at the top of the Personal Pairing page."
+    },
+    "PAIRING_PAGE_RESET_NOTICE_I18N": {
+        "string": "آپ کا پرانا پیئرنگ لنک اب کام نہیں کرتا۔ لوگوں کو اپنے Conduit اسٹیشن سے جوڑنے کے لیے اپنا نیا لنک شیئر کریں۔",
+        "developer_comment": "Replaces the Personal Pairing page introduction after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_YOUR_LINK_I18N": {
+        "string": "آپ کا لنک",
+        "developer_comment": "Section heading above the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_DESCRIPTION_I18N": {
+        "string": "یہ لنک رکھنے والا کوئی بھی جڑ سکتا ہے",
+        "developer_comment": "Secondary line under the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_NOT_READY_TITLE_I18N": {
+        "string": "آپ کا لنک ابھی تیار نہیں",
+        "developer_comment": "Shown instead of the pairing link while the station has not confirmed its pairing identity (for example while it restarts)."
+    },
+    "PAIRING_LINK_NOT_READY_DESCRIPTION_I18N": {
+        "string": "جب آپ کا اسٹیشن لنک کی تصدیق کرے گا تو کاپی اور شیئر فعال ہو جائیں گے۔",
+        "developer_comment": "Secondary line explaining why Copy and Share are disabled on the Personal Pairing page."
+    },
+    "PAIRING_COPY_LINK_ACCESSIBILITY_I18N": {
+        "string": "پیئرنگ لنک کاپی کریں",
+        "developer_comment": "Accessibility label for the Copy button next to the pairing link."
+    },
+    "PAIRING_DETAILS_I18N": {
+        "string": "تفصیلات",
+        "developer_comment": "Section heading above the Sharing from and Send link in rows on the Personal Pairing page."
+    },
+    "PAIRING_SEND_LINK_IN_I18N": {
+        "string": "لنک اس زبان میں بھیجیں",
+        "developer_comment": "Personal Pairing page row label for the language of the message sent with the link."
+    },
+    "PAIRING_RESET_LINK_I18N": {
+        "string": "لنک ری سیٹ کریں",
+        "developer_comment": "Destructive button on the Personal Pairing page (and in its confirmation) that replaces the pairing link with a new one."
+    },
+    "PAIRING_RESET_CONFIRM_TITLE_I18N": {
+        "string": "پیئرنگ لنک ری سیٹ کریں؟",
+        "developer_comment": "Title of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_I18N": {
+        "string": "آپ کا موجودہ پیئرنگ لنک فوراً کام کرنا بند کر دے گا۔ جو بھی پہلے جڑ چکا ہے اسے جڑنے کے لیے نیا لنک درکار ہو گا۔",
+        "developer_comment": "Body of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N": {
+        "string": "آپ کا موجودہ پیئرنگ لنک اس وقت کام کرنا بند کرے گا جب آپ کا کلاؤڈ اسٹیشن نئے لنک کے ساتھ ری اسٹارٹ ہو جائے۔ جو بھی پہلے جڑ چکا ہے اسے جڑنے کے لیے نیا لنک درکار ہو گا۔",
+        "developer_comment": "Body of the reset confirmation on web, where the link belongs to the Conduit Cloud station: the old link stops only after that station has been updated."
+    },
+    "PAIRING_RESET_CLOUD_NOTE_I18N": {
+        "string": "اگر آپ کے پاس Conduit Cloud اسٹیشن ہے تو وہ بھی نئے لنک کے ساتھ ری اسٹارٹ ہو گا۔ اپ ڈیٹ ہونے کے بعد وہاں پرانا لنک کام کرنا بند کر دے گا۔",
+        "developer_comment": "Added to the reset confirmation on a signed-in device: the account's pairing link is shared with its Cloud station, which is updated by the server."
+    },
+    "PAIRING_RESET_RESTART_NOTE_I18N": {
+        "string": "آپ کا اسٹیشن آن ہے، اس لیے یہ نئے لنک کے ساتھ ری اسٹارٹ ہو گا۔ اس وقت جڑے ہوئے سب لوگ منقطع ہو جائیں گے۔",
+        "developer_comment": "Added to the reset confirmation only while the local station is running with people connected to it: applying a new pairing identity restarts the station and disconnects them."
+    },
+    "PAIRING_QR_ACCESSIBILITY_I18N": {
+        "string": "آپ کے پیئرنگ لنک کا QR کوڈ",
+        "developer_comment": "Screen reader name of the revealed QR code that encodes the user's personal pairing link."
+    },
+    "HIDE_QR_ACCESSIBILITY_HINT_I18N": {
+        "string": "QR کوڈ چھپاتا ہے",
+        "developer_comment": "Screen reader hint on a revealed QR code: activating it hides the code again."
+    },
+    "PAIRING_QR_TOO_LONG_I18N": {
+        "string": "یہ لنک QR کوڈ کے لیے بہت لمبا ہے۔ اس کے بجائے کاپی یا لنک شیئر کریں استعمال کریں۔",
+        "developer_comment": "Shown instead of the pairing QR code when the link (which includes the station name) is too long to encode."
+    },
+    "PAIRING_RESET_DONE_TOAST_I18N": {
+        "string": "نیا پیئرنگ لنک تیار ہے",
+        "developer_comment": "Toast after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_RESET_FAILED_I18N": {
+        "string": "آپ کا لنک ری سیٹ نہیں ہوا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the reset confirmation when the reset could not be started or saved."
+    },
+    "PAIRING_RESET_NOT_CONFIRMED_I18N": {
+        "string": "آپ کے نئے لنک کی ابھی تصدیق نہیں ہوئی، اس لیے پرانا لنک شاید اب بھی کام کرے۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the reset confirmation when the new link was requested but the station has not confirmed it in time."
+    },
+    "PAIRING_RESET_RATE_LIMITED_I18N": {
+        "string": "آپ نے ابھی ابھی اپنا لنک ری سیٹ کیا ہے۔ ایک منٹ بعد دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the reset confirmation when the server only allows one reset per minute."
+    },
+    "PAIRING_RESET_ACCOUNT_CHANGED_I18N": {
+        "string": "ری سیٹ کے دوران آپ کا اکاؤنٹ بدل گیا۔ دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the reset confirmation when the user signed in or out while the reset was running."
+    },
+    "IDENTITY_CHOICE_TITLE_I18N": {
+        "string": "اپنا پیئرنگ لنک منتخب کریں",
+        "developer_comment": "Title of a dialog shown after sign-in when this phone's personal pairing link differs from the one saved on the user's Conduit account. A pairing link lets friends connect to the user's Conduit station."
+    },
+    "IDENTITY_CHOICE_BODY_I18N": {
+        "string": "اس فون اور آپ کے Conduit اکاؤنٹ کے پیئرنگ لنک مختلف ہیں۔ دونوں کے لیے ایک منتخب کریں۔",
+        "developer_comment": "Body of the pairing link choice dialog. 'Both' means this phone and the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_LABEL_I18N": {
+        "string": "اپنے اکاؤنٹ کا لنک استعمال کریں",
+        "developer_comment": "Button and heading in the pairing link choice dialog: this phone switches to the pairing link saved on the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_DETAIL_I18N": {
+        "string": "یہ فون اس پر منتقل ہو جائے گا۔ اس فون کا موجودہ لنک کام کرنا بند کر دے گا۔",
+        "developer_comment": "Shown under the heading 'Use your account's link' in the pairing link choice dialog; 'it' is the account's link."
+    },
+    "IDENTITY_CHOICE_KEEP_LABEL_I18N": {
+        "string": "اس فون کا لنک رکھیں",
+        "developer_comment": "Button and heading in the pairing link choice dialog: the Conduit account switches to this phone's pairing link."
+    },
+    "IDENTITY_CHOICE_KEEP_DETAIL_I18N": {
+        "string": "آپ کے اکاؤنٹ کے دوسرے فون اور آپ کا کلاؤڈ اسٹیشن اس پر منتقل ہو جائیں گے۔ آپ کے اکاؤنٹ کا پرانا لنک کام کرنا بند کر دے گا۔",
+        "developer_comment": "Shown under the heading 'Keep this phone's link' in the pairing link choice dialog; 'it' is this phone's link. 'Cloud station' is the user's Conduit Cloud station, if they have one."
+    },
+    "IDENTITY_CHOICE_RESTART_NOTE_I18N": {
+        "string": "آپ کا اسٹیشن آن ہے، اس لیے یہ اسے ری اسٹارٹ کرے گا اور اس وقت جڑے ہوئے سب لوگوں کو منقطع کر دے گا۔",
+        "developer_comment": "Shown under 'Use your account's link' only while this phone's station is running with people connected; 'this' means switching to the account's link."
+    },
+    "IDENTITY_CHOICE_LATER_LABEL_I18N": {
+        "string": "بعد میں فیصلہ کریں",
+        "developer_comment": "Button in the pairing link choice dialog that closes it without changing anything."
+    },
+    "IDENTITY_CHOICE_LATER_DETAIL_I18N": {
+        "string": "«بعد میں فیصلہ کریں» فی الحال کچھ نہیں بدلتا۔ اگلی بار Conduit شروع ہونے یا سائن ان کرنے پر آپ سے دوبارہ پوچھا جائے گا۔",
+        "developer_comment": "Explains 'Decide later' in the pairing link choice dialog."
+    },
+    "IDENTITY_CHOICE_CHANGED_I18N": {
+        "string": "آپ کے اکاؤنٹ کا لنک ابھی بدلا ہے۔ دوبارہ منتخب کریں۔",
+        "developer_comment": "Notice in the pairing link choice dialog when the account's link was changed elsewhere while the user was choosing."
+    },
+    "IDENTITY_CHOICE_KEEP_UNAVAILABLE_I18N": {
+        "string": "اس فون کا لنک رکھنا ابھی دستیاب نہیں۔ آپ اپنے اکاؤنٹ کا لنک استعمال کر سکتے ہیں یا بعد میں فیصلہ کر سکتے ہیں۔",
+        "developer_comment": "Notice in the pairing link choice dialog when the server does not support keeping this phone's link."
+    },
+    "IDENTITY_CHOICE_RATE_LIMITED_I18N": {
+        "string": "آپ کے اکاؤنٹ کا لنک ابھی ابھی بدلا گیا ہے۔ ایک منٹ بعد دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the pairing link choice dialog when the server only allows one link change per minute."
+    },
+    "IDENTITY_CHOICE_FAILED_I18N": {
+        "string": "آپ کا انتخاب محفوظ نہیں ہوا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the pairing link choice dialog when the request to the server failed."
+    },
+    "IDENTITY_CHOICE_NOT_SAVED_I18N": {
+        "string": "یہ فون آپ کا انتخاب محفوظ نہیں کر سکا۔ دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the pairing link choice dialog when the phone could not store the link."
+    },
+    "IDENTITY_CHOICE_NOT_CONFIRMED_I18N": {
+        "string": "یہ فون ابھی آپ کے اکاؤنٹ کے لنک پر منتقل نہیں ہوا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline error in the pairing link choice dialog when the station did not confirm the new link in time."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_TOAST_I18N": {
+        "string": "یہ فون اب آپ کے اکاؤنٹ کا لنک استعمال کرتا ہے",
+        "developer_comment": "Confirmation message after the user chose 'Use your account's link'."
+    },
+    "IDENTITY_CHOICE_KEEP_TOAST_I18N": {
+        "string": "آپ کا اکاؤنٹ اب اس فون کا لنک استعمال کرتا ہے",
+        "developer_comment": "Confirmation message after the user chose 'Keep this phone's link'."
+    },
+    "HOSTED_CLOUD_ON_TOAST_I18N": {
+        "string": "اب Conduit Cloud آن ہے",
+        "developer_comment": "Toast after a Conduit Cloud purchase completed successfully."
+    },
+    "SETTINGS_GENERAL_I18N": {
+        "string": "عمومی",
+        "developer_comment": "Settings group heading for station name, account, appearance and sound."
+    },
+    "SETTINGS_NETWORK_I18N": {
+        "string": "نیٹ ورک",
+        "developer_comment": "Settings group heading for Personal Pairing and Rewards."
+    },
+    "SETTINGS_SUPPORT_I18N": {
+        "string": "مدد",
+        "developer_comment": "Settings group heading for More Info and Send Diagnostic."
+    },
+    "SETTINGS_LEGAL_I18N": {
+        "string": "قانونی",
+        "developer_comment": "Settings group heading for the privacy policy and terms of use."
+    },
+    "HOME_BACK_ACCESSIBILITY_I18N": {
+        "string": "ہوم پر واپس جائیں",
+        "developer_comment": "Accessible label for the back row at the top of a page opened from Home (e.g. Quiet hours)."
+    },
+    "SETTINGS_BACK_ACCESSIBILITY_I18N": {
+        "string": "سیٹنگز پر واپس جائیں",
+        "developer_comment": "Accessible label for the back row at the top of a Settings sub-page."
+    },
+    "SETTINGS_STATION_NAME_I18N": {
+        "string": "اسٹیشن کا نام",
+        "developer_comment": "Settings row and page title for the name of the user's Conduit station."
+    },
+    "STATION_NAME_HELPER_I18N": {
+        "string": "یہ صفحہ چھوڑنے پر محفوظ ہو جاتا ہے۔",
+        "developer_comment": "Helper under the Station name field: there is no Save button; the name is saved when the user goes back."
+    },
+    "STATION_NAME_CLEAR_I18N": {
+        "string": "نام صاف کریں",
+        "developer_comment": "Accessible label for the button that clears the Station name field."
+    },
+    "STATION_NAME_EMPTY_HINT_I18N": {
+        "string": "خالی چھوڑ دیں تو «{{fallback}}» استعمال ہو گا۔",
+        "developer_comment": "Hint while the Station name field is empty; fallback is the default name."
+    },
+    "STATION_NAME_KEPT_I18N": {
+        "string": "یہ نام استعمال نہیں ہو سکتا، اس لیے آپ کا موجودہ نام برقرار رہے گا۔",
+        "developer_comment": "Shown on the Station name page when the typed name is invalid; leaving the page keeps the previous name."
+    },
+    "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
+        "string": "آپ کے Conduit Cloud اکاؤنٹ کو اسٹیشن کا نام درکار ہے، اس لیے آپ کا موجودہ نام برقرار رہے گا۔",
+        "developer_comment": "Shown on the Station name page when a signed-in user empties the field."
+    },
+    "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
+        "string": "ڈائگنوسٹک معلومات بھیجیں؟",
+        "developer_comment": "Title of the confirmation before sending diagnostic logs to Psiphon."
+    },
+    "DIAGNOSTICS_CONFIRM_BODY_I18N": {
+        "string": "یہ مسائل حل کرنے میں مدد کے لیے اس ڈیوائس سے تکنیکی لاگز Psiphon کو بھیجتا ہے۔ اس میں یہ شامل نہیں کہ لوگ آن لائن کیا کرتے ہیں۔",
+        "developer_comment": "Body of the diagnostic info confirmation."
+    },
+    "DIAGNOSTICS_SEND_I18N": {
+        "string": "بھیجیں",
+        "developer_comment": "Confirm button that sends diagnostic info."
+    },
+    "DIAGNOSTICS_BEING_SENT_I18N": {
+        "string": "ڈائگنوسٹک بھیجا جا رہا ہے، بہتری میں ہماری مدد کرنے کا شکریہ!",
+        "developer_comment": "Success toast after the user confirms sending diagnostic info (technical logs) to Psiphon. The upload may still be in progress or waiting for a network, so say it is being sent, not that it has been sent. The second part thanks the user for helping improve the app; keep the friendly tone."
+    },
+    "DIAGNOSTICS_FAILED_I18N": {
+        "string": "ڈائگنوسٹک معلومات نہیں بھیجی جا سکیں",
+        "developer_comment": "Toast when sending diagnostic info failed; it offers Try again."
+    },
+    "DIAGNOSTICS_UNAVAILABLE_I18N": {
+        "string": "اس ڈیوائس سے ڈائگنوسٹک معلومات نہیں بھیجی جا سکتیں",
+        "developer_comment": "Toast when this platform cannot send diagnostic info."
+    },
+    "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
+        "string": "یہ Conduit کی Android ایپ میں دستیاب ہے",
+        "developer_comment": "Secondary text of the Send Diagnostic row on the web, where diagnostics cannot be sent."
+    },
+    "HOME_ORB_STATION_ACCESSIBILITY_I18N": {
+        "string": "{{station}} اسٹیشن، {{state}}، {{connected}} منسلک۔ اس کا کارڈ دکھاتا ہے۔",
+        "developer_comment": "Screen reader label for a Home orb button. {{station}} is the station name (This Device or Cloud), {{state}} is “live” or “off”, {{connected}} is the number of people connected. Tapping the orb shows that station's card."
+    },
+    "HOME_ORB_POOL_ACCESSIBILITY_I18N": {
+        "string": "ذاتی شیئرنگ، {{state}}، {{connected}} ذاتی منسلک۔ {{station}} کارڈ دکھاتا ہے۔",
+        "developer_comment": "Screen reader label for the small Home orb that shows personal sharing (people the user shared a link with). {{state}} is “live” or “off”, {{connected}} is the number of personal connections, {{station}} is the station card it shows (This Device or Cloud)."
+    },
+    "HOME_ORB_LIVE_I18N": {
+        "string": "لائیو",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is on and sharing."
+    },
+    "HOME_ORB_OFF_I18N": {
+        "string": "آف",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is off."
+    },
+    "RYVE_EXPLAINER_TITLE_I18N": {
+        "string": "اپنے OAT انعامات Ryve میں حاصل کریں",
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+    },
+    "RYVE_EXPLAINER_BODY_I18N": {
+        "string": "آپ کا اسٹیشن OAT انعامات کماتا ہے۔ Ryve، Psiphon کا والیٹ ہے جہاں آپ انہیں حاصل کرتے اور رکھتے ہیں۔ اس سے Ryve ایپ کھلتی ہے۔",
+        "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
+    },
+    "RYVE_GET_TITLE_I18N": {
+        "string": "اپنے انعامات حاصل کرنے کے لیے Ryve لیں",
+        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+    },
+    "RYVE_GET_BODY_I18N": {
+        "string": "آپ کا اسٹیشن OAT انعامات کماتا ہے۔ آپ انہیں Psiphon کے والیٹ Ryve میں حاصل کرتے اور رکھتے ہیں۔ یہ Google Play اور App Store پر مفت ہے۔",
+        "developer_comment": "Body of the Get Ryve modal."
+    },
+    "GET_RYVE_EXTERNAL_I18N": {
+        "string": "Ryve حاصل کریں ↗",
+        "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "RYVE_STORE_FAILURE_I18N": {
+        "string": "اسٹور نہیں کھل سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+        "developer_comment": "Inline notice when the app store or Ryve website could not be opened."
+    },
+    "RYVE_FAILURE_TITLE_I18N": {
+        "string": "ہم Ryve نہیں کھول سکے",
+        "developer_comment": "Title of the modal shown when Conduit could not hand over to the Ryve app."
+    },
+    "RYVE_IDENTITY_UNAVAILABLE_I18N": {
+        "string": "آپ کے اسٹیشن کی تفصیلات ابھی تیار نہیں، اس لیے Ryve میں کھولنے کو کچھ نہیں۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+        "developer_comment": "Shown when this device's station identity could not be loaded, so no reward claim can be sent to Ryve."
+    },
+    "RYVE_QR_ACCESSIBILITY_I18N": {
+        "string": "Ryve میں انعامات حاصل کرنے کا QR کوڈ",
+        "developer_comment": "Screen reader name of the revealed Ryve claim QR code (never read the encoded text)."
+    },
+    "RYVE_TOO_MANY_TITLE_I18N": {
+        "string": "ایک دعوے کے لیے بہت زیادہ اسٹیشن",
+        "developer_comment": "Title shown when more stations are eligible for a Ryve reward claim than Ryve accepts at once (16)."
+    },
+    "RYVE_TOO_MANY_BODY_I18N": {
+        "string": "ایک وقت میں Ryve زیادہ سے زیادہ 16 اسٹیشن شامل کر سکتا ہے، اور آپ کے پاس {{count}} اسٹیشن ہے۔ Ryve کو کچھ نہیں بھیجا گیا۔",
+        "string_plural": "ایک وقت میں Ryve زیادہ سے زیادہ 16 اسٹیشن شامل کر سکتا ہے، اور آپ کے پاس {{count}} اسٹیشن ہیں۔ Ryve کو کچھ نہیں بھیجا گیا۔",
+        "developer_comment": "Body of the too-many-stations notice. {{count}} is the number of stations (more than 16)."
+    },
+    "RYVE_INVALID_CLAIM_I18N": {
+        "string": "آپ کے اسٹیشن کے دعوے کی تفصیلات پڑھی نہیں جا سکیں، اس لیے Ryve کو کچھ نہیں بھیجا گیا۔ بعد میں دوبارہ کوشش کریں۔",
+        "developer_comment": "Shown when a station's reward claim data is malformed, so no claim is handed to the Ryve app."
+    },
+    "RYVE_QR_TOO_LONG_I18N": {
+        "string": "یہ دعویٰ QR کوڈ کے لیے بہت لمبا ہے۔ اس کے بجائے «Ryve میں کھولیں» استعمال کریں۔",
+        "developer_comment": "Shown instead of the Ryve claim QR code when the claim (for example several stations) does not fit in a QR code; the Open in Ryve button is shown with it."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_TITLE_I18N": {
+        "string": "ذاتی پیئرنگ",
+        "developer_comment": "Title of the Home card that sums personal (paired) connections across all of the user’s stations; tapping it opens the Personal Pairing page."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
+        "string": "ذاتی پیئرنگ: آپ کے اسٹیشنز پر {{cap}} میں سے {{connected}} ذاتی کنکشن۔ ذاتی پیئرنگ کھولتا ہے۔",
+        "developer_comment": "Screen reader label for the Home Personal Pairing card. {{connected}} paired people are connected across this device and Cloud stations, out of a combined limit of {{cap}}."
+    },
+    "HOME_TAP_TO_TURN_ON_I18N": {
+        "string": "آن کرنے کے لیے ٹیپ کریں",
+        "developer_comment": "Shown on the Home This Device card in place of the connected count while the station is off; tapping it turns the station on."
+    },
+    "HOME_TURN_ON_ACCESSIBILITY_HINT_I18N": {
+        "string": "اس ڈیوائس پر آپ کا اسٹیشن آن کرتا ہے",
+        "developer_comment": "Screen reader hint for the Home “Tap to turn on” button and the main orb while the station is off."
+    },
+    "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
+        "string": "اس ڈیوائس کا اسٹیشن، آف۔ آن کرنے کے لیے ٹیپ کریں۔",
+        "developer_comment": "Screen reader label for the main Home orb while the This Device station is off; tapping the orb turns the station on."
+    },
+    "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
+        "string": "یہ دعویٰ QR کوڈ کے لیے بہت لمبا ہے۔ اسے حاصل کرنے کے لیے اس فون پر Ryve انسٹال کریں۔",
+        "developer_comment": "Shown instead of the Ryve claim QR code on an Android phone without the Ryve app when the claim (for example several stations) does not fit in a QR code. The person needs to install Ryve on this phone to claim."
+    },
+    "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: آف",
+        "developer_comment": "Screen reader label for the Home This Device card header (it opens and closes the card) while the station is off. {{station}} is the card name. The separate Tap to turn on button starts the station."
+    },
+    "HOME_HOLD_TO_TURN_OFF_I18N": {
+        "string": "آف کرنے کے لیے دبائے رکھیں",
+        "developer_comment": "Hint on the Home LIVE/OFF switch while the station is on: a quick tap does nothing; pressing and holding for about a second turns the station off. Shown as a short message after a tap and read by screen readers as the switch hint."
+    },
+    "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
+        "string": "آف کرنے کے لیے دو بار ٹیپ کریں",
+        "developer_comment": "Screen reader hint on the Home LIVE/OFF switch while the station is on and a screen reader is running: activating the switch turns the station off (sighted users hold it instead)."
+    },
+    "DASHBOARD_CONDUIT_LOCAL_I18N": {
+        "string": "مقامی",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for the station running on this phone (shown in capitals, e.g. LOCAL; rows show no station name)."
+    },
+    "DASHBOARD_CONDUIT_CLOUD_I18N": {
+        "string": "کلاؤڈ",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for a Conduit Cloud station (shown in capitals, e.g. CLOUD; rows show no station name)."
     }
 }

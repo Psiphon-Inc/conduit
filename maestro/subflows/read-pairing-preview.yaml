@@ -1,0 +1,19 @@
+# Reusable subflow: read the Personal Pairing page's link identity into
+# `output.pairingPreview`. The page must be open with a ready link
+# (open-personal-pairing.yaml).
+#
+# `pairing-page-link` shows `previewPairingLink(link)`
+# (src/pairing/token.ts), e.g. `conduit…/pair/…QUFBQUFB…`: the scheme-less
+# base plus the 8 token characters that encode only the first compartment-ID
+# characters, so a different ID shows a different excerpt (a reset visibly
+# changes it). Only that excerpt (between the two U+2026 ellipses) is kept:
+# it is ID-derived but not the ID or the link, it contains only base64url
+# characters (safe inside a Maestro text regex), and nothing here prints it.
+# Callers copy it into their own `output.*` variable and compare with
+# `assertTrue`, or wait for it with a text selector on `pairing-page-link`.
+appId: ca.psiphon.conduit
+---
+- copyTextFrom:
+      id: "pairing-page-link"
+- evalScript: ${output.pairingPreview = String(maestro.copiedText).split("\u2026")[1] || ""}
+- assertTrue: ${output.pairingPreview.length >= 6}

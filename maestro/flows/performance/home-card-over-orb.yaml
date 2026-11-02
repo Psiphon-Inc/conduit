@@ -1,0 +1,147 @@
+# Device proof for the glass-card backdrop blur (`GlassCardBlur.tsx`):
+# screenshots of the Home feed's top glass card with its upper half over the
+# centre orb, with the station off and on, plus one at rest each. Compare the
+# card's pixels over the orb between builds (for example a build with the
+# blur and one without it, running this identical flow):
+# - a soft, recognisable peach/white orb blob under a 40% white veil →
+#   the native blur samples the orb scene (expected after the fix);
+# - a crisp orb edge under the veil → the blur is not running (no target);
+# - a flat, uniform white/grey card with no orb at all → the blur samples
+#   the wrong content (frame-clear drawable / empty target).
+#
+# Mock E2E build is fine (`e2e-mock-smoke`: reduced motion keeps the orbs
+# still, which makes the pixels comparable); the real build works too.
+# Destructive: wipes app state. Not in config.yaml's suite (flows/performance
+# is never listed), so whole-workspace runs skip it.
+#
+# On a fresh Pixel 7 Home the feed fits the screen and cannot scroll (seen in
+# a device run), so the flow first opens This Device's
+# Station settings (home-open-station-settings.yaml) to make the feed tall
+# enough. Geometry (Pixel 7, 412 × 915 dp; screenshots 900 × 2000 px): the
+# centre orb's disc spans ≈ 19–38% of the height (centre ≈ 28.5%); the feed's
+# first card (“Keep your station on 24/7”, `home-hosted-promotion`, ≈ 19%
+# tall) starts ≈ 37.7%. A slow 15% swipe lifts its top to ≈ 24%, so its
+# upper half covers the orb's centre; a further 4% covers more of the orb.
+# Swipes run in the 7% left-margin lane (clear of edge-back and of every
+# card control and slider; swipe-to-end.yaml).
+#
+# Nav: `nav-over-content` shows the floating nav's Figma glass (40% white,
+# CSS 10px blur) over the Station settings sliders scrolling beneath it;
+# `nav-under-modal` shows the nav still rendered, dimmed by the Personal
+# Pairing modal's scrim (inert), instead of disappearing.
+#
+# Geometry assertion: Maestro's relational selectors compare top edges only
+# (`below`: element top > anchor top). After each scroll the flow asserts
+# the card's top is still below the centre orb's top (`orb-primary` is the
+# orb's disc), i.e. the card was not scrolled past the orb; the screenshots
+# show how far it covers it.
+appId: ca.psiphon.conduit
+tags:
+    - performance
+    - android
+    - destructive
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "orb-primary"
+      timeout: 60000
+- runFlow: ../../subflows/home-open-station-settings.yaml
+- assertVisible:
+      id: "home-hosted-promotion"
+# --- Station off ---------------------------------------------------------------
+- takeScreenshot: card-over-orb-rest
+- swipe:
+      start: 7%, 60%
+      end: 7%, 45%
+      duration: 2000
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
+- takeScreenshot: card-over-orb-off
+- swipe:
+      start: 7%, 60%
+      end: 7%, 56%
+      duration: 1500
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
+- takeScreenshot: card-over-orb-off-deeper
+# --- Station on (the header switch stays reachable while scrolled) -------------
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 120000
+      optional: true
+      label: "Wait for LIVE (mock: seconds; real: up to 2 min)"
+- runFlow:
+      when:
+          notVisible:
+              id: "conduit-running"
+      commands:
+          - evalScript: ${console.log('PERF home-card-over-orb - station never went LIVE; the on shots show the off scene')}
+# Starting may re-lay out the cards: reopen if needed and return to the top.
+- runFlow: ../../subflows/home-open-station-settings.yaml
+- assertVisible:
+      id: "home-hosted-promotion"
+- takeScreenshot: card-over-orb-on-rest
+- swipe:
+      start: 7%, 60%
+      end: 7%, 45%
+      duration: 2000
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
+- takeScreenshot: card-over-orb-on
+- swipe:
+      start: 7%, 60%
+      end: 7%, 56%
+      duration: 1500
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "home-hosted-promotion"
+      below:
+          id: "orb-primary"
+- takeScreenshot: card-over-orb-on-deeper
+# --- Nav glass over scrolled content ------------------------------------------
+- swipe:
+      start: 7%, 60%
+      end: 7%, 48%
+      duration: 1500
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "nav-home"
+- takeScreenshot: nav-over-content
+# --- Nav under a modal: stays, dimmed by the scrim, inert ---------------------
+- tapOn:
+      id: "home-pairing-button"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-modal"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: nav-under-modal
+- tapOn:
+      id: "pairing-modal-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-modal"
+      timeout: 10000
+- assertVisible:
+      id: "nav-home"

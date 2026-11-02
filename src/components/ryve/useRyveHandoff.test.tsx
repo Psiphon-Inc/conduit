@@ -1,0 +1,657 @@
+/*
+ * Copyright (c) 2026, Psiphon Inc.
+ * All rights reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+import { ed25519 } from "@noble/curves/ed25519";
+import { base64nopad } from "@scure/base";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
+import { BackHandler, Platform, Pressable, Text } from "react-native";
+import { type ReactTestRenderer, act, create } from "react-test-renderer";
+
+import {
+    ModalHost,
+    ModalProvider,
+    useModal,
+} from "@/src/components/ModalStore";
+import { QRDisplay } from "@/src/components/QRDisplay";
+import {
+    type RyveLinking,
+    useRyveHandoff,
+} from "@/src/components/ryve/useRyveHandoff";
+import {
+    type RyveClaimMaterial,
+    getRyveInstallUrl,
+} from "@/src/components/ryveClaim";
+import {
+    QUERYKEY_CONDUIT_NAME,
+    QUERYKEY_INPROXY_KEYPAIR,
+} from "@/src/constants";
+import i18nService from "@/src/i18n/i18n";
+import en from "@/src/i18n/locales/en/translation.json";
+
+jest.mock("react-native-svg", () => {
+    const React = require("react");
+    const mock = (name: string) => {
+        const Component = (props: Record<string, unknown>) =>
+            React.createElement(name, props);
+        Component.displayName = name;
+        return Component;
+    };
+    return {
+        __esModule: true,
+        default: mock("Svg"),
+        Rect: mock("Rect"),
+        Path: mock("Path"),
+    };
+});
+
+// Fixture identity from a fixed test seed; not a real station key.
+const privateKey = new Uint8Array(32).fill(7);
+const KEY_PAIR = { privateKey, publicKey: ed25519.getPublicKey(privateKey) };
+function fixtureClaim(seedByte: number): RyveClaimMaterial {
+    const seed = new Uint8Array(32).fill(seedByte);
+    return {
+        version: 1,
+        key: base64nopad.encode(
+            new Uint8Array([...seed, ...ed25519.getPublicKey(seed)]),
+        ),
+    };
+}
+const HOSTED = fixtureClaim(2);
+const RYVE_PREFIX = "network.ryve.app://(app)/conduits?claim=";
+
+beforeAll(() => i18nService.initI18n());
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+});
+
+function fakeLinking({
+    installed = true,
+    openFails = false,
+    storeFails = false,
+}: {
+    installed?: boolean;
+    openFails?: boolean;
+    storeFails?: boolean;
+} = {}): RyveLinking & { opened: string[] } {
+    const opened: string[] = [];
+    return {
+        opened,
+        canOpenURL: async () => installed,
+        openURL: async (url: string) => {
+            const store = !url.startsWith(RYVE_PREFIX);
+            if ((store && storeFails) || (!store && openFails))
+                throw new Error("cannot open");
+            opened.push(url);
+        },
+    };
+}
+
+let modal: ReturnType<typeof useModal> | undefined;
+function Trigger(props: Parameters<typeof useRyveHandoff>[0]) {
+    const { onOpenRyve } = useRyveHandoff(props);
+    modal = useModal();
+    return (
+        <Pressable
+            testID="trigger"
+            accessibilityRole="button"
+            onPress={() => onOpenRyve(null)}
+        />
+    );
+}
+
+async function mount(
+    props: Parameters<typeof useRyveHandoff>[0],
+    { keyPair = KEY_PAIR as unknown }: { keyPair?: unknown } = {},
+) {
+    const client = new QueryClient({
+        defaultOptions: {
+            queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
+        },
+    });
+    client.setQueryData([QUERYKEY_INPROXY_KEYPAIR], keyPair);
+    client.setQueryData([QUERYKEY_CONDUIT_NAME], "Fixture Station");
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(
+            <QueryClientProvider client={client}>
+                <ModalProvider>
+                    <Trigger {...props} />
+                    <ModalHost />
+                </ModalProvider>
+            </QueryClientProvider>,
+        );
+    });
+    if (!renderer) throw new Error("did not mount");
+    const mounted = renderer;
+    return {
+        renderer: mounted,
+        client,
+        async tap() {
+            await act(async () => control(mounted, "trigger").props.onPress());
+            await settle();
+        },
+        async press(testID: string) {
+            await act(async () => control(mounted, testID).props.onPress());
+            await settle();
+        },
+        exists: (testID: string) =>
+            mounted.root.findAll((node) => node.props.testID === testID)
+                .length > 0,
+        texts: () =>
+            mounted.root
+                .findAllByType(Text)
+                .map((node) => [node.props.children].flat().join("")),
+        async dispose() {
+            await act(async () => mounted.unmount());
+            client.clear();
+        },
+    };
+}
+
+const control = (renderer: ReactTestRenderer, testID: string) =>
+    renderer.root.findAll(
+        (node) =>
+            node.props.testID === testID &&
+            typeof node.props.onPress === "function",
+        { deep: false },
+    )[0];
+
+async function settle() {
+    for (let i = 0; i < 4; i++)
+        await act(async () => {
+            jest.advanceTimersByTime(200);
+        });
+}
+
+/** The claim the revealed QR encodes (reveals it first). */
+async function revealedQRData(h: Awaited<ReturnType<typeof mount>>) {
+    await h.press("ryve-claim-qr-reveal");
+    const qr = h.renderer.root.findAllByType(QRDisplay);
+    expect(qr).toHaveLength(1);
+    return qr[0].props.data as string;
+}
+
+describe("Android: every tap opens the Ryve claim modal", () => {
+    test("Ryve installed: explainer copy, Open in Ryve and the claim QR carry one link; Open in Ryve closes the modal", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking,
+        });
+        try {
+            for (let i = 0; i < 2; i++) {
+                await h.tap();
+                // Tapping alone hands nothing over: the modal opens every time.
+                expect(linking.opened).toEqual([]);
+                expect(h.exists("ryve-claim")).toBe(true);
+                expect(h.texts()).toEqual(
+                    expect.arrayContaining([
+                        en.RYVE_EXPLAINER_TITLE_I18N.string,
+                        en.RYVE_EXPLAINER_BODY_I18N.string,
+                        en.OPEN_IN_RYVE_I18N.string,
+                        en.SCAN_THIS_FROM_RYVE_APP_I18N.string,
+                        en.REVEAL_QR_I18N.string,
+                    ]),
+                );
+                expect(h.exists("ryve-claim-get")).toBe(false);
+                await h.press("ryve-claim-close");
+                expect(modal?.isOpen).toBe(false);
+            }
+            await h.tap();
+            const qr = await revealedQRData(h);
+            expect(qr.startsWith(RYVE_PREFIX)).toBe(true);
+            await h.press("ryve-claim-open");
+            expect(linking.opened).toEqual([qr]);
+            // Ryve took over: nothing is left open behind it.
+            expect(modal?.isOpen).toBe(false);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("the tap haptic fires in E2E builds too", async () => {
+        const previous = process.env.EXPO_PUBLIC_E2E;
+        process.env.EXPO_PUBLIC_E2E = "true";
+        const impact = jest.mocked(Haptics.impactAsync);
+        impact.mockClear();
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking: fakeLinking(),
+        });
+        try {
+            await h.tap();
+            expect(impact).toHaveBeenCalledWith(
+                Haptics.ImpactFeedbackStyle.Medium,
+            );
+        } finally {
+            await h.dispose();
+            if (previous === undefined) delete process.env.EXPO_PUBLIC_E2E;
+            else process.env.EXPO_PUBLIC_E2E = previous;
+        }
+    });
+
+    test.each([
+        ["X", "ryve-claim-close"],
+        ["scrim", "ryve-claim-scrim"],
+    ])("%s dismisses without handing anything over", async (_name, closer) => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking,
+        });
+        try {
+            await h.tap();
+            await h.press(closer);
+            expect(modal?.isOpen).toBe(false);
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("Android Back dismisses the modal", async () => {
+        const platform = Platform.OS;
+        const handlers: (() => boolean)[] = [];
+        jest.spyOn(BackHandler, "addEventListener").mockImplementation(
+            (_event, handler) => {
+                handlers.push(handler as () => boolean);
+                return { remove: () => {} };
+            },
+        );
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "android",
+        });
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking: fakeLinking(),
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim")).toBe(true);
+            await act(async () => {
+                expect(handlers.at(-1)?.()).toBe(true);
+            });
+            await settle();
+            expect(modal?.isOpen).toBe(false);
+        } finally {
+            await h.dispose();
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: platform,
+            });
+        }
+    });
+
+    test("Ryve not installed: Get Ryve ↗ (Google Play) instead of Open in Ryve; the QR still carries the claim", async () => {
+        const linking = fakeLinking({ installed: false });
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim")).toBe(true);
+            expect(h.texts()).toEqual(
+                expect.arrayContaining([
+                    en.RYVE_GET_TITLE_I18N.string,
+                    en.RYVE_GET_BODY_I18N.string,
+                    en.GET_RYVE_EXTERNAL_I18N.string,
+                ]),
+            );
+            expect(h.exists("ryve-claim-open")).toBe(false);
+            expect((await revealedQRData(h)).startsWith(RYVE_PREFIX)).toBe(
+                true,
+            );
+            await h.press("ryve-claim-get");
+            expect(linking.opened).toEqual([getRyveInstallUrl("android")]);
+            expect(modal?.isOpen).toBe(false);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("Ryve not installed and a claim too long for a QR: the copy says to install Ryve here, never points at a hidden Open in Ryve", async () => {
+        const linking = fakeLinking({ installed: false });
+        const h = await mount({
+            // This phone + 16 hosted: well beyond a legible QR.
+            hostedClaims: Array.from({ length: 15 }, (_, i) =>
+                fixtureClaim(40 + i),
+            ),
+            platform: "android",
+            linking,
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-qr-too-long")).toBe(true);
+            expect(h.exists("ryve-claim-open")).toBe(false);
+            expect(h.texts()).toContain(
+                en.RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N.string,
+            );
+            expect(h.texts()).not.toContain(en.RYVE_QR_TOO_LONG_I18N.string);
+            expect(en.RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N.string).toBe(
+                "This claim is too long for a QR code. Install Ryve on this phone to claim it.",
+            );
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("Ryve installed and a claim too long for a QR: Use Open in Ryve instead", async () => {
+        const h = await mount({
+            hostedClaims: Array.from({ length: 15 }, (_, i) =>
+                fixtureClaim(40 + i),
+            ),
+            platform: "android",
+            linking: fakeLinking(),
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-open")).toBe(true);
+            expect(h.texts()).toContain(en.RYVE_QR_TOO_LONG_I18N.string);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a store that cannot be opened stays open with an inline notice", async () => {
+        const linking = fakeLinking({ installed: false, storeFails: true });
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking,
+        });
+        try {
+            await h.tap();
+            await h.press("ryve-claim-get");
+            expect(h.exists("ryve-claim")).toBe(true);
+            expect(h.exists("ryve-claim-notice")).toBe(true);
+            expect(h.texts()).toContain(en.RYVE_STORE_FAILURE_I18N.string);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("an installed Ryve that refuses the link reports it in the modal; Open in Ryve can be tried again", async () => {
+        const linking = fakeLinking({ openFails: true });
+        const open = jest.spyOn(linking, "openURL");
+        const h = await mount({
+            hostedClaims: [],
+            platform: "android",
+            linking,
+        });
+        try {
+            await h.tap();
+            await h.press("ryve-claim-open");
+            expect(h.exists("ryve-claim")).toBe(true);
+            expect(h.texts()).toContain(en.RYVE_LINK_FAILURE_I18N.string);
+            await h.press("ryve-claim-open");
+            expect(open).toHaveBeenCalledTimes(2);
+            expect(h.exists("ryve-claim")).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("without a local station identity nothing is claimed, even with a hosted claim; Try again re-plans in place", async () => {
+        const linking = fakeLinking();
+        const h = await mount(
+            { hostedClaims: [HOSTED], platform: "android", linking },
+            { keyPair: {} },
+        );
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            expect(h.texts()).toEqual(
+                expect.arrayContaining([
+                    en.RYVE_FAILURE_TITLE_I18N.string,
+                    en.RYVE_IDENTITY_UNAVAILABLE_I18N.string,
+                ]),
+            );
+            expect(h.exists("ryve-claim-open")).toBe(false);
+            expect(h.exists("ryve-claim-qr-reveal")).toBe(false);
+            expect(linking.opened).toEqual([]);
+            // The identity arrives; Try again plans from the fresh snapshot.
+            await act(async () => {
+                h.client.setQueryData([QUERYKEY_INPROXY_KEYPAIR], KEY_PAIR);
+            });
+            await settle();
+            await h.press("ryve-claim-retry");
+            expect(h.exists("ryve-claim-failure")).toBe(false);
+            expect(h.exists("ryve-claim-open")).toBe(true);
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+});
+
+describe("web (no install detection, no local identity)", () => {
+    test("a hosted claim: Open in Ryve and Get Ryve ↗ with the QR; Open in Ryve keeps the modal (success is not detectable)", async () => {
+        const linking = fakeLinking();
+        const canOpen = jest.spyOn(linking, "canOpenURL");
+        const h = await mount({
+            hostedClaims: [HOSTED],
+            platform: "web",
+            linking,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim")).toBe(true);
+            expect(h.texts()).toEqual(
+                expect.arrayContaining([
+                    en.RYVE_EXPLAINER_TITLE_I18N.string,
+                    en.RYVE_EXPLAINER_BODY_I18N.string,
+                ]),
+            );
+            const qr = await revealedQRData(h);
+            await h.press("ryve-claim-open");
+            expect(linking.opened).toEqual([qr]);
+            expect(qr.startsWith(RYVE_PREFIX)).toBe(true);
+            expect(canOpen).not.toHaveBeenCalled();
+            expect(h.exists("ryve-claim")).toBe(true);
+            await h.press("ryve-claim-get");
+            expect(linking.opened[1]).toBe(getRyveInstallUrl("web"));
+            expect(modal?.isOpen).toBe(false);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("no hosted claim: the modal offers Get Ryve only (the Ryve site); the browser key is never claimed", async () => {
+        const linking = fakeLinking();
+        const h = await mount({ hostedClaims: [], platform: "web", linking });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim")).toBe(true);
+            expect(h.texts()).toEqual(
+                expect.arrayContaining([
+                    en.RYVE_GET_TITLE_I18N.string,
+                    en.RYVE_GET_BODY_I18N.string,
+                ]),
+            );
+            expect(h.exists("ryve-claim-open")).toBe(false);
+            expect(h.exists("ryve-claim-qr-reveal")).toBe(false);
+            await h.press("ryve-claim-get");
+            expect(linking.opened).toEqual([getRyveInstallUrl("web")]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a malformed hosted claim is a truthful failure, not Get Ryve", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: [{ version: 1, key: "h".repeat(86) }],
+            platform: "web",
+            linking,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            expect(h.exists("ryve-claim-get")).toBe(false);
+            expect(h.texts()).toContain(en.RYVE_INVALID_CLAIM_I18N.string);
+            await h.press("ryve-claim-retry");
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            await h.press("ryve-claim-dismiss");
+            expect(modal?.isOpen).toBe(false);
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("bundles: more than 16 stations show the explicit notice (Close only); nothing is sent", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: Array.from({ length: 17 }, (_, i) =>
+                fixtureClaim(20 + i),
+            ),
+            platform: "web",
+            linking,
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            expect(h.exists("ryve-claim-retry")).toBe(false);
+            expect(h.texts()).toEqual(
+                expect.arrayContaining([
+                    en.RYVE_TOO_MANY_TITLE_I18N.string,
+                    en.RYVE_TOO_MANY_BODY_I18N.string.replace(
+                        "{{count}}",
+                        "17",
+                    ),
+                ]),
+            );
+            await h.press("ryve-claim-dismiss");
+            expect(modal?.isOpen).toBe(false);
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("bundles: a multi-station link renders a QR that carries the opened link", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: [fixtureClaim(2), fixtureClaim(3), fixtureClaim(4)],
+            platform: "web",
+            linking,
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-qr-too-long")).toBe(false);
+            const qr = await revealedQRData(h);
+            await h.press("ryve-claim-open");
+            expect(linking.opened).toEqual([qr]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("bundles: a link with no legible QR shows the too-long message, Open in Ryve still works", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            // 16 stations: beyond QR version 40 at 2 px modules on any panel.
+            hostedClaims: Array.from({ length: 16 }, (_, i) =>
+                fixtureClaim(40 + i),
+            ),
+            platform: "web",
+            linking,
+            bundles: true,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-qr-too-long")).toBe(true);
+            expect(h.exists("ryve-claim-qr-reveal")).toBe(false);
+            expect(h.texts()).toContain(en.RYVE_QR_TOO_LONG_I18N.string);
+            await h.press("ryve-claim-open");
+            expect(linking.opened).toHaveLength(1);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a refused Open in Ryve shows an inline notice instead of claiming success", async () => {
+        const h = await mount({
+            hostedClaims: [HOSTED],
+            platform: "web",
+            linking: fakeLinking({ openFails: true }),
+        });
+        try {
+            await h.tap();
+            await h.press("ryve-claim-open");
+            expect(h.exists("ryve-claim-notice")).toBe(true);
+            expect(h.texts()).toContain(en.RYVE_LINK_FAILURE_I18N.string);
+        } finally {
+            await h.dispose();
+        }
+    });
+});
+
+test("web store links open in a new tab so Conduit keeps its route; a blocked tab is reported", async () => {
+    const platform = Platform.OS;
+    const g = globalThis as unknown as { open?: unknown };
+    const originalOpen = g.open;
+    const tab = { opener: {} as unknown };
+    const open = jest.fn().mockReturnValueOnce(tab).mockReturnValueOnce(null);
+    g.open = open;
+    Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: "web",
+    });
+    const win = globalThis as unknown as { matchMedia?: unknown };
+    const originalMatchMedia = win.matchMedia;
+    win.matchMedia = () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    });
+    const h = await mount({ hostedClaims: [], platform: "web" });
+    try {
+        await h.tap();
+        await h.press("ryve-claim-get");
+        expect(open).toHaveBeenCalledWith(getRyveInstallUrl("web"), "_blank");
+        expect(tab.opener).toBeNull();
+        expect(modal?.isOpen).toBe(false);
+        await h.tap();
+        await h.press("ryve-claim-get");
+        expect(h.exists("ryve-claim-notice")).toBe(true);
+    } finally {
+        await h.dispose();
+        g.open = originalOpen;
+        win.matchMedia = originalMatchMedia;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: platform,
+        });
+    }
+});

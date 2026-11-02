@@ -1,0 +1,162 @@
+# Flow: cross-feature/theme-overlay
+# Android, both E2E builds, signed out (cross-feature row “theme changes
+# inside overlays”, the app's own control). Settings › Appearance
+# (`AppearancePage.tsx`): three radios applied at once, no Save, native
+# fade-through overlay (`AppearanceCrossfade`, pointerEvents none, 300 ms).
+#   1. Classic Light (fresh default) → Classic Dark; the back row is tapped
+#      straight after the radio, so the fade overlay must not swallow it;
+#   2. in Classic Dark, every reachable app overlay opens, renders and closes
+#      normally: the Send Diagnostic confirm (Cancel), the Ryve claim modal
+#      (Get Ryve or, with Ryve installed, Open in Ryve; never the failure
+#      state; X), the Home Personal Pairing modal (X);
+#   3. Match system, then the Send Diagnostic confirm again (opens and
+#      cancels), then back to Classic Light and the confirm once more.
+# The Settings row always shows the chosen preference (never the resolved
+# skin). Screenshots `cross-feature-theme-*` are the paint evidence: Maestro cannot read
+# colours, so the assertions prove the overlays stay usable and the
+# preference is applied, not the exact tokens (APCA is the web verifiers').
+#
+# Why not switch the theme WHILE an overlay is open with the app's control:
+# Appearance is a pushed page and ModalStore overlays cover the whole screen
+# (one app modal at a time), so no overlay can reach it. The live case — the
+# OS theme changing under an open overlay with Match system — is
+# theme-live-os.yaml (it changes a device setting, so it is separate).
+#
+# Nothing is sent (Send is never tapped), Ryve is never opened (Open Ryve /
+# Get Ryve are never tapped), no pairing link is copied or shown. The Ryve
+# modal is used once: a second OAT tap with Ryve installed would hand off.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - android
+    - cross-feature
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# --- 1. Classic Light → Classic Dark ------------------------------------------
+- runFlow: ../../subflows/open-settings-root.yaml
+- assertVisible:
+      id: "skin-picker"
+      text: ".*Classic Light.*"
+- evalScript: ${output.appearanceId = "classic-dark"; output.appearanceLabel = "Classic Dark"}
+- runFlow: ../../subflows/select-appearance.yaml
+# --- 2. Overlays in Classic Dark ----------------------------------------------
+# Send Diagnostic confirm (Settings › Support). Swiping to the end leaves the
+# row above the floating navigation (Settings pads its scroll content by the
+# navigation's height).
+- runFlow: ../../subflows/swipe-to-end.yaml
+- extendedWaitUntil:
+      visible:
+          id: "settings-diagnostic"
+      timeout: 10000
+- tapOn:
+      id: "settings-diagnostic"
+- extendedWaitUntil:
+      visible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- assertVisible:
+      text: "Send diagnostic info\\?"
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: cross-feature-theme-dark-diagnostics
+- tapOn:
+      id: "diagnostics-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- assertVisible:
+      id: "settings-diagnostic"
+# Ryve claim modal from the navigation's OAT button: opens on every tap,
+# never in the failure state; closed with X (nothing is opened or revealed).
+- tapOn:
+      id: "nav-ryve"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim"
+      timeout: 15000
+- assertNotVisible:
+      id: "ryve-claim-failure"
+- waitForAnimationToEnd:
+      timeout: 2000
+- takeScreenshot: cross-feature-theme-dark-ryve
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+# Home Personal Pairing modal (no screenshot: pairing UI stays out of the
+# evidence; nothing is copied, shared or revealed).
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "home-pairing-button"
+      timeout: 60000
+- tapOn:
+      id: "home-pairing-button"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-modal-close"
+      timeout: 10000
+- tapOn:
+      id: "pairing-modal-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-modal"
+      timeout: 10000
+- takeScreenshot: cross-feature-theme-dark-home
+# --- 3. Match system, then Classic Light, overlay after each -------------------
+- runFlow: ../../subflows/open-settings-root.yaml
+- assertVisible:
+      id: "skin-picker"
+      text: ".*Classic Dark.*"
+- evalScript: ${output.appearanceId = "match-system"; output.appearanceLabel = "Match system"}
+- runFlow: ../../subflows/select-appearance.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- tapOn:
+      id: "settings-diagnostic"
+- extendedWaitUntil:
+      visible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- takeScreenshot: cross-feature-theme-match-system-diagnostics
+- tapOn:
+      id: "diagnostics-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- runFlow: ../../subflows/open-settings-root.yaml
+- evalScript: ${output.appearanceId = "current"; output.appearanceLabel = "Classic Light"}
+- runFlow: ../../subflows/select-appearance.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- tapOn:
+      id: "settings-diagnostic"
+- extendedWaitUntil:
+      visible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+- takeScreenshot: cross-feature-theme-light-diagnostics
+- tapOn:
+      id: "diagnostics-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "diagnostics-dialog"
+      timeout: 10000
+# No toast appeared: Cancel never sends.
+- waitForAnimationToEnd:
+      timeout: 3000
+- extendedWaitUntil:
+      visible:
+          text: "Diagnostic (info|is being sent).*"
+      timeout: 3000
+      optional: true
+      label: "Watch 3 s for an unexpected diagnostics toast"
+- assertNotVisible:
+      text: "Diagnostic (info|is being sent).*"

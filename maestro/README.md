@@ -15,13 +15,26 @@ purchases and Clerk **email-code** sign-in for auth.
 maestro/
   config.yaml          # appId, flow order, shared env defaults
   flows/
-    smoke/             # cold-launch reaches an interactive shell
-    onboarding/        # first-run onboarding
+    smoke/             # cold-launch reaches an interactive shell;
+                       # startup-sequence records splash → loader → Home
+    onboarding/        # first launch + Home tour (first-run, tour-skip,
+                       # tour-back, second-launch, replay-more-info, first-on-toast)
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
+    cross-feature/     # Android cross-feature acceptance (not in config.yaml)
+  tour/                # Android screenshot tour (entry tour/tour.yaml; see below)
   subflows/            # reusable building blocks invoked via runFlow
-    reset-app, launch, wait-for-ready, onboarding-complete, go-to,
-    sign-in-e2e, purchase-plan, delete-account, select-text
+    reset-app, launch, wait-for-ready, onboarding-complete,
+    first-launch-to-tour, go-to,
+    sign-in-e2e, purchase-plan, delete-account, select-text,
+    wait-for-local-pairing-ready, swipe-to-end,
+    sign-in-from-home, sign-out, open-personal-pairing,
+    read-pairing-preview, reset-pairing-link,
+    fresh-install-local-pairing, assert-no-identity-choice,
+    reveal-pairing-qr,
+    open-settings-root, select-appearance,
+    open-home-station-settings, scroll-to-public-peers,
+    process-death
 ```
 
 Subflows are composed with `runFlow` and never run on their own.
@@ -43,6 +56,11 @@ exists, then force the build-only E2E flags inline. Use a device/emulator with
 
 `EXPO_PUBLIC_*` vars are inlined at build time, so a config change needs a rebuild.
 
+Android builds use Gradle's local build cache (`~/.gradle/caches`), which
+survives the script's clean steps and reuses task outputs only when their
+inputs match. Pass `--no-cache` (or set `CONDUIT_GRADLE_BUILD_CACHE=0`) for a
+build without it, e.g. `scripts/e2e-build.sh --no-cache android-mock`.
+
 - **Android (real proxy):**
     ```sh
     scripts/e2e-build.sh android-real
@@ -61,6 +79,17 @@ exists, then force the build-only E2E flags inline. Use a device/emulator with
 
 > The installed Play/dev build does NOT have the testIDs or E2E behaviour - you
 > must install one of the builds above for the flows to pass.
+
+**Motion.** The real Android E2E build (the build used for manual device walkthroughs) and the
+iOS simulator build animate like a release build: Reanimated motion, modal
+morphs and the live orb scene. Only the **mock** build is built with
+`EXPO_PUBLIC_E2E_REDUCED_MOTION=1` (`isE2EReducedMotion`,
+`src/common/e2e.ts`): Reanimated `ReduceMotion.Always` and a still orb scene,
+so idle animation loops cannot saturate the UI thread and starve Maestro's
+input driver; mock runs stay input-stable. Flows on the real build should wait
+for animations (`waitForAnimationToEnd`) where a morph precedes a tap. Test
+markers and test inputs (testID markers, the E2E email field, the orbs'
+Pressable harness) stay on `EXPO_PUBLIC_E2E` in both builds.
 
 Android E2E APKs are release builds marked `debuggable` (via
 `-PconduitE2eDebuggable=true`): the RevenueCat SDK hard-blocks Test Store
@@ -108,9 +137,9 @@ mock APK is opt-in only via `--android-mock`; it exists as a deterministic UI
 harness for mock-proxy flows, not as the primary validation target.
 
 Safe Cloud jobs stage exact flow folders instead of relying on broad tag
-selection. Android real currently runs `launch-android`, `first-run`, and
-`hosted/setup`; iOS runs the corresponding safe iOS flows. Passing
-`--destructive` adds separate purchase-only jobs rather than making the safe jobs
+selection. Android real currently runs `launch-android`, `first-run`,
+`hosted/setup` and the screenshot tour (`tour/tour.yaml`, see below); iOS
+runs the corresponding safe iOS flows. Passing `--destructive` adds separate purchase-only jobs rather than making the safe jobs
 destructive.
 `scripts/e2e-cloud.sh` requires `MAESTRO_CLOUD_PROJECT_ID` to be set in the
 environment to your Maestro Cloud project ID.
@@ -127,11 +156,26 @@ environment to your Maestro Cloud project ID.
   delete-account). Exclude on shared envs unless self-cleaning.
 - `requires-hosted-state` — manual follow-up flows that expect an already signed
   in / active hosted account.
+- `requires-dev-hcb` — flows that depend on dev HCB server behaviour beyond
+  sign-in (e.g. the identity sync flows below need the
+  `personal-compartment-id/replace` endpoint). Run them explicitly; they are
+  not part of any safe suite.
 - `oauth` — opt-in provider canaries for Google/Apple social sign-in. These are
   excluded from safe/Cloud defaults because they depend on external provider UI,
   browser/native account state, consent prompts, and provider-side security
   checks.
 - `android` / `ios` — platform-specific entry flows.
+- `startup` — `smoke/startup-sequence.yaml`, device evidence of the cold-start
+  sequence (below). Not tagged `smoke`, so `e2e:smoke` skips it; a
+  whole-workspace run includes it (it is self-sufficient).
+- `slow` — long waits (e.g. `local/quiet-hours-boundary.yaml`, ~4 min across a
+  Quiet hours boundary); never part of the safe suites, which list flows
+  explicitly.
+- `cross-feature` — cross-feature acceptance flows (`flows/cross-feature/`, see below). Never
+  part of the safe suites; `config.yaml` does not list `flows/cross-feature/`, so a
+  whole-workspace run skips them. Run each by path.
+- `airplane-mode` / `os-theme` — the flow changes a device setting (airplane
+  mode / system dark theme) and restores it in `onFlowComplete`.
 
 ## Auth (no secret needed)
 
@@ -139,7 +183,9 @@ Sign-in uses Clerk **test mode** (on by default for dev instances): a unique
 `<prefix><ts>+clerk_test@example.com` test email (the unique part is the prefix
 **before** the `+clerk_test` subaddress) verified with the fixed OTP `424242`.
 No real email is sent and no secret is injected. The dev Clerk instance must have
-**Email verification code** enabled and a JWT template named `hcb`.
+**Email verification code** enabled and a JWT template whose name matches
+`EXPO_PUBLIC_CLERK_HCB_JWT_TEMPLATE` (read in `src/hosted/auth/clerk.tsx`; see
+`.env.e2e.example`).
 
 For manual debugging with a fixed test account, run the preserve flow with
 `TEST_EMAIL`; if that address already exists, the app falls back from email-code
@@ -163,6 +209,160 @@ connections enabled and the simulator/cloud device has suitable provider test
 accounts. Google is the better first canary; Apple native sign-in is more
 platform-state dependent and may need physical-device coverage before release
 confidence.
+
+### Identity sync flows (dev HCB)
+
+`flows/hosted/identity-sync-reset.yaml` and `flows/hosted/identity-sync-choice.yaml`
+are the acceptance flows for device/account pairing identity sync (the case
+table and the Choice prompt are described in `docs/personal-pairing-api.md`).
+Android only, on the **mock-proxy** E2E APK pointed at **dev HCB** with `replace`
+deployed. Tags: `hosted`, `requires-dev-hcb`, `destructive` (they create Clerk
+accounts), `android`.
+
+- **Approval:** disposable Clerk test accounts on dev HCB.
+  Each run generates one `qaidsyncreset<epoch>+clerk_test@example.com` /
+  `qaidsyncchoice<epoch>+clerk_test@example.com` address (OTP `424242`), keeps it
+  in `output.email` and signs in to that SAME account again later. Accounts are
+  left in place (no delete step).
+- **No purchase, ever.** Dev HCB creates real hosts on purchase. The flows only
+  sign in (Home `hosted-cta` → E2E fields; `sign-in-from-home.yaml`), use
+  Account › Sign out, the Personal Pairing page/modal, Reset link, and
+  `reset-app`. Never tap `hosted-purchase`, a plan, or Cloud setup.
+- **No identities in output.** The link is compared only by the page's
+  ID-derived excerpt (`pairing-page-link`, `previewPairingLink`): 8 token
+  characters encoding the first ID characters, stored in `output.*` by
+  `read-pairing-preview.yaml` and compared with `assertTrue` or a text
+  selector. Never copy, print or assert the full link or ID.
+- **Mark links used by QR reveal, not Copy.** On Android 13+ a Copy shows a
+  clipboard preview chip that can take the next tap and open the system
+  clipboard editor, which fails the flow and puts the full link in screenshots.
+  `reveal-pairing-qr.yaml` reveals the page's QR (which also marks the link
+  used) and hides it again straight away.
+- **What they cover.** `identity-sync-reset`: fresh account keeps the local link
+  (row 1), signed-in reset rolls it, a signed-out reset is pushed with
+  `replace` on sign-in to the same account with no Choice (row 2), and a second
+  fresh install adopts it silently (row 4), proving HCB holds it.
+  `identity-sync-choice`: an account holding another link plus a used local link
+  opens the Choice (row 5); Keep (proved by a later unused install adopting it,
+  row 4), Decide later (no re-ask on foreground, asked again on the next app
+  start) and Use your account's link.
+- **Timing.** Sync runs on session start and every foreground with no on-screen
+  completion marker, so "no Choice" is checked over a 30 s window
+  (`assert-no-identity-choice.yaml`, an optional wait that normally times out
+  as a warning) and outcomes by the page excerpt. The reset flow pauses 60 s
+  before the signed-out push so HCB's shared roll/replace limit (one per account
+  per minute) has lapsed.
+- **Mock only.** The station stays off. On the real APK a running station marks
+  the local link used (native readback `applied`), which changes the case.
+
+### Cross-feature flows (`flows/cross-feature/`)
+
+Device half of the cross-feature checks. Each flow's header comment names
+the variant it needs, what it asserts and what it cannot prove on a device.
+Android only, each flow starts with `reset-app`, one flow per device-lab job.
+
+- `restart-confirm` (both builds) — release on a running station: consent
+  with Cancel/Confirm or direct apply with 0 peers (`output.restartBranch`);
+  stopped edits never ask; persisted.
+- `process-restart` (both builds) — `killApp` process death with the
+  station off (strict), resume, a running-station kill attempt recorded as
+  `output.runningDeath` (`killed` on mock, `not-killed` on real), force
+  stop; preferences and Quiet hours restored.
+- `name-leave-background` — Station name saved on leave, never on
+  background (process death after background loses the draft).
+- `theme-overlay` — Appearance changes with the app's control, overlays
+  usable in each theme. `theme-live-os` (`os-theme`) — OS theme flipped
+  under open overlays with Match system.
+- `offline-retry` (`airplane-mode`) — hosted setup offline/recovery; local
+  edits offline. `restore-connectivity` is its safety net.
+- `auth-cancel` — backing out of hosted setup signed out, no account.
+- `paywall-leave` (`requires-dev-hcb`, `destructive`: one disposable
+  Clerk test account) — leaves the plan step without purchasing; Account
+  confirms Cancel; sign-out.
+- `diagnostics` (mock only: on the real APK Send uploads real logs) —
+  confirm, Back/Cancel, Send → result toast. Hard-gated: run with
+  `-e ALLOW_DIAGNOSTICS_SEND=1` (the app has no mock-only marker to check).
+
+### Startup sequence evidence (`flows/smoke/startup-sequence.yaml`)
+
+Device evidence for the startup sequence (native splash → JS loader → first
+route; `src/app/index.tsx`, `src/components/canvas/PsiphonConduitLoading.tsx`).
+It launches without clearing state, finishes onboarding
+only if this install has not (no-op otherwise), then `stopApp` + `launchApp`
+for a cold start of an onboarded app, inside `startRecording` /
+`stopRecording` (`startup-sequence.mp4`) with screenshots
+`startup-1-launch` (native splash or loader), `startup-2-loader`,
+`startup-3-handoff` and `startup-4-home`. Review the recording: flat purple
+splash with the white C, fade to the loader, the wordmark drawing the C and
+typing “Conduit” once, the full logo held, a short fade and Home — never a
+replay, a cut-off word, or the bottom nav before Home.
+
+- Use the **real** E2E build (it animates). The mock build shows the static
+  final frame with no minimum, so it only proves the hand-off.
+- The native splash comes from `app.json` and needs a fresh native build;
+  dev builds and Expo Go do not show it.
+- Screenshot timing on device is approximate (each capture takes a few
+  hundred ms); the flow asserts only that the loader leaves and Home is
+  ready. Slow startup, startup errors, the missing-`onLoad` timeout, Reduce
+  Motion and routing are Jest-only
+  (`src/components/canvas/startupLoader.test.tsx`).
+- `stopApp`/`launchApp` force-stop the package: run it with the station off.
+
+### Screenshot tour (`tour/`)
+
+`tour/tour.yaml` walks the whole Android app in Classic Light and Classic
+Dark and takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and
+state, starting from a cold start (000 native splash, 005 animated loader:
+real build `e2e-real-smoke` only, best-effort timing) and the first
+launch (Welcome, What is Conduit?, Your privacy, Stay up to date, the four
+Home tour steps; Classic
+Dark reopens the pages by deep link and replays the tour from More Info). It
+reuses the subflows above and is in `config.yaml` and the Android Cloud
+upload (`destructive`).
+
+**Accounts:** each pass signs in with a disposable dev-HCB Clerk test
+account and **deletes it** in the account chapter; `TOUR_KEEP_ACCOUNT=1`
+signs out instead and keeps it. The release Maestro Cloud run (no switches)
+also buys a RevenueCat Test Store plan, which creates a real Cloud host on
+dev HCB (whether deleting the account also removes that host is not yet
+verified). A run that fails between sign-in and deletion leaves its
+disposable account behind.
+
+Switches: `TOUR_SKIP_PURCHASE` (`1` never taps `hosted-purchase` /
+`hosted-restore`, required for every other run on dev HCB), `TOUR_KEEP_ACCOUNT`
+(`1` keeps the account), `TOUR_SKIN` (`current` or `classic-dark`; unset runs
+both) and `TOUR_STOP_AT=<screenshot name>` (end on that screen; full or
+skin-less name, and a name the run never reaches fails at the end). The first
+three accept only unset/empty/`0`/`1` (or the two skins) and fail fast on
+anything else. `TEST_EMAIL` / `TEST_EMAIL_DARK` pin each pass's (disposable,
+deleted) account, `TEST_ALIAS_PREFIX` prefixes generated addresses and `PLAN`
+forces `plan-<PLAN>` before purchasing.
+
+```sh
+maestro --device <device-id> test maestro/tour -e TOUR_SKIP_PURCHASE=1
+maestro --device <device-id> test maestro/tour \
+  -e TOUR_SKIN=classic-dark -e TOUR_SKIP_PURCHASE=1 \
+  -e TOUR_STOP_AT=classic-dark-233-quiet-hours-on
+```
+
+For a device run, one full pass per skin with `TOUR_SKIP_PURCHASE=1` and
+`TOUR_SKIN=<skin>` takes about 12–13 min; the screenshots land in Maestro's
+debug output under `tour/takeScreenshot/` (the tour writes relative names
+only). Where only the final device screenshot is kept, run one job per
+screenshot with `TOUR_STOP_AT`. The startup captures (000, 005) need the
+real E2E build. E2E state markers show as a small black square top left.
+The Ryve claim modal is only closed with X — never Open in Ryve, Get Ryve
+or Reveal QR.
+
+Screenshots by subflow (`tour/subflows/`): `startup-shots` 000, 005;
+`first-launch` 007, 008, 010, 020; `home-tour` 030–060; `home-signed-out`
+100, 105, 107; `dashboard-signed-out` 110, 115; `settings` 130–135, 140;
+`personal-pairing` 150, 160, 165; `local-conduit` 200, 210–212, 220;
+`quiet-hours` 230–233; `dashboard` 240–244 (This Device) and 420–424
+(Cloud); `local-stop` 249, 250; `hosted-sign-in` 310, 320, 330;
+`hosted-purchase` 340, 341, 345, 350 (purchase runs only);
+`hosted-paywall-leave` 360 (`TOUR_SKIP_PURCHASE=1`); `hosted-conduit` 410
+(purchase runs only); `account` 510–540.
 
 ## Cross-platform handling (Android <-> iOS)
 
@@ -194,21 +394,125 @@ Branch with `when: { platform: Android|iOS }`.
 - **State markers need visible bounds on Android.** E2E-only shell-root markers
   such as `local-pairing-ready`, `conduit-running`, and `hosted-api-offline` are
   intentionally nonzero so Maestro's Android visibility checks can resolve them.
+  On the Pixel 7, though, `hosted-api-offline` (top 32 dp) and
+  `local-pairing-ready` (top 40 dp) fall inside the status-bar band and
+  Maestro reports them not visible; only `conduit-running` (top 48 dp) is
+  reliable. Assert the offline screen's text or the pairing modal's Copy
+  instead (`offline-retry.yaml`, `wait-for-local-pairing-ready.yaml`).
 - **Do not gate mock local toggle on personal pairing.** `app-ready` only proves
-  the shell mounted. `local/toggle` then taps the orb and waits for
-  `conduit-running` in the mock APK. `wait-for-local-pairing-ready.yaml` is for
+  the shell mounted. `local/toggle` then taps the LIVE/OFF switch
+  (`home-station-switch`) and waits for `conduit-running` in the mock APK.
+  In 2.6 the orbs never toggle the station or open a modal: tapping
+  `orb-primary` (This Device), `home-orb-left` (Cloud) or `home-orb-pool`
+  (personal sharing) focuses that station card (`home-card-<id>-body`). `wait-for-local-pairing-ready.yaml` is for
   flows that actually open/share personal pairing.
 - **Do not assert real proxy running without real preconditions.** The real APK
   Cloud baseline stops at safe app/onboarding/hosted setup coverage. Real
   `conduit-running` coverage needs a signed-in hosted state, active
   subscription/pairing, and proxy startup path established by the flow.
+- **Do not scroll Home/Settings with `scrollUntilVisible`.** It swipes from
+  the screen centre, and the station sliders (`EditableNumberSlider`) are
+  gesture-handler Pans with `minDistance(0)` that block the ScrollView: a swipe
+  that starts on a track drags the slider and the screen never moves. Use
+  `swipe-to-end.yaml` or `swipe` along the left content margin (`7%`), with
+  `repeat: { while, times }` for a bounded search.
+- **Keep left-margin swipes out of the edge-back zone.** Android's
+  gesture navigation treats a swipe that starts near the left screen edge
+  as Back. On the Pixel 7 a tour swipe at `x = 7%` was taken as Back and
+  left Settings (seen in a device run); the tour's own swipes use `10%`.
+  On the Pixel 7 (1080 px wide, 412 dp) that is 108 px ≈ 41 dp, inside the
+  card content (which starts at about 33 dp), so use it only where no slider is mounted (the tour swipes only
+  on Settings with Station settings collapsed, whose hidden content
+  unmounts). The shared helpers (`swipe-to-end.yaml`,
+  `scroll-home-to-top.yaml`, the cross-feature helpers) still swipe at `7%`; before
+  `scroll-home-to-top.yaml` the tour taps the active Home tab, which
+  scrolls Home to the top, so that helper normally does not swipe.
+- **Tap Home rows only clear of the bottom Home card.** Maestro ignores
+  occlusion, so a row "visible" behind the bottom Home card ("Set up Conduit
+  Cloud") or the nav bar takes the tap on the card. Home pads its scroll
+  content by that card's height, so `swipe-to-end.yaml` leaves the last row
+  just above it; tap the last row after it.
+- **Home station cards start expanded.** The first station card (This Device
+  on Android) opens by default; tapping its header collapses it. Guard the tap
+  with `when: notVisible: home-card-this-device-body`.
+- **Sharing needs a station name.** After `reset-app` the station has no
+  name, so personal pairing Copy/Share stay disabled and the modal's
+  "Sharing from" row reads "Name your station"
+  (`pairing-modal-name-needed`). `wait-for-local-pairing-ready.yaml` names it
+  "E2E Station" in place (`pairing-modal-sharing-from` ›
+  `pairing-modal-name-input` › Enter) before waiting for Copy.
+- **Reaching a tab root.** Every route other than Home and Dashboard
+  (Personal Pairing, Account, Station name, …) belongs to the Settings tab.
+  Selecting a different tab replaces the entry with that tab's root
+  (`router.replace`); tapping the ACTIVE tab pops a sub-page to its
+  root (`router.dismissTo`) and scrolls a root to top
+  (`src/components/AppBottomNav.tsx`). A root restores the scroll offset it
+  had when last left (`src/layout/NavigationScroll.tsx`), so after a swipe to
+  the end, `nav-home` then `nav-settings` brings Settings back scrolled down:
+  tap the active tab until the title shows (`open-settings-root.yaml`,
+  which first asserts that no Settings sub-page opened; it is a navigation
+  helper, not evidence of tab-root behaviour).
+  A sub-page's back row is `router.back()`, which after a deep link
+  returns to the previous screen, not Settings. Hosted setup hides the
+  navigation entirely (unmounted, so `nav-home` is not visible there).
+- **Process death vs force stop.** `killApp` on Android is `am kill`: a
+  system-initiated death of the backgrounded UI process (send it Home first)
+  that leaves the station's `:ConduitService` foreground service running.
+  With the REAL station running it did not kill the UI process (consistent
+  with the UI process hosting `LoggingContentProvider` and
+  `ConduitStateService`, which a client connection from `:ConduitService`
+  keeps important; not verified with dumpsys): the relaunch resumes
+  the previous route, so branch on the outcome (`process-restart.yaml`).
+  Relaunch with `launchApp: stopApp: false` (`process-death.yaml`). The
+  default `launchApp` and `stopApp` force-stop the package, which also kills
+  the real station service (the mock keeps its running flag in
+  AsyncStorage, so the builds differ after a force stop). A new process
+  always opens Home (no navigation state restoration), which flows use to
+  prove the kill happened.
+- **No `hideKeyboard` on pages that save on leave.** On Android it can press
+  Back when no keyboard is up, leaving (and saving) the page early. Press
+  `back` in a bounded `repeat` that stops once a page-only element is gone
+  (`name-leave-background.yaml`, `auth-cancel.yaml`).
+- **Fields under the keyboard are not visible.** On hosted setup the email
+  keyboard covers the E2E fields, so assert a typed value only after
+  `hideKeyboard` (safe there: the keyboard is up after `inputText`, and
+  leaving saves nothing) — `auth-cancel.yaml`, `sign-in-e2e.yaml`.
+- **Device settings need `onFlowComplete`.** Flows that change airplane mode
+  (`setAirplaneMode`) or the OS theme (`setDarkMode`, Maestro ≥ 2.9) restore
+  them in the `onFlowComplete` hook, which runs on pass and on failure (not
+  if Maestro itself dies). Record an unknown original state first, e.g.
+  `assertDarkMode` inside an `optional` `runFlow` that sets an `output.*`
+  flag (`theme-live-os.yaml`).
+- **System time picker (Quiet hours).** From/To open Android's framework
+  `TimePickerDialog`; `pick-system-time.yaml` switches it to keyboard mode
+  (`android:id/toggle_mode`) and types into `android:id/input_hour` /
+  `input_minute` (AM/PM spinner on 12-hour devices), then OK
+  (`android:id/button1`). Callers set `output.pickHour24`, `pickHour12`,
+  `pickAmPm`, `pickMinute` with `evalScript`. Assert times with regexes that
+  accept both clocks and the narrow no-break space, e.g.
+  `.*(21:30|9:30.PM).*`.
+- **Slider values: read, then move until they change.** A
+  `swipe: { from: { id: <slider>-track }, direction: RIGHT }` starts at the
+  track's centre, so it moves the thumb by about half a track and may stop
+  short of the next step (a 1–2 range needs more than half). Released thumbs
+  keep their position, so read the value with `copyTextFrom` first, repeat
+  the swipe (bounded) while the value is unchanged, then compare numbers
+  with `assertTrue` (`local/quiet-hours.yaml`).
+- **Leaving another app (Ryve handoff).** After Conduit hands a link to
+  another app, do not rely on system Back to return: the other app may keep
+  the foreground (splash, own back stack). Use `stopApp: <other appId>`
+  (never `clearState` it, never touch its UI), then
+  `launchApp: { appId: ca.psiphon.conduit, stopApp: false }`, which brings
+  Conduit's existing task back without restarting it
+  (`local/ryve-handoff.yaml`).
 - **Reset isolation:** destructive/account flows start from `reset-app`
   (`clearState` + iOS `clearKeychain`).
 
 ## Adding a new flow
 
 1. Reuse subflows: `reset-app`, `launch`, `wait-for-ready`, `onboarding-complete`,
-   `sign-in-e2e`, `go-to` (DEST), `purchase-plan`, `delete-account`, `select-text`.
+   `sign-in-e2e`, `go-to` (DEST), `purchase-plan`, `delete-account`, `select-text`,
+   `wait-for-local-pairing-ready`, `swipe-to-end`.
 2. Add a `testID` to any new control you tap (`area-action`, e.g. `settings-save`);
    keep changes to shared primitives as optional `testID` passthrough props.
 3. Platform-gate keyboard/text-selection steps; match rows with wildcard regex.

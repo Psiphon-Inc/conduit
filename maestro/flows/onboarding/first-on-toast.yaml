@@ -1,0 +1,61 @@
+# Flow: one-time first-on toast
+# Android e2e-mock only. After the new first launch, the first observed
+# running state of the local station shows “Your station is on. People can
+# now connect through your phone.” once; turning it off and on again (or a
+# relaunch) does not show it again.
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - local
+    - local-mock
+    - android
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+- assertNotVisible:
+      text: "Your station is on.*"
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- extendedWaitUntil:
+      visible:
+          text: "Your station is on. People can now connect through your phone."
+      timeout: 10000
+- longPressOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
+- extendedWaitUntil:
+      notVisible:
+          text: "Your station is on.*"
+      timeout: 15000
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+# Give a repeat toast time to appear before asserting it doesn't.
+- extendedWaitUntil:
+      visible:
+          text: "Your station is on.*"
+      timeout: 5000
+      optional: true
+- assertNotVisible:
+      text: "Your station is on.*"
+- longPressOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000

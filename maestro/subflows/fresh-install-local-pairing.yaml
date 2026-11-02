@@ -1,0 +1,32 @@
+# Reusable subflow (Android, mock APK): fresh install with a new local
+# pairing identity, left on the Personal Pairing page with its excerpt in
+# `output.pairingPreview`.
+#
+# reset-app runs `pm clear`: the Clerk session, the stored compartment ID and
+# the identity sync record (`personalPairingIdentity`: link, usedId,
+# pendingResetId) are all wiped, so the next start derives a NEW local ID
+# from a new key pair. A fresh install derives it at first start, before
+# onboarding writes `hasOnboarded`, so the upgrade migration does not mark it
+# used: the local link is UNUSED until the flow copies/shares it.
+#
+# The station is named "E2E Station" through the Home pairing modal
+# (wait-for-local-pairing-ready.yaml), which is then closed so no app modal
+# blocks a later identity-sync Choice (one app modal at a time). The station stays OFF:
+# a running station (native readback `applied`) would also mark the link
+# used and change which identity sync case applies.
+appId: ca.psiphon.conduit
+---
+- runFlow: reset-app.yaml
+- runFlow: onboarding-complete.yaml
+- runFlow: wait-for-ready.yaml
+- runFlow: wait-for-local-pairing-ready.yaml
+- tapOn:
+      id: "pairing-modal-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-modal"
+      timeout: 10000
+- assertNotVisible:
+      id: "conduit-running"
+- runFlow: open-personal-pairing.yaml
+- runFlow: read-pairing-preview.yaml

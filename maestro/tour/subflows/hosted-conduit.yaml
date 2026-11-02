@@ -1,0 +1,50 @@
+# Tour subflow: the Cloud station on Home after the purchase (410). Default
+# runs only (needs an owned Cloud station).
+#
+# 2.6 Home has no hosted conduit modal: the left small orb
+# (`home-orb-left`, shown only with an owned, accessible Cloud station) is
+# the Cloud orb, and tapping it shines and focuses the Cloud card
+# (`home-card-cloud-body`: hosted Public/Personal counts, fixed 99/99 caps),
+# collapsing This Device. This replaces the MR's `orb-primary-hosted-*`
+# targets and hosted-detail popup (reverted: the old orb scene is not used
+# by 2.6 Home). Missing Cloud details must fail, not silently skip.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - tapOn:
+                id: "nav-home"
+          - extendedWaitUntil:
+                visible:
+                    id: "hosted-active"
+                timeout: 60000
+          - extendedWaitUntil:
+                visible:
+                    id: "home-orb-left"
+                timeout: 180000
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - tapOn:
+                id: "home-orb-left"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-card-cloud-body"
+                timeout: 15000
+          - assertNotVisible:
+                id: "home-card-this-device-body"
+          - waitForAnimationToEnd:
+                timeout: 3000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 410-home-cloud-card-focused

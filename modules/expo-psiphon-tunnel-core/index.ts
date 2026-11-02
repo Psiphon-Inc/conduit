@@ -173,6 +173,11 @@ export async function stopInProxy(): Promise<void> {
     }
 }
 
+/**
+ * Android: schedules the FeedbackWorker upload and resolves its WorkManager
+ * request ID. Resolution means scheduled, never uploaded; observe the result
+ * with `awaitFeedbackResult`.
+ */
 export async function sendFeedback(inproxyId: string): Promise<null | string> {
     try {
         return await ExpoPsiphonTunnelCoreModule.sendFeedback(inproxyId);
@@ -184,6 +189,32 @@ export async function sendFeedback(inproxyId: string): Promise<null | string> {
         }
         throw error;
     }
+}
+
+/** Observed outcome of one scheduled diagnostics upload (Android). */
+export type FeedbackWorkResult =
+    | "succeeded"
+    | "failed"
+    | "retrying"
+    | "pending"
+    | "unknown";
+
+/**
+ * Android: observes the request returned by `sendFeedback` until the worker
+ * succeeds or fails, an attempt fails and is re-enqueued (`retrying`), or
+ * `timeoutMs` elapses (`pending`). Other platforms reject with
+ * InproxyUnsupportedError.
+ */
+export async function awaitFeedbackResult(
+    workId: string,
+    timeoutMs: number,
+): Promise<string> {
+    if (typeof ExpoPsiphonTunnelCoreModule.awaitFeedbackResult !== "function") {
+        throw new InproxyUnsupportedError(
+            "Feedback upload observation is not implemented on this platform",
+        );
+    }
+    return ExpoPsiphonTunnelCoreModule.awaitFeedbackResult(workId, timeoutMs);
 }
 
 export function logInfo(tag: string, message: string): void {

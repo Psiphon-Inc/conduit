@@ -103,12 +103,23 @@ describe("playSound", () => {
         );
     });
 
-    it("is a full no-op under E2E (no sound, no haptic)", () => {
+    it("plays sound and haptics under E2E like any build", () => {
         mockedIsE2E.mockReturnValue(true);
         playSound("successConfirm");
+        expect(mockedPlayEffect).toHaveBeenCalledWith("successConfirm");
+        expect(Haptics.notificationAsync).toHaveBeenCalledWith(
+            Haptics.NotificationFeedbackType.Success,
+        );
+    });
+
+    it("still respects the sound preference under E2E (haptic stays independent)", async () => {
+        mockedIsE2E.mockReturnValue(true);
+        await setSoundEnabled(false);
+        playSound("copyToClipboard");
         expect(mockedPlayEffect).not.toHaveBeenCalled();
-        expect(Haptics.notificationAsync).not.toHaveBeenCalled();
-        expect(Haptics.impactAsync).not.toHaveBeenCalled();
+        expect(Haptics.impactAsync).toHaveBeenCalledWith(
+            Haptics.ImpactFeedbackStyle.Light,
+        );
     });
 
     it("debounces repeated plays of the same effect within 300ms", () => {

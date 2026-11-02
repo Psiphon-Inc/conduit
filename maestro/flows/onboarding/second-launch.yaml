@@ -1,0 +1,32 @@
+# Flow: second launch shows Home only
+# After the first launch is completed (privacy accepted, tour skipped), a
+# relaunch WITHOUT clearState goes straight to Home: no Your privacy, no
+# Stay up to date, no tour.
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - android
+    - ios
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "nav-home"
+      timeout: 60000
+- assertNotVisible:
+      id: "onboarding-privacy-accept"
+- assertNotVisible:
+      id: "onboarding-notifications-not-now"
+# Give a (wrong) tour time to present before asserting it doesn't.
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-(overlay|preparing)"
+      timeout: 8000
+      optional: true
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"

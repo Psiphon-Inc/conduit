@@ -24,6 +24,8 @@ import { timedLog } from "@/src/common/utils";
 import { ASYNCSTORAGE_MOCK_INPROXY_RUNNING_KEY } from "@/src/constants";
 import type { ConduitModuleAPI } from "@/src/inproxy/module";
 import {
+    type FeedbackWorkResult,
+    FeedbackWorkResultSchema,
     InproxyActivityStats,
     InproxyEvent,
     InproxyParameters,
@@ -32,6 +34,21 @@ import {
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const MOCK_FEEDBACK_WORK_ID = "mock-feedback-work";
+const MOCK_FEEDBACK_RESULT_DELAY_MS = 1200;
+
+/**
+ * Nothing is uploaded by the mock, so by default it never claims completion:
+ * `pending` (Settings: `queued`, “Diagnostic is being sent…”). An E2E/dev
+ * build can select another observed outcome explicitly with
+ * `EXPO_PUBLIC_MOCK_FEEDBACK_RESULT=succeeded|failed|retrying|pending|unknown`.
+ */
+export function mockFeedbackResult(
+    value: string | undefined = process.env.EXPO_PUBLIC_MOCK_FEEDBACK_RESULT,
+): FeedbackWorkResult {
+    const parsed = FeedbackWorkResultSchema.safeParse(value?.trim());
+    return parsed.success ? parsed.data : "pending";
+}
 async function* generateMockData(
     maxClients: number,
     limitBandwidth: number,
@@ -264,7 +281,17 @@ class ConduitModuleMock {
 
     public async sendFeedback() {
         timedLog("MOCK: ConduitModuleMock.sendFeedback()");
-        return null;
+        // Simulator/E2E builds have no FeedbackWorker; this ID only drives
+        // the deterministic mock observation below. Nothing is uploaded.
+        return MOCK_FEEDBACK_WORK_ID;
+    }
+
+    public async awaitFeedbackResult(workId: string, timeoutMs: number) {
+        timedLog(`MOCK: ConduitModuleMock.awaitFeedbackResult(${workId})`);
+        if (workId !== MOCK_FEEDBACK_WORK_ID) return "unknown";
+        await sleep(Math.min(MOCK_FEEDBACK_RESULT_DELAY_MS, timeoutMs));
+        if (timeoutMs < MOCK_FEEDBACK_RESULT_DELAY_MS) return "pending";
+        return mockFeedbackResult();
     }
 
     public logInfo(tag: string, msg: string) {

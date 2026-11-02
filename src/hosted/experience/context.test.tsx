@@ -34,6 +34,7 @@ import {
 } from "@/src/components/ConduitActionsContext";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { PersonalPairingShareModal } from "@/src/components/PersonalPairingShareModal";
+import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
@@ -70,6 +71,26 @@ import type { ConduitModuleAPI } from "@/src/inproxy/module";
 import type { PairingConfiguration } from "@/src/inproxy/pairingConfiguration";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
 import { PairingTokenPayloadV1Schema } from "@/src/pairing/token";
+import { SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY } from "@/src/personalCompartmentId";
+
+/**
+ * A stored local ID without an identity record counts as used (upgrade
+ * migration) and a conflict would ask the user. Tests of adoption mechanics
+ * seed the record: unused local, or linked to the account (reset elsewhere).
+ */
+async function seedPairingIdentity(
+    link: { accountId: string; linkedId: string } | null = null,
+) {
+    await SecureStore.setItemAsync(
+        SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+        JSON.stringify({
+            version: 1,
+            link,
+            usedId: null,
+            pendingResetId: null,
+        }),
+    );
+}
 
 describe("hosted experience context", () => {
     const originalPlatformOs = Platform.OS;
@@ -126,6 +147,12 @@ describe("hosted experience context", () => {
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
                 localId,
             );
+            // Linked to the account before its ID moved on (reset elsewhere):
+            // adopted without a prompt even though the link was shared.
+            await seedPairingIdentity({
+                accountId: "acc_123",
+                linkedId: localId,
+            });
             await SecureStore.setItemAsync(
                 SECURESTORE_CONDUIT_NAME_KEY,
                 "Pairing Station",
@@ -254,14 +281,16 @@ describe("hosted experience context", () => {
                         revenueCat: makeRevenueCatContext(),
                     },
                     <I18nextProvider i18n={i18n}>
-                        <ModalProvider>
-                            <InproxyProvider module={nativeModule}>
-                                <ConduitActionsProvider>
-                                    <Consumer />
-                                    <ModalHost />
-                                </ConduitActionsProvider>
-                            </InproxyProvider>
-                        </ModalProvider>
+                        <ToastProvider>
+                            <ModalProvider>
+                                <InproxyProvider module={nativeModule}>
+                                    <ConduitActionsProvider>
+                                        <Consumer />
+                                        <ModalHost />
+                                    </ConduitActionsProvider>
+                                </InproxyProvider>
+                            </ModalProvider>
+                        </ToastProvider>
                     </I18nextProvider>,
                 );
             });
@@ -310,6 +339,8 @@ describe("hosted experience context", () => {
             });
             const modal = () =>
                 renderer.root.findByType(PersonalPairingShareModal);
+            const shareButton = () =>
+                modal().findAllByProps({ testID: "pairing-modal-share" })[0];
             expect(modal().props.personalCompartmentId).toBe(localId);
             await waitFor(() =>
                 expect(desiredParams?.personalCompartmentId).toBe(localId),
@@ -322,9 +353,7 @@ describe("hosted experience context", () => {
                     .mockResolvedValue({ action: Share.sharedAction });
                 try {
                     await act(async () => {
-                        modal()
-                            .findByProps({ disabled: false })
-                            .props.onPress();
+                        shareButton().props.onPress();
                     });
                     const token = (
                         share.mock.calls[0]?.[0].message ?? ""
@@ -369,7 +398,7 @@ describe("hosted experience context", () => {
                 personalCompartmentId: null,
             });
             expect(modal().props.personalCompartmentId).toBeNull();
-            expect(modal().findByProps({ disabled: true })).toBeDefined();
+            expect(shareButton().props.disabled).toBe(true);
             await receiveNativePairing({
                 revision: 12,
                 status: "applied",
@@ -730,6 +759,7 @@ describe("hosted experience context", () => {
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
                 localId,
             );
+            await seedPairingIdentity();
             const session = makeSession({
                 accessToken: "access.old",
                 accessTokenExpiresAtMs: 90_000,
@@ -1062,6 +1092,8 @@ describe("hosted experience context", () => {
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
         );
+        // Never used locally: adopted silently.
+        await seedPairingIdentity();
 
         const session = makeSession({
             accessToken: "access.login",
@@ -1380,6 +1412,7 @@ describe("hosted experience context", () => {
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             localId,
         );
+        await seedPairingIdentity();
         const session = makeSession({
             accessToken: "access.old",
             accessTokenExpiresAtMs: 200_000,
@@ -1445,11 +1478,15 @@ describe("hosted experience context", () => {
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             ),
         ).resolves.toBe(canonicalId);
+        // Every foreground re-checks a synced account with the current token.
         await act(async () => {
             appStateListeners.forEach((listener) => listener("background"));
             appStateListeners.forEach((listener) => listener("active"));
         });
-        expect(requests).toHaveLength(2);
+        await waitFor(() => expect(requests).toHaveLength(3));
+        expect(requests[2]).toEqual({ token: "access.new", id: canonicalId });
+        expect(sessionClient.refresh).toHaveBeenCalledTimes(1);
+        expect(desiredId).toBe(canonicalId);
     });
 
     it("refreshes and retries hosted API calls after a still-current token 401", async () => {
@@ -2451,7 +2488,7 @@ describe("hosted experience context", () => {
         await waitFor(() => {
             expect(contextValue!.state.revenuecatPhase).toBe("ready");
             expect(contextValue!.state.revenuecatError).toBe(
-                "Purchase restored. Waiting for backend entitlement confirmation. Retry in a few moments.",
+                "Purchase restored. We are still confirming your Conduit Cloud subscription. Try again in a few moments.",
             );
         });
     });

@@ -37,8 +37,10 @@ import Svg, {
     LinearGradient as SvgLinearGradient,
 } from "react-native-svg";
 
+import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { CONNECTION_LIGHT_PERIOD_MS } from "@/src/components/canvas/connectionLightMotion";
+import { explanationLayout } from "@/src/components/canvas/onboardingSceneLayout";
 import { NativeConnectionLight } from "@/src/components/orb-scene/native/NativeConnectionLight";
-import { palette } from "@/src/styles";
 
 // Phone frame outline in a 50x85 box, extracted verbatim from the former
 // Skia implementation.
@@ -52,6 +54,8 @@ interface PhoneProps {
     currentView: SharedValue<number>;
     sceneWidth: number;
     sceneHeight: number;
+    /** Reduce Motion: static screen and a light held mid-flight. */
+    reducedMotion?: boolean;
 }
 
 /**
@@ -60,11 +64,23 @@ interface PhoneProps {
  * phone into the orb. The Skia Turbulence static becomes a steps-eased
  * crossfade between two pre-baked seeded noise tiles.
  */
-export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
-    const phoneDestWidth = sceneWidth * 0.1;
+export function Phone({
+    currentView,
+    sceneWidth,
+    sceneHeight,
+    reducedMotion = false,
+}: PhoneProps) {
+    const { skin } = useAppAppearance();
+    const paint = skin.firstRun.scene;
+    // Sized from the scene (the illustration panel), with 2.5's proportions.
+    const layout = explanationLayout(sceneWidth, sceneHeight);
+    const phoneDestWidth = layout.phone.width;
     const phoneDestHeight =
         (phoneDestWidth / PHONE_VIEW_WIDTH) * PHONE_VIEW_HEIGHT;
     const phoneScale = phoneDestWidth / PHONE_VIEW_WIDTH;
+    // The light flies from the phone, through the orb's centre, to the logo.
+    const phoneCentreX = layout.phone.x + phoneDestWidth / 2;
+    const logoCentreX = layout.logo.x + layout.logo.size / 2;
 
     const phoneOpacity = useSharedValue(0);
     const noiseFlicker = useSharedValue(0);
@@ -74,6 +90,13 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
             return currentView.value;
         },
         (current, previous) => {
+            if (reducedMotion) {
+                cancelAnimation(noiseFlicker);
+                cancelAnimation(phoneOpacity);
+                noiseFlicker.value = 0;
+                phoneOpacity.value = current === 1 ? 1 : 0;
+                return;
+            }
             if (previous === 1) {
                 cancelAnimation(noiseFlicker);
             }
@@ -97,6 +120,7 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
                 phoneOpacity.value = withTiming(0, { duration: 500 });
             }
         },
+        [reducedMotion],
     );
 
     const phoneOpacityStyle = useAnimatedStyle(
@@ -115,35 +139,37 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
         >
             {/* Gradient bands behind the connection light's flight path. */}
             <LinearGradient
+                testID="onboarding-scene-band-left"
                 style={{
                     position: "absolute",
-                    left: phoneDestWidth * 1.5,
+                    left: layout.leftBand.x,
                     top: 0,
-                    width: sceneWidth * 0.1,
+                    width: layout.leftBand.width,
                     height: sceneHeight,
                 }}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
-                colors={[palette.white, palette.deepMauve]}
+                colors={paint.bandLeft}
             />
             <LinearGradient
+                testID="onboarding-scene-band-right"
                 style={{
                     position: "absolute",
-                    left: sceneWidth * 0.8,
+                    left: layout.rightBand.x,
                     top: 0,
-                    width: sceneWidth * 0.2,
+                    width: layout.rightBand.width,
                     height: sceneHeight,
                 }}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                colors={[palette.white, palette.peach]}
+                colors={paint.bandRight}
             />
 
             <View
                 style={{
                     position: "absolute",
-                    left: sceneWidth * 0.05,
-                    top: sceneHeight / 3,
+                    left: layout.phone.x,
+                    top: layout.phone.y,
                     width: phoneDestWidth,
                     height: phoneDestHeight,
                 }}
@@ -189,8 +215,8 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
                             y2="0"
                             gradientUnits="userSpaceOnUse"
                         >
-                            <Stop offset={0} stopColor={palette.purple} />
-                            <Stop offset={1} stopColor={palette.mauve} />
+                            <Stop offset={0} stopColor={paint.phoneFrame[0]} />
+                            <Stop offset={1} stopColor={paint.phoneFrame[1]} />
                         </SvgLinearGradient>
                     </Defs>
                     <Path
@@ -204,32 +230,42 @@ export function Phone({ currentView, sceneWidth, sceneHeight }: PhoneProps) {
             <View
                 style={{
                     position: "absolute",
-                    left: sceneWidth / 2,
-                    top: sceneHeight / 2,
+                    left: layout.orb.cx,
+                    top: layout.orb.cy,
                     width: 0,
                     height: 0,
                 }}
             >
                 <NativeConnectionLight
                     active={true}
-                    orbRadius={sceneHeight / 3}
+                    orbRadius={layout.orb.radius}
                     midPoint={{ x: 0, y: 0 }}
-                    secondLastPoint={{ x: sceneWidth / 4, y: 0 }}
-                    endPoint={{ x: sceneWidth / 2 - 25, y: 0 }}
+                    secondLastPoint={{
+                        x: (logoCentreX - layout.orb.cx) / 2,
+                        y: 0,
+                    }}
+                    endPoint={{ x: logoCentreX - layout.orb.cx, y: 0 }}
                     randomize={false}
-                    x0init={-sceneWidth / 2}
+                    x0init={phoneCentreX - layout.orb.cx}
                     y0init={0}
+                    visualFrozenElapsedMs={
+                        reducedMotion
+                            ? CONNECTION_LIGHT_PERIOD_MS / 2
+                            : undefined
+                    }
                 />
             </View>
 
             <ExpoImage
                 source={require("@/assets/images/psiphon-logo.png")}
+                // Black on light (2.5), white on dark: the Home logo token.
+                tintColor={skin.home.logo}
                 style={{
                     position: "absolute",
-                    left: sceneWidth - 50,
-                    top: sceneHeight / 2 - 20,
-                    width: 40,
-                    height: 40,
+                    left: layout.logo.x,
+                    top: layout.logo.y,
+                    width: layout.logo.size,
+                    height: layout.logo.size,
                 }}
                 contentFit="contain"
             />

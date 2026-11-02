@@ -1,4 +1,20 @@
 {
+    "RYVE_LINK_FAILURE_I18N": {
+        "string": "Không thể mở Ryve. Hãy thử lại, hoặc đóng và quay lại Conduit.",
+        "developer_comment": "Failure when Ryve (or its claim link) could not be opened from the OAT button or Settings › Rewards; offers Try again and Close."
+    },
+    "OPEN_RYVE_I18N": {
+        "string": "Mở Ryve",
+        "developer_comment": "Accessible label and delayed hover tooltip for the OAT navigation button."
+    },
+    "DISMISS_HOSTED_PROMOTION_I18N": {
+        "string": "Ẩn quảng bá Conduit Cloud trong 60 ngày",
+        "developer_comment": "Accessible close button for optional hosted promotions, shared across app placements."
+    },
+    "SKIN_MATCH_SYSTEM_I18N": {
+        "string": "Theo hệ thống",
+        "developer_comment": "Appearance preference that follows the device's light or dark setting live."
+    },
     "TAP_TO_TURN_ON_I18N": {
         "string": "Chạm để Bật",
         "developer_comment": "Text displayed on a button to turn on a feature."
@@ -39,6 +55,14 @@
     },
     "SEND_DIAGNOSTIC_I18N": {
         "string": "Gửi Chẩn đoán"
+    },
+    "RUNTIME_SETTINGS_INVALID_I18N": {
+        "string": "Hãy kiểm tra thiết đặt: dùng số mạng ngang hàng và thời gian hợp lệ, và giữ mức sử dụng giảm không vượt quá giới hạn thông thường. Sau đó lưu lại.",
+        "developer_comment": "Inline runtime-settings validation error. The user can correct peer counts, the daily time window, or reduced limits and retry Save."
+    },
+    "RUNTIME_SETTINGS_FAILED_I18N": {
+        "string": "Không thể xác nhận thay đổi thiết đặt. Hãy kiểm tra trạm cục bộ và lưu lại để thử lại.",
+        "developer_comment": "Inline recoverable runtime-settings storage, dispatch, timeout, or restart failure. Dispatch is not proof that native numeric limits were applied."
     },
     "SETTINGS_CHANGE_WILL_RESTART_CONDUIT_DESCRIPTION_I18N": {
         "string": "Việc thay đổi cài đặt Conduit yêu cầu khởi động lại Trạm Conduit của bạn. Bất kỳ người dùng nào đang kết nối sẽ bị ngắt kết nối."
@@ -138,20 +162,98 @@
     "ONBOARDING_PRIVACY_POLICY_BUTTON_I18N": {
         "string": "Chấp nhận"
     },
+    "ONBOARDING_PRIVACY_TITLE_I18N": {
+        "string": "Quyền riêng tư của bạn",
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
+    },
+    "ONBOARDING_PRIVACY_BODY_I18N": {
+        "string": "Chúng tôi không thu thập thông tin nhận dạng cá nhân của người dùng Conduit. Mọi dữ liệu đi qua trạm của bạn đều được mã hóa, cả bạn và Psiphon đều không đọc được. Người kết nối không thể truy cập thiết bị của bạn.\n\nKhi sử dụng Conduit, bạn chấp nhận chính sách quyền riêng tư của chúng tôi.",
+        "developer_comment": "Body of the Your privacy first-launch page. “Station” is the user's Conduit station."
+    },
+    "ONBOARDING_PRIVACY_ACCEPT_I18N": {
+        "string": "Chấp nhận và tiếp tục",
+        "developer_comment": "Required button on the Your privacy page: accepts the privacy policy and continues setup."
+    },
+    "ONBOARDING_NOTIFICATIONS_TITLE_I18N": {
+        "string": "Luôn cập nhật",
+        "developer_comment": "Title of the first-launch page that offers notifications."
+    },
+    "ONBOARDING_NOTIFICATIONS_BODY_I18N": {
+        "string": "Bật thông báo để chúng tôi có thể báo cho bạn về các bản cập nhật quan trọng cho trạm Conduit của bạn.",
+        "developer_comment": "Body of the Stay up to date first-launch page."
+    },
+    "ONBOARDING_NOTIFICATIONS_ENABLE_I18N": {
+        "string": "Bật thông báo",
+        "developer_comment": "Button on the Stay up to date page: asks the system for notification permission (or opens the app's notification settings)."
+    },
+    "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N": {
+        "string": "Để sau",
+        "developer_comment": "Text button on the Stay up to date page: continues without turning on notifications."
+    },
+    "ONBOARDING_PAGE_POSITION_I18N": {
+        "string": "Trang {{current}}/{{total}}",
+        "developer_comment": "Accessibility label of the page dots on the first-launch pages."
+    },
+    "HOME_TOUR_STEP_COUNTER_I18N": {
+        "string": "{{current}}/{{total}}",
+        "developer_comment": "Step counter on a Home tour callout, e.g. “1 of 4”."
+    },
+    "HOME_TOUR_ORB_TITLE_I18N": {
+        "string": "Đây là trạm của bạn",
+        "developer_comment": "Home tour step 1 title; points at the big orb. Keep “station” lowercase."
+    },
+    "HOME_TOUR_ORB_BODY_I18N": {
+        "string": "Bật lên, điện thoại của bạn sẽ trở thành một trạm trong mạng lưới Psiphon. Những người không thể truy cập internet tự do sẽ kết nối qua đó. Không có gì chạy cho đến khi bạn bật.",
+        "developer_comment": "Home tour step 1 body (the orb)."
+    },
+    "HOME_TOUR_SWITCH_TITLE_I18N": {
+        "string": "Bật tại đây",
+        "developer_comment": "Home tour step 2 title; points at the On/Off switch."
+    },
+    "HOME_TOUR_SWITCH_BODY_I18N": {
+        "string": "Điện thoại chỉ là một trạm khi công tắc này bật. Bạn có thể tắt bất cứ lúc nào. Khi có người kết nối, trạm sẽ dùng dữ liệu và pin.",
+        "developer_comment": "Home tour step 2 body (the On/Off switch)."
+    },
+    "HOME_TOUR_THIS_DEVICE_TITLE_I18N": {
+        "string": "Ai đang kết nối",
+        "developer_comment": "Home tour step 3 title; points at the This Device card."
+    },
+    "HOME_TOUR_THIS_DEVICE_BODY_I18N": {
+        "string": "Số người đang kết nối qua điện thoại của bạn lúc này. Lưu lượng của họ được mã hóa nên Conduit không thể đọc, và bạn không thấy họ là ai.",
+        "developer_comment": "Home tour step 3 body (the This Device card)."
+    },
+    "HOME_TOUR_NAV_TITLE_I18N": {
+        "string": "Bảng điều khiển và Thiết đặt",
+        "developer_comment": "Home tour step 4 title; points at the bottom navigation."
+    },
+    "HOME_TOUR_NAV_BODY_I18N": {
+        "string": "Bảng điều khiển cho thấy trạm của bạn đã chia sẻ những gì theo thời gian. Thiết đặt có tài khoản, giao diện và hướng dẫn này. Luật pháp mỗi nước một khác, hãy tìm hiểu luật nơi bạn sống.",
+        "developer_comment": "Home tour step 4 body (the bottom navigation)."
+    },
+    "HOME_TOUR_SKIP_I18N": {
+        "string": "Bỏ qua",
+        "developer_comment": "Text button on Home tour steps 1–3: ends the tour."
+    },
+    "HOME_TOUR_NEXT_I18N": {
+        "string": "Tiếp",
+        "developer_comment": "Primary button on Home tour steps 1–3: shows the next step."
+    },
+    "HOME_TOUR_DONE_I18N": {
+        "string": "Xong",
+        "developer_comment": "Primary button on the last Home tour step: ends the tour."
+    },
+    "HOME_FIRST_STATION_ON_TOAST_I18N": {
+        "string": "Trạm của bạn đã bật. Giờ mọi người có thể kết nối qua điện thoại của bạn.",
+        "developer_comment": "One-time message after the user's station starts for the first time."
+    },
     "LEARN_MORE_I18N": {
         "string": "Tìm hiểu Thêm"
-    },
-    "NAME_YOUR_CONDUIT_I18N": {
-        "string": "Tên Conduit của bạn"
     },
     "INPUT_YOUR_CONDUIT_NAME_I18N": {
         "string": "Nhập tên Conduit của bạn"
     },
     "SAVE_I18N": {
         "string": "Lưu"
-    },
-    "ALIAS_I18N": {
-        "string": "Biệt danh"
     },
     "ALIAS_VISIBILITY_HINT_I18N": {
         "string": "Bất kỳ ai bạn chia sẻ ghép nối cá nhân đều sẽ thấy văn bản này"
@@ -188,9 +290,6 @@
     "REVEAL_QR_I18N": {
         "string": "Hiển thị QR"
     },
-    "REDUCED_USAGE_WINDOW_I18N": {
-        "string": "Cửa sổ sử dụng giảm"
-    },
     "REDUCED_WINDOW_DESCRIPTION_I18N": {
         "string": "Cấu hình giới hạn sử dụng thấp hơn trong một khoảng thời gian hằng ngày. Ví dụ, vào ban ngày khi bạn cần băng thông và pin hoạt động lâu hơn."
     },
@@ -201,7 +300,8 @@
         "string": "Chưa cấu hình"
     },
     "REDUCED_WINDOW_SUMMARY_PREFIX_I18N": {
-        "string": "Giảm sử dụng trong khoảng"
+        "string": "Giờ yên tĩnh đang bật",
+        "developer_comment": "Prefix before the daily Quiet hours window on the Quiet hours page, e.g. 'Quiet hours active 22:00 -> 07:00'."
     },
     "REDUCED_START_TIME_I18N": {
         "string": "Giờ bắt đầu"
@@ -233,11 +333,243 @@
     "PREPARING_PERSONAL_PAIRING_I18N": {
         "string": "Đang chuẩn bị ghép nối cá nhân..."
     },
+    "ADD_TO_HOME_SCREEN_MODAL_TITLE_I18N": {
+        "string": "Chào mừng đến với Conduit Cloud",
+        "developer_comment": "Title for the first-run web app install prompt. Conduit Cloud is the product name and should not be translated."
+    },
     "HOSTED_MANAGE_OPEN_BILLING_I18N": {
         "string": "Quản lý thanh toán"
     },
     "DASHBOARD_I18N": {
         "string": "Bảng điều khiển"
+    },
+    "DASHBOARD_STATION_SELECTOR_I18N": {
+        "string": "Trạm",
+        "developer_comment": "Accessible name of the Dashboard selector that switches between This Device and Cloud."
+    },
+    "DASHBOARD_THIS_DEVICE_I18N": {
+        "string": "Thiết bị này",
+        "developer_comment": "Dashboard station option for the station running on this phone."
+    },
+    "DASHBOARD_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Dashboard station option for the user's Conduit Cloud station."
+    },
+    "DASHBOARD_DATA_SHARED_I18N": {
+        "string": "Dữ liệu đã chia sẻ",
+        "developer_comment": "Dashboard section heading above the total and chart of data the station shared."
+    },
+    "DASHBOARD_PERIOD_LIVE_I18N": {
+        "string": "5 phút qua",
+        "developer_comment": "Period after the Dashboard total for the Live window, e.g. '12.4 MB · last 5 minutes'."
+    },
+    "DASHBOARD_PERIOD_48H_I18N": {
+        "string": "48 giờ qua",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 48 hours'."
+    },
+    "DASHBOARD_PERIOD_7D_I18N": {
+        "string": "7 ngày qua",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 7 days'."
+    },
+    "DASHBOARD_PERIOD_30D_I18N": {
+        "string": "30 ngày qua",
+        "developer_comment": "Period after the Dashboard total, e.g. '1.24 GB · last 30 days'."
+    },
+    "DASHBOARD_TOTAL_SUFFIX_I18N": {
+        "string": "{{unit}} · {{period}}",
+        "developer_comment": "Unit and period shown after the large Dashboard total number, e.g. 'GB · last 30 days'."
+    },
+    "DASHBOARD_TOTAL_LOADING_ACCESSIBILITY_I18N": {
+        "string": "Dữ liệu đã chia sẻ, {{period}}: đang tải",
+        "developer_comment": "Screen reader label for the Dashboard total while it loads."
+    },
+    "DASHBOARD_TOTAL_UNAVAILABLE_ACCESSIBILITY_I18N": {
+        "string": "Dữ liệu đã chia sẻ, {{period}}: không có",
+        "developer_comment": "Screen reader label for the Dashboard total when its data could not be loaded."
+    },
+    "DASHBOARD_WINDOW_SELECTOR_I18N": {
+        "string": "Khoảng thời gian",
+        "developer_comment": "Accessible name of the Dashboard selector for Live (last 5 minutes), 48 hours, 7 days or 30 days."
+    },
+    "DASHBOARD_WINDOW_LIVE_I18N": {
+        "string": "Trực tiếp",
+        "developer_comment": "Short Dashboard period option: live activity over the last 5 minutes. Keep it short (shares a row with 48h, 7d and 30d)."
+    },
+    "DASHBOARD_WINDOW_48H_I18N": {
+        "string": "48 giờ",
+        "developer_comment": "Short Dashboard period option: the last 48 hours."
+    },
+    "DASHBOARD_WINDOW_7D_I18N": {
+        "string": "7 ngày",
+        "developer_comment": "Short Dashboard period option: the last 7 days."
+    },
+    "DASHBOARD_WINDOW_30D_I18N": {
+        "string": "30 ngày",
+        "developer_comment": "Short Dashboard period option: the last 30 days."
+    },
+    "DASHBOARD_METRIC_SELECTOR_I18N": {
+        "string": "Biểu đồ",
+        "developer_comment": "Accessible name of the Dashboard selector between the Connected and Data charts."
+    },
+    "DASHBOARD_METRIC_CONNECTED_I18N": {
+        "string": "Đã kết nối",
+        "developer_comment": "Dashboard chart option showing how many people were connected."
+    },
+    "DASHBOARD_METRIC_DATA_I18N": {
+        "string": "Dữ liệu",
+        "developer_comment": "Dashboard chart option showing how much data was shared."
+    },
+    "DASHBOARD_LEGEND_PERSONAL_I18N": {
+        "string": "Cá nhân",
+        "developer_comment": "Dashboard chart legend for Personal (paired) connections."
+    },
+    "DASHBOARD_LEGEND_PUBLIC_I18N": {
+        "string": "Công khai",
+        "developer_comment": "Dashboard chart legend for Public connections."
+    },
+    "DASHBOARD_STATUS_OFF_I18N": {
+        "string": "Tắt",
+        "developer_comment": "Dashboard status when the selected station is off."
+    },
+    "DASHBOARD_STATUS_RUNNING_I18N": {
+        "string": "Đang chạy",
+        "developer_comment": "Dashboard status when the station is running and no update time is known yet."
+    },
+    "DASHBOARD_STATUS_RUNNING_UPDATED_I18N": {
+        "string": "Đang chạy · cập nhật lúc {{time}}",
+        "developer_comment": "Dashboard status for a running station with the time its data was last updated."
+    },
+    "DASHBOARD_STATUS_UPDATED_I18N": {
+        "string": "Cập nhật lúc {{time}}",
+        "developer_comment": "Dashboard status with the time the data was last updated."
+    },
+    "DASHBOARD_STATUS_STALE_I18N": {
+        "string": "Đã cũ · cập nhật lúc {{time}}",
+        "developer_comment": "Dashboard status when the shown data is older than expected."
+    },
+    "DASHBOARD_STATUS_ERROR_I18N": {
+        "string": "Không thể cập nhật · lần cuối lúc {{time}}",
+        "developer_comment": "Dashboard status when refreshing failed and older data is shown."
+    },
+    "DASHBOARD_STATUS_ERROR_NO_TIME_I18N": {
+        "string": "Không thể cập nhật",
+        "developer_comment": "Dashboard status when refreshing failed and there is no earlier data."
+    },
+    "DASHBOARD_STATUS_LOADING_I18N": {
+        "string": "Đang cập nhật…",
+        "developer_comment": "Dashboard status while data is loading."
+    },
+    "DASHBOARD_LOADING_I18N": {
+        "string": "Đang tải hoạt động…",
+        "developer_comment": "Accessibility label of the Dashboard chart while the data for a newly selected period loads (the previous chart stays on screen, dimmed)."
+    },
+    "DASHBOARD_LOADING_DASHBOARD_I18N": {
+        "string": "Đang tải bảng điều khiển",
+        "developer_comment": "Accessibility label of the Dashboard loading placeholder (skeleton), announced once while the page waits for its first data."
+    },
+    "DASHBOARD_ERROR_DEVICE_BODY_I18N": {
+        "string": "Không thể đọc hoạt động của Thiết bị này. Hãy thử lại.",
+        "developer_comment": "Shown in place of the Dashboard chart when This Device’s activity did not arrive in time. “This Device” is the name of the station running on this phone."
+    },
+    "DASHBOARD_ERROR_BODY_I18N": {
+        "string": "Không thể tải hoạt động Cloud của bạn. Hãy kiểm tra kết nối và thử lại.",
+        "developer_comment": "Shown in place of the Dashboard chart when Cloud data failed to load."
+    },
+    "DASHBOARD_RETRY_I18N": {
+        "string": "Thử lại",
+        "developer_comment": "Button that retries loading Dashboard data."
+    },
+    "DASHBOARD_EMPTY_DEVICE_OFF_I18N": {
+        "string": "Thiết bị này đang tắt. Hãy bật từ Trang chủ để bắt đầu ghi lại lịch sử.",
+        "developer_comment": "Dashboard message when This Device is off and has no history for the period."
+    },
+    "DASHBOARD_GO_TO_HOME_I18N": {
+        "string": "Đến Trang chủ",
+        "developer_comment": "Dashboard button that opens Home, where the station can be turned on."
+    },
+    "DASHBOARD_EMPTY_DEVICE_NO_DATA_I18N": {
+        "string": "Chưa có dữ liệu cho khoảng thời gian này. Hãy quay lại khi Thiết bị này đã bật được một lúc.",
+        "developer_comment": "Dashboard message when This Device is running but has no data for the period yet."
+    },
+    "DASHBOARD_EMPTY_CLOUD_NO_DATA_I18N": {
+        "string": "Chưa có dữ liệu cho khoảng thời gian này. Hãy quay lại khi trạm Cloud của bạn đã bật được một lúc.",
+        "developer_comment": "Dashboard message when the Cloud station has no data for the period yet."
+    },
+    "DASHBOARD_NO_CLOUD_TITLE_I18N": {
+        "string": "Chưa có trạm Cloud",
+        "developer_comment": "Dashboard title when the user has no Conduit Cloud station."
+    },
+    "DASHBOARD_NO_CLOUD_BODY_I18N": {
+        "string": "Conduit Cloud chạy một trạm cho bạn 24/7, kể cả khi điện thoại tắt. Hoạt động của trạm sẽ hiện ở đây.",
+        "developer_comment": "Dashboard explanation of Conduit Cloud when the user has none."
+    },
+    "DASHBOARD_SET_UP_CLOUD_I18N": {
+        "string": "Thiết lập Conduit Cloud",
+        "developer_comment": "Dashboard button that starts Conduit Cloud setup."
+    },
+    "DASHBOARD_UNSUPPORTED_TITLE_I18N": {
+        "string": "Thiết bị này chạy trên Android",
+        "developer_comment": "Dashboard title in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_UNSUPPORTED_BODY_I18N": {
+        "string": "Trình duyệt không thể chạy trạm Conduit, nên ở đây không có hoạt động của Thiết bị này. Hoạt động Cloud hiện trong mục Cloud.",
+        "developer_comment": "Dashboard explanation in a web browser, which cannot run a Conduit station."
+    },
+    "DASHBOARD_SIGNED_OUT_TITLE_I18N": {
+        "string": "Đăng nhập Conduit Cloud",
+        "developer_comment": "Dashboard title when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
+    },
+    "DASHBOARD_SIGNED_OUT_BODY_I18N": {
+        "string": "Bạn đã đăng xuất. Hãy đăng nhập lại để xem tài khoản và trạm Cloud (nếu có).",
+        "developer_comment": "Dashboard explanation when the user is signed out after an earlier sign-in; Cloud ownership is unknown until they sign in."
+    },
+    "DASHBOARD_SIGN_IN_I18N": {
+        "string": "Đăng nhập",
+        "developer_comment": "Dashboard button that signs the user in to see their Cloud station."
+    },
+    "DASHBOARD_CLOUD_UNAVAILABLE_I18N": {
+        "string": "Hoạt động Cloud chưa có cho tài khoản này.",
+        "developer_comment": "Dashboard message when the account has no Cloud station data it may read."
+    },
+    "DASHBOARD_YOUR_CONDUITS_I18N": {
+        "string": "Conduit của bạn",
+        "developer_comment": "Dashboard section heading for the Personal and Public parts of the selected station."
+    },
+    "DASHBOARD_CONDUIT_ID_I18N": {
+        "string": "ID {{id}}…",
+        "developer_comment": "Shortened station ID on the Dashboard, e.g. 'ID OBGE…'."
+    },
+    "DASHBOARD_CONNECTED_SUFFIX_I18N": {
+        "string": "đã kết nối",
+        "developer_comment": "Shown after a number of people connected right now, e.g. '35 connected'."
+    },
+    "DASHBOARD_CONDUIT_SCOPES_I18N": {
+        "string": "Cá nhân {{personal}} · Công khai {{public}}",
+        "developer_comment": "Dashboard station row: how many of the people connected right now use the Personal and the Public part of the station, e.g. 'Personal 4 · Public 18'."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_I18N": {
+        "string": "{{name}}, ID {{id}}, {{connected}} đã kết nối",
+        "developer_comment": "Screen reader label for a Dashboard station row without the Personal/Public split, e.g. 'Cloud, ID 9C1B, 7 connected'. {{name}} is the row label (Local or Cloud), {{id}} the first four characters of its ID."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N": {
+        "string": "{{name}}, ID {{id}}, {{connected}} đã kết nối: Cá nhân {{personal}}, Công khai {{public}}",
+        "developer_comment": "Screen reader label for the Dashboard LOCAL station row, e.g. 'Local, ID 3F2A, 4 connected: Personal 1, Public 3'. {{name}} is the row label (Local), {{id}} the first four characters of its ID; {{personal}} and {{public}} split the connected people between the Personal and Public parts of the station."
+    },
+    "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N": {
+        "string": "{{name}}, ID {{id}}, không có số người kết nối riêng cho từng trạm Cloud",
+        "developer_comment": "Screen reader label for a Dashboard Cloud station row whose own connected count is not available (shown as “–”), because the service only reports the total for several Cloud stations of the same kind together, e.g. 'Cloud, ID 9C1B, connected count not available for each Cloud station separately'. {{name}} is the row label (Cloud), {{id}} the first four characters of its ID."
+    },
+    "DASHBOARD_CHART_SUMMARY_DATA_I18N": {
+        "string": "Dữ liệu đã chia sẻ, {{period}}: Cá nhân {{personal}}, Công khai {{public}}.",
+        "developer_comment": "Screen reader summary of the Dashboard Data chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_CONNECTED_I18N": {
+        "string": "Số người kết nối cùng lúc nhiều nhất, {{period}}: Cá nhân {{personal}}, Công khai {{public}}.",
+        "developer_comment": "Screen reader summary of the Dashboard Connected chart."
+    },
+    "DASHBOARD_CHART_SUMMARY_GAPS_I18N": {
+        "string": "Không có dữ liệu cho một phần của khoảng thời gian này.",
+        "developer_comment": "Added to the Dashboard chart's screen reader summary when some of the period has no data."
     },
     "DASHBOARD_LOCAL_STATION_I18N": {
         "string": "Cục bộ",
@@ -256,7 +588,8 @@
         "developer_comment": "Chart notice shown when the local dashboard has no cached history because the local conduit is stopped."
     },
     "HOST_A_STATION_I18N": {
-        "string": "Lưu trữ một Conduit"
+        "string": "Thiết lập Conduit Cloud",
+        "developer_comment": "Web Home button that opens Conduit Cloud setup after the promotion card was dismissed. Conduit Cloud is the product name."
     },
     "HOST_A_STATION_IOS_I18N": {
         "string": "Tạo Conduit được Lưu trữ",
@@ -289,17 +622,9 @@
     "OPEN_IN_RYVE_I18N": {
         "string": "Mở trong Ryve"
     },
-    "STATION_NAME_REQUIRED_I18N": {
-        "string": "Nhập tên trạm.",
-        "developer_comment": "Hint shown in the Personal Pairing share modal when the user has not yet set a valid conduit station name."
-    },
     "PERSONAL_PAIRING_DESCRIPTION_I18N": {
         "string": "Chia sẻ liên kết này với bạn bè và gia đình, họ sẽ kết nối với trạm Conduit của bạn. Họ cần dán liên kết này vào ứng dụng Psiphon.",
         "developer_comment": "Description text shown in the Personal Pairing share modal."
-    },
-    "DEFAULT_CONDUIT_NAME_I18N": {
-        "string": "Conduit được lưu trữ của tôi",
-        "developer_comment": "Default fallback name for a hosted conduit station."
     },
     "PERSONAL_PAIRING_NOT_READY_I18N": {
         "string": "Ghép nối cá nhân chưa sẵn sàng.",
@@ -361,12 +686,100 @@
         "string": "Tài khoản",
         "developer_comment": "Header label for the account section."
     },
+    "ACCOUNT_BACK_ACCESSIBILITY_I18N": {
+        "string": "Quay lại Thiết đặt",
+        "developer_comment": "Accessibility label for the back row at the top of the Account page, which returns to Settings."
+    },
+    "ACCOUNT_SIGN_IN_DESCRIPTION_I18N": {
+        "string": "Dành cho Conduit Cloud và gói đăng ký của bạn",
+        "developer_comment": "Secondary line under the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_OUT_HELPER_I18N": {
+        "string": "Bạn không cần tài khoản để chạy Trạm Conduit của mình.",
+        "developer_comment": "Helper text below the Sign in row on the signed-out Account page."
+    },
+    "ACCOUNT_SIGNED_IN_AS_I18N": {
+        "string": "Đã đăng nhập bằng",
+        "developer_comment": "Group heading above the signed-in email on the Account page. Shown in capitals."
+    },
+    "ACCOUNT_SIGNED_IN_FALLBACK_I18N": {
+        "string": "Đã đăng nhập",
+        "developer_comment": "Shown instead of the email on the Account page when the sign-in service did not report an email address."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_GOOGLE_I18N": {
+        "string": "Đã đăng nhập bằng Google",
+        "developer_comment": "Account page line under the email when the person signed in with Google."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_APPLE_I18N": {
+        "string": "Đã đăng nhập bằng Apple",
+        "developer_comment": "Account page line under the email when the person signed in with Apple."
+    },
+    "ACCOUNT_SIGNED_IN_WITH_EMAIL_I18N": {
+        "string": "Đã đăng nhập bằng email",
+        "developer_comment": "Account page line under the email when the person signed in with an emailed code."
+    },
+    "ACCOUNT_CONDUIT_CLOUD_I18N": {
+        "string": "Conduit Cloud",
+        "developer_comment": "Subscription row title on the Account page; Conduit Cloud is the product name."
+    },
+    "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
+        "string": "Không gia hạn",
+        "developer_comment": "Subscription status chip when the subscription was cancelled but has not ended and its end date is unknown."
+    },
+    "ACCOUNT_NO_SUBSCRIPTION_I18N": {
+        "string": "Không có gói đăng ký đang hoạt động",
+        "developer_comment": "Account page subscription line when the signed-in account has no Conduit Cloud subscription."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_TITLE_I18N": {
+        "string": "Đăng xuất?",
+        "developer_comment": "Title of the confirmation dialog before signing out."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_GOOGLE_I18N": {
+        "string": "Bạn có thể đăng nhập lại bất cứ lúc nào bằng cùng tài khoản Google.",
+        "developer_comment": "Sign out confirmation text for people who signed in with Google."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_APPLE_I18N": {
+        "string": "Bạn có thể đăng nhập lại bất cứ lúc nào bằng cùng tài khoản Apple.",
+        "developer_comment": "Sign out confirmation text for people who signed in with Apple."
+    },
+    "ACCOUNT_SIGN_OUT_CONFIRM_BODY_I18N": {
+        "string": "Bạn có thể đăng nhập lại bất cứ lúc nào bằng cùng tài khoản.",
+        "developer_comment": "Sign out confirmation text when the sign-in method is an emailed code or unknown."
+    },
+    "ACCOUNT_SIGN_OUT_FAILED_I18N": {
+        "string": "Bạn vẫn đang đăng nhập. Hãy thử lại.",
+        "developer_comment": "Inline error in the sign out dialog when signing out failed."
+    },
+    "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
+        "string": "Xóa tài khoản của bạn?",
+        "developer_comment": "Title of the confirmation dialog before deleting the account."
+    },
+    "ACCOUNT_DELETE_CONFIRM_BODY_I18N": {
+        "string": "Thao tác này sẽ xóa Trạm Conduit Cloud của bạn và xóa tài khoản khỏi máy chủ của chúng tôi. Bạn không thể hoàn tác.\n\nNếu bạn đang trả phí cho gói đăng ký, hãy hủy cả trong App Store hoặc Google Play. Xóa tài khoản không dừng việc thanh toán.",
+        "developer_comment": "Delete account confirmation text. Keep the blank line between the two paragraphs; the billing warning must stay."
+    },
+    "ACCOUNT_DELETE_FAILED_I18N": {
+        "string": "Tài khoản của bạn chưa bị xóa. Hãy kiểm tra kết nối và thử lại.",
+        "developer_comment": "Inline error in the delete account dialog when deletion failed."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_I18N": {
+        "string": "Tài khoản của bạn chưa bị xóa. Trước tiên hãy hủy gói đăng ký web trong cổng thanh toán chúng tôi đã mở, rồi thử lại khi việc hủy hiện ở đây.",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled before deletion."
+    },
+    "ACCOUNT_SIGN_IN_FAILED_I18N": {
+        "string": "Đăng nhập chưa hoàn tất. Vui lòng thử lại.",
+        "developer_comment": "Inline error under the Sign in row on the Account page when sign-in failed."
+    },
+    "ACCOUNT_DELETE_WEB_SUBSCRIPTION_NO_PORTAL_I18N": {
+        "string": "Tài khoản của bạn chưa bị xóa. Trước tiên hãy hủy gói đăng ký web trong Conduit Cloud, mục Gói đăng ký, rồi thử lại khi việc hủy hiện ở đây.",
+        "developer_comment": "Inline error in the delete account dialog on the web when an active web subscription must be cancelled first and the billing portal could not be opened."
+    },
     "RENEW_SUBSCRIPTION_I18N": {
         "string": "Gia hạn Gói đăng ký",
         "developer_comment": "Button label to renew a subscription."
     },
     "RENEW_SUBSCRIPTION_DESCRIPTION_I18N": {
-        "string": "Conduit được lưu trữ của bạn sẽ tắt vào {{ expiresAt }}",
+        "string": "Trạm Cloud của bạn sẽ tắt vào {{ expiresAt }}",
         "developer_comment": "Subtitle shown on the home screen renew button when the subscription is canceled but not yet expired."
     },
     "RENEWS_EXPIRES_I18N": {
@@ -394,7 +807,7 @@
         "developer_comment": "Final confirmation button for account deletion."
     },
     "ACCOUNT_DELETED_I18N": {
-        "string": "Tài khoản đã bị xóa.",
+        "string": "Đã xóa tài khoản",
         "developer_comment": "Confirmation shown after account deletion succeeds."
     },
     "PURCHASES_RESTORED_I18N": {
@@ -410,7 +823,7 @@
         "developer_comment": "Label for the personal scope of a hosted conduit compartment."
     },
     "HOSTED_PERSONAL_SCOPE_I18N": {
-        "string": "Cá nhân được Lưu trữ",
+        "string": "Cloud Cá nhân",
         "developer_comment": "Label for the hosted personal conduit scope on Android."
     },
     "SCOPE_COMMON_I18N": {
@@ -418,23 +831,23 @@
         "developer_comment": "Label for the common/public scope of a hosted conduit compartment."
     },
     "HOSTED_PUBLIC_SCOPE_I18N": {
-        "string": "Công khai được Lưu trữ",
+        "string": "Cloud Công khai",
         "developer_comment": "Label for the hosted public conduit scope on Android."
     },
     "HOSTED_CONDUIT_FALLBACK_I18N": {
-        "string": "Conduit được Lưu trữ",
-        "developer_comment": "Fallback display name for a hosted conduit."
+        "string": "Trạm Cloud",
+        "developer_comment": "Fallback label for a Cloud station conduit whose personal/public scope is unknown."
     },
     "LOADING_HOSTED_STATUS_I18N": {
-        "string": "Đang tải trạng thái được lưu trữ...",
+        "string": "Đang tải trạng thái Conduit Cloud...",
         "developer_comment": "Text shown while hosted conduit status is loading."
     },
     "RESTORE_YOUR_CONDUIT_I18N": {
-        "string": "Khôi phục Conduit của bạn",
+        "string": "Khôi phục trạm Cloud của bạn",
         "developer_comment": "Title for the restore conduit action card."
     },
     "RESTORE_CONDUIT_DESCRIPTION_I18N": {
-        "string": "Kết nối lại gói đăng ký được lưu trữ và khôi phục hạ tầng bảo mật của bạn.",
+        "string": "Kết nối lại gói đăng ký Conduit Cloud để lấy lại trạm Cloud của bạn.",
         "developer_comment": "Description for the restore conduit action card."
     },
     "CONDUIT_ALIAS_VALIDATION_ERROR_I18N": {
@@ -550,16 +963,20 @@
         "developer_comment": "Generic loading message shown while a feature is preparing."
     },
     "CONNECTING_TO_YOUR_HOSTED_CONDUIT_I18N": {
-        "string": "Đang kết nối với Conduit được Lưu trữ của bạn...",
+        "string": "Đang kết nối với Conduit Cloud...",
         "developer_comment": "Loading message shown while the initial hosted session and conduits snapshot are being loaded."
     },
     "SETTING_UP_INFRASTRUCTURE_I18N": {
-        "string": "Đang thiết lập hạ tầng của bạn...",
-        "developer_comment": "Loading message while hosted infrastructure is being provisioned."
+        "string": "Đang thiết lập trạm Cloud của bạn…",
+        "developer_comment": "Title of the screen (and Home card) shown while the Conduit Cloud station the person just bought is being created. Conduit Cloud is the product name; a Cloud station is the person's station running in it."
     },
     "PROVISIONING_LEAVE_HINT_I18N": {
-        "string": "Bạn có thể rời khỏi màn hình này trong khi hạ tầng của bạn đang được cung cấp.",
-        "developer_comment": "Helper text on the provisioning screen indicating the user does not need to wait."
+        "string": "Việc này có thể mất vài phút. Bạn có thể đóng màn hình này. Chúng tôi sẽ báo trên Trang chủ khi trạm sẵn sàng.",
+        "developer_comment": "Body of the Cloud station setting-up screen: setup takes a few minutes, leaving the screen is safe, and Home shows when the station is ready."
+    },
+    "HOSTED_SETUP_GO_TO_HOME_I18N": {
+        "string": "Đến Trang chủ",
+        "developer_comment": "Only button on the Cloud station setting-up screen. Switches to the Home tab; setup carries on in the background, so leaving does not cancel anything."
     },
     "OPENING_YOUR_DASHBOARD_I18N": {
         "string": "Đang mở bảng điều khiển của bạn...",
@@ -581,6 +998,14 @@
         "string": "Thử tải gói lại",
         "developer_comment": "Button label to retry loading subscription plans."
     },
+    "LOADING_SIGN_IN_I18N": {
+        "string": "Đang tải đăng nhập...",
+        "developer_comment": "Status shown while the hosted sign-in SDK loads, before the user can choose a sign-in method. No sign-in attempt has started yet."
+    },
+    "RETRY_SIGN_IN_I18N": {
+        "string": "Thử đăng nhập lại",
+        "developer_comment": "Button to retry loading hosted sign-in controls after the SDK fails to load. On web this reloads the page; it does not submit a sign-in attempt."
+    },
     "SIGN_IN_WITH_GOOGLE_I18N": {
         "string": "Đăng nhập bằng Google",
         "developer_comment": "Button label for Google sign-in."
@@ -588,6 +1013,14 @@
     "SIGN_IN_WITH_APPLE_I18N": {
         "string": "Đăng nhập bằng Apple",
         "developer_comment": "Button label for Apple sign-in."
+    },
+    "CLOUD_SETUP_STEP_I18N": {
+        "string": "Bước {{step}}/{{total}}",
+        "developer_comment": "Progress pill at the top of the Conduit Cloud setup screens, e.g. \"Step 1 of 2\" (sign in) and \"Step 2 of 2\" (choose a plan). Keep {{step}} and {{total}}."
+    },
+    "CLOUD_SETUP_PRIVACY_NOTE_I18N": {
+        "string": "Conduit chỉ dùng tài khoản của bạn để liên kết trạm Cloud. Conduit không bao giờ thấy mọi người làm gì trên mạng.",
+        "developer_comment": "Small print under Sign in with Google on the Conduit Cloud setup sign-in screen. A Cloud station is the person's station running in Conduit Cloud."
     },
     "CONTINUE_I18N": {
         "string": "Tiếp tục",
@@ -597,9 +1030,13 @@
         "string": "Khôi phục giao dịch mua",
         "developer_comment": "Button label to restore previous in-app purchases."
     },
+    "CLOUD_SETUP_PURCHASE_CANCELLED_I18N": {
+        "string": "Đã hủy giao dịch mua. Bạn chưa bị tính phí.",
+        "developer_comment": "Inline notice on Choose a plan after the person cancels the store purchase sheet. Nothing was charged; they can try again."
+    },
     "CONTINUE_RETRY_INFRA_CHECK_I18N": {
-        "string": "Tiếp tục: thử lại kiểm tra hạ tầng",
-        "developer_comment": "Button label to retry infrastructure verification."
+        "string": "Kiểm tra lại trạm Cloud của tôi",
+        "developer_comment": "Button that checks the Cloud station status again when an existing setup needs attention. A Cloud station is the person's station running in Conduit Cloud."
     },
     "MANAGE_SETUP_DETAILS_I18N": {
         "string": "Quản lý chi tiết thiết lập",
@@ -654,11 +1091,11 @@
         "developer_comment": "Hosted onboarding step title for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_SIGN_IN_HELPER_I18N": {
-        "string": "Sử dụng tài khoản của bạn để chúng tôi có thể giữ thiết lập được lưu trữ của bạn riêng tư và có thể khôi phục.",
+        "string": "Dùng tài khoản của bạn để chúng tôi giữ thiết lập Conduit Cloud riêng tư và có thể khôi phục.",
         "developer_comment": "Hosted onboarding step helper for account sign-in."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_TITLE_I18N": {
-        "string": "Kích hoạt quyền truy cập được lưu trữ",
+        "string": "Kích hoạt Conduit Cloud",
         "developer_comment": "Hosted onboarding step title for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_ACTIVATE_HELPER_I18N": {
@@ -666,11 +1103,11 @@
         "developer_comment": "Hosted onboarding step helper for plan activation."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_TITLE_I18N": {
-        "string": "Chuẩn bị hạ tầng an toàn của bạn",
+        "string": "Thiết lập trạm Cloud của bạn",
         "developer_comment": "Hosted onboarding step title for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_STEP_INFRASTRUCTURE_HELPER_I18N": {
-        "string": "Chúng tôi tạo và xác minh conduit được lưu trữ của bạn, sau đó bạn có thể chia sẻ nó.",
+        "string": "Chúng tôi tạo và kiểm tra trạm Cloud của bạn, sau đó bạn có thể chia sẻ trạm.",
         "developer_comment": "Hosted onboarding step helper for infrastructure provisioning."
     },
     "HOSTED_ONBOARDING_OFFLINE_HEADLINE_I18N": {
@@ -686,11 +1123,11 @@
         "developer_comment": "Hosted onboarding helper shown when the device is offline."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HEADLINE_I18N": {
-        "string": "Đăng nhập để xem conduit được lưu trữ của bạn",
+        "string": "Đăng nhập Conduit Cloud",
         "developer_comment": "Hosted onboarding headline for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_DETAIL_I18N": {
-        "string": "Chúng tôi sẽ kết nối lại bạn với thiết lập được lưu trữ hiện có và trạng thái tài khoản hiện tại.",
+        "string": "Chúng tôi sẽ kết nối lại bạn với tài khoản Conduit Cloud và trạm Cloud (nếu có).",
         "developer_comment": "Hosted onboarding detail for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_RETURNING_HELPER_I18N": {
@@ -698,23 +1135,23 @@
         "developer_comment": "Hosted onboarding helper for returning signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N": {
-        "string": "Đăng nhập để bắt đầu thiết lập được lưu trữ của bạn",
+        "string": "Thiết lập Conduit Cloud",
         "developer_comment": "Hosted onboarding headline for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N": {
-        "string": "Đăng nhập để quản lý conduit được lưu trữ của bạn từ bất kỳ thiết bị nào.",
+        "string": "Đăng nhập để trạm Cloud được liên kết với tài khoản của bạn.",
         "developer_comment": "Hosted onboarding detail for new signed-out users."
     },
     "HOSTED_ONBOARDING_SIGN_IN_NEW_HELPER_I18N": {
-        "string": "Tài khoản của bạn liên kết conduit để bạn có thể giám sát, cấu hình và chia sẻ nó trên nhiều thiết bị.",
+        "string": "Sau đó bạn có thể kiểm tra, thay đổi và chia sẻ trạm từ bất kỳ thiết bị nào.",
         "developer_comment": "Hosted onboarding helper for new signed-out users."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HEADLINE_I18N": {
-        "string": "Thiết lập được lưu trữ của bạn cần chú ý",
+        "string": "Trạm Cloud của bạn cần được xử lý",
         "developer_comment": "Hosted onboarding headline when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_DETAIL_I18N": {
-        "string": "Khôi phục quyền truy cập để giữ conduit được lưu trữ của bạn luôn khả dụng.",
+        "string": "Khôi phục quyền truy cập để trạm Cloud của bạn luôn sẵn sàng.",
         "developer_comment": "Hosted onboarding detail when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_NEEDS_ATTENTION_HELPER_I18N": {
@@ -722,11 +1159,11 @@
         "developer_comment": "Hosted onboarding helper when an existing setup needs attention."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HEADLINE_I18N": {
-        "string": "Kích hoạt lại gói được lưu trữ của bạn để tiếp tục",
+        "string": "Kích hoạt lại Conduit Cloud để tiếp tục",
         "developer_comment": "Hosted onboarding headline when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_DETAIL_I18N": {
-        "string": "Conduit của bạn vẫn liên kết với tài khoản này, nhưng quyền truy cập bị tạm dừng cho đến khi gói của bạn hoạt động trở lại.",
+        "string": "Trạm Cloud của bạn vẫn được liên kết với tài khoản này, nhưng quyền truy cập bị tạm dừng cho đến khi gói của bạn hoạt động lại.",
         "developer_comment": "Hosted onboarding detail when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_REACTIVATE_HELPER_I18N": {
@@ -734,7 +1171,7 @@
         "developer_comment": "Hosted onboarding helper when the plan needs reactivation."
     },
     "HOSTED_ONBOARDING_WAIT_HEADLINE_I18N": {
-        "string": "Chúng tôi đang chuẩn bị hạ tầng an toàn của bạn",
+        "string": "Đang chuẩn bị trạm Cloud của bạn",
         "developer_comment": "Hosted onboarding headline while setup is in progress."
     },
     "HOSTED_ONBOARDING_WAIT_DETAIL_I18N": {
@@ -746,11 +1183,11 @@
         "developer_comment": "Hosted onboarding helper while setup is in progress."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HEADLINE_I18N": {
-        "string": "Kích hoạt gói được lưu trữ của bạn để tiếp tục",
+        "string": "Kích hoạt Conduit Cloud để tiếp tục",
         "developer_comment": "Hosted onboarding headline for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_DETAIL_I18N": {
-        "string": "Kích hoạt sẽ mở khóa conduit được lưu trữ để bạn có thể hỗ trợ truy cập internet mở.",
+        "string": "Kích hoạt sẽ mở khóa trạm Cloud để bạn có thể hỗ trợ truy cập internet tự do.",
         "developer_comment": "Hosted onboarding detail for initial plan activation."
     },
     "HOSTED_ONBOARDING_ACTIVATE_HELPER_I18N": {
@@ -764,5 +1201,585 @@
     "UPDATED_AT_I18N": {
         "string": "Updated at {{time}}",
         "developer_comment": "Label showing when stats were last refreshed. {{time}} is a localized time, or \"--\" when unknown."
+    },
+    "HOME_STATION_LIVE_I18N": {
+        "string": "BẬT",
+        "developer_comment": "Home header switch label when This Device's station is on. Short, shown in capitals."
+    },
+    "HOME_STATION_OFF_I18N": {
+        "string": "TẮT",
+        "developer_comment": "Home header switch label when This Device's station is off. Short, shown in capitals."
+    },
+    "HOME_STATION_SWITCH_ACCESSIBILITY_I18N": {
+        "string": "Trạm trên thiết bị này",
+        "developer_comment": "Screen reader name of the Home switch that turns this phone's station on or off."
+    },
+    "HOME_LOGO_ACCESSIBILITY_I18N": {
+        "string": "Conduit",
+        "developer_comment": "Screen reader name of the Conduit logo at the top of Home."
+    },
+    "HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N": {
+        "string": "Ghép nối Cá nhân",
+        "developer_comment": "Screen reader name of the Home header button that opens the Personal Pairing link."
+    },
+    "HOME_THIS_DEVICE_I18N": {
+        "string": "Thiết bị này",
+        "developer_comment": "Home card title for the station running on this phone."
+    },
+    "HOME_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Home card title for the user's Conduit Cloud station."
+    },
+    "HOME_STATION_CARD_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: {{connected}}/{{cap}} đã kết nối",
+        "developer_comment": "Screen reader label for a Home station card header. {{station}} is the card name; {{connected}} people are connected out of a limit of {{cap}}."
+    },
+    "HOME_CONNECTED_SUFFIX_I18N": {
+        "string": "đã kết nối",
+        "developer_comment": "Shown after the live number of connected people on an expanded Home station card, e.g. '22 connected'."
+    },
+    "HOME_CONNECTED_NOW_I18N": {
+        "string": "Đang kết nối",
+        "developer_comment": "Section label above the live Public and Personal connection counts on a Home station card."
+    },
+    "HOME_PUBLIC_I18N": {
+        "string": "Công khai",
+        "developer_comment": "Label for the count of public peers (anyone in Psiphon's network) connected through a station."
+    },
+    "HOME_PERSONAL_I18N": {
+        "string": "Cá nhân",
+        "developer_comment": "Label for the count of personal peers (people the user paired with) connected through a station."
+    },
+    "HOME_STATION_SETTINGS_I18N": {
+        "string": "Thiết đặt trạm",
+        "developer_comment": "Disclosure row on the This Device card that shows the peer and speed limits."
+    },
+    "HOME_PUBLIC_PEERS_I18N": {
+        "string": "Ngang hàng công khai",
+        "developer_comment": "Slider label: the maximum number of public peers this phone's station accepts."
+    },
+    "HOME_PERSONAL_PEERS_I18N": {
+        "string": "Ngang hàng cá nhân",
+        "developer_comment": "Slider label: the maximum number of personal (paired) peers this phone's station accepts."
+    },
+    "HOME_UP_TO_I18N": {
+        "string": "Đến {{value}}",
+        "developer_comment": "Slider value: the configured maximum number of peers, e.g. 'Up to 25'."
+    },
+    "HOME_UP_TO_MBPS_I18N": {
+        "string": "Đến {{value}} MB/s",
+        "developer_comment": "Slider value: the configured maximum speed for each peer in megabytes per second, e.g. 'Up to 2 MB/s'."
+    },
+    "HOME_COMBINED_PEERS_NOTE_I18N": {
+        "string": "Tổng cộng không được vượt quá {{max}} mạng ngang hàng.",
+        "developer_comment": "Note under the Public and Personal peer sliders: the two limits added together cannot exceed {{max}}."
+    },
+    "HOME_SPEED_PER_PEER_I18N": {
+        "string": "Tốc độ mỗi kết nối",
+        "developer_comment": "Slider label: the maximum speed each connected peer may use."
+    },
+    "HOME_FULL_USE_BANDWIDTH_I18N": {
+        "string": "Khi dùng hết công suất, cần khoảng {{value}} MB/s từ kết nối của bạn.",
+        "developer_comment": "Helper under the speed slider. {{value}} = (public peer limit + personal peer limit) × speed per peer, in megabytes per second."
+    },
+    "HOME_FULL_USE_BANDWIDTH_SPLIT_I18N": {
+        "string": "Khi dùng hết công suất, cần khoảng {{up}} MB/s tải lên và {{down}} MB/s tải xuống từ kết nối của bạn.",
+        "developer_comment": "Helper under the speed slider when upload and download limits differ. Values are (public + personal peer limits) × the per-peer speed for each direction, in megabytes per second."
+    },
+    "HOME_QUIET_HOURS_I18N": {
+        "string": "Giờ yên tĩnh",
+        "developer_comment": "Row on the This Device card that opens the daily schedule when the station shares less."
+    },
+    "HOME_QUIET_HOURS_DESCRIPTION_I18N": {
+        "string": "Chia sẻ ít hơn theo lịch",
+        "developer_comment": "Secondary text under the Quiet hours row."
+    },
+    "HOME_QUIET_HOURS_OFF_I18N": {
+        "string": "Tắt",
+        "developer_comment": "Quiet hours row value when no schedule is set."
+    },
+    "HOME_QUIET_HOURS_RANGE_I18N": {
+        "string": "{{start}}–{{end}}",
+        "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
+    },
+    "QUIET_HOURS_OFF_HELPER_I18N": {
+        "string": "Vào thời gian bạn chọn, trạm của bạn chia sẻ ít hơn: ít mạng ngang hàng hơn và tốc độ thấp hơn. Trạm vẫn chạy nên mọi người vẫn được kết nối.",
+        "developer_comment": "Quiet hours page text while Quiet hours is off. 'Peers' are the people connecting through the station."
+    },
+    "QUIET_HOURS_SCHEDULE_I18N": {
+        "string": "Lịch",
+        "developer_comment": "Heading above the From/To times on the Quiet hours page (shown in capitals)."
+    },
+    "QUIET_HOURS_FROM_I18N": {
+        "string": "Từ",
+        "developer_comment": "Quiet hours start time row; opens the system time picker."
+    },
+    "QUIET_HOURS_TO_I18N": {
+        "string": "Đến",
+        "developer_comment": "Quiet hours end time row; opens the system time picker."
+    },
+    "QUIET_HOURS_DURING_I18N": {
+        "string": "Trong giờ yên tĩnh",
+        "developer_comment": "Heading above the reduced Public peers and speed sliders (shown in capitals)."
+    },
+    "QUIET_HOURS_PERSONAL_NOTE_I18N": {
+        "string": "Số mạng ngang hàng cá nhân vẫn như bình thường. Tốc độ thấp hơn áp dụng cho tất cả mạng ngang hàng.",
+        "developer_comment": "Note under the Quiet hours sliders (Public peers, Speed per peer). During Quiet hours the station keeps allowing its usual number of Personal peers (only the number of Public peers is reduced), but the reduced speed per peer applies to every connected peer, Public and Personal alike. Keep both facts: do not say Personal peers are unaffected."
+    },
+    "QUIET_HOURS_EQUAL_TIMES_I18N": {
+        "string": "Giờ Từ và Đến không được trùng nhau.",
+        "developer_comment": "Error when the picked Quiet hours start and end are the same."
+    },
+    "QUIET_HOURS_TIME_HINT_I18N": {
+        "string": "Mở bộ chọn giờ",
+        "developer_comment": "Screen reader hint for the Quiet hours From/To rows."
+    },
+    "QUIET_HOURS_DONE_I18N": {
+        "string": "Xong",
+        "developer_comment": "Button on the Quiet hours page that applies the changes the user made on the page (schedule switch, From/To times, sliders). Nothing changes on the station until it is tapped."
+    },
+    "QUIET_HOURS_DISCARD_TITLE_I18N": {
+        "string": "Hủy thay đổi?",
+        "developer_comment": "Title of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_BODY_I18N": {
+        "string": "Thay đổi Giờ yên tĩnh của bạn chưa được áp dụng.",
+        "developer_comment": "Body of the confirmation shown when the user leaves the Quiet hours page with changes they have not applied with Done."
+    },
+    "QUIET_HOURS_DISCARD_I18N": {
+        "string": "Hủy thay đổi",
+        "developer_comment": "Button in the leave confirmation: throws away the unapplied Quiet hours changes and leaves the page."
+    },
+    "QUIET_HOURS_KEEP_EDITING_I18N": {
+        "string": "Tiếp tục chỉnh sửa",
+        "developer_comment": "Button in the leave confirmation: stays on the Quiet hours page with the changes kept."
+    },
+    "HOME_NEXT_START_SETTINGS_I18N": {
+        "string": "Các thay đổi đã lưu sẽ được dùng vào lần tới trạm của bạn khởi động.",
+        "developer_comment": "Hint on the This Device card when newer saved limits are waiting for the station's next start."
+    },
+    "HOME_SETTINGS_INVALID_I18N": {
+        "string": "Không thể dùng các giới hạn này cùng nhau. Hãy điều chỉnh thanh trượt và thử lại.",
+        "developer_comment": "Inline error on the This Device card when the chosen peer or speed limits are invalid."
+    },
+    "HOME_SETTINGS_APPLY_FAILED_I18N": {
+        "string": "Không thể xác nhận thay đổi. Hãy kiểm tra trạm của bạn và thử lại.",
+        "developer_comment": "Inline error on the This Device card when saving or restarting with new limits failed. Try again resubmits the same change."
+    },
+    "RUNTIME_SETTINGS_LOAD_FAILED_I18N": {
+        "string": "Không thể tải thiết đặt trạm đã lưu. Hãy thử lại để tải lại; chưa có gì bị thay đổi.",
+        "developer_comment": "Inline error when stored station limits could not be read. Try again reloads them; defaults are never saved over them."
+    },
+    "HOME_CLOUD_FIXED_LIMIT_I18N": {
+        "string": "Cloud có giới hạn cố định là {{publicCap}} mạng ngang hàng công khai và {{personalCap}} mạng ngang hàng cá nhân. Bạn không cần thiết đặt gì.",
+        "developer_comment": "Explains on the Cloud card that Conduit Cloud's peer limits are fixed by the service."
+    },
+    "HOME_SIGN_IN_CLOUD_TITLE_I18N": {
+        "string": "Đăng nhập Conduit Cloud",
+        "developer_comment": "Home card title for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SIGN_IN_CLOUD_BODY_I18N": {
+        "string": "Bạn đã đăng xuất. Hãy đăng nhập lại để xem tài khoản và trạm Cloud (nếu có).",
+        "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_TITLE_I18N": {
+        "string": "Giữ trạm của bạn luôn bật 24/7",
+        "developer_comment": "Title of the dismissable Home card that offers Conduit Cloud to people without a Cloud station."
+    },
+    "HOME_SET_UP_CLOUD_BODY_I18N": {
+        "string": "Conduit Cloud chạy trạm của bạn trên đám mây, nên mọi người vẫn được kết nối kể cả khi điện thoại của bạn tắt.",
+        "developer_comment": "Body of the dismissable Home card that offers Conduit Cloud."
+    },
+    "HOME_SET_UP_CLOUD_ACTION_I18N": {
+        "string": "Thiết lập Conduit Cloud",
+        "developer_comment": "Button on the Home card that opens Conduit Cloud setup."
+    },
+    "HOME_STATION_START_FAILED_I18N": {
+        "string": "Không thể bật trạm của bạn. Hãy thử lại.",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station on but it did not start; the switch returns to OFF."
+    },
+    "HOME_STATION_STOP_FAILED_I18N": {
+        "string": "Không thể tắt trạm của bạn. Hãy thử lại.",
+        "developer_comment": "Toast after the Home switch tried to turn this phone's station off but it did not stop; the switch returns to LIVE."
+    },
+    "HOME_STATION_PREPARING_I18N": {
+        "string": "Trạm của bạn vẫn đang chuẩn bị. Hãy thử lại sau giây lát.",
+        "developer_comment": "Toast when the Home switch is used before the station's pairing identity has loaded."
+    },
+    "PAIRING_LINK_COPIED_I18N": {
+        "string": "Đã sao chép liên kết ghép nối",
+        "developer_comment": "Toast after the Personal Pairing link was copied to the clipboard."
+    },
+    "PAIRING_SHARING_FROM_I18N": {
+        "string": "Chia sẻ từ",
+        "developer_comment": "Personal Pairing modal row label before the station name the link points to."
+    },
+    "PAIRING_NAME_YOUR_STATION_I18N": {
+        "string": "Đặt tên trạm",
+        "developer_comment": "Call to action in the Personal Pairing “Sharing from” row while the station has no valid name; tapping it edits the name in place."
+    },
+    "PAIRING_SHARING_FROM_HINT_I18N": {
+        "string": "Sửa tên mà người ghép nối với bạn nhìn thấy",
+        "developer_comment": "Screen reader hint for the Personal Pairing “Sharing from” row."
+    },
+    "PAIRING_COPY_I18N": {
+        "string": "Sao chép",
+        "developer_comment": "Personal Pairing modal button that copies the pairing link."
+    },
+    "PAIRING_BACK_ACCESSIBILITY_I18N": {
+        "string": "Quay lại Thiết đặt",
+        "developer_comment": "Accessibility label for the back row at the top of the Personal Pairing page, which returns to Settings."
+    },
+    "PAIRING_PAGE_INTRO_I18N": {
+        "string": "Chia sẻ liên kết này với bạn bè và gia đình để họ kết nối với trạm Conduit của bạn. Họ cần dán liên kết này vào ứng dụng Psiphon.",
+        "developer_comment": "Introduction at the top of the Personal Pairing page."
+    },
+    "PAIRING_PAGE_RESET_NOTICE_I18N": {
+        "string": "Liên kết ghép nối cũ của bạn không còn hoạt động. Hãy chia sẻ liên kết mới để mọi người kết nối với trạm Conduit của bạn.",
+        "developer_comment": "Replaces the Personal Pairing page introduction after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_YOUR_LINK_I18N": {
+        "string": "Liên kết của bạn",
+        "developer_comment": "Section heading above the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_DESCRIPTION_I18N": {
+        "string": "Bất kỳ ai có liên kết này đều có thể kết nối",
+        "developer_comment": "Secondary line under the pairing link on the Personal Pairing page."
+    },
+    "PAIRING_LINK_NOT_READY_TITLE_I18N": {
+        "string": "Liên kết của bạn chưa sẵn sàng",
+        "developer_comment": "Shown instead of the pairing link while the station has not confirmed its pairing identity (for example while it restarts)."
+    },
+    "PAIRING_LINK_NOT_READY_DESCRIPTION_I18N": {
+        "string": "Sao chép và Chia sẻ sẽ bật khi trạm của bạn xác nhận liên kết.",
+        "developer_comment": "Secondary line explaining why Copy and Share are disabled on the Personal Pairing page."
+    },
+    "PAIRING_COPY_LINK_ACCESSIBILITY_I18N": {
+        "string": "Sao chép liên kết ghép nối",
+        "developer_comment": "Accessibility label for the Copy button next to the pairing link."
+    },
+    "PAIRING_DETAILS_I18N": {
+        "string": "Chi tiết",
+        "developer_comment": "Section heading above the Sharing from and Send link in rows on the Personal Pairing page."
+    },
+    "PAIRING_SEND_LINK_IN_I18N": {
+        "string": "Gửi liên kết bằng",
+        "developer_comment": "Personal Pairing page row label for the language of the message sent with the link."
+    },
+    "PAIRING_RESET_LINK_I18N": {
+        "string": "Đặt lại liên kết",
+        "developer_comment": "Destructive button on the Personal Pairing page (and in its confirmation) that replaces the pairing link with a new one."
+    },
+    "PAIRING_RESET_CONFIRM_TITLE_I18N": {
+        "string": "Đặt lại liên kết ghép nối?",
+        "developer_comment": "Title of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_I18N": {
+        "string": "Liên kết ghép nối hiện tại của bạn sẽ ngừng hoạt động ngay lập tức. Bất kỳ ai từng kết nối sẽ cần liên kết mới để kết nối.",
+        "developer_comment": "Body of the confirmation before resetting the pairing link."
+    },
+    "PAIRING_RESET_CONFIRM_BODY_ACCOUNT_I18N": {
+        "string": "Liên kết ghép nối hiện tại của bạn sẽ ngừng hoạt động khi trạm Cloud khởi động lại với liên kết mới. Bất kỳ ai từng kết nối sẽ cần liên kết mới để kết nối.",
+        "developer_comment": "Body of the reset confirmation on web, where the link belongs to the Conduit Cloud station: the old link stops only after that station has been updated."
+    },
+    "PAIRING_RESET_CLOUD_NOTE_I18N": {
+        "string": "Nếu bạn có trạm Conduit Cloud, trạm đó cũng sẽ khởi động lại với liên kết mới. Liên kết cũ sẽ ngừng hoạt động ở đó sau khi trạm được cập nhật.",
+        "developer_comment": "Added to the reset confirmation on a signed-in device: the account's pairing link is shared with its Cloud station, which is updated by the server."
+    },
+    "PAIRING_RESET_RESTART_NOTE_I18N": {
+        "string": "Trạm của bạn đang bật nên sẽ khởi động lại với liên kết mới. Những người đang kết nối sẽ bị ngắt kết nối.",
+        "developer_comment": "Added to the reset confirmation only while the local station is running with people connected to it: applying a new pairing identity restarts the station and disconnects them."
+    },
+    "PAIRING_QR_ACCESSIBILITY_I18N": {
+        "string": "Mã QR của liên kết ghép nối",
+        "developer_comment": "Screen reader name of the revealed QR code that encodes the user's personal pairing link."
+    },
+    "HIDE_QR_ACCESSIBILITY_HINT_I18N": {
+        "string": "Ẩn mã QR",
+        "developer_comment": "Screen reader hint on a revealed QR code: activating it hides the code again."
+    },
+    "PAIRING_QR_TOO_LONG_I18N": {
+        "string": "Liên kết này quá dài để tạo mã QR. Hãy dùng Sao chép hoặc Chia sẻ liên kết.",
+        "developer_comment": "Shown instead of the pairing QR code when the link (which includes the station name) is too long to encode."
+    },
+    "PAIRING_RESET_DONE_TOAST_I18N": {
+        "string": "Liên kết ghép nối mới đã sẵn sàng",
+        "developer_comment": "Toast after the pairing link was reset and the new link was confirmed."
+    },
+    "PAIRING_RESET_FAILED_I18N": {
+        "string": "Liên kết của bạn chưa được đặt lại. Hãy kiểm tra kết nối và thử lại.",
+        "developer_comment": "Inline error in the reset confirmation when the reset could not be started or saved."
+    },
+    "PAIRING_RESET_NOT_CONFIRMED_I18N": {
+        "string": "Liên kết mới chưa được xác nhận nên liên kết cũ có thể vẫn hoạt động. Hãy thử lại sau giây lát.",
+        "developer_comment": "Inline error in the reset confirmation when the new link was requested but the station has not confirmed it in time."
+    },
+    "PAIRING_RESET_RATE_LIMITED_I18N": {
+        "string": "Bạn vừa đặt lại liên kết. Hãy thử lại sau một phút.",
+        "developer_comment": "Inline error in the reset confirmation when the server only allows one reset per minute."
+    },
+    "PAIRING_RESET_ACCOUNT_CHANGED_I18N": {
+        "string": "Tài khoản của bạn đã thay đổi trong lúc đặt lại. Hãy thử lại.",
+        "developer_comment": "Inline error in the reset confirmation when the user signed in or out while the reset was running."
+    },
+    "IDENTITY_CHOICE_TITLE_I18N": {
+        "string": "Chọn liên kết ghép nối",
+        "developer_comment": "Title of a dialog shown after sign-in when this phone's personal pairing link differs from the one saved on the user's Conduit account. A pairing link lets friends connect to the user's Conduit station."
+    },
+    "IDENTITY_CHOICE_BODY_I18N": {
+        "string": "Điện thoại này và tài khoản Conduit của bạn có liên kết ghép nối khác nhau. Hãy chọn một liên kết cho cả hai.",
+        "developer_comment": "Body of the pairing link choice dialog. 'Both' means this phone and the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_LABEL_I18N": {
+        "string": "Dùng liên kết của tài khoản",
+        "developer_comment": "Button and heading in the pairing link choice dialog: this phone switches to the pairing link saved on the Conduit account."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_DETAIL_I18N": {
+        "string": "Điện thoại này sẽ chuyển sang liên kết đó. Liên kết hiện tại của điện thoại này sẽ ngừng hoạt động.",
+        "developer_comment": "Shown under the heading 'Use your account's link' in the pairing link choice dialog; 'it' is the account's link."
+    },
+    "IDENTITY_CHOICE_KEEP_LABEL_I18N": {
+        "string": "Giữ liên kết của điện thoại này",
+        "developer_comment": "Button and heading in the pairing link choice dialog: the Conduit account switches to this phone's pairing link."
+    },
+    "IDENTITY_CHOICE_KEEP_DETAIL_I18N": {
+        "string": "Các điện thoại khác trong tài khoản và trạm Cloud của bạn sẽ chuyển sang liên kết này. Liên kết cũ của tài khoản sẽ ngừng hoạt động.",
+        "developer_comment": "Shown under the heading 'Keep this phone's link' in the pairing link choice dialog; 'it' is this phone's link. 'Cloud station' is the user's Conduit Cloud station, if they have one."
+    },
+    "IDENTITY_CHOICE_RESTART_NOTE_I18N": {
+        "string": "Trạm của bạn đang bật, nên việc này sẽ khởi động lại trạm và ngắt kết nối những người đang kết nối.",
+        "developer_comment": "Shown under 'Use your account's link' only while this phone's station is running with people connected; 'this' means switching to the account's link."
+    },
+    "IDENTITY_CHOICE_LATER_LABEL_I18N": {
+        "string": "Quyết định sau",
+        "developer_comment": "Button in the pairing link choice dialog that closes it without changing anything."
+    },
+    "IDENTITY_CHOICE_LATER_DETAIL_I18N": {
+        "string": "Quyết định sau sẽ không thay đổi gì lúc này. Bạn sẽ được hỏi lại khi Conduit khởi động lần tới hoặc khi bạn đăng nhập.",
+        "developer_comment": "Explains 'Decide later' in the pairing link choice dialog."
+    },
+    "IDENTITY_CHOICE_CHANGED_I18N": {
+        "string": "Liên kết của tài khoản vừa thay đổi. Hãy chọn lại.",
+        "developer_comment": "Notice in the pairing link choice dialog when the account's link was changed elsewhere while the user was choosing."
+    },
+    "IDENTITY_CHOICE_KEEP_UNAVAILABLE_I18N": {
+        "string": "Hiện không thể giữ liên kết của điện thoại này. Bạn có thể dùng liên kết của tài khoản hoặc quyết định sau.",
+        "developer_comment": "Notice in the pairing link choice dialog when the server does not support keeping this phone's link."
+    },
+    "IDENTITY_CHOICE_RATE_LIMITED_I18N": {
+        "string": "Liên kết của tài khoản vừa được thay đổi. Hãy thử lại sau một phút.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the server only allows one link change per minute."
+    },
+    "IDENTITY_CHOICE_FAILED_I18N": {
+        "string": "Lựa chọn của bạn chưa được lưu. Hãy kiểm tra kết nối và thử lại.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the request to the server failed."
+    },
+    "IDENTITY_CHOICE_NOT_SAVED_I18N": {
+        "string": "Điện thoại này không thể lưu lựa chọn của bạn. Hãy thử lại.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the phone could not store the link."
+    },
+    "IDENTITY_CHOICE_NOT_CONFIRMED_I18N": {
+        "string": "Điện thoại này chưa chuyển sang liên kết của tài khoản. Hãy thử lại sau giây lát.",
+        "developer_comment": "Inline error in the pairing link choice dialog when the station did not confirm the new link in time."
+    },
+    "IDENTITY_CHOICE_ACCOUNT_TOAST_I18N": {
+        "string": "Điện thoại này đang dùng liên kết của tài khoản",
+        "developer_comment": "Confirmation message after the user chose 'Use your account's link'."
+    },
+    "IDENTITY_CHOICE_KEEP_TOAST_I18N": {
+        "string": "Tài khoản của bạn đang dùng liên kết của điện thoại này",
+        "developer_comment": "Confirmation message after the user chose 'Keep this phone's link'."
+    },
+    "HOSTED_CLOUD_ON_TOAST_I18N": {
+        "string": "Conduit Cloud đã bật",
+        "developer_comment": "Toast after a Conduit Cloud purchase completed successfully."
+    },
+    "SETTINGS_GENERAL_I18N": {
+        "string": "Chung",
+        "developer_comment": "Settings group heading for station name, account, appearance and sound."
+    },
+    "SETTINGS_NETWORK_I18N": {
+        "string": "Mạng",
+        "developer_comment": "Settings group heading for Personal Pairing and Rewards."
+    },
+    "SETTINGS_SUPPORT_I18N": {
+        "string": "Hỗ trợ",
+        "developer_comment": "Settings group heading for More Info and Send Diagnostic."
+    },
+    "SETTINGS_LEGAL_I18N": {
+        "string": "Pháp lý",
+        "developer_comment": "Settings group heading for the privacy policy and terms of use."
+    },
+    "HOME_BACK_ACCESSIBILITY_I18N": {
+        "string": "Quay lại Trang chủ",
+        "developer_comment": "Accessible label for the back row at the top of a page opened from Home (e.g. Quiet hours)."
+    },
+    "SETTINGS_BACK_ACCESSIBILITY_I18N": {
+        "string": "Quay lại Thiết đặt",
+        "developer_comment": "Accessible label for the back row at the top of a Settings sub-page."
+    },
+    "SETTINGS_STATION_NAME_I18N": {
+        "string": "Tên trạm",
+        "developer_comment": "Settings row and page title for the name of the user's Conduit station."
+    },
+    "STATION_NAME_HELPER_I18N": {
+        "string": "Được lưu khi bạn rời trang này.",
+        "developer_comment": "Helper under the Station name field: there is no Save button; the name is saved when the user goes back."
+    },
+    "STATION_NAME_CLEAR_I18N": {
+        "string": "Xóa tên",
+        "developer_comment": "Accessible label for the button that clears the Station name field."
+    },
+    "STATION_NAME_EMPTY_HINT_I18N": {
+        "string": "Để trống để dùng “{{fallback}}”.",
+        "developer_comment": "Hint while the Station name field is empty; fallback is the default name."
+    },
+    "STATION_NAME_KEPT_I18N": {
+        "string": "Không thể dùng tên này, nên tên hiện tại của bạn sẽ được giữ.",
+        "developer_comment": "Shown on the Station name page when the typed name is invalid; leaving the page keeps the previous name."
+    },
+    "STATION_NAME_REQUIRED_SIGNED_IN_I18N": {
+        "string": "Tài khoản Conduit Cloud của bạn cần có tên trạm, nên tên hiện tại sẽ được giữ.",
+        "developer_comment": "Shown on the Station name page when a signed-in user empties the field."
+    },
+    "DIAGNOSTICS_CONFIRM_TITLE_I18N": {
+        "string": "Gửi thông tin chẩn đoán?",
+        "developer_comment": "Title of the confirmation before sending diagnostic logs to Psiphon."
+    },
+    "DIAGNOSTICS_CONFIRM_BODY_I18N": {
+        "string": "Thao tác này gửi nhật ký kỹ thuật từ thiết bị này đến Psiphon để giúp khắc phục sự cố. Nhật ký không bao gồm việc mọi người làm gì trên mạng.",
+        "developer_comment": "Body of the diagnostic info confirmation."
+    },
+    "DIAGNOSTICS_SEND_I18N": {
+        "string": "Gửi",
+        "developer_comment": "Confirm button that sends diagnostic info."
+    },
+    "DIAGNOSTICS_BEING_SENT_I18N": {
+        "string": "Đang gửi chẩn đoán, cảm ơn bạn đã giúp chúng tôi cải thiện!",
+        "developer_comment": "Success toast after the user confirms sending diagnostic info (technical logs) to Psiphon. The upload may still be in progress or waiting for a network, so say it is being sent, not that it has been sent. The second part thanks the user for helping improve the app; keep the friendly tone."
+    },
+    "DIAGNOSTICS_FAILED_I18N": {
+        "string": "Không thể gửi thông tin chẩn đoán",
+        "developer_comment": "Toast when sending diagnostic info failed; it offers Try again."
+    },
+    "DIAGNOSTICS_UNAVAILABLE_I18N": {
+        "string": "Không thể gửi thông tin chẩn đoán từ thiết bị này",
+        "developer_comment": "Toast when this platform cannot send diagnostic info."
+    },
+    "DIAGNOSTICS_WEB_UNAVAILABLE_I18N": {
+        "string": "Có trong ứng dụng Conduit cho Android",
+        "developer_comment": "Secondary text of the Send Diagnostic row on the web, where diagnostics cannot be sent."
+    },
+    "HOME_ORB_STATION_ACCESSIBILITY_I18N": {
+        "string": "Trạm {{station}}, {{state}}, {{connected}} đã kết nối. Hiện thẻ của trạm.",
+        "developer_comment": "Screen reader label for a Home orb button. {{station}} is the station name (This Device or Cloud), {{state}} is “live” or “off”, {{connected}} is the number of people connected. Tapping the orb shows that station's card."
+    },
+    "HOME_ORB_POOL_ACCESSIBILITY_I18N": {
+        "string": "Chia sẻ cá nhân, {{state}}, {{connected}} cá nhân đã kết nối. Hiện thẻ {{station}}.",
+        "developer_comment": "Screen reader label for the small Home orb that shows personal sharing (people the user shared a link with). {{state}} is “live” or “off”, {{connected}} is the number of personal connections, {{station}} is the station card it shows (This Device or Cloud)."
+    },
+    "HOME_ORB_LIVE_I18N": {
+        "string": "đang bật",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is on and sharing."
+    },
+    "HOME_ORB_OFF_I18N": {
+        "string": "đang tắt",
+        "developer_comment": "Lowercase state word inside a Home orb screen reader label: the station is off."
+    },
+    "RYVE_EXPLAINER_TITLE_I18N": {
+        "string": "Nhận phần thưởng OAT trong Ryve",
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+    },
+    "RYVE_EXPLAINER_BODY_I18N": {
+        "string": "Trạm của bạn kiếm được phần thưởng OAT. Ryve là ví Psiphon nơi bạn nhận và giữ phần thưởng. Thao tác này sẽ mở ứng dụng Ryve.",
+        "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
+    },
+    "RYVE_GET_TITLE_I18N": {
+        "string": "Tải Ryve để nhận phần thưởng",
+        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+    },
+    "RYVE_GET_BODY_I18N": {
+        "string": "Trạm của bạn kiếm được phần thưởng OAT. Bạn nhận và giữ chúng trong Ryve, ví của Psiphon. Ryve miễn phí trên Google Play và App Store.",
+        "developer_comment": "Body of the Get Ryve modal."
+    },
+    "GET_RYVE_EXTERNAL_I18N": {
+        "string": "Tải Ryve ↗",
+        "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "RYVE_STORE_FAILURE_I18N": {
+        "string": "Không thể mở cửa hàng. Hãy kiểm tra kết nối và thử lại.",
+        "developer_comment": "Inline notice when the app store or Ryve website could not be opened."
+    },
+    "RYVE_FAILURE_TITLE_I18N": {
+        "string": "Không thể mở Ryve",
+        "developer_comment": "Title of the modal shown when Conduit could not hand over to the Ryve app."
+    },
+    "RYVE_IDENTITY_UNAVAILABLE_I18N": {
+        "string": "Thông tin trạm của bạn chưa sẵn sàng nên chưa có gì để mở trong Ryve. Hãy thử lại sau giây lát.",
+        "developer_comment": "Shown when this device's station identity could not be loaded, so no reward claim can be sent to Ryve."
+    },
+    "RYVE_QR_ACCESSIBILITY_I18N": {
+        "string": "Mã QR để nhận phần thưởng trong Ryve",
+        "developer_comment": "Screen reader name of the revealed Ryve claim QR code (never read the encoded text)."
+    },
+    "RYVE_TOO_MANY_TITLE_I18N": {
+        "string": "Quá nhiều trạm cho một lần nhận",
+        "developer_comment": "Title shown when more stations are eligible for a Ryve reward claim than Ryve accepts at once (16)."
+    },
+    "RYVE_TOO_MANY_BODY_I18N": {
+        "string": "Ryve có thể thêm tối đa 16 trạm một lúc, còn bạn có {{count}} trạm. Chưa có gì được gửi đến Ryve.",
+        "developer_comment": "Body of the too-many-stations notice. {{count}} is the number of stations (more than 16)."
+    },
+    "RYVE_INVALID_CLAIM_I18N": {
+        "string": "Không thể đọc thông tin nhận thưởng của trạm, nên chưa có gì được gửi đến Ryve. Hãy thử lại sau.",
+        "developer_comment": "Shown when a station's reward claim data is malformed, so no claim is handed to the Ryve app."
+    },
+    "RYVE_QR_TOO_LONG_I18N": {
+        "string": "Yêu cầu nhận thưởng này quá dài để tạo mã QR. Hãy dùng Mở trong Ryve.",
+        "developer_comment": "Shown instead of the Ryve claim QR code when the claim (for example several stations) does not fit in a QR code; the Open in Ryve button is shown with it."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_TITLE_I18N": {
+        "string": "Ghép nối Cá nhân",
+        "developer_comment": "Title of the Home card that sums personal (paired) connections across all of the user’s stations; tapping it opens the Personal Pairing page."
+    },
+    "HOME_PERSONAL_PAIRING_CARD_ACCESSIBILITY_I18N": {
+        "string": "Ghép nối Cá nhân: {{connected}}/{{cap}} kết nối cá nhân trên các trạm của bạn. Mở Ghép nối Cá nhân.",
+        "developer_comment": "Screen reader label for the Home Personal Pairing card. {{connected}} paired people are connected across this device and Cloud stations, out of a combined limit of {{cap}}."
+    },
+    "HOME_TAP_TO_TURN_ON_I18N": {
+        "string": "Nhấn để bật",
+        "developer_comment": "Shown on the Home This Device card in place of the connected count while the station is off; tapping it turns the station on."
+    },
+    "HOME_TURN_ON_ACCESSIBILITY_HINT_I18N": {
+        "string": "Bật trạm của bạn trên thiết bị này",
+        "developer_comment": "Screen reader hint for the Home “Tap to turn on” button and the main orb while the station is off."
+    },
+    "HOME_ORB_TURN_ON_ACCESSIBILITY_I18N": {
+        "string": "Trạm Thiết bị này, đang tắt. Nhấn để bật.",
+        "developer_comment": "Screen reader label for the main Home orb while the This Device station is off; tapping the orb turns the station on."
+    },
+    "RYVE_QR_TOO_LONG_NOT_INSTALLED_I18N": {
+        "string": "Yêu cầu nhận thưởng này quá dài để tạo mã QR. Hãy cài Ryve trên điện thoại này để nhận.",
+        "developer_comment": "Shown instead of the Ryve claim QR code on an Android phone without the Ryve app when the claim (for example several stations) does not fit in a QR code. The person needs to install Ryve on this phone to claim."
+    },
+    "HOME_STATION_CARD_OFF_ACCESSIBILITY_I18N": {
+        "string": "{{station}}: tắt",
+        "developer_comment": "Screen reader label for the Home This Device card header (it opens and closes the card) while the station is off. {{station}} is the card name. The separate Tap to turn on button starts the station."
+    },
+    "HOME_HOLD_TO_TURN_OFF_I18N": {
+        "string": "Nhấn giữ để tắt",
+        "developer_comment": "Hint on the Home LIVE/OFF switch while the station is on: a quick tap does nothing; pressing and holding for about a second turns the station off. Shown as a short message after a tap and read by screen readers as the switch hint."
+    },
+    "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
+        "string": "Nhấn đúp để tắt",
+        "developer_comment": "Screen reader hint on the Home LIVE/OFF switch while the station is on and a screen reader is running: activating the switch turns the station off (sighted users hold it instead)."
+    },
+    "DASHBOARD_CONDUIT_LOCAL_I18N": {
+        "string": "Cục bộ",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for the station running on this phone (shown in capitals, e.g. LOCAL; rows show no station name)."
+    },
+    "DASHBOARD_CONDUIT_CLOUD_I18N": {
+        "string": "Cloud",
+        "developer_comment": "Dashboard YOUR CONDUITS row label for a Conduit Cloud station (shown in capitals, e.g. CLOUD; rows show no station name)."
     }
 }

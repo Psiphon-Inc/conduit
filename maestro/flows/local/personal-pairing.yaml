@@ -1,25 +1,114 @@
 # Flow: local/personal-pairing
+# Android e2e-mock (signed out, local identity only). Shares the acknowledged
+# link from the Home PP modal, then resets it on the Personal Pairing page:
+# Cancel changes nothing; Reset with the station off persists a new ID
+# for the next start; Reset while LIVE restarts the station with the new ID.
+# Success is the page's old-link notice, shown only after native readback
+# acknowledges the new ID. The mock cannot prove that peers holding the old
+# link are rejected; that needs a real build and controlled peers.
+# The page is opened by deep link.
+# Sharing needs a valid station name; after reset-app there is none, so
+# wait-for-local-pairing-ready names the station ("E2E Station") through the
+# modal's inline name field before waiting for Copy to enable. The name is
+# persisted, so the page's Copy/Share are enabled by the same name.
 appId: ca.psiphon.conduit
 tags:
     - local
-    - requires-hosted-state
+    - local-mock
     - android
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
 - runFlow: ../../subflows/wait-for-local-pairing-ready.yaml
+# Home modal: copy (Reset is not offered here; Jest pins that).
 - tapOn:
-      id: "orb-primary"
+      id: "pairing-modal-copy"
+- extendedWaitUntil:
+      visible:
+          text: "Pairing link copied"
+      timeout: 10000
+- tapOn:
+      id: "pairing-modal-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-modal"
+      timeout: 10000
+# Personal Pairing page: Cancel keeps the link.
+- openLink: "ca.psiphon.conduit://personal-pairing"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-copy"
+          enabled: true
+      timeout: 60000
+- tapOn:
+      id: "pairing-page-reset"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-reset-dialog"
+      timeout: 10000
+- tapOn:
+      id: "pairing-reset-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "pairing-reset-dialog"
+      timeout: 10000
+- assertVisible:
+      id: "pairing-page-intro"
+# Reset while stopped: persisted for the next start.
+- tapOn:
+      id: "pairing-page-reset"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-reset-confirm"
+      timeout: 10000
+- tapOn:
+      id: "pairing-reset-confirm"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-reset-notice"
+      timeout: 60000
+- assertVisible:
+      text: "New pairing link ready"
+- assertVisible:
+      id: "pairing-page-copy"
+      enabled: true
+# Reset while LIVE: the station restarts with the new ID and comes back. The
+# confirm's “it will restart with the new link” sentence shows only while
+# peers are connected; the mock cannot control
+# peers, so the flow waits for the confirm itself, not that sentence (Jest and
+# visual/verify-pairing.mjs pin both bodies).
+- tapOn:
+      id: "nav-home"
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 30000
+- tapOn:
+      id: "home-station-switch"
 - extendedWaitUntil:
       visible:
           id: "conduit-running"
       timeout: 180000
-- tapOn:
-      id: "orb-primary"
+- openLink: "ca.psiphon.conduit://personal-pairing"
 - extendedWaitUntil:
       visible:
-          id: "local-modal-share"
-      timeout: 30000
+          id: "pairing-page-copy"
+          enabled: true
+      timeout: 60000
 - tapOn:
-      id: "local-modal-share"
+      id: "pairing-page-reset"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-reset-confirm"
+      timeout: 10000
+- tapOn:
+      id: "pairing-reset-confirm"
+- extendedWaitUntil:
+      visible:
+          id: "pairing-page-reset-notice"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000

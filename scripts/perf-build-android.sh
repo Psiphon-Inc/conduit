@@ -38,6 +38,9 @@ rm -rf "$PROJECT_DIR/android/app/.cxx"
         EXPO_PUBLIC_PERF=1
         EXPO_PUBLIC_PERF_AUTORECORD=1
         EXPO_PUBLIC_PERF_STRESS_SCENE="$PERF_STRESS_SCENE"
+        # Perf builds measure real motion: never inherit the Android mock
+        # E2E build's reduced-motion switch (docs/perf/android.md).
+        EXPO_PUBLIC_E2E_REDUCED_MOTION=
     )
     if [ "$PERF_MOCK" = "1" ]; then
         build_env+=(EXPO_PUBLIC_E2E=true EXPO_PUBLIC_E2E_MOCK_PROXY=1)
