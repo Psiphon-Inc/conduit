@@ -87,8 +87,7 @@ export interface RyveHandoffOptions {
 
 /**
  * The one OAT / Settings › Rewards handoff owner. Every tap opens the Ryve
- * claim modal (`RyveClaimModal`, decision “Ryve claim modal
- * restored”), morphing out of the tapped control, on Android and web:
+ * claim modal (`RyveClaimModal`), morphing out of the tapped control, on Android and web:
  *
  * - The claim comes from one snapshot (`planRyveClaim`): every eligible
  *   station as a bundle (gate ON, the default) or one station (gate OFF,

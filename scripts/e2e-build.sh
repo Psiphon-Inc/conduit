@@ -10,7 +10,7 @@
 # Motion: only the Android mock build sets EXPO_PUBLIC_E2E_REDUCED_MOTION=1
 # (`isE2EReducedMotion`, src/common/e2e.ts): Reanimated ReduceMotion.Always
 # and a still orb scene, so idle animation loops cannot starve Maestro's
-# input driver on mock runs. The real build (the device walkthrough build)
+# input driver on mock runs. The real build (the build used for manual device walkthroughs)
 # and the iOS simulator build animate like a release build.
 set -euo pipefail
 
@@ -173,7 +173,7 @@ build_android_mock() {
 }
 
 # The iOS project name comes from app.json `expo.name` via prebuild ("Conduit"
-# since ; "conduit" before). Derive it from the one generated
+# in 2.6; "conduit" before). Derive it from the one generated
 # workspace instead of hard-coding it: prebuild names the workspace, the app
 # scheme and the PRODUCT_NAME (.app) identically, and exact-case names work on
 # case-sensitive and case-insensitive disks alike.

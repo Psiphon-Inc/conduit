@@ -1,5 +1,5 @@
 /**
- * Web keyboard-focus clearance (F3). The floating nav (and Home's pinned
+ * Web keyboard-focus clearance. The floating nav (and Home's pinned
  * cards) overlay the bottom of a root scroll owner, which pads its content
  * by exactly that obscured band (`useNavigationScrollPadding`, Home's card
  * padding). Browsers scroll a newly focused control only to the scroll

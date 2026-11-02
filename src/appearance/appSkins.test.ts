@@ -78,7 +78,7 @@ function contrastRatio(a: Rgb, b: Rgb): number {
     return (high + 0.05) / (low + 0.05);
 }
 
-// 2.6 device review: the nav has no selection pill. The selected tab's icon
+// The nav has no selection pill. The selected tab's icon
 // and label are `active`, the others `idle`. Selected and unselected must
 // read clearly differently: ΔE*ab (CIE76) ≥ 15.
 //
@@ -87,10 +87,10 @@ function contrastRatio(a: Rgb, b: Rgb): number {
 // than the composited blur) and on the opaque surface (Reduce Transparency /
 // Android < 31 / no blur target).
 //
-// Classic Light (, user 2026-10-30 “match Figma exactly”): Figma's 40%
+// Classic Light (matches Figma exactly): Figma's 40%
 // glass. Opaque surface ≥ 75; over what the nav rests on (Home sky bottom,
 // sub-page backdrop bottom, a glass card over them, white) ≥ 55; over dark
-// content scrolling beneath it the labels fall to ≈ 17–30, the approved
+// content scrolling beneath it the labels fall to ≈ 17–30, the accepted
 // nav-label exception, whose verifier floor is Lc 15 (`visual/lib.mjs`).
 const NAV_REST_LIGHT = ["#F59F86", "#F9C5B6", "#FFFFFF"];
 const NAV_DARK_CONTENT_LIGHT = ["#4E3677", "#1A0F30"];
@@ -184,7 +184,7 @@ test("Classic Light selected nav item is the accent purple; unselected a dark gr
 // The OAT seed has its own `seed` token (an action, not a selection state;
 // the pre-review glyph colour): non-text contrast ≥ 3:1 on the OAT glass.
 // The OAT glyph over dark content scrolling beneath the light 30% Ryve glass
-// falls under 3:1: part of the approved nav exception.
+// falls under 3:1: part of the accepted nav exception.
 test.each([
     { id: "current" as const, beneath: NAV_REST_LIGHT },
     { id: "classic-dark" as const, beneath: ["#000000", "#23495A"] },
@@ -212,7 +212,7 @@ test("OAT seed keeps its pre-review colour, independent of tab selection", () =>
     }
 });
 
-// F5: the unnamed-station placeholder on the Personal Pairing glass card.
+// The unnamed-station placeholder on the Personal Pairing glass card.
 test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass", () => {
     const skin = APP_SKINS["classic-dark"];
     const card = over(skin.home.cardSurface, parseColor(skin.background).rgb);
@@ -221,11 +221,11 @@ test("Classic Dark alias placeholder reaches APCA Lc 75 on the dark card glass",
     ).toBeGreaterThanOrEqual(75);
 });
 
-// 2.6 device review: Home's station cards scroll over the fixed orb scene,
+// Home's station cards scroll over the fixed orb scene,
 // so card text sits over the orbs' brightest paint (white at worst) as well
 // as the sky. Classic Dark keeps APCA Lc 75 for rim (secondary) and primary
 // text on the card and on a tile. Classic Light's glass card (Figma
-// white 40%, decision) carries the approved glass-card
+// white 40%) carries the accepted glass-card
 // floor Lc 55 instead (`visual/lib.mjs`, `app-appearance.md`): the darkest
 // sky stop gives ≈ Lc 65.6 for #1A0F30.
 test.each([
@@ -258,7 +258,7 @@ test("Classic Light cards are Figma's white 40% glass; Classic Dark is unchanged
     expect(APP_SKINS["classic-dark"].home.cardSurface).toBe(
         "rgba(16,22,28,0.95)",
     );
-    // The pre-card fill stays on header-control hover and the sync row.
+    // The earlier card fill stays on header-control hover and the sync row.
     expect(APP_SKINS.current.home.raisedSurface).toBe("rgba(255,255,255,0.72)");
     expect(APP_SKINS["classic-dark"].home.raisedSurface).toBe(
         "rgba(16,22,28,0.95)",
@@ -277,7 +277,7 @@ test("Classic Light sub-page card text keeps Lc 75 over the backdrop", () => {
     }
 });
 
-// Device walkthrough: the modal × must read on its panel in both skins —
+// The modal × must read on its panel in both skins —
 // the glyph is the primary text token (icon target Lc ≥ 60, ≥ 3:1).
 test.each(["current", "classic-dark"] as const)(
     "%s close glyph colour reads on the modal panel",
@@ -379,7 +379,7 @@ test.each(["current", "classic-dark"] as const)(
     },
 );
 
-// onboarding pages: body text in its glass card over the veiled sky.
+// Onboarding pages: body text in its glass card over the veiled sky.
 test.each(["current", "classic-dark"] as const)(
     "%s onboarding body text keeps Lc 75 in its card",
     (id) => {
@@ -394,7 +394,7 @@ test.each(["current", "classic-dark"] as const)(
     },
 );
 
-// review: the Station name placeholder (“Input your Conduit name”) uses
+// The Station name placeholder (“Input your Conduit name”) uses
 // `aliasPlaceholder` so an empty field never reads as a typed name. It sits
 // on the glass card (40% white) over the sub-page backdrop: light needs
 // the glass-card floor Lc 55 (≈ 67.4 at the darkest stop), dark keeps Lc 75.
@@ -422,7 +422,7 @@ test.each([
     },
 );
 
-// : the unnamed “Sharing from” chip is the primary button pair; its label
+// The unnamed “Sharing from” chip is the primary button pair; its label
 // (normal text) must reach Lc 75 on the fill in both skins.
 test.each(["current", "classic-dark"] as const)(
     "%s Sharing from chip label reads on the primary button fill",

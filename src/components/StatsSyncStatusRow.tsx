@@ -36,7 +36,7 @@ export const STATS_SYNC_ROW_TEST_ID = "home-stats-sync";
 
 /**
  * “Updated …” / “Syncing…” for the Cloud station's numbers: a caption at the
- * foot of the expanded Cloud card (decision; it described
+ * foot of the expanded Cloud card (it described
  * only Cloud, so it no longer sits under the feed). On the card surface it
  * uses the card's caption pair (`home.secondaryText` on `home.cardSurface`,
  * JuraMedium 12/16 like the fixed-limit note). Text is always solid (no text

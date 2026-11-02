@@ -161,7 +161,7 @@ describe("ConduitActionsProvider", () => {
         expect(contextValue.personalCompartmentId).toBeNull();
         expect(contextValue.isPersonalPairingPreparing).toBe(true);
         expect(contextValue.isPersonalPairingShareReady).toBe(false);
-        // is Android only: no local link to mark used.
+        // Identity sync is Android only: no local link to mark used.
         expect(markPersonalPairingLinkUsed).not.toHaveBeenCalled();
     });
 
@@ -314,7 +314,7 @@ describe("ConduitActionsProvider", () => {
             expect(contextValue.canResetPersonalPairingLink).toBe(true);
         });
 
-        it(": native readback `applied` marks the link used; persisted/applying do not", async () => {
+        it("identity sync: native readback `applied` marks the link used; persisted/applying do not", async () => {
             const queryClient = createTestQueryClient();
             queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
                 revision: 4,
@@ -338,7 +338,7 @@ describe("ConduitActionsProvider", () => {
             expect(markPersonalPairingLinkUsed).toHaveBeenCalledWith(OLD);
         });
 
-        it(": opens the identity Choice once; using the account's link succeeds only on native readback of it", async () => {
+        it("identity sync: opens the identity Choice once; using the account's link succeeds only on native readback of it", async () => {
             const ACCOUNT = `${"C".repeat(42)}A`;
             const queryClient = createTestQueryClient();
             queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
@@ -412,7 +412,7 @@ describe("ConduitActionsProvider", () => {
             expect(mockIdentityChoice.decideLater).toHaveBeenCalledWith(1);
         });
 
-        it(": a Choice deferred behind another modal opens once that modal closes", async () => {
+        it("identity sync: a Choice deferred behind another modal opens once that modal closes", async () => {
             mockModal.isOpen = true;
             mockChoiceState.snapshot = {
                 id: 2,
@@ -498,7 +498,7 @@ describe("ConduitActionsProvider", () => {
                 QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
             ]);
             expect(desired).not.toBe(OLD);
-            // : a signed-out reset is remembered to push on next sign-in.
+            // A signed-out reset is remembered to push on next sign-in.
             expect(reconcileAndroidPersonalCompartmentId).toHaveBeenCalledWith(
                 desired,
                 expect.any(Function),
@@ -651,7 +651,7 @@ describe("ConduitActionsProvider", () => {
                 expect(
                     reconcileAndroidPersonalCompartmentId,
                 ).toHaveBeenCalledWith(NEW, expect.any(Function), {
-                    // : a signed-in reset links the rolled ID.
+                    // A signed-in reset links the rolled ID.
                     kind: "link",
                     accountId: "acct_1",
                 });

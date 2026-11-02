@@ -80,13 +80,13 @@ export interface PairingShare {
 }
 
 /**
- * The single copy/share owner for personal pairing (modal `1164:2` and
+ * The single copy/share owner for personal pairing (the modal `1164:2` and
  * the Personal Pairing page). `personalCompartmentId` must be the
  * acknowledged identity from `useConduitActions()`; null disables sharing.
  * Copy writes the link and toasts “Pairing link copied”; Share opens the
  * system sheet with the message in the chosen language (persisted), falling
  * back to copying the raw token with an inline notice. Copy, Share and QR
- * reveal mark the shared ID used (`markPersonalPairingLinkUsed`; Android
+ * reveal mark the shared ID used (identity sync `markPersonalPairingLinkUsed`; Android
  * only, never fails the action).
  */
 export function usePairingShare({

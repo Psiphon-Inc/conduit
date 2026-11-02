@@ -115,7 +115,7 @@ describe("personalCompartmentId", () => {
         );
     });
 
-    describe("identity record", () => {
+    describe("identity sync record", () => {
         // Redacted fixture IDs, not real pairing identities.
         const OLD = `${"O".repeat(42)}A`;
         const NEW = `${"N".repeat(42)}A`;

@@ -1,12 +1,12 @@
-# Flow: p7/p7-restore-connectivity
-# Android, any build. Safety net for p7-offline-retry.yaml: turns airplane
+# Flow: cross-feature/restore-connectivity
+# Android, any build. Safety net for offline-retry.yaml: turns airplane
 # mode off. That flow already does this in `onFlowComplete` (pass or fail);
 # run this only if a job died before its hook could run, or before handing
 # the phone to another job when unsure. Does not touch the app's data.
 appId: ca.psiphon.conduit
 tags:
     - android
-    - p7
+    - cross-feature
     - airplane-mode
 ---
 - setAirplaneMode: disabled

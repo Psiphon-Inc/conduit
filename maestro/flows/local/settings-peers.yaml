@@ -1,8 +1,8 @@
 # Flow: local/settings-peers
-# Android, read-only. Since , Home's This Device card and Settings › This
+# Android, read-only. Home's This Device card and Settings › This
 # Device render the same Station settings component (same test IDs, no Save
 # button), and both Quiet hours rows open the Quiet hours page
-# (`/(app)/quiet-hours`, ; edits are covered by `quiet-hours.yaml`). This flow:
+# (`/(app)/quiet-hours`; edits are covered by `quiet-hours.yaml`). This flow:
 #   1. opens Home's Station settings and asserts the Public peers, Personal
 #      peers and Speed per peer sliders render with values;
 #   2. follows Home's Quiet hours row to the Quiet hours page and back;
@@ -18,8 +18,7 @@
 # left-margin swipes (`swipe-to-end.yaml`) so a swipe never starts on a
 # slider, and Home rows are tapped after scrolling to the end, where they
 # sit clear of the floating nav. (The Home card — "Set up Conduit Cloud" —
-# leads Home's feed above the station cards since the Home feed decision,
-# user 2026-10-28, so it never covers a row.)
+# leads Home's feed above the station cards, so it never covers a row.)
 appId: ca.psiphon.conduit
 tags:
     - local

@@ -150,7 +150,7 @@ test("shell switches tabs onto [Home, tab root], wires active scroll, modal hidi
         await select("settings");
         expect(mockStack).toEqual(["/settings"]);
         await act(async () => modal?.openModal(<Text>Pairing</Text>));
-        // : the nav stays rendered beneath the modal's scrim (no fade, no
+        // The nav stays rendered beneath the modal's scrim (no fade, no
         // layout change) but is inert and hidden from assistive technology.
         const inert = renderer.root.findByProps({ testID: "app-bottom-nav" });
         expect(inert.props.pointerEvents).toBe("none");

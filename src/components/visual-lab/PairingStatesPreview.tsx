@@ -57,7 +57,7 @@ const LAB_OLD_ID = "A".repeat(43);
 const LAB_NEW_ID = `${"B".repeat(42)}A`;
 const LAB_WRAPPER_BASE_URL = "https://pairing.example.test";
 
-/** Choice fixture outcomes (`pairingChoiceUse` / `pairingChoiceKeep`). */
+/** Identity sync Choice fixture outcomes (`pairingChoiceUse` / `pairingChoiceKeep`). */
 type ChoiceUseOutcome = "succeed" | "fail" | "unconfirmed" | "hang";
 type ChoiceKeepOutcome =
     | "succeed"
@@ -87,7 +87,7 @@ interface PairingLabParams {
     readonly scope: "device" | "device-and-account" | "account";
     /** `pairingName=unnamed` starts with no station name (“Name your station”). */
     readonly named: boolean;
-    /** `pairingChoice=1` opens the device/account Choice over the page. */
+    /** `pairingChoice=1` opens the identity-sync device/account Choice over the page. */
     readonly choice: {
         readonly open: boolean;
         readonly use: ChoiceUseOutcome;
@@ -271,7 +271,7 @@ function OpenPairingModal({
 }
 
 /**
- * Opens the Choice once (as `ConduitActionsProvider` does when the sync
+ * Opens the identity-sync Choice once (as `ConduitActionsProvider` does when the sync
  * publishes one) with fixture outcomes; no hosted API or native service.
  */
 function OpenIdentityChoice({

@@ -90,7 +90,7 @@ try {
                 );
                 targets.push({ id, width: rect.width });
             }
-            // Figma nav glass (, `appSkins.ts` `bottomNav`): BlurGlass
+            // Figma nav glass (`appSkins.ts` `bottomNav`): BlurGlass
             // paints blur and fill in layers under the glass root that
             // carries the `data-nav-glass` marker (pill + Ryve button).
             const glass = await page.evaluate(() =>

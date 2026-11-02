@@ -53,7 +53,7 @@ mock, settles for 30 seconds, resolves the measured tap targets, resets
 counters, idles for 20 seconds, runs the measured interaction with ADB taps,
 then idles for 20 seconds.
 
-The measured interaction follows the current Home (since the orb rebuild
+The measured interaction follows the current Home (since the 2.6 orb rebuild
 an orb tap shines the orb and focuses its station card; there is no orb
 modal) and mirrors `maestro/flows/performance/mock-interaction.yaml`: tap the
 This Device card header (`home-card-this-device-toggle`) to collapse it, wait

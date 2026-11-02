@@ -1,4 +1,4 @@
-# Reusable subflow: assert that the Choice (`identity-choice`) does NOT
+# Reusable subflow: assert that the identity-sync Choice (`identity-choice`) does NOT
 # open after a sync trigger (sign-in, foreground, app start).
 #
 # The sync runs asynchronously after the trigger and nothing on screen marks
@@ -13,6 +13,6 @@ appId: ca.psiphon.conduit
           id: "identity-choice"
       timeout: 30000
       optional: true
-      label: "Watch 30 s for an unexpected Choice"
+      label: "Watch 30 s for an unexpected identity-sync Choice"
 - assertNotVisible:
       id: "identity-choice"

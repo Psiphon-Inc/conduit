@@ -21,7 +21,7 @@ maestro/
                        # tour-back, second-launch, replay-more-info, first-on-toast)
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
-    p7/                # Android cross-feature acceptance (not in config.yaml)
+    cross-feature/     # Android cross-feature acceptance (not in config.yaml)
   subflows/            # reusable building blocks invoked via runFlow
     reset-app, launch, wait-for-ready, onboarding-complete,
     first-launch-to-tour, go-to,
@@ -31,9 +31,9 @@ maestro/
     read-pairing-preview, reset-pairing-link,
     fresh-install-local-pairing, assert-no-identity-choice,
     reveal-pairing-qr,
-    p7-open-settings-root, p7-select-appearance,
-    p7-open-home-station-settings, p7-scroll-to-public-peers,
-    p7-process-death
+    open-settings-root, select-appearance,
+    open-home-station-settings, scroll-to-public-peers,
+    process-death
 ```
 
 Subflows are composed with `runFlow` and never run on their own.
@@ -79,7 +79,7 @@ build without it, e.g. `scripts/e2e-build.sh --no-cache android-mock`.
 > The installed Play/dev build does NOT have the testIDs or E2E behaviour - you
 > must install one of the builds above for the flows to pass.
 
-**Motion.** The real Android E2E build (the device walkthrough build) and the
+**Motion.** The real Android E2E build (the build used for manual device walkthroughs) and the
 iOS simulator build animate like a release build: Reanimated motion, modal
 morphs and the live orb scene. Only the **mock** build is built with
 `EXPO_PUBLIC_E2E_REDUCED_MOTION=1` (`isE2EReducedMotion`,
@@ -156,7 +156,7 @@ environment to your Maestro Cloud project ID.
 - `requires-hosted-state` — manual follow-up flows that expect an already signed
   in / active hosted account.
 - `requires-dev-hcb` — flows that depend on dev HCB server behaviour beyond
-  sign-in (e.g. the identity flows below need the
+  sign-in (e.g. the identity sync flows below need the
   `personal-compartment-id/replace` endpoint). Run them explicitly; they are
   not part of any safe suite.
 - `oauth` — opt-in provider canaries for Google/Apple social sign-in. These are
@@ -170,8 +170,8 @@ environment to your Maestro Cloud project ID.
 - `slow` — long waits (e.g. `local/quiet-hours-boundary.yaml`, ~4 min across a
   Quiet hours boundary); never part of the safe suites, which list flows
   explicitly.
-- `p7` — cross-feature acceptance flows (`flows/p7/`, see below). Never
-  part of the safe suites; `config.yaml` does not list `flows/p7/`, so a
+- `cross-feature` — cross-feature acceptance flows (`flows/cross-feature/`, see below). Never
+  part of the safe suites; `config.yaml` does not list `flows/cross-feature/`, so a
   whole-workspace run skips them. Run each by path.
 - `airplane-mode` / `os-theme` — the flow changes a device setting (airplane
   mode / system dark theme) and restores it in `onFlowComplete`.
@@ -209,9 +209,9 @@ accounts. Google is the better first canary; Apple native sign-in is more
 platform-state dependent and may need physical-device coverage before release
 confidence.
 
-### identity sync flows (dev HCB)
+### Identity sync flows (dev HCB)
 
-`flows/hosted/p4s-identity-reset.yaml` and `flows/hosted/p4s-identity-choice.yaml`
+`flows/hosted/identity-sync-reset.yaml` and `flows/hosted/identity-sync-choice.yaml`
 are the acceptance flows for device/account pairing identity sync (the case
 table and the Choice prompt are described in `docs/personal-pairing-api.md`).
 Android only, on the **mock-proxy** E2E APK pointed at **dev HCB** with `replace`
@@ -219,8 +219,8 @@ deployed. Tags: `hosted`, `requires-dev-hcb`, `destructive` (they create Clerk
 accounts), `android`.
 
 - **Approval:** disposable Clerk test accounts on dev HCB.
-  Each run generates one `qap4sreset<epoch>+clerk_test@example.com` /
-  `qap4schoice<epoch>+clerk_test@example.com` address (OTP `424242`), keeps it
+  Each run generates one `qaidsyncreset<epoch>+clerk_test@example.com` /
+  `qaidsyncchoice<epoch>+clerk_test@example.com` address (OTP `424242`), keeps it
   in `output.email` and signs in to that SAME account again later. Accounts are
   left in place (no delete step).
 - **No purchase, ever.** Dev HCB creates real hosts on purchase. The flows only
@@ -237,11 +237,11 @@ accounts), `android`.
   clipboard editor, which fails the flow and puts the full link in screenshots.
   `reveal-pairing-qr.yaml` reveals the page's QR (which also marks the link
   used) and hides it again straight away.
-- **What they cover.** `p4s-identity-reset`: fresh account keeps the local link
+- **What they cover.** `identity-sync-reset`: fresh account keeps the local link
   (row 1), signed-in reset rolls it, a signed-out reset is pushed with
   `replace` on sign-in to the same account with no Choice (row 2), and a second
   fresh install adopts it silently (row 4), proving HCB holds it.
-  `p4s-identity-choice`: an account holding another link plus a used local link
+  `identity-sync-choice`: an account holding another link plus a used local link
   opens the Choice (row 5); Keep (proved by a later unused install adopting it,
   row 4), Decide later (no re-ask on foreground, asked again on the next app
   start) and Use your account's link.
@@ -254,37 +254,37 @@ accounts), `android`.
 - **Mock only.** The station stays off. On the real APK a running station marks
   the local link used (native readback `applied`), which changes the case.
 
-### cross-feature flows (`flows/p7/`)
+### Cross-feature flows (`flows/cross-feature/`)
 
 Device half of the cross-feature checks. Each flow's header comment names
 the variant it needs, what it asserts and what it cannot prove on a device.
 Android only, each flow starts with `reset-app`, one flow per device-lab job.
 
-- `p7-restart-confirm` (both builds) — release on a running station: consent
+- `restart-confirm` (both builds) — release on a running station: consent
   with Cancel/Confirm or direct apply with 0 peers (`output.restartBranch`);
   stopped edits never ask; persisted.
-- `p7-process-restart` (both builds) — `killApp` process death with the
+- `process-restart` (both builds) — `killApp` process death with the
   station off (strict), resume, a running-station kill attempt recorded as
   `output.runningDeath` (`killed` on mock, `not-killed` on real), force
   stop; preferences and Quiet hours restored.
-- `p7-name-leave-background` — Station name saved on leave, never on
+- `name-leave-background` — Station name saved on leave, never on
   background (process death after background loses the draft).
-- `p7-theme-overlay` — Appearance changes with the app's control, overlays
-  usable in each theme. `p7-theme-live-os` (`os-theme`) — OS theme flipped
+- `theme-overlay` — Appearance changes with the app's control, overlays
+  usable in each theme. `theme-live-os` (`os-theme`) — OS theme flipped
   under open overlays with Match system.
-- `p7-offline-retry` (`airplane-mode`) — hosted setup offline/recovery; local
-  edits offline. `p7-restore-connectivity` is its safety net.
-- `p7-auth-cancel` — backing out of hosted setup signed out, no account.
-- `p7-paywall-leave` (`requires-dev-hcb`, `destructive`: one disposable
+- `offline-retry` (`airplane-mode`) — hosted setup offline/recovery; local
+  edits offline. `restore-connectivity` is its safety net.
+- `auth-cancel` — backing out of hosted setup signed out, no account.
+- `paywall-leave` (`requires-dev-hcb`, `destructive`: one disposable
   Clerk test account) — leaves the plan step without purchasing; Account
   confirms Cancel; sign-out.
-- `p7-diagnostics` (mock only: on the real APK Send uploads real logs) —
+- `diagnostics` (mock only: on the real APK Send uploads real logs) —
   confirm, Back/Cancel, Send → result toast. Hard-gated: run with
   `-e ALLOW_DIAGNOSTICS_SEND=1` (the app has no mock-only marker to check).
 
 ### Startup sequence evidence (`flows/smoke/startup-sequence.yaml`)
 
-Device evidence for (contract: `.opencode/api/app-layout.md`
+Device evidence for the startup sequence (contract: `.opencode/api/app-layout.md`
 “Startup sequence”). It launches without clearing state, finishes onboarding
 only if this install has not (no-op otherwise), then `stopApp` + `launchApp`
 for a cold start of an onboarded app, inside `startRecording` /
@@ -340,11 +340,11 @@ Branch with `when: { platform: Android|iOS }`.
   `local-pairing-ready` (top 40 dp) fall inside the status-bar band and
   Maestro reports them not visible; only `conduit-running` (top 48 dp) is
   reliable. Assert the offline screen's text or the pairing modal's Copy
-  instead (`p7-offline-retry.yaml`, `wait-for-local-pairing-ready.yaml`).
+  instead (`offline-retry.yaml`, `wait-for-local-pairing-ready.yaml`).
 - **Do not gate mock local toggle on personal pairing.** `app-ready` only proves
   the shell mounted. `local/toggle` then taps the LIVE/OFF switch
   (`home-station-switch`) and waits for `conduit-running` in the mock APK.
-  Since the orbs never toggle the station or open a modal: tapping
+  In 2.6 the orbs never toggle the station or open a modal: tapping
   `orb-primary` (This Device), `home-orb-left` (Cloud) or `home-orb-pool`
   (personal sharing) focuses that station card (`home-card-<id>-body`). `wait-for-local-pairing-ready.yaml` is for
   flows that actually open/share personal pairing.
@@ -375,12 +375,12 @@ Branch with `when: { platform: Android|iOS }`.
 - **Reaching a tab root.** Every route other than Home and Dashboard
   (Personal Pairing, Account, Station name, …) belongs to the Settings tab.
   Selecting a different tab replaces the entry with that tab's root
-  (`router.replace`); since tapping the ACTIVE tab pops a sub-page to its
+  (`router.replace`); tapping the ACTIVE tab pops a sub-page to its
   root (`router.dismissTo`) and scrolls a root to top
   (`src/components/AppBottomNav.tsx`). A root restores the scroll offset it
   had when last left (`src/layout/NavigationScroll.tsx`), so after a swipe to
   the end, `nav-home` then `nav-settings` brings Settings back scrolled down:
-  tap the active tab until the title shows (`p7-open-settings-root.yaml`,
+  tap the active tab until the title shows (`open-settings-root.yaml`,
   which first asserts that no Settings sub-page opened; it is a navigation
   helper, not evidence of tab-root behaviour).
   A sub-page's back row is `router.back()`, which after a deep link
@@ -393,8 +393,8 @@ Branch with `when: { platform: Android|iOS }`.
   with the UI process hosting `LoggingContentProvider` and
   `ConduitStateService`, which a client connection from `:ConduitService`
   keeps important; not verified with dumpsys): the relaunch resumes
-  the previous route, so branch on the outcome (`p7-process-restart.yaml`).
-  Relaunch with `launchApp: stopApp: false` (`p7-process-death.yaml`). The
+  the previous route, so branch on the outcome (`process-restart.yaml`).
+  Relaunch with `launchApp: stopApp: false` (`process-death.yaml`). The
   default `launchApp` and `stopApp` force-stop the package, which also kills
   the real station service (the mock keeps its running flag in
   AsyncStorage, so the builds differ after a force stop). A new process
@@ -403,18 +403,18 @@ Branch with `when: { platform: Android|iOS }`.
 - **No `hideKeyboard` on pages that save on leave.** On Android it can press
   Back when no keyboard is up, leaving (and saving) the page early. Press
   `back` in a bounded `repeat` that stops once a page-only element is gone
-  (`p7-name-leave-background.yaml`, `p7-auth-cancel.yaml`).
+  (`name-leave-background.yaml`, `auth-cancel.yaml`).
 - **Fields under the keyboard are not visible.** On hosted setup the email
   keyboard covers the E2E fields, so assert a typed value only after
   `hideKeyboard` (safe there: the keyboard is up after `inputText`, and
-  leaving saves nothing) — `p7-auth-cancel.yaml`, `sign-in-e2e.yaml`.
+  leaving saves nothing) — `auth-cancel.yaml`, `sign-in-e2e.yaml`.
 - **Device settings need `onFlowComplete`.** Flows that change airplane mode
   (`setAirplaneMode`) or the OS theme (`setDarkMode`, Maestro ≥ 2.9) restore
   them in the `onFlowComplete` hook, which runs on pass and on failure (not
   if Maestro itself dies). Record an unknown original state first, e.g.
   `assertDarkMode` inside an `optional` `runFlow` that sets an `output.*`
-  flag (`p7-theme-live-os.yaml`).
-- **System time picker (Quiet hours, ).** From/To open Android's framework
+  flag (`theme-live-os.yaml`).
+- **System time picker (Quiet hours).** From/To open Android's framework
   `TimePickerDialog`; `pick-system-time.yaml` switches it to keyboard mode
   (`android:id/toggle_mode`) and types into `android:id/input_hour` /
   `input_minute` (AM/PM spinner on 12-hour devices), then OK

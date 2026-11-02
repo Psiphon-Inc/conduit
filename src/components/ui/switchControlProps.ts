@@ -9,5 +9,5 @@ export interface SwitchControlProps {
     readonly testID?: string;
 }
 
-/** Pointer target around the web switch's 40×20 visual (F2). */
+/** Pointer target around the web switch's 40×20 visual. */
 export const SWITCH_CONTROL_WEB_TARGET = { width: 48, height: 44 } as const;

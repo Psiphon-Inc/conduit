@@ -1,4 +1,4 @@
-# Flow: p7/p7-diagnostics
+# Flow: cross-feature/diagnostics
 # Android, MOCK BUILD ONLY unless an upload is approved (cross-feature row
 # “diagnostics”; S12, `settings.md` “Send Diagnostic”). On the real build
 # Send schedules the real FeedbackWorker, which uploads this phone's
@@ -28,7 +28,7 @@ tags:
     - local
     - local-mock
     - android
-    - p7
+    - cross-feature
 ---
 - assertTrue:
       condition: ${typeof ALLOW_DIAGNOSTICS_SEND !== "undefined" && ALLOW_DIAGNOSTICS_SEND == "1"}
@@ -36,7 +36,7 @@ tags:
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - runFlow: ../../subflows/swipe-to-end.yaml
 - extendedWaitUntil:
       visible:
@@ -108,6 +108,6 @@ tags:
       timeout: 15000
 - assertNotVisible:
       text: "Couldn.t send diagnostic info"
-- takeScreenshot: p7-diagnostics-result
+- takeScreenshot: cross-feature-diagnostics-result
 - assertVisible:
       id: "settings-diagnostic"

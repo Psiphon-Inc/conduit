@@ -131,7 +131,7 @@ export interface HostedExperienceContextValue extends HostedExperienceActions {
     hostedSnapshotBootstrapPending: boolean;
     revenueCatNativeActionPending: boolean;
     lastAuthProvider: OAuthProvider | null;
-    /** device/account pairing Choice (Android; inert elsewhere). */
+    /** Identity sync device/account pairing Choice (Android; inert elsewhere). */
     personalPairingIdentityChoice: PersonalPairingIdentityChoiceController;
 }
 
@@ -269,7 +269,7 @@ function HostedExperienceProviderInner(
         ...sessionDeps,
         hostedClient: apiClient,
     });
-    // : while the entitlement is allowed but no Cloud conduit is
+    // While the entitlement is allowed but no Cloud conduit is
     // active yet (even with zero conduits, which carry no HCB poll hint),
     // the conduits query keeps polling at the provisioning interval in the
     // foreground, bounded (`useCloudSetupPollingWindow`), so the ready

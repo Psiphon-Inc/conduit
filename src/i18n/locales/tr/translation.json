@@ -164,7 +164,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "Gizliliğiniz",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "Conduit kullanıcılarından kişisel olarak tanımlanabilir bilgi toplamıyoruz. İstasyonunuzdan geçen tüm veriler şifrelidir; ne siz ne de Psiphon bunları okuyabilir. Bağlanan kişiler cihazınıza erişemez.\n\nConduit’i kullanarak gizlilik politikamızı kabul etmiş olursunuz.",

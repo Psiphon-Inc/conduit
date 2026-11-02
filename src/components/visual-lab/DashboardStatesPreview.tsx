@@ -93,7 +93,7 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  *
  * `dashDevice=off-history` is a NON-PRODUCT fixture: the inproxy context
  * zeroes activity segments whenever the station is not RUNNING, so the app
- * always shows the off state. It only exercises that view-state branch.
+ * always shows the designed off state. It only exercises that view-state branch.
  */
 export function DashboardStatesLab({
     skinId,
@@ -160,8 +160,8 @@ const LAB_PROXY_IDS = {
 };
 
 /**
- * Cloud conduits per `dashRows` fixture (rows show no names, decision
- * 2026-10-28, so the fixture carries none):
+ * Cloud conduits per `dashRows` fixture (rows show no names, so the fixture
+ * carries none):
  * - `live` / `unknown`: one purchase — a Personal and a Public conduit
  *   (account attribution: each row is its scope's sum).
  * - `shared-scope`: a Personal and two Public conduits (the two Public rows
@@ -410,7 +410,7 @@ export function DashboardStatesPreview() {
     const [window, setWindow] = React.useState(params.window);
     const [metric, setMetric] = React.useState(params.metric);
     const [lastAction, setLastAction] = React.useState("none");
-    // loading fixtures: resolved by `window.__dashboardLabResolve()`.
+    // Loading-skeleton fixtures: resolved by `window.__dashboardLabResolve()`.
     const [deviceLoaded, setDeviceLoaded] = React.useState(
         params.device !== "loading",
     );

@@ -1,6 +1,5 @@
 /**
- * Home orb semantics (, decision; tentative — the user may
- * refine it). This is the only place that decides what each Home orb stands
+ * Home orb semantics (tentative; may be refined). This is the only place that decides what each Home orb stands
  * for, when it is bright, which peers it shows and which station card a tap
  * focuses. `HomeOrbs` only paints what this returns.
  *
@@ -13,11 +12,10 @@
  *   pool AND at the station orb carrying the connection; public peers only at
  *   their station orb. Tapping it focuses the station card with the most
  *   personal peers at tap time (This Device vs Cloud; a tie → This Device;
- *   decision, `resolvePoolFocusCard`).
+ *   `resolvePoolFocusCard`).
  *
  * Peers are drawn as 2.5's flying connection lights, one per connected peer
- * (decision, “Connection lights restored”; they replaced the
- * orbiting peer marks). Counts are real live counts, clamped per orb as
+ * (restored from 2.5; they replaced the earlier orbiting peer marks). Counts are real live counts, clamped per orb as
  * 2.5's lanes (`clampLights`), never fabricated.
  */
 import {

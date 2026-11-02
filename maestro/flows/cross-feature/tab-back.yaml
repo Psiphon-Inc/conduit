@@ -1,5 +1,5 @@
-# Flow: p7/p7-tab-back
-# Android. Familiar tab-bar Back (decision; AppBottomNav
+# Flow: cross-feature/tab-back
+# Android. Familiar tab-bar Back (AppBottomNav
 # `planTabSwitch` + hardware Back on tab roots): tab switches clear the
 # history beneath, so Back on the Settings root returns to the Home root and
 # Back on the Home root leaves the app — earlier pushed screens (hosted
@@ -14,7 +14,7 @@
 appId: ca.psiphon.conduit
 tags:
     - android
-    - p7
+    - cross-feature
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml

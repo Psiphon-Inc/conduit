@@ -136,7 +136,7 @@ export function PersonalPairingRow({
     );
 }
 
-/** Network › Rewards: the one shared OAT/Ryve action (`useRyveAction`, owner). */
+/** Network › Rewards: the one shared OAT/Ryve action (`useRyveAction`). */
 export function RewardsRow({
     divider = false,
 }: {

@@ -18,15 +18,15 @@
  */
 
 /**
- * Pure Dashboard chart rules (, ): window bucketing, local
+ * Pure Dashboard chart rules: window bucketing, local
  * day labels, label collision layout, y gridlines and gap segmentation. No
  * React or platform imports so every rule is unit-testable with an explicit
  * time zone and locale.
  */
 
 /**
- * Selector order: Live (the last 5 minutes, decision,
- * overriding 's removal of `5m`), then 48h, 7d and 30d. The Live ID
+ * Selector order: Live (the last 5 minutes,
+ * overriding the design's earlier removal of `5m`), then 48h, 7d and 30d. The Live ID
  * is `5m`: it is the stored preference value, the hosted recent window and
  * the `dash-window-5m` test ID used before 2.6.
  */
@@ -69,7 +69,7 @@ interface DashboardWindowSpec {
     readonly maxLabels: number;
 }
 
-/** table: 48 hourly, 28 six-hourly and 30 daily points. */
+/** Chart-date table: 48 hourly, 28 six-hourly and 30 daily points. */
 export const DASHBOARD_WINDOW_SPECS: Readonly<
     Record<DashboardDayWindow, DashboardWindowSpec>
 > = {

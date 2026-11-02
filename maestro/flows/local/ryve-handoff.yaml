@@ -1,8 +1,7 @@
 # Flow: local/ryve-handoff
-# Android e2e-mock (signed out). Ryve claim modal (decision
-# “Ryve claim modal restored”): every tap on the OAT button or Settings ›
+# Android e2e-mock (signed out). Ryve claim modal: every tap on the OAT button or Settings ›
 # Rewards opens the same modal (`ryve-claim`), morphing out of the tapped
-# control, with the claim planned by the owner.
+# control, with the claim planned by the shared Ryve owner.
 #
 # Each tap asserts whatever matches the device:
 # - Ryve not installed (expected on the test phones): “Get Ryve to claim

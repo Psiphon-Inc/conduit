@@ -62,7 +62,7 @@ export interface AppSkinTokens {
         readonly selectedSurface: string;
         readonly idleSurface: string;
         readonly groupSurface: string;
-        /** connected glass track for `SegmentedControl` (Figma `1492:8748`). */
+        /** Connected glass track for `SegmentedControl` (Figma `1492:8748`). */
         readonly trackSurface: string;
         readonly trackBorder: string;
         readonly thumbSurface: string;
@@ -93,7 +93,7 @@ export interface AppSkinTokens {
         readonly text: string;
     };
     /**
-     * Figma `surface/skeleton` (, primitive `1181:90`): loading
+     * Figma `surface/skeleton` (primitive `1181:90`): loading
      * placeholder paint. `color` is opaque; `opacity` is the token alpha,
      * applied as view opacity so the pulse can raise it (to 1.6×).
      */
@@ -106,8 +106,8 @@ export interface AppSkinTokens {
     readonly bottomNav: {
         /**
          * Nav pill glass fill. Light is Figma's `#FFFFFF` 40% (Home
-         * `1453:6103`, `Conduit Nav Bar 3`); decision “match
-         * Figma exactly” with an APCA nav-label exception (`app-appearance.md`).
+         * `1453:6103`, `Conduit Nav Bar 3`), matching Figma exactly,
+         * with an APCA nav-label exception (`app-appearance.md`).
          */
         readonly surface: string;
         /** Ryve (OAT) button glass fill: Figma `ryve-button` 30% on light. */
@@ -144,7 +144,7 @@ export interface AppSkinTokens {
         readonly text: string;
         readonly secondaryText: string;
         /**
-         * Glass card fill (2.6.0 , decision): every card —
+         * Glass card fill (2.6.0): every card —
          * Home feed/station/Personal Pairing/Cloud CTA, Dashboard, Settings,
          * Account, Personal Pairing page, Station name, Quiet hours. Light is
          * Figma's `#FFFFFF` 40% (`1406:20720`, `1485:11163`, `1406:20731`,
@@ -180,7 +180,7 @@ export interface AppSkinTokens {
         readonly homeCardSurface: string;
         /**
          * Raised non-card surface: header control hover (PP button, LIVE/OFF
-         * pill) and the stats sync row. The pre-card fill.
+         * pill) and the stats sync row. The earlier card fill.
          */
         readonly raisedSurface: string;
         readonly actionPrimary: string;
@@ -245,7 +245,7 @@ export interface AppSkinTokens {
         readonly bottomRightShadow: string;
     };
     /**
-     * first launch (Figma S1 `1469:6624`, tour `1535:20622`): the two
+     * First launch (Figma S1 `1469:6624`, tour `1535:20622`): the two
      * full-screen onboarding pages and the Home tour's scrim, spotlight ring
      * and callout. Text roles are opaque; dark is derived from the Classic
      * Dark Home tokens (not drawn in Figma).
@@ -416,13 +416,13 @@ export const APP_SKINS: {
         navigationDivider: palette.thinPurple,
         disabledPrimarySurface: "#C8BAE1",
         bottomNav: {
-            // 2.6 device review: no selection pill. The selected tab is the
+            // No selection pill. The selected tab is the
             // accent purple, unselected tabs a dark grey (ΔE 38 apart).
-            // : the glass is
+            // Matches Figma exactly: the glass is
             // Figma's 40% white (was 0.88 for Lc 75 over anything beneath);
             // labels keep ≥ 55 over the backdrops/cards the nav rests on and
             // fall to ≈ 30 over dark content scrolling beneath — the
-            // approved nav-label exception. Both stay ≥ 75 on the opaque
+            // accepted nav-label exception. Both stay ≥ 75 on the opaque
             // (reduced transparency) surface.
             surface: "rgba(255,255,255,0.4)",
             oatSurface: "rgba(255,255,255,0.3)",
@@ -749,7 +749,7 @@ export const APP_SKINS: {
         panelSurface: "#10161c",
         statusSurface: "#10161c",
         metricsText: classicOrbColors.rim,
-        // F5: the secondary text token (#A0A0A0 measured Lc 50 on the
+        // The secondary text token (#A0A0A0 measured Lc 50 on the
         // Personal Pairing card); Lc ≈ 79 on the dark glass.
         aliasPlaceholder: classicOrbColors.rim,
         setupButtons: {

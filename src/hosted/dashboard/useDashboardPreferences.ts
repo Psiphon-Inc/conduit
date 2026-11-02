@@ -26,7 +26,7 @@ export interface DashboardPreferences {
 /**
  * Loads the stored station/window/metric and remembers explicit choices.
  * Window: the stored choice (a stored `5m` restores Live); with none, or an
- * invalid value, Live (`DEFAULT_DASHBOARD_WINDOW`, decision).
+ * invalid value, Live (`DEFAULT_DASHBOARD_WINDOW`).
  */
 export function useDashboardPreferences(thisDeviceSupported: boolean) {
     const [preferences, setPreferences] =

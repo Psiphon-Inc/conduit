@@ -5,10 +5,10 @@ export const SETTINGS_HREF = "/(app)/settings" as Href;
 export const STATION_NAME_HREF = "/(app)/station-name" as Href;
 export const APPEARANCE_HREF = "/(app)/appearance" as Href;
 export const ACCOUNT_HREF = "/(app)/account" as Href;
-/** Owned by (Personal Pairing page/reset); Settings only links to it. */
+/** Owned by the Personal Pairing page/reset; Settings only links to it. */
 export const PERSONAL_PAIRING_HREF = "/(app)/personal-pairing" as Href;
 /**
- * Daily Quiet hours page (, ; `src/components/quietHours/`). Home and
+ * Daily Quiet hours page (`src/components/quietHours/`). Home and
  * Settings both push it; `from=home` labels its back row “Home”.
  */
 export const QUIET_HOURS_HREF = "/(app)/quiet-hours" as Href;

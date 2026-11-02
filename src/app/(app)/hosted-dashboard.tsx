@@ -205,8 +205,7 @@ export default function HostedDashboardScreen() {
         isFocused,
         // The chart's recent series polls only for the selected Cloud card;
         // live counts poll whenever YOUR CONDUITS lists Cloud rows (every
-        // conduit is listed whatever the selection, decision
-        // 2026-10-29).
+        // conduit is listed whatever the selection).
         polling: cloudSelected,
         livePolling: conduits.length > 0,
         window,
@@ -323,8 +322,7 @@ export default function HostedDashboardScreen() {
                       : DASHBOARD_STALE_AFTER_MS,
               );
 
-    // YOUR CONDUITS: every conduit whatever the selector (decision
-    // 2026-10-29) — LOCAL (where this device runs a station), then each
+    // YOUR CONDUITS: every conduit whatever the selector — LOCAL (where this device runs a station), then each
     // Cloud ID (with a hosted session); one row per Conduit ID.
     const localRunning = localStatus.data === "RUNNING";
     const cloudRowsListed = hasHostedSession && conduits.length > 0;
@@ -352,7 +350,7 @@ export default function HostedDashboardScreen() {
         }),
     );
 
-    // : skeleton only while the selected station has nothing to show
+    // Loading skeleton only while the selected station has nothing to show
     // (no cache); a cached station shows at once and refreshes silently.
     // The skeleton is bounded by `DASHBOARD_SKELETON_TIMEOUT_MS` (the hosted
     // client has no request timeout), then error + Retry.

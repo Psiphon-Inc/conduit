@@ -83,8 +83,7 @@ export function resolveHomeActionCard({
 
 /**
  * Home cards (Figma `1458:6589`) in the top slot of Home's scrolling feed,
- * above the Personal Pairing and station cards (Home feed, decision
- * 2026-10-28); never overlaid. Provisioning and
+ * above the Personal Pairing and station cards; never overlaid. Provisioning and
  * renewal take precedence over the hosted call to action. Without a Cloud
  * station: dismissable “Set up Conduit Cloud” promotion (60-day suppression;
  * web keeps a plain hosting action). Signed out after a previous hosted sign-in:

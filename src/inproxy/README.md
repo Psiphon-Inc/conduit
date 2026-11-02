@@ -35,8 +35,7 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   Settings Station settings call this on slider release (no Save button).
   The Quiet hours page stages its switch, picks and slider moves in a
   page-local draft (no `stage`/`release`, no prompt while editing) and
-  calls this once on **Done** with all five reduced fields (decision
-  2026-10-28); Cancel at the consent keeps that draft on the page.
+  calls this once on **Done** with all five reduced fields; Cancel at the consent keeps that draft on the page.
 - `owner.confirm(): RuntimeEditResult`: grants restart consent for that edit only.
 - `owner.reload(): void`: after `load-failed`, re-read storage (never writes).
 - `owner.cancel(): void`: discards the unsubmitted preview/confirmation and restores
@@ -169,7 +168,7 @@ equal times), it disables **only reduced usage**, preserving valid normal settin
 and identity. The existing hydration selection persists the repaired values.
 New edits are rejected rather than silently repaired.
 
-### Quiet hours time policy (, )
+### Quiet hours time policy
 
 Decided before the Quiet hours UI was built; implemented in
 `reducedUsageTime.ts` with tests in `reducedUsageTime.test.ts`.
@@ -193,7 +192,7 @@ Decided before the Quiet hours UI was built; implemented in
 - **Turning Quiet hours off clears all five reduced fields together**
   (`QUIET_HOURS_OFF`); turning it on sets all five together: the default
   **daytime** schedule 09:00–17:00 local (`QUIET_HOURS_DEFAULT_LOCAL`,
-  `src/components/quietHours/quietHoursModel.ts`; decision:
+  `src/components/quietHours/quietHoursModel.ts`:
   overnight is when bandwidth and power are most available, so the default
   reduces sharing during the working day) and about half the normal Public
   peers and speed. The default lives only there; `reducedUsageTime.ts` holds
@@ -205,9 +204,8 @@ Decided before the Quiet hours UI was built; implemented in
   `utcTimeToLocal`), so the local times on screen are exactly when the
   station will next switch. Example (New York): a schedule picked in July as
   22:00–07:00 is stored `02:00`–`11:00`; from November it reads 21:00–06:00
-  until the user picks again. The page does not explain this (decision
-  2026-10-29, 2.6.0 RC: the former `quiet-hours-dst-note` caption was
-  removed); the schedule is still stored as fixed UTC and shifts by an hour
+  until the user picks again. The page does not explain this (the former
+  `quiet-hours-dst-note` caption was removed); the schedule is still stored as fixed UTC and shifts by an hour
   on the local clock at a daylight-saving change.
     - Why not re-store on a zone/DST change: tunnel-core runs the schedule in
       the native service without the app, so a JS re-store would only reach

@@ -22,7 +22,7 @@ import { z } from "zod";
 import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
 
 /**
- * first-launch state (contract: `.opencode/api/onboarding.md`).
+ * First-launch state (contract: `.opencode/api/onboarding.md`).
  *
  * - `ONBOARDING_STATE_KEY` exists only on installs that went through the
  *   new first launch (privacy accepted in this version or later). Installs

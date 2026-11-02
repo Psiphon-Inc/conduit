@@ -18,7 +18,7 @@
  */
 
 /**
- * acceptance (, `ryve-claim-bundles.md` sender check):
+ * Claimed identity set acceptance (`ryve-claim-bundles.md` sender check):
  * from one fixed snapshot, every Ryve entry — the OAT button (real
  * `AppBottomNav` → `FloatingBottomNav`) and Settings › Rewards (real
  * `RewardsRow`) — is tapped; each opens the Ryve claim modal, and what it
@@ -461,7 +461,7 @@ const CASES: readonly [string, Snapshot][] = [
 describe.each([
     ["gate OFF", false],
     ["gate ON", true],
-] as const)("%s", (_gate, gate) => {
+] as const)("claimed identity set, %s", (_gate, gate) => {
     test.each(CASES)("%s", async (_name, snapshot) =>
         withPlatform(snapshot.platform, async () => {
             mockGate.on = gate;

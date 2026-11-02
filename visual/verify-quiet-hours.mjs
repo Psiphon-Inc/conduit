@@ -14,13 +14,12 @@ import {
     summarizeApcaExceptions,
 } from "./lib.mjs";
 
-// daily Quiet hours (, Figma `1463:6853`, S8 `1469:6644`). The lab
+// Daily Quiet hours (Figma `1463:6853`, S8 `1469:6644`). The lab
 // (`/orb-lab?scenario=quiet-hours-states`) renders the real Android
 // `QuietHoursPage` against an in-memory station (the browser route redirects
 // to Settings: no local station, no fake scheduling). A labelled lab panel
 // stands in for Android's system time dialog, and “Lab: leave the page” for
-// the back row / Android Back / tab tap. Stage, then Done (decision
-// 2026-10-28): edits only stage (no release, no prompt); Done applies the
+// the back row / Android Back / tab tap. Stage, then Done: edits only stage (no release, no prompt); Done applies the
 // whole draft as one patch, prompting only with connected peers; Cancel
 // keeps the draft; leaving with staged changes asks “Discard changes?”.
 // Matrix: off / switch on (default daytime 09:00–17:00 local, staged, Done)
@@ -28,11 +27,11 @@ import {
 // disabled) / dismiss / slider / discard-keep-editing / prompt once at
 // Done + cancel keeps draft + confirm / failure+retry / invalid, both skins
 // at 320 and 390, plus a 12-hour clock; no DST note in a DST or a no-DST
-// zone. APCA covers every
+// zone (the caption was removed). APCA covers every
 // text element of the page and of the discard dialog (Lc ≥ 75 below 24px,
 // ≥ 45 at 24+, opaque).
-// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p5/web)/quiet-hours.
-const output = ensureDir(join(packageEvidenceRoot("p5"), "quiet-hours"));
+// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/quiet-hours/web)/quiet-hours.
+const output = ensureDir(join(packageEvidenceRoot("quiet-hours"), "quiet-hours"));
 const WIDTHS = [320, 390];
 const SKINS = ["current", "classic-dark"];
 const report = { apca: [], states: [], geometry: [] };

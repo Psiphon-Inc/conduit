@@ -29,8 +29,7 @@ export interface DashboardConduitScopeCounts {
 /**
  * One YOUR CONDUITS row: one Conduit ID (proxy ID) with its Personal and
  * Public scopes merged. This Device is one row;
- * each Cloud conduit is one row. Rows carry no station name (decision
- * 2026-10-28): the UI labels them LOCAL / CLOUD by `station`.
+ * each Cloud conduit is one row. Rows carry no station name: the UI labels them LOCAL / CLOUD by `station`.
  */
 export interface DashboardConduitRow {
     /** React key: the Conduit ID, or a positional key while it is unknown. */

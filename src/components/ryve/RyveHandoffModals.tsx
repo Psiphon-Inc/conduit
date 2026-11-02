@@ -62,8 +62,7 @@ const FAILURE_BODY = {
 } as const;
 
 /**
- * The Ryve claim modal (decision “Ryve claim modal
- * restored”): every OAT / Settings › Rewards tap opens it, Android and web.
+ * The Ryve claim modal: every OAT / Settings › Rewards tap opens it, Android and web.
  * Same shell as the Home Personal Pairing modal (`MorphModalPanel`: centred
  * glass grown from the tapped control, 350 ms morph / 250 ms back, Reduce
  * Motion 150 ms crossfade, focus moved in and restored, X / scrim / Escape /

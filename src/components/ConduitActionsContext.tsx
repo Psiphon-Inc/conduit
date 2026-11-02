@@ -224,7 +224,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     /**
      * Publishes desired Android identity to the inproxy owner, which
      * re-hydrates and dispatches it (the hosted-reconciliation path). Shared
-     * by the reset and the Choice.
+     * by the reset and the identity-sync Choice.
      */
     const publishDesired = React.useCallback(
         async (id: PersonalCompartmentId) => {
@@ -311,7 +311,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                         ? readHosted().accountId
                         : latest.current.hostedAccountId,
                 rollHosted,
-                // : a signed-in reset links the rolled ID; a signed-out one
+                // A signed-in reset links the rolled ID; a signed-out one
                 // is remembered and pushed on the next sign-in.
                 commitDesired: (id, isCurrent, accountId) =>
                     reconcileAndroidPersonalCompartmentId(
@@ -337,7 +337,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         ],
     );
 
-    // “used”: the station ran with this ID (native readback `applied`).
+    // Identity sync “used”: the station ran with this ID (native readback `applied`).
     const appliedId =
         Platform.OS === "android" &&
         nativePairingConfiguration?.status === "applied"
@@ -439,10 +439,10 @@ function LivePersonalPairingShareModal({
 }
 
 /**
- * Opens the device/account Choice when the sync publishes one and no
+ * Opens the identity-sync device/account Choice when the sync publishes one and no
  * other modal is open (one app modal at a time). “Use your account's link”
  * commits and publishes the account's ID, then waits for native readback of
- * it (acknowledgement rule) before it succeeds; “Keep this phone's link”
+ * it (the reset acknowledgement rule) before it succeeds; “Keep this phone's link”
  * succeeds on the hosted replace and refreshes the Cloud snapshot.
  */
 function usePersonalPairingIdentityChoicePrompt({

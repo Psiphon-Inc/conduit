@@ -12,7 +12,7 @@
 # desired ID loaded, not native acknowledgement.
 #
 # After `reset-app` the station has no name, so the modal's "Sharing from" row
-# reads "Name your station" (`pairing-modal-name-needed`, ) and Copy/Share
+# reads "Name your station" (`pairing-modal-name-needed`) and Copy/Share
 # stay disabled. Name the station in place: tapping the row
 # (`pairing-modal-sharing-from`) turns it into the name field
 # (`pairing-modal-name-input`); Enter (the keyboard's Done) saves through the
@@ -21,8 +21,8 @@
 # rejected one would keep the field and keyboard up with the reason), so no
 # hideKeyboard (a Back press would close the modal). An
 # already-named station skips this. The draft is erased first so a name that
-# was still loading cannot be appended to. One commit must stick (batch
-# regression): the pairing modal is never remounted, so the row shows the new
+# was still loading cannot be appended to. One commit must stick (an
+# earlier regression): the pairing modal is never remounted, so the row shows the new
 # name at once and never falls back to the call to action.
 appId: ca.psiphon.conduit
 ---

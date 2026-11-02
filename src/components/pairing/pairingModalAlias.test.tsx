@@ -138,7 +138,7 @@ async function mountModal(client: QueryClient) {
  * “Sharing from” row: without a name the row
  * keeps its shape and its value is the call to action; tapping it edits the
  * name in place (no second modal), Done saves through the shared writer.
- * Keeps the batch regression (62ebd7b): the first commit sticks, the
+ * Keeps the earlier regression (62ebd7b) fixed: the first commit sticks, the
  * pairing modal is never remounted (no replayed morph) and a stale
  * SecureStore read never shows the old (empty) name again.
  */

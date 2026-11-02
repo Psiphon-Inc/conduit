@@ -1,4 +1,4 @@
-// Pins `classifyLightSurfaceException` (the approved Lc 55 floors for
+// Pins `classifyLightSurfaceException` (the accepted Lc 55 floors for
 // text drawn straight on the Classic Light sub-page backdrop and on Classic
 // Light glass cards) against synthetic DOMs in headless Chromium. No app
 // server needed:
@@ -114,7 +114,7 @@ test("text with no backdrop marker above it does not qualify", async () => {
     );
 });
 
-// Glass cards (, decision): the nearest painted surface
+// Glass cards: the nearest painted surface
 // must be a card marked `data-glass-card="current"`.
 const CARD = (inner, skin = "current") =>
     `<div style="position:relative;height:844px"><div data-glass-card="${skin}" style="background-color:rgba(255,255,255,0.4);margin-top:100px;padding:16px">${inner}</div></div>`;
@@ -245,7 +245,7 @@ test("a marked light tint (inner tile) inside a card is looked through to the ca
     );
 });
 
-// Nav glass (, user 2026-10-30): labels inside the light nav glass get
+// Nav glass: labels inside the light nav glass get
 // the nav exception regardless of what sits beneath; the dark nav never.
 test("text inside the light nav glass is the nav exception; the dark nav and other glass are not", async () => {
     assert.equal(

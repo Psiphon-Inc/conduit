@@ -125,7 +125,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "خصوصيتك",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "لا نجمع أي معلومات تعريف شخصية من مستخدمي Conduit. كل البيانات التي تمر عبر محطتك مشفّرة ولا يمكن قراءتها لا منك ولا من Psiphon. ولا يمكن للمتصلين الوصول إلى جهازك.\n\nباستخدامك Conduit، فإنك توافق على سياسة الخصوصية الخاصة بنا.",

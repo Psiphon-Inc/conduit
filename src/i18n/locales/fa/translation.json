@@ -125,7 +125,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "حریم خصوصی شما",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "ما هیچ اطلاعات شناسایی شخصی از کاربران Conduit جمع‌آوری نمی‌کنیم. همهٔ داده‌هایی که از ایستگاه شما عبور می‌کنند رمزگذاری شده‌اند و نه شما و نه Psiphon نمی‌توانید آن‌ها را بخوانید. کسانی که وصل می‌شوند به دستگاه شما دسترسی ندارند.\n\nبا استفاده از Conduit، سیاست حفظ حریم خصوصی ما را می‌پذیرید.",

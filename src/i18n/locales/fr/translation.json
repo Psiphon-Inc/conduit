@@ -125,7 +125,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "Votre vie privée",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "Nous ne collectons aucune information personnelle identifiable sur les utilisateurs de Conduit. Toutes les données qui passent par votre station sont chiffrées et ne peuvent être lues ni par vous ni par Psiphon. Les personnes qui se connectent n’ont pas accès à votre appareil.\n\nEn utilisant Conduit, vous acceptez notre politique de confidentialité.",

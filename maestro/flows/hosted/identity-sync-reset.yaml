@@ -1,12 +1,12 @@
-# Flow: hosted/p4s-identity-reset
-# acceptance on dev HCB (Android, mock-proxy E2E APK): fresh account
+# Flow: hosted/identity-sync-reset
+# Identity sync acceptance on dev HCB (Android, mock-proxy E2E APK): fresh account
 # keeps the local link (case row 1), a signed-in reset rolls it, a signed-out
 # reset is pushed with `replace` on the next sign-in to the same account
 # without a Choice (row 2), and a second fresh install on that account
 # adopts the pushed link silently (row 4), which proves HCB holds it.
 #
-# One disposable Clerk test account per run (`output.email`, OTP 424242;
-# approved 2026-10-27). Never purchases, never opens Cloud setup
+# One disposable Clerk test account per run (`output.email`, OTP 424242).
+# Never purchases, never opens Cloud setup
 # beyond the sign-in fields; the account is left in place (no delete step).
 # Link identity is compared by the page's ID-derived excerpt only
 # (read-pairing-preview.yaml); no link or ID is printed.
@@ -17,7 +17,7 @@ tags:
     - destructive
     - android
 ---
-- evalScript: ${output.email = "qap4sreset" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+- evalScript: ${output.email = "qaidsyncreset" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
 
 # a. Fresh install, named station, unused local link L1 (signed out).
 - runFlow: ../../subflows/fresh-install-local-pairing.yaml

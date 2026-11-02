@@ -244,7 +244,7 @@ function accessibleLabels(renderer: ReactTestRenderer): string[] {
     return labels;
 }
 
-describe("skeleton (load state `loading`)", () => {
+describe("loading skeleton (load state `loading`)", () => {
     test("announced once as “Loading dashboard”; every block hidden and unfocusable", () => {
         const { renderer } = render({
             view: LOADING,
@@ -327,7 +327,7 @@ describe("skeleton (load state `loading`)", () => {
             "dash-skeleton-conduit-2",
             "dash-skeleton-conduit-3",
         ]);
-        // No country / impact placeholders (/gated sections).
+        // No country / impact placeholders (hidden country/impact sections).
         const text = JSON.stringify(renderer.toJSON());
         expect(text).not.toMatch(
             /who you.?re helping|countries|share your impact/i,

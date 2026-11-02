@@ -42,7 +42,7 @@ export interface AccountSignInModel {
 }
 
 /**
- * Account sub-page (; Figma `1427:9263` signed out, `1427:9534`
+ * Account sub-page (Figma `1427:9263` signed out, `1427:9534`
  * signed in). Presentational: the route container supplies real identity,
  * entitlement and actions; the visual lab supplies fixtures.
  */

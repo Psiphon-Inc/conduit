@@ -43,8 +43,8 @@ export function cloudSetupSnapshotSignature(
 }
 
 /**
- * Bounded polling window while the account waits for its Cloud station
- *: returns whether the conduits query may poll at the
+ * Bounded polling window while the account waits for its Cloud station:
+ * returns whether the conduits query may poll at the
  * provisioning interval (`cloudSetupPolling`). Polls only while the app is
  * foregrounded; stops after `CLOUD_SETUP_POLL_WINDOW_MS` without a change
  * in the snapshot; any change or a return to the foreground opens a new

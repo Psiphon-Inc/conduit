@@ -1,5 +1,6 @@
-# Flow: p7/p7-auth-cancel
-# Android, both E2E builds, SIGNED OUT, no account is created (# cross-feature row “auth cancel”). Backs out of the hosted setup/sign-in
+# Flow: cross-feature/auth-cancel
+# Android, both E2E builds, SIGNED OUT, no account is created
+# (cross-feature row “auth cancel”). Backs out of the hosted setup/sign-in
 # screen at each step that needs no account and checks Home stays sane:
 #   1. Home “Set up Conduit Cloud” → hosted setup (navigation hidden,
 #      sign-in offered) → Android Back → Home with navigation and the same
@@ -14,7 +15,7 @@
 #      Home without the promotion card and without a Cloud entry on Home
 #      (native may omit it), the This Device card intact; Settings › Account
 #      still offers Sign in.
-# Since setup has no promotional hero, so the promotion X
+# Setup has no promotional hero, so the promotion X
 # (`dismiss-hosted-promotion`, HostedPromotionCloseButton) exists only on
 # Home's “Set up Conduit Cloud” card.
 # Never taps Sign in with Google (`signin-google`) or Account › Sign in
@@ -22,12 +23,12 @@
 # is an `oauth` canary (README “OAuth canaries”): a device Google account
 # could complete a real sign-in. Never submits the E2E fields, never reaches
 # purchase/restore. Paywall cancel with a signed-in disposable account is
-# p7-paywall-leave.yaml.
+# paywall-leave.yaml.
 appId: ca.psiphon.conduit
 tags:
     - hosted
     - android
-    - p7
+    - cross-feature
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
@@ -76,7 +77,7 @@ tags:
 # “qa+clerk_test@example.com” (src/components/HostedSetupSections.tsx) and
 # Android reports an empty field's placeholder as its text, so only a
 # distinct draft makes the text check below meaningful. Never submitted.
-- inputText: "p7-cancel-draft@example.invalid"
+- inputText: "cancel-draft@example.invalid"
 # The email keyboard covers the lower half of the screen and the field with
 # it (device run at c4838b1), so Maestro cannot see the field until the
 # keyboard is closed. `hideKeyboard` is safe here: the keyboard is up after
@@ -97,7 +98,7 @@ tags:
 - extendedWaitUntil:
       visible:
           id: "e2e-email-input"
-          text: "p7-cancel-draft@example.invalid"
+          text: "cancel-draft@example.invalid"
       timeout: 10000
 - repeat:
       times: 2
@@ -127,7 +128,7 @@ tags:
       visible:
           id: "home-screen"
       timeout: 30000
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - tapOn:
       id: "settings-account"
 - extendedWaitUntil:
@@ -180,8 +181,8 @@ tags:
       id: "home-card-this-device"
 - assertVisible:
       id: "home-station-switch"
-- takeScreenshot: p7-auth-cancel-home
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- takeScreenshot: cross-feature-auth-cancel-home
+- runFlow: ../../subflows/open-settings-root.yaml
 - tapOn:
       id: "settings-account"
 - extendedWaitUntil:

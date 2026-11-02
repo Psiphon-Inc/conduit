@@ -89,7 +89,7 @@ export function useHomeOrbMotion(): HomeOrbMotion {
 }
 
 /**
- * Home orb composition (, Figma `Orbs` `1406:20497`): three peach orbs with
+ * Home orb composition (Figma `Orbs` `1406:20497`): three peach orbs with
  * a soft white glow; bright when their station is live, dim outlines when off
  * (600 ms). What each orb stands for comes from `homeOrbSemantics`. Each
  * connected peer is one of 2.5's connection lights flying into its orb
@@ -98,7 +98,7 @@ export function useHomeOrbMotion(): HomeOrbMotion {
  * toggles and no modal opens. Discrete component so a later highlight target
  * can attach to it; no Orb line here.
  *
- * `layer` splits the composition (2.6 device review): Home draws the
+ * `layer` splits the composition: Home draws the
  * `scene` (visuals, no touch) as a fixed layer behind its scrolling cards,
  * so the glow is never clipped and nothing re-renders on scroll, and the
  * `targets` (the orb buttons) inside the cards' scroll content, kept over

@@ -25,7 +25,8 @@ function goBack(fallbackHref: Href) {
  * Back uses router history, falling back to the caller's route for direct
  * entry. `variant="subpage"` is the 2.6 sub-page header (Figma `1406:21180`,
  * `1427:9534`): a 44px back row “‹ Settings” above the 44px title row, back
- * icon `1181:53`, opaque Home text tokens. The default variant keeps the  * ghost-button back action.
+ * icon `1181:53`, opaque Home text tokens. The default variant keeps the
+ * ghost-button back action.
  */
 export function ScreenHeader({
     title,

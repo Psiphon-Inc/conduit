@@ -62,8 +62,8 @@ const PAGE_FADE_MS = 200;
 const PAGE_REDUCED_FADE_MS = 150;
 
 /**
- * first launch (Figma S1 `1469:6624` layout; decision
- * 2026-10-29 keeps the 2.5 animated pages): Welcome (the orb breaking its
+ * First launch (Figma S1 `1469:6624` layout, keeping the 2.5 animated
+ * pages): Welcome (the orb breaking its
  * chains) → explanation (a Psiphon user's connection passing through the
  * orb) → Your privacy (Accept and continue is required) → Stay up to date
  * (Turn on notifications / Not now; skipped when notifications need no

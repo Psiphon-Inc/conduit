@@ -1,17 +1,17 @@
 # Reusable subflow: sign out through Settings › Account › Sign out and its
-# confirm. Sign-out keeps the device's link record and local
+# confirm. Sign-out keeps the device's identity sync record and local
 # pairing ID; only the session ends.
 #
 # Callers are usually on a Settings sub-page (Personal Pairing, opened by
 # deep link). Every path other than Home/Dashboard belongs to the Settings
 # tab (src/components/nav/navigationPolicy.ts). Tapping the ACTIVE tab pops a
 # sub-page to the tab's root and scrolls a root to top
-# (src/components/AppBottomNav.tsx, ); `pairing-back` is `router.back()` to
+# (src/components/AppBottomNav.tsx); `pairing-back` is `router.back()` to
 # whatever screen preceded the deep link. This goes through Home: selecting
 # a different tab replaces the entry with that tab's root, and tapping Home
 # while on Home is a harmless scroll to top. Settings restores its last
 # scroll offset (src/layout/NavigationScroll.tsx); callers that scrolled
-# Settings down should use p7-open-settings-root.yaml first.
+# Settings down should use open-settings-root.yaml first.
 appId: ca.psiphon.conduit
 ---
 - runFlow:

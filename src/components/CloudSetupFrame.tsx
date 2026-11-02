@@ -206,7 +206,8 @@ export function CloudSetupCloseButton({
 }
 
 /**
- * Setup glass card (Figma `1515:26` “Glass card · why sign in”): the  * card glass through `useGlassCardSurface(24)` (white 40% light, real
+ * Setup glass card (Figma `1515:26` “Glass card · why sign in”): the
+ * card glass through `useGlassCardSurface(24)` (white 40% light, real
  * backdrop blur where the screen has a `CardBlurScope` — the setup route
  * does — governed by `CARD_BACKDROP_BLUR_ENABLED`), 0.5px `cardBorder`,
  * radius 24, padding 16, with the APCA `glassCardMarker`. Text inside is

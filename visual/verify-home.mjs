@@ -21,14 +21,14 @@ import {
 // Home state matrix. The real web Home is verified directly (header, logo,
 // Home cards, promotion, 600 clamp). Android-only local-station states (LIVE/
 // OFF, rollback, This Device settings/confirmation — asked only with connected
-// peers since ) render the same components
+// peers) render the same components
 // in `/orb-lab?scenario=home-states` against a fixture station. APCA measures
 // each Home text element's computed colour against its actual composited
 // background pixels (text hidden), not token presence.
-// 2.6 device review: the orb scene is fixed (never scrolls or clips), only the
+// The orb scene is fixed (never scrolls or clips), only the
 // feed scrolls over it; Home feed: Home card on top, then
 // Personal Pairing (when peers), This Device, Cloud.
-// : the Figma orb composition (centre 176 / left 73 / pool 53 px, sizes and
+// The Figma orb composition (centre 176 / left 73 / pool 53 px, sizes and
 // offsets from `Orbs` 1406:20497), LIVE/OFF orb paint, Cloud orb only when
 // owned, orb tap → station card focus (expand, collapse others, scroll into
 // view, PERSONAL emphasis from the pool orb), no “Tap to Turn On”, and APCA on
@@ -134,7 +134,7 @@ async function measureApca(page, rootSelector, label) {
             };
         }, APCA_CONTROL_SELECTOR);
         if (!info.text || !info.visible || info.insideNav) continue;
-        // Classic Light glass cards carry the approved Lc 55 floor
+        // Classic Light glass cards carry the accepted Lc 55 floor
         // (lib.mjs); the sub-page backdrop exception never applies on Home.
         info.surfaceException = await lightSurfaceException(handle);
         const foreground = hexToRgb(info.color);
@@ -261,9 +261,9 @@ async function assertOrbComposition(page, { width, cloud, label }) {
     assert.equal(
         await page.getByText("Tap to Turn On", { exact: true }).count(),
         0,
-        `${label}: no “Tap to Turn On” orb hint`,
+        `${label}: no retired “Tap to Turn On” orb hint`,
     );
-    // 2.6 device review: the orb scene is a fixed layer outside the cards'
+    // The orb scene is a fixed layer outside the cards'
     // scroll view, and the only containers that clip it span the whole
     // viewport width and start above the header, so the glow (52px beyond
     // each rim) continues under the header and is cut only at screen edges.
@@ -303,9 +303,8 @@ async function assertOrbComposition(page, { width, cloud, label }) {
 }
 
 /**
- * Connection lights (decision, “Connection lights
- * restored”): one 2.5 flying light per connected peer at each orb, clamped
- * to 12, in place of the orbiting peer marks. Lab stills pin the light
+ * Connection lights (restored from 2.5): one 2.5 flying light per connected peer at each orb, clamped
+ * to 12, in place of the earlier orbiting peer marks. Lab stills pin the light
  * clock, so per-orb counts and which lights are visible are deterministic.
  */
 async function assertOrbLights(page, expected, label) {
@@ -528,7 +527,7 @@ try {
             await page.getByText("LIVE", { exact: true }).waitFor();
             await page.getByTestId("home-this-device-total").waitFor();
             assert.equal(await turnOn.count(), 0, "No turn-on once live");
-            // Hold to turn off (device walkthrough): a tap while LIVE only
+            // Hold to turn off: a tap while LIVE only
             // hints “Hold to turn off”; a ≥ 1 s hold turns it off.
             await page.getByTestId("home-station-switch").click();
             await page.getByText("Hold to turn off", { exact: true }).waitFor();
@@ -755,8 +754,7 @@ try {
                 await orbLabel(cloud.page, "orb-primary"),
                 "This Device station, live, 22 connected. Shows its card.",
             );
-            // Pool → the station with the most personal peers (decision
-            // 2026-10-27): Cloud 35 vs This Device 4.
+            // Pool → the station with the most personal peers: Cloud 35 vs This Device 4.
             assert.equal(
                 await orbLabel(cloud.page, "home-orb-pool"),
                 "Personal sharing, live, 39 personal connected. Shows the Cloud card.",
@@ -1156,7 +1154,7 @@ try {
         await context.close();
     }
 
-    // --- : running with zero connected peers → release applies with no
+    // --- running with zero connected peers → release applies with no
     // restart prompt (the owner only asks when peers are connected).
     {
         const { page, context } = await labPage(browser, {
@@ -1196,7 +1194,7 @@ try {
         await context.close();
     }
 
-    // --- : orb tap scrolls the focused card into view (short viewport).
+    // --- orb tap scrolls the focused card into view (short viewport).
     for (const skin of SKINS) {
         const { page, context } = await labPage(browser, {
             width: 390,
@@ -1283,7 +1281,7 @@ try {
         await context.close();
     }
 
-    // --- : orb motion — 600ms off→live transition and a tap shine
+    // --- orb motion — 600ms off→live transition and a tap shine
     // (not reduced); Reduce Motion is covered by every other state.
     {
         const { page, context } = await labPage(browser, {

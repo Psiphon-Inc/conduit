@@ -33,8 +33,8 @@ const HOME_HREF: Href = "/(app)";
 
 /**
  * Sub-page header matching Account: back row “‹ Settings” above the
- * Jura 28/36 title (Figma `1440:8588`). Kept local until folds the back
- * row into the shared `ScreenHeader` (a review finding). Opened from
+ * Jura 28/36 title (Figma `1440:8588`). Kept local until the back row is
+ * folded into the shared `ScreenHeader`. Opened from
  * Home's Personal Pairing card (`?from=home`) the row reads “‹ Home”.
  */
 export function PairingHeader({ title }: { readonly title: string }) {
@@ -137,7 +137,7 @@ export function PairingLinkIcon({
 
 /**
  * Danger outline button (Figma Button Style=Danger) with a disabled state:
- * the `AccountDangerButton` paint (APCA-checked `errorText`), plus a
+ * the Account `AccountDangerButton` paint (APCA-checked `errorText`), plus a
  * dashed outline when there is no acknowledged link to reset.
  */
 export const PairingDangerButton = React.forwardRef<

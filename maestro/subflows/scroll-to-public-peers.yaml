@@ -1,5 +1,5 @@
-# Reusable subflow (, Android): with Home's Station settings open and Home
-# scrolled to its end (p7-open-home-station-settings.yaml), scroll back up
+# Reusable subflow (Android): with Home's Station settings open and Home
+# scrolled to its end (open-home-station-settings.yaml), scroll back up
 # along the left margin until the Public peers value (“Up to N”,
 # `home-public-peers-value`) is on screen, so its track
 # (`home-public-peers-track`) can be swiped. Bounded; the same swipes as

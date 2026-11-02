@@ -16,7 +16,7 @@ import { androidBlurProps } from "@/src/components/ui/blurMapping";
 import { webViewStyle } from "@/src/components/ui/webStyle";
 
 /**
- * kill switch for the glass cards' real backdrop blur. Set to
+ * Kill switch for the glass cards' real backdrop blur. Set to
  * `false` to drop every card blur at once on web and native; cards keep their
  * `home.cardSurface` fill, so text contrast is unchanged either way.
  */

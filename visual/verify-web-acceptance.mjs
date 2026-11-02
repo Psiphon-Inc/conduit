@@ -24,18 +24,18 @@ import {
 //   load/deep link · bottom nav (every width, no sidebar) · 600 clamp ·
 //   horizontal overflow · touch targets ≥ 44 · scroll clearance (nothing
 //   stays under the floating nav at the end of a page; Home cards are in
-//   the scroll flow since the 2.6 device review)
+//   the scroll flow in 2.6)
 //   · APCA (foreground vs composited background over the whole scroll
 //   height; 75 body / 45 titles 24+ / 30 disabled; no text opacity; primary
 //   text token #1A0F30 light, #F1F8FC dark) · keyboard Tab order, visible
-//   2px accent focus ring (Home orbs: their `home.orb.focusRing` token, F9
-//   exception), focus not hidden under the nav · hover paint and the OAT
+//   2px accent focus ring (Home orbs: their `home.orb.focusRing` token, an
+//   accepted exception), focus not hidden under the nav · hover paint and the OAT
 //   tooltip · Escape on dismissible vs nondismissible modals and
 //   focus restore · Reduce Motion · resize · tab/back/forward/reload history.
 //
 // Usage (server: `npx expo start --port 8117`, CONDUIT_WEB_URL to override):
-//   node visual/verify-p7-acceptance.mjs                 sweep only
-//   node visual/verify-p7-acceptance.mjs --verifiers     sweep, then every
+//   node visual/verify-web-acceptance.mjs                 sweep only
+//   node visual/verify-web-acceptance.mjs --verifiers     sweep, then every
 //       other visual/verify-*.mjs as a child process (exit codes recorded);
 //       verify-hosted-auth.web.mjs runs in full against --auth-url (a
 //       `--no-dev` server, default http://localhost:8118) when reachable,
@@ -43,12 +43,12 @@ import {
 //   --only=<screen,...>   limit the per-screen audits to some screen ids
 //   --sections=<list>     subset of screens,hover,motion,modals,resize,history
 //   --from-report         rebuild matrix.md from the saved report.json
-// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p7a/web);
+// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/web-acceptance/web);
 // the sweep writes acceptance/{report.json,matrix.md,*.png}. Exit 1 when any
 // check fails or any verifier exits non-zero.
 
 const args = parseArgs(process.argv);
-const evidenceRoot = packageEvidenceRoot("p7a");
+const evidenceRoot = packageEvidenceRoot("web-acceptance");
 const output = ensureDir(join(evidenceRoot, "acceptance"));
 const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
@@ -71,7 +71,7 @@ const SKIN_ACCENT = {
     current: "rgb(78, 54, 119)", // palette.purple #4E3677
     "classic-dark": "rgb(157, 188, 202)", // #9dbcca
 };
-// Approved exception (F9, user 2026-10-28): the Home orbs draw their ring
+// Approved exception: the Home orbs draw their ring
 // in `appSkins.ts` `home.orb.focusRing` (white on the sky), not the accent.
 // Accepted only for these focused elements, and still only as a ≥ 2px solid
 // ring that focus changes.
@@ -81,8 +81,7 @@ const ORB_FOCUS_RING = {
 };
 const ORB_RING_IDS = ["orb-primary", "home-orb-left", "home-orb-pool"];
 const NAV = '[data-testid="floating-bottom-nav"]';
-// Only the nav floats over content (Home cards scroll in flow since the 2.6
-// device review, so they are measured as content, not skipped as overlays).
+// Only the nav floats over content (Home cards scroll in flow in 2.6, so they are measured as content, not skipped as overlays).
 const OCCLUDERS = [NAV];
 const INTERACTIVE = [
     "button",
@@ -265,9 +264,9 @@ async function newContext(browser, { width, height, skin, reduced = true }) {
         serviceWorkers: "block",
     });
     await context.addInitScript((value) => {
-        if (!sessionStorage.getItem("p7a-seeded")) {
+        if (!sessionStorage.getItem("web-acceptance-seeded")) {
             localStorage.setItem("appSkin", value);
-            sessionStorage.setItem("p7a-seeded", "1");
+            sessionStorage.setItem("web-acceptance-seeded", "1");
         }
     }, skin);
     // Never contact external stores/sites from a click.
@@ -297,19 +296,19 @@ async function openScreen(context, screen, skin) {
 }
 
 /**
- * Tags the screen's root (`data-p7-root`) and its scroll owner
- * (`data-p7-scroll`) on the visible instance of the ready element; retained
+ * Tags the screen's root (`data-acceptance-root`) and its scroll owner
+ * (`data-acceptance-scroll`) on the visible instance of the ready element; retained
  * stack screens stay hidden and are ignored.
  */
 async function tagScreen(page, screen) {
     return page.evaluate(
         ({ ready, root }) => {
             for (const node of document.querySelectorAll(
-                "[data-p7-root], [data-p7-scroll], [data-p7-clamp]",
+                "[data-acceptance-root], [data-acceptance-scroll], [data-acceptance-clamp]",
             )) {
-                delete node.dataset.p7Root;
-                delete node.dataset.p7Scroll;
-                delete node.dataset.p7Clamp;
+                delete node.dataset.acceptanceRoot;
+                delete node.dataset.acceptanceScroll;
+                delete node.dataset.acceptanceClamp;
             }
             const anchor = [
                 ...document.querySelectorAll(`[data-testid="${ready}"]`),
@@ -334,9 +333,9 @@ async function tagScreen(page, screen) {
                 rootNode = [
                     ...document.querySelectorAll(`[data-testid="${root}"]`),
                 ].find((node) => node.checkVisibility());
-            if (rootNode) rootNode.dataset.p7Root = "1";
-            if (scroll) scroll.dataset.p7Scroll = "1";
-            if (clamp) clamp.dataset.p7Clamp = "1";
+            if (rootNode) rootNode.dataset.acceptanceRoot = "1";
+            if (scroll) scroll.dataset.acceptanceScroll = "1";
+            if (clamp) clamp.dataset.acceptanceClamp = "1";
             const box = clamp?.getBoundingClientRect();
             return {
                 ok: Boolean(rootNode),
@@ -355,7 +354,7 @@ async function navBox(page) {
 
 async function scrollTo(page, position) {
     return page.evaluate((target) => {
-        const node = document.querySelector("[data-p7-scroll]");
+        const node = document.querySelector("[data-acceptance-scroll]");
         if (!node) return { top: 0, max: 0 };
         const max = node.scrollHeight - node.clientHeight;
         node.scrollTop = target === "end" ? max : Math.min(max, target);
@@ -368,7 +367,7 @@ async function measureTargets(page) {
     return page.evaluate(
         ({ selector, nav }) => {
             const scope = [
-                document.querySelector("[data-p7-root]"),
+                document.querySelector("[data-acceptance-root]"),
                 document.querySelector(nav),
             ].filter(Boolean);
             const seen = new Set();
@@ -429,8 +428,8 @@ async function hiddenAtEnd(page) {
     return page.evaluate(
         ({ selector, occluders }) => {
             const scroll =
-                document.querySelector("[data-p7-scroll]") ??
-                document.querySelector("[data-p7-root]");
+                document.querySelector("[data-acceptance-scroll]") ??
+                document.querySelector("[data-acceptance-root]");
             if (!scroll) return null;
             const overlays = occluders
                 .flatMap((sel) => [...document.querySelectorAll(sel)])
@@ -512,7 +511,7 @@ async function apcaSweep(page, { nav }) {
     for (const top of positions) {
         await scrollTo(page, top);
         await page.waitForTimeout(80);
-        const entries = await measureTextApca(page, "[data-p7-root]", {
+        const entries = await measureTextApca(page, "[data-acceptance-root]", {
             occluders: OCCLUDERS,
             exclude: [NAV],
             unclippedOnly: true,
@@ -565,7 +564,7 @@ async function snapshotRingPaint(page) {
  * (`:focus-within` rings, text-field cards) to a ≥ 2px solid outline or
  * border in exactly that colour; with `orbRing` a focused Home orb
  * (`ORB_RING_IDS`) whose changed ring is exactly that colour is `orb-ring`
- * (F9 exception); otherwise `wrong-colour <colour>`, `browser-default`,
+ * (accepted exception); otherwise `wrong-colour <colour>`, `browser-default`,
  * `unchanged` (a ring that was already painted) or `none`.
  */
 async function focusInfo(page, accent = null, orbRing = null) {
@@ -644,7 +643,7 @@ async function focusInfo(page, accent = null, orbRing = null) {
             )
                 offset += node.scrollTop;
             // Home's orb buttons are translated by the scroll offset to stay
-            // over the fixed orb scene (2.6 device review); use their place
+            // over the fixed orb scene; use their place
             // in the content flow (the orb stage, untranslated) so reading
             // order does not depend on when the translation catches up.
             const orbTargets = element.closest(
@@ -682,7 +681,7 @@ async function focusInfo(page, accent = null, orbRing = null) {
                 },
                 docTop: Math.round(flowTop + offset),
                 height: Math.round(rect.height),
-                inScroll: Boolean(element.closest("[data-p7-scroll]")),
+                inScroll: Boolean(element.closest("[data-acceptance-scroll]")),
                 // Close/dismiss controls conventionally come last in their card.
                 closeControl: /^(dismiss|close)\b/i.test(label.trim()),
                 obscured:
@@ -1472,7 +1471,7 @@ async function auditMotion(browser, skin) {
             );
             await page.getByTestId("ryve-claim-close").click();
             await panel.waitFor({ state: "detached" });
-            // Nav selection (2.6 device review): no selection pill; the
+            // Nav selection: no selection pill; the
             // selected icon + label switch to the accent at once, with or
             // without Reduce Motion (nothing slides any more).
             await page
@@ -1693,7 +1692,7 @@ function runVerifiers() {
         ).stdout === "200";
     const scripts = readdirSync(join(PROJECT_ROOT, "visual"))
         .filter((name) => /^verify-.*\.mjs$/.test(name))
-        .filter((name) => name !== "verify-p7-acceptance.mjs")
+        .filter((name) => name !== "verify-web-acceptance.mjs")
         .sort();
     for (const name of scripts) {
         const auth = name === "verify-hosted-auth.web.mjs";
@@ -1903,7 +1902,7 @@ writeFileSync(
 writeFileSync(join(output, "matrix.md"), markdownMatrix(verifiers));
 const failedVerifiers = verifiers.filter((v) => v.exitCode !== 0);
 console.log(
-    `web acceptance at ${commit}: ${report.totals.passed}/${report.totals.checks} checks pass, ${report.totals.failed} fail` +
+    `Web acceptance at ${commit}: ${report.totals.passed}/${report.totals.checks} checks pass, ${report.totals.failed} fail` +
         (verifiers.length
             ? `; verifiers ${verifiers.length - failedVerifiers.length}/${verifiers.length} exit 0`
             : "") +

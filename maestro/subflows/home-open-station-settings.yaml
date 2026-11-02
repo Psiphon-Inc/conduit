@@ -1,6 +1,6 @@
 # Reusable subflow (Android Home): make sure the This Device card is expanded
 # and its Station settings disclosure is open, then return the feed to its
-# top. Same guards as p7-open-home-station-settings.yaml (each disclosure is
+# top. Same guards as open-home-station-settings.yaml (each disclosure is
 # only tapped when its body is absent, since tapping an open header closes
 # it) but without requiring the Quiet hours row, so it also fits flows that
 # only need the extra feed height (e.g. the card-over-orb blur proof).

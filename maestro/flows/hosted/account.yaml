@@ -1,7 +1,7 @@
 # Flow: hosted/account
 # Signed-in Account page: identity, subscription, Sign out and
 # Delete account rows; both confirms open and Cancel without any change.
-# Never confirms deletion or sign-out (: no account is deleted here).
+# Never confirms deletion or sign-out (no account is deleted here).
 appId: ca.psiphon.conduit
 tags:
     - hosted

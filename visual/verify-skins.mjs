@@ -12,10 +12,10 @@ import {
 
 // Run against an exported web build with EXPO_PUBLIC_VISUAL_LAB=1, or Metro.
 // No hosted account, backend, native tunnel, or saved browser profile is needed.
-// replaced the dropdown with Settings › Appearance (three radios).
-// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p4c/web)/skins;
-// accepted packages' folders are never written.
-const output = ensureDir(join(packageEvidenceRoot("p4c"), "skins"));
+// Settings › Appearance (three radios) replaced the earlier dropdown.
+// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/settings/web)/skins;
+// other verifiers' folders are never written.
+const output = ensureDir(join(packageEvidenceRoot("settings"), "skins"));
 const LIGHT_TEXT = "rgb(26, 15, 48)"; // skin.home.text, Classic Light
 const DARK_TEXT = "rgb(241, 248, 252)"; // skin.home.text, Classic Dark
 const browser = await chromium.launch();

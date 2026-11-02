@@ -167,7 +167,7 @@ test("each orb draws one connection light per connected peer, clamped to 12; the
         "home-orb-pool-lights",
         "orb-primary-lights",
     ]);
-    // Lights replace the orbiting peer marks.
+    // Lights replace the earlier orbiting peer marks.
     expect(testIds(renderer, /-marks$/)).toEqual([]);
     await act(async () => renderer.unmount());
 });

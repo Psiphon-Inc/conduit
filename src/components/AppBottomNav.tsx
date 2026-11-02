@@ -53,8 +53,8 @@ const TAB_SWITCH_GUARD_MS = 1000;
 
 /**
  * Single floating shell on all platforms. While a modal is open the nav
- * stays rendered beneath it (, user 2026-10-30: “become inactive as part
- * of the greyed out background instead of disappearing”). Every modal goes
+ * stays rendered beneath it, inactive as part of the greyed-out background
+ * instead of disappearing. Every modal goes
  * through `ModalHost`, which draws above the app shell (Android overlay
  * zIndex/elevation 1000; RN `Modal` on iOS/web), and each modal paints its
  * own full-screen scrim, so the nav is dimmed with the rest of the screen.

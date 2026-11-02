@@ -206,7 +206,7 @@ afterEach(async () => {
     });
 });
 
-describe("CloudStationReadyToast (readiness owner)", () => {
+describe("CloudStationReadyToast (Cloud setup readiness owner)", () => {
     it("ignores purchase success while the station is still provisioning, then toasts once on the observed transition", async () => {
         mockRoute.set("/hosted-setup");
         const app = await mountApp(NOTHING);

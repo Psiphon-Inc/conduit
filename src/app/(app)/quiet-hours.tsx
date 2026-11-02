@@ -19,7 +19,7 @@
 import { QuietHoursScreen } from "@/src/components/quietHours/QuietHoursScreen";
 
 /**
- * Daily Quiet hours page (, ), pushed from Home's and Settings'
+ * Daily Quiet hours page, pushed from Home's and Settings'
  * Quiet hours rows (`?from=home` labels the back row “Home”). Android only;
  * web and iOS return to Settings.
  */

@@ -1,5 +1,5 @@
-# Flow: hosted/p4s-identity-choice
-# acceptance on dev HCB (Android, mock-proxy E2E APK): the device/
+# Flow: hosted/identity-sync-choice
+# Identity sync acceptance on dev HCB (Android, mock-proxy E2E APK): the device/
 # account Choice opens only when the account holds a different link AND this
 # phone's link was used (row 5); “Keep this phone's link” replaces the
 # account's link (proved by a later fresh install adopting it silently, row
@@ -9,7 +9,7 @@
 # Each “fresh install” is reset-app (pm clear) on the same phone: a new key
 # pair, a new local link, no link record and no session (no sign-out needed
 # before it). One disposable Clerk test account
-# per run (`output.email`, OTP 424242; approved 2026-10-27). Never
+# per run (`output.email`, OTP 424242). Never
 # purchases, never opens Cloud setup beyond the sign-in fields; the account
 # is left in place (no delete step). Link identity is compared by the page's
 # ID-derived excerpt only (read-pairing-preview.yaml); no link or ID is
@@ -21,7 +21,7 @@ tags:
     - destructive
     - android
 ---
-- evalScript: ${output.email = "qap4schoice" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+- evalScript: ${output.email = "qaidsyncchoice" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
 
 # a. Install A: local La; sign in to a NEW account E, which takes La (row 1).
 #    The no-Choice window also gives the reserve time to land before the

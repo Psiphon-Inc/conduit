@@ -1,5 +1,5 @@
-# Subflow: YOUR CONDUITS lists every conduit whatever the Dashboard selector
-#: LOCAL first (Android), then the Cloud rows of an owned
+# Subflow: YOUR CONDUITS lists every conduit whatever the Dashboard selector:
+# LOCAL first (Android), then the Cloud rows of an owned
 # Cloud station (a purchase deploys two), each with its Identicon badge; no
 # per-scope rows. Expects the Dashboard on screen with hosted state.
 appId: ca.psiphon.conduit

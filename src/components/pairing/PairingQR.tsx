@@ -40,7 +40,7 @@ const PAIRING_QR_QUIET_ZONE = 12;
  * Hidden, only the compact “Reveal QR” control shows (no reserved square),
  * so the page's Share/Reset and the modal keep their pre-QR layout.
  *
- * `onRevealed` fires once each time the code becomes visible (: a
+ * `onRevealed` fires once each time the code becomes visible (a
  * revealed QR counts as shared, see `usePairingShare().markQRRevealed`),
  * from the gate's `onRevealedChange`. Works for touch, keyboard and
  * screen-reader activation alike.

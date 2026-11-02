@@ -163,7 +163,7 @@ function FoundationsContent() {
                             label: "Back to Settings",
                             fallbackHref: "/settings",
                         }}
-                        trailing={<Text style={{ color: skin.text }}></Text>}
+                        trailing={<Text style={{ color: skin.text }}>Lab</Text>}
                     />
                     <Text
                         testID="layout-readout"

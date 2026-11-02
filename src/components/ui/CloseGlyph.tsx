@@ -7,7 +7,7 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
  * in the skin's primary text token (`skin.home.text`: dark on Classic Light,
  * light on Classic Dark) unless the caller passes its panel's text colour.
  *
- * Device walkthrough: the × used to be `close.svg` through expo-image's
+ * The × used to be `close.svg` through expo-image's
  * `tintColor`; that asset strokes with `currentColor` (every other tinted
  * icon is a filled path) and showed black on the dark skin on Android. A
  * vector stroke in the token colour cannot lose its tint.

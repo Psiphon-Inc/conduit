@@ -24,7 +24,7 @@ import { claimFirstStationOnToast } from "@/src/components/onboarding/onboarding
 import { useToast } from "@/src/components/ui/Toast";
 
 /**
- * one-time confirmation “Your station is on. People can now connect
+ * One-time confirmation “Your station is on. People can now connect
  * through your phone.” after the first successful local start: `running` is
  * the observed native RUNNING status (not a tap, and never a failed or
  * cancelled start). Only installs that went through the new first launch get

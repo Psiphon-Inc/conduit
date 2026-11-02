@@ -19,7 +19,7 @@ import { webTextStyle, webViewStyle } from "@/src/components/ui/webStyle";
 const WEB_INPUT_WITHOUT_OUTLINE =
     Platform.OS === "web" ? webTextStyle({ outlineStyle: "none" }) : null;
 
-/** Minimum text-field target (F6: the 32px line was the only target). */
+/** Minimum text-field target (the 32px line was the only target). */
 export const STATION_NAME_INPUT_TARGET = 44;
 
 /** The card reads as a text field. */
@@ -89,7 +89,7 @@ export function StationNameField({
     return (
         <View
             testID={testIDs.field}
-            // The whole card focuses the field (F6); the clear × claims its
+            // The whole card focuses the field; the clear × claims its
             // own press first. Presses on the input itself are left to it, so
             // caret placement and drag selection keep working.
             onStartShouldSetResponder={(event) =>

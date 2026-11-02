@@ -14,8 +14,7 @@ import {
     packageEvidenceRoot,
 } from "./lib.mjs";
 
-// OAT/Ryve claim modal (decision “Ryve claim modal
-// restored”; planner, ). Every tap on the OAT button or
+// OAT/Ryve claim modal (shared Ryve planner). Every tap on the OAT button or
 // Settings › Rewards opens the Ryve claim modal, morphing out of the tapped
 // control like the Personal Pairing modal. Real web routes `/` and
 // `/settings` signed out (no hosted claim on web → the modal offers Get Ryve
@@ -29,8 +28,8 @@ import {
 // encoded by the independent `qrcode` encoder; links and keys are never
 // printed or saved. The one real “Get Ryve ↗” click is answered by a local
 // stub route, so no external site is contacted.
-// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p6/web)/ryve.
-const output = ensureDir(join(packageEvidenceRoot("p6"), "ryve"));
+// Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/ryve/web)/ryve.
+const output = ensureDir(join(packageEvidenceRoot("ryve"), "ryve"));
 const WIDTHS = [320, 390, 1280];
 const SKINS = ["current", "classic-dark"];
 const report = { apca: [], geometry: [], states: [], qr: [] };

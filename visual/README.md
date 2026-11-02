@@ -140,12 +140,12 @@ auto-opens your default browser.
 
 ## Caveats
 
-### Conduit 2.6 shell evidence
+### Conduit 2.6 navigation shell evidence
 
 Run the server on port 8093, then set `CONDUIT_WEB_URL=http://localhost:8093`
 for `verify-navigation.mjs`, `verify-ux-foundations.mjs`, `verify-skins.mjs`
-and `verify-hosted-promotion.mjs`. writes only to ignored
-`artifacts/conduit-2.6/p3a/web/`, never accepted evidence. Navigation covers
+and `verify-hosted-promotion.mjs`. They write only to ignored
+`artifacts/conduit-2.6/navigation/web/`. Navigation covers
 320/390/1280/1440 in both skins, 600px cap, measured target geometry, backdrop
 blur, keyboard/focus, delayed OAT tooltip, toast clearance, real Settings scroll
 retention/active-tab scroll-to-top, tab-root restoration/Account back, 320px en-XA
@@ -156,8 +156,8 @@ records browser measurements. Pixel native blur/performance acceptance is separa
 ### Conduit 2.6 Home evidence
 
 The 2.6 verifiers now write to `PACKAGE_EVIDENCE_ROOT` (`visual/lib.mjs`):
-`artifacts/conduit-2.6/p3b/web/` by default, or `CONDUIT_EVIDENCE_ROOT` for a
-later package, so accepted /folders are not overwritten.
+`artifacts/conduit-2.6/home/web/` by default, or `CONDUIT_EVIDENCE_ROOT` for
+another folder, so earlier evidence is not overwritten.
 `verify-home.mjs` covers the real web Home (header/logo geometry, Home cards 12
 above the nav, 600 clamp) and `/orb-lab?scenario=home-states` (fixture station:
 OFF/LIVE, optimistic rollback toast, Cloud owned/absent/signed-out, promotion
@@ -167,14 +167,14 @@ preview → restart confirmation cancel/confirm, Quiet hours summary) at
 against its composited background (text hidden) and writes `home/home-report.json`.
 Lab parameters are documented in `HomeStatesPreview.tsx`; `play=1` animates the
 orb under the blurred nav as a web proxy only — Pixel frame pacing is a device check.
-adds the Home orbs (`HomeOrbs`): Figma geometry, live/off labels, Cloud orb
+It also covers the Home orbs (`HomeOrbs`): Figma geometry, live/off labels, Cloud orb
 only when owned, orb tap → card focus/collapse/scroll/PERSONAL emphasis, no
 modal/toggle/“Tap to Turn On”, and 600ms/shine motion. Run it with
-`CONDUIT_EVIDENCE_ROOT=artifacts/conduit-2.6/p3c/web`.
+`CONDUIT_EVIDENCE_ROOT=artifacts/conduit-2.6/home/web`.
 
 ### Conduit 2.6 integrated web acceptance
 
-`verify-p7-acceptance.mjs` sweeps the integrated web app — every real route
+`verify-web-acceptance.mjs` sweeps the integrated web app — every real route
 plus the visual-lab states web cannot reach (Android local station, Cloud
 owned, the tall Cloud + Station settings Home) — at 320×640, 390×844,
 1280×800 and 1440×900 in both skins. It records one row per check instead of
@@ -193,16 +193,16 @@ nondismissible modals with focus restore and trap, toast clearance, Reduce
 Motion, resize and tab/back/forward/reload/deep-link history.
 
 ```sh
-CONDUIT_WEB_URL=http://localhost:8117 node visual/verify-p7-acceptance.mjs
+CONDUIT_WEB_URL=http://localhost:8117 node visual/verify-web-acceptance.mjs
 # also run every other verify-*.mjs standalone as a child process (exit
 # codes recorded); hosted-auth runs in full against a --no-dev server:
-node visual/verify-p7-acceptance.mjs --verifiers --auth-url=http://localhost:8118
+node visual/verify-web-acceptance.mjs --verifiers --auth-url=http://localhost:8118
 # subsets: --only=home,settings  --sections=screens,hover,motion,modals,resize,history
 ```
 
 It writes `acceptance/{report.json,matrix.md,*.png}` (and
 `verifier-logs/`) under `CONDUIT_EVIDENCE_ROOT` (default
-`artifacts/conduit-2.6/p7a/web/`) and exits 1 when any check fails or any
+`artifacts/conduit-2.6/web-acceptance/web/`) and exits 1 when any check fails or any
 verifier exits non-zero. Each existing verifier still runs standalone;
 every verifier using `measureTextApca` (and `verify-home.mjs`) accepts Lc 30
 only for text inside a disabled control — text whose nearest interactive
@@ -214,7 +214,7 @@ Classic Light text drawn straight on the sub-page backdrop (the
 `sub-page-backdrop-current` `ScreenGradient`, with no painted surface in
 between: no painting ancestor, and no absolutely positioned painted layer
 under the text such as `BlurGlass`'s fill/blur sibling; never Home or
-onboarding) needs only Lc 55 (decision,
+onboarding) needs only Lc 55 (
 `classifyLightSurfaceException` in `lib.mjs`). Settings, Account, Personal
 Pairing, Quiet hours and Dashboard log how many samples used it and their
 lowest Lc, and store that as `apcaExceptions` in `report.json`. Classic

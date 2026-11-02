@@ -1,9 +1,9 @@
-# Flow: p7/p7-paywall-leave
+# Flow: cross-feature/paywall-leave
 # Android, dev HCB, mock build recommended (either works; the station stays
 # off) (cross-feature row “purchase cancel”, the parts provable without a
 # purchase). Creates ONE disposable Clerk test account
-# (`qap7paywall<epoch>+clerk_test@example.com`, OTP 424242; disposable
-# `+clerk_test` accounts on dev HCB are approved for ). The account is
+# (`qapaywall<epoch>+clerk_test@example.com`, OTP 424242; disposable
+# `+clerk_test` accounts on dev HCB). The account is
 # left in place (no delete).
 #   1. sign in through Home's Cloud card and the E2E email-code fields
 #      (sign-in-from-home.yaml); the setup screen moves on to the plan step
@@ -24,11 +24,11 @@ appId: ca.psiphon.conduit
 tags:
     - hosted
     - android
-    - p7
+    - cross-feature
     - requires-dev-hcb
     - destructive
 ---
-- evalScript: ${output.email = "qap7paywall" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+- evalScript: ${output.email = "qapaywall" + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
@@ -68,9 +68,9 @@ tags:
       id: "hosted-active"
 - assertNotVisible:
       id: "hosted-purchase"
-- takeScreenshot: p7-paywall-left-home
+- takeScreenshot: cross-feature-paywall-left-home
 # --- 3. Account: confirms cancel without change ----------------------------------
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - tapOn:
       id: "settings-account"
 - extendedWaitUntil:

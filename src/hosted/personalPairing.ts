@@ -136,7 +136,7 @@ export function readHostedPairingSnapshot(
 }
 
 /**
- * Roll and replace share one rate limit; kept under its name for the
+ * Roll and replace share one rate limit; kept under its original name for the
  * reset adapter and its tests.
  */
 export const HostedPersonalCompartmentRollRateLimitedError =

@@ -30,7 +30,7 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { isE2EReducedMotion } from "@/src/common/e2e";
 import { useReducedMotionPreference } from "@/src/hooks";
 
-/** One pulse cycle (token opacity → peak → token opacity), . */
+/** One pulse cycle (token opacity → peak → token opacity). */
 export const SKELETON_PULSE_MS = 1400;
 /** Peak opacity of the pulse, as a multiple of the token opacity. */
 export const SKELETON_PULSE_PEAK = 1.6;

@@ -6,10 +6,9 @@ import { Button } from "@/src/components/ui/Button";
 
 /**
  * Restart consent title and explanation for the shared centred modal panel
- * (`HomeRestartConfirmation`, used by Home, Settings and Quiet hours since
- * ). Its buttons are `RestartConfirmationDialogActions` in the panel's
+ * (`HomeRestartConfirmation`, used by Home, Settings and Quiet hours). Its buttons are `RestartConfirmationDialogActions` in the panel's
  * pinned `actions`; pending work blocks duplicate confirmation/cancellation.
- * (The former Settings full-screen `layout="screen"` form was removed in .)
+ * (The former Settings full-screen `layout="screen"` form was removed.)
  */
 export function RestartConfirmation(_props: { readonly layout: "dialog" }) {
     const { skin } = useAppAppearance();

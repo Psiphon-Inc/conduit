@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 
 /**
- * Home sky (, Figma `1406:20720`/`1406:20719`): one static purple → peach
+ * Home sky (Figma `1406:20720`/`1406:20719`): one static purple → peach
  * gradient (`skin.home.sky`), identical live and off — the orbs carry the
  * LIVE/OFF change. Static paint keeps the compositor idle behind the orbs.
  */

@@ -125,7 +125,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "A sua privacidade",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "Não recolhemos informações de identificação pessoal dos utilizadores do Conduit. Todos os dados que passam pela sua estação são encriptados e não podem ser lidos por si nem pela Psiphon. As pessoas que se ligam não podem aceder ao seu dispositivo.\n\nAo utilizar o Conduit, aceita a nossa política de privacidade.",

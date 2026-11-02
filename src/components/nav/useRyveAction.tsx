@@ -5,7 +5,7 @@ import { useRyveHandoff } from "@/src/components/ryve/useRyveHandoff";
 
 /**
  * The OAT button and Settings › Rewards share this one action: every tap
- * opens the Ryve claim modal (`useRyveHandoff`, decision)
+ * opens the Ryve claim modal (`useRyveHandoff`)
  * with the claim `planRyveClaim` builds (every eligible station as a claim
  * bundle by default; one station when the build sets
  * `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`).

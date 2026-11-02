@@ -21,17 +21,17 @@ import {
 // shared copy/share owner, reset confirm, ModalStore and toast with redacted
 // fixture IDs and a fixture reset outcome: no native service or hosted API,
 // so nothing is reset. The real web route is checked signed out.
-// adds the pairing QR behind the shared “Reveal QR” gate on the page and
+// It also covers the pairing QR behind the shared “Reveal QR” gate on the page and
 // the Home modal (lab `pairingSurface=modal`), and the reset confirm's restart
 // sentence only with connected peers (`pairingPublicPeers`/`pairingPersonalPeers`).
-// adds the device/account pairing Choice (lab `pairingChoice=1`, fixture
+// and the identity sync device/account pairing Choice (lab `pairingChoice=1`, fixture
 // outcomes `pairingChoiceUse` / `pairingChoiceKeep`): both skins at 320/390,
 // idle/pending/failure states, 409/404/429 notices and success toasts.
-// Evidence: artifacts/conduit-2.6/p4d/web/pairing (CONDUIT_EVIDENCE_ROOT).
+// Evidence: artifacts/conduit-2.6/pairing/web/pairing (CONDUIT_EVIDENCE_ROOT).
 const output = ensureDir(
     join(
         process.env.CONDUIT_EVIDENCE_ROOT ??
-            join(PROJECT_ROOT, "artifacts", "conduit-2.6", "p4d", "web"),
+            join(PROJECT_ROOT, "artifacts", "conduit-2.6", "pairing", "web"),
         "pairing",
     ),
 );
@@ -46,9 +46,9 @@ const report = {
     sharingFrom: [],
 };
 // “Sharing from” row screenshots (both skins; unnamed at 320/390 and
-// en-XA 320, named and editing at 390) for the user review.
+// en-XA 320, named and editing at 390) for design review.
 const sharingFromOutput = ensureDir(
-    join(PROJECT_ROOT, "artifacts", "conduit-2.6", "rc4-sharing-from", "web"),
+    join(PROJECT_ROOT, "artifacts", "conduit-2.6", "sharing-from", "web"),
 );
 /** Primary button fill / label per skin: the unnamed row's chip. */
 const CHIP = {
@@ -115,7 +115,7 @@ const TEXT = {
     qrLabel: "QR code of your pairing link",
 };
 
-// Choice copy (en).
+// Identity sync Choice copy (en).
 const CHOICE = {
     title: "Choose your pairing link",
     body: "This phone and your Conduit account have different pairing links. Choose one for both.",
@@ -271,7 +271,7 @@ async function labPage(
 /**
  * `inactive` lists labels of controls asserted disabled just before: their
  * text is recorded but exempt (WCAG 1.4.3 inactive components). The shared
- * disabled primary Button paint measures below 75; see the report.
+ * disabled primary Button paint measures below 75.
  */
 async function apca(page, rootSelector, label, { inactive = [] } = {}) {
     const entries = await measureTextApca(page, rootSelector);
@@ -995,7 +995,7 @@ try {
     await motion.context.close();
     console.log("PASS: reduced-motion dismissal leaves no input interception");
 
-    // --- device/account Choice --------------------------------------
+    // --- identity-sync device/account Choice --------------------------------------
     // State checks use a viewport tall enough that nothing scrolls (APCA
     // reads pixels, so text clipped by the panel's scroll area would be
     // measured against the wrong background); the 640-high fit is separate.
@@ -1317,7 +1317,7 @@ try {
         );
     }
 
-    // --- “Sharing from” row ----------------
+    // --- “Sharing from” row --------------------
     // Modal and page share SharingFromRow: one row (44px modal / 56px page),
     // the same height named and unnamed; unnamed is a filled chip “! Name
     // your station” in the primary button colours (no pencil), named shows

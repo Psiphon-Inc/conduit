@@ -1,4 +1,4 @@
-# Device proof for the glass-card backdrop blur (, `GlassCardBlur.tsx`):
+# Device proof for the glass-card backdrop blur (`GlassCardBlur.tsx`):
 # screenshots of the Home feed's top glass card with its upper half over the
 # centre orb, with the station off and on, plus one at rest each. Compare the
 # card's pixels over the orb between builds (for example a build with the
@@ -25,7 +25,7 @@
 # Swipes run in the 7% left-margin lane (clear of edge-back and of every
 # card control and slider; swipe-to-end.yaml).
 #
-# nav: `nav-over-content` shows the floating nav's Figma glass (40% white,
+# Nav: `nav-over-content` shows the floating nav's Figma glass (40% white,
 # CSS 10px blur) over the Station settings sliders scrolling beneath it;
 # `nav-under-modal` shows the nav still rendered, dimmed by the Personal
 # Pairing modal's scrim (inert), instead of disappearing.

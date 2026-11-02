@@ -57,7 +57,7 @@ export const REJECTED_SUBMIT_GRACE_MS = 500;
 export type SharingFromRowVariant = "modal" | "page";
 
 /**
- * Pairing “Sharing from” row (, user request 2026-10-30), shared by the
+ * Pairing “Sharing from” row, shared by the
  * Home Personal Pairing modal (`pairing-modal-*`, Figma `1164:11`: 14px row)
  * and the Personal Pairing page (`pairing-page-*`, Figma `1440:8663`: 56px
  * settings row). Left “Sharing from”, right the station name and a pencil.

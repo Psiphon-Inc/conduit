@@ -16,13 +16,13 @@ import {
 
 // Account. The lab (`/orb-lab?scenario=account-states`) renders
 // the real AccountView, confirm modals, ModalStore and toast against
-// fixtures — no hosted API, auth SDK or billing call, so nothing is deleted
-//. The real web route is checked signed out (no credentials are used).
-// Evidence: artifacts/conduit-2.6/p4a/web/account (CONDUIT_EVIDENCE_ROOT).
+// fixtures — no hosted API, auth SDK or billing call, so nothing is deleted.
+// The real web route is checked signed out (no credentials are used).
+// Evidence: artifacts/conduit-2.6/account/web/account (CONDUIT_EVIDENCE_ROOT).
 const output = ensureDir(
     join(
         process.env.CONDUIT_EVIDENCE_ROOT ??
-            join(PROJECT_ROOT, "artifacts", "conduit-2.6", "p4a", "web"),
+            join(PROJECT_ROOT, "artifacts", "conduit-2.6", "account", "web"),
         "account",
     ),
 );
@@ -571,7 +571,7 @@ try {
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
         await page.goto(new URL("/settings", BASE_URL).toString());
-        // Web Settings' Account entry has no testID (owns Settings).
+        // Web Settings' Account entry has no testID.
         await page.getByText("Account", { exact: true }).click();
         await page.getByTestId("account-signed-out").waitFor({
             timeout: 60000,

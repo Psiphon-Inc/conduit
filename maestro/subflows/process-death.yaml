@@ -1,4 +1,4 @@
-# Reusable subflow (, Android): system-initiated process death of the app's
+# Reusable subflow (Android): system-initiated process death of the app's
 # UI process, then a relaunch that does NOT force-stop first.
 #
 # `killApp` on Android is `am kill` (docs.maestro.dev killApp): it only kills
@@ -19,7 +19,7 @@
 # `ConduitStateService`), which a client connection from `:ConduitService`
 # keeps important; not verified with dumpsys.
 # Callers must branch on the outcome and make no process-death claim when
-# the route was resumed (p7-process-restart.yaml step A1).
+# the route was resumed (process-restart.yaml step A1).
 appId: ca.psiphon.conduit
 ---
 - pressKey: Home

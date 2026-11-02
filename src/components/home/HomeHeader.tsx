@@ -12,7 +12,7 @@ export const HOME_HEADER_TOP_GAP = 8;
 
 /**
  * 36px header controls reach 44px on web, where react-native-web ignores
- * `hitSlop` (F7): transparent padding around the visual, cancelled by an
+ * `hitSlop`: transparent padding around the visual, cancelled by an
  * equal negative margin so neither the paint nor the layout moves. Native
  * keeps `hitSlop` (inset 0).
  */

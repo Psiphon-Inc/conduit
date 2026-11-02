@@ -22,7 +22,7 @@ tags:
       visible:
           id: "conduit-running"
       timeout: 180000
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
       id: "settings-more-info"

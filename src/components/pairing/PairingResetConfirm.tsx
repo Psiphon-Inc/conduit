@@ -65,7 +65,7 @@ export function pairingResetFailureKey(error: unknown): string {
  * the old link at once (Figma copy); the hosted account's Cloud station only
  * stops serving it once the server has restarted it with the new ID. The
  * local restart sentence is added only when the restart disconnects someone
- *;
+ * (running with Public + Personal connected > 0);
  * the confirm itself is always shown (Danger action).
  */
 export function pairingResetConfirmBody(
@@ -88,13 +88,13 @@ export function pairingResetConfirmBody(
 }
 
 /**
- * Reset confirm (Figma `1440:8737`, set `1427:9582`): the destructive
+ * Reset confirm (Figma `1440:8737`, set `1427:9582`): the Account destructive
  * confirm — nondismissible, scrim/Escape/Back ignored, Cancel focused first,
  * 400 ms minimum loading, Cancel hidden and duplicates blocked while pending,
  * presses ignored once closing, inline retryable failure. While the local
  * station runs with peers connected, the body also says it restarts; with or
  * without that sentence this confirm is the restart consent for the identity
- * change (semantics), so no second confirm follows. ModalStore retains the
+ * change (restart-on-change semantics), so no second confirm follows. ModalStore retains the
  * element; the status and connected-peer subscriptions keep it live.
  */
 function PairingResetConfirmModal({

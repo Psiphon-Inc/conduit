@@ -104,7 +104,7 @@ function isConflictWithoutCurrent(error: unknown): boolean {
 }
 
 /**
- * Device/account pairing identity sync (, Android only). On every account
+ * Device/account pairing identity sync (Android only). On every account
  * session start and every app foreground the local ID is posted via reserve;
  * a `409` is resolved by the case table in `decidePersonalPairingIdentity`:
  * link, push a signed-out reset (`replace`, fallback `roll`), adopt silently,

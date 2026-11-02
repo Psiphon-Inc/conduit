@@ -89,7 +89,7 @@ export interface PersonalPairingSource {
 }
 
 /**
- * Global Personal Pairing card (Home feed, decision):
+ * Global Personal Pairing card (Home feed):
  * personal connections summed across this device and the account's Cloud
  * stations against their summed personal capacity. Never fabricated: while a
  * source is still loading the card waits (`null`), and a source whose count
@@ -249,7 +249,7 @@ export function clampPeerLimit(
 
 /**
  * Quiet hours summary: `null` means Off; otherwise the local `HH:MM` at which
- * the stored (fixed UTC) start/end next occur (time policy,
+ * the stored (fixed UTC) start/end next occur (Quiet hours time policy,
  * `reducedUsageTime.ts`). Formatting for the device locale/12-24h clock
  * happens at render (`formatQuietHoursTime`).
  */

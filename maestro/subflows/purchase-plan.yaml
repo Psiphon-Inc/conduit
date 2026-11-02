@@ -21,7 +21,7 @@ appId: ca.psiphon.conduit
       timeout: 30000
 - tapOn:
       text: "(?i)test valid purchase"
-# : while the Cloud station is being set up, the setting-up screen's
+# While the Cloud station is being set up, the setting-up screen's
 # only action is Go to Home; leaving must not cancel setup. A fast backend
 # may skip the screen (or redirect Home mid-tap), so the tap is optional.
 - runFlow:

@@ -1,4 +1,4 @@
-# Flow: p7/p7-name-leave-background
+# Flow: cross-feature/name-leave-background
 # Android, both E2E builds, signed out (cross-feature row “name leave vs
 # background”). Settings › Station name (`settings.md` “Station name”): the
 # draft is saved exactly when the page is LEFT (back row, Android Back, tab,
@@ -27,12 +27,12 @@ appId: ca.psiphon.conduit
 tags:
     - local
     - android
-    - p7
+    - cross-feature
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - assertVisible:
       id: "settings-station-name"
       text: ".*Conduit Station.*"
@@ -54,7 +54,7 @@ tags:
       id: "station-name-input"
       text: "Draft Station"
 # Focused field: Conduit's purple cursor (useTextInputAccent, 2026-10-30).
-- takeScreenshot: p7-name-focused-input
+- takeScreenshot: cross-feature-name-focused-input
 - pressKey: Home
 - launchApp:
       appId: ca.psiphon.conduit
@@ -67,12 +67,12 @@ tags:
 - assertVisible:
       id: "station-name-helper"
 # --- 2. Background, process death: the draft was never saved -------------------
-- runFlow: ../../subflows/p7-process-death.yaml
+- runFlow: ../../subflows/process-death.yaml
 - extendedWaitUntil:
       visible:
           id: "home-screen"
       timeout: 60000
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - assertVisible:
       id: "settings-station-name"
       text: ".*Conduit Station.*"

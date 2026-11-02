@@ -30,7 +30,7 @@ export const REPORT_ROOT = join(ARTIFACT_ROOT, "reports");
 // overwritten: the current package is the default, later ones set the variable.
 export const PACKAGE_EVIDENCE_ROOT =
     process.env.CONDUIT_EVIDENCE_ROOT ??
-    join(PROJECT_ROOT, "artifacts", "conduit-2.6", "p3b", "web");
+    join(PROJECT_ROOT, "artifacts", "conduit-2.6", "home", "web");
 
 // Default matches `npm run visual:serve`. The capture browser is always the
 // Playwright-managed headless Chromium with an ephemeral profile — it never
@@ -144,29 +144,27 @@ export const APCA_CONTROL_SELECTOR = [
 ].join(", ");
 
 /**
- * Classic Light APCA surface exceptions (decision`app-appearance.md`).
+ * Classic Light APCA surface exceptions (accepted; `app-appearance.md`).
  * Both are structural (decided by the DOM, never by the measured colour),
  * Classic Light only, and floor at `SUB_PAGE_BACKDROP_FLOOR` (Lc 55) for
  * body and titles alike (never raising a lower threshold):
  *
- * - `light-sub-page-backdrop` (2026-10-28, “exception for everything”):
+ * - `light-sub-page-backdrop`:
  *   Figma's light sub-page backdrop (Home sky + 40% white) cannot carry Lc 75
  *   for small text in any colour. Text whose container chain up to the
  *   element holding the `ScreenGradient` marker paints no surface. Never on
  *   Home or onboarding.
- * - `light-glass-card` (2026-10-29, “cards match Figma's glass — white 40%
- *   everywhere”): text whose nearest painted surface is a card marked by
+ * - `light-glass-card` (cards match Figma's glass, white 40% everywhere): text whose nearest painted surface is a card marked by
  *   `glassCardMarker` (`data-glass-card="current"`), looking through inner
  *   tiles marked by `glassCardTintMarker`. Tracks, filled buttons, chips,
  *   modals, toasts, the nav and the tour callout paint themselves, so their
  *   text is not on the card; dialogs, toasts and the nav are also refused
  *   outright.
- * - `light-nav-glass` (2026-10-30, “match Figma exactly — exact Figma 40% +
- *   exception”): nav labels and icons inside the floating nav's glass
+ * - `light-nav-glass` (Figma's exact 40% nav glass): nav labels and icons inside the floating nav's glass
  *   (`navGlassMarker`, `data-nav-glass="current"`: pill and Ryve button).
  *   Figma's 40% fill keeps ≈ Lc 66–69 over the backdrops and cards the nav
  *   rests on but falls to ≈ 17–30 over dark content scrolling beneath it,
- *   which the user accepted; its floor is `NAV_GLASS_FLOOR` (Lc 15), which
+ *   which is accepted; its floor is `NAV_GLASS_FLOOR` (Lc 15), which
  *   only catches outright invisibility.
  */
 export const SUB_PAGE_BACKDROP_FLOOR = 55;
@@ -611,9 +609,9 @@ export function summarizeApca(entries) {
 }
 
 /**
- * Evidence folder for one package's verifiers: `CONDUIT_EVIDENCE_ROOT` when
+ * Evidence folder for one area's verifiers: `CONDUIT_EVIDENCE_ROOT` when
  * set, otherwise `artifacts/conduit-2.6/<packageId>/web`. Lets a verifier
- * default to its own package without touching accepted packages' folders.
+ * default to its own folder without touching other verifiers' folders.
  */
 export function packageEvidenceRoot(packageId) {
     return (

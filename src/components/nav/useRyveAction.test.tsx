@@ -24,8 +24,8 @@ test("OAT and Settings › Rewards share the one handoff owner with the snapshot
         create(<Probe />);
     });
     // Platform, system linking and the claim bundle gate are the owner's
-    // defaults (behaviour: ryve/useRyveHandoff.test, :
-    // ryve/ryveIdentity.g7.test).
+    // defaults (behaviour: ryve/useRyveHandoff.test, claimed identity set:
+    // ryve/ryveIdentity.acceptance.test).
     expect(mockHandoff).toHaveBeenCalledWith({ hostedClaims: [mockClaim] });
     expect(action?.onOpenRyve).toBe(mockOpen);
 });

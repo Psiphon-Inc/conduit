@@ -18,7 +18,7 @@
  */
 
 /**
- * Quiet hours time policy (, ). See `src/inproxy/README.md`
+ * Quiet hours time policy. See `src/inproxy/README.md`
  * “Quiet hours time policy” for the full rationale.
  *
  * - Storage and the native/tunnel-core contract are UTC `HH:MM` with minute

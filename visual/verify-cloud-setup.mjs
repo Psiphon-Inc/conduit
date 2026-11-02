@@ -20,7 +20,7 @@ import {
 // real step components with fixtures — no auth SDK, store, hosted API or
 // purchase — so every S3 screen is reachable without signing in. The real
 // signed-out `/hosted-setup` route is checked too (no credentials used).
-// Evidence: artifacts/conduit-2.6/rc4-cloud-setup/web (CONDUIT_EVIDENCE_ROOT
+// Evidence: artifacts/conduit-2.6/cloud-setup/web (CONDUIT_EVIDENCE_ROOT
 // parent), incl. light + dark 390 captures of every screen.
 const output = ensureDir(
     join(
@@ -29,7 +29,7 @@ const output = ensureDir(
                 PROJECT_ROOT,
                 "artifacts",
                 "conduit-2.6",
-                "rc4-cloud-setup",
+                "cloud-setup",
                 "web",
             ),
         "cloud-setup",
@@ -270,7 +270,7 @@ try {
                         label,
                         closeRow,
                     });
-                    // APCA of every text (card/backdrop floors per ).
+                    // APCA of every text (card/backdrop floors).
                     const entries = await measureTextApca(
                         page,
                         `[data-testid="${screen.root}"]`,

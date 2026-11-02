@@ -9,7 +9,7 @@ import {
 const VISUAL = { width: 40, height: 20, track: 14 } as const;
 
 /**
- * Web switch (F2). RN Web's Switch is a 40×20 checkbox with the browser
+ * Web switch. RN Web's Switch is a 40×20 checkbox with the browser
  * outline; this keeps the same 40×20 paint but a real `role="switch"`
  * checkbox (Space toggles natively) covers a 48×44 target whose negative
  * margins leave the row layout unchanged. Hover 8% and the shared 2px

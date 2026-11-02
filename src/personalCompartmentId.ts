@@ -42,7 +42,7 @@ import {
 } from "@/src/pairing/identitySync";
 
 /**
- * identity record (`link`, `usedId`, `pendingResetId`) as one JSON value
+ * Identity sync record (`link`, `usedId`, `pendingResetId`) as one JSON value
  * under a new SecureStore key. Existing keys and formats are unchanged, so an
  * older app version ignores it.
  */
@@ -253,7 +253,7 @@ export function linkPersonalPairingIdentity(
                 return "stale";
             const identity = await readIdentityRecord(stored);
             // A local ID known only to the query cache (late derivation) is
-            // persisted here, as reconciliation did before .
+            // persisted here, as reconciliation did before identity sync.
             if (stored === null)
                 await writeAndroidPersonalCompartmentId(personalCompartmentId);
             await writeIdentityRecord({

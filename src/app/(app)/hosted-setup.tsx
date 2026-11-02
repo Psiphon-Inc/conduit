@@ -715,7 +715,7 @@ function HostedSetupScreen() {
     }
 
     if (showProvisioningScreen) {
-        // / S3 5c: full-screen task on the route's sub-page backdrop,
+        // Cloud setup / S3 5c: full-screen task on the route's sub-page backdrop,
         // no nav. Go to Home only navigates; setup carries on and the global
         // readiness owner toasts on Home when the station is on.
         return <HostedSetupSettingUp onGoHome={goToHomeTab} />;
@@ -830,7 +830,7 @@ function HostedSetupScreen() {
     // `hosted-setup-ready` (Maestro, web verifiers) is the laid-out container
     // of the interactive setup screen itself, so it is visible exactly when
     // the screen is. An empty 1×1 marker was dropped from Android's view
-    // hierarchy behind the frame's ScrollView (device run). Not
+    // hierarchy behind the frame's ScrollView (seen in a device run). Not
     // collapsable, so Android never flattens it away.
     return (
         <View

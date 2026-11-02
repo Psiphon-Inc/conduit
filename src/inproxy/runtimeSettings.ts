@@ -491,7 +491,7 @@ export class InproxyRuntimeSettings {
         } catch {
             // Do not expose raw native/storage errors: they may contain private identity.
             //
-            // Queued edits behind a failing edit (finding, intended): every
+            // Queued edits behind a failing edit (intended): every
             // `release()` bumps `version`, so when `current()` holds no newer
             // edit can be pending and `selectionFailed()` (which clears
             // `pending`) drops nothing. When a newer edit *is* queued, this

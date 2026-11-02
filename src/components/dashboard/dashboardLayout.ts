@@ -19,8 +19,8 @@
 import type { TextStyle, ViewStyle } from "react-native";
 
 /**
- * Dashboard geometry shared by the real content and its loading skeleton
- *: both render from these, so a placeholder has the height of what
+ * Dashboard geometry shared by the real content and its loading skeleton:
+ * both render from these, so a placeholder has the height of what
  * replaces it and nothing shifts on swap. Colours are not here (skin roles).
  */
 

@@ -43,7 +43,7 @@ const strokes = (renderer: ReactTestRenderer) =>
         )
         .map((node) => node.props.stroke as string);
 
-// Device walkthrough: the modal × was black on the dark skin. The shared
+// The modal × was black on the dark skin. The shared
 // glyph is the skin's primary text token: light on dark, dark on light.
 test.each(["current", "classic-dark"] as const)(
     "%s close glyphs use the skin text token",

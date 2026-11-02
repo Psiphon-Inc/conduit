@@ -317,7 +317,7 @@ export function FloatingBottomNav({
                 >
                     {items.map((item) => {
                         const active = item.tab === activeTab;
-                        // No selection pill (2.6 device review): the selected
+                        // No selection pill: the selected
                         // icon and label take the accent colour, the others
                         // the idle grey; both keep APCA Lc ≥ 75 on the glass.
                         const color = active

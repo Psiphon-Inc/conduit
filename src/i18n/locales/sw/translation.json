@@ -164,7 +164,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "Faragha yako",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "Hatukusanyi taarifa zinazoweza kumtambulisha mtu kutoka kwa watumiaji wa Conduit. Data yote inayopita kwenye kituo chako imesimbwa na haiwezi kusomwa na wewe wala Psiphon. Watu wanaounganisha hawawezi kufikia kifaa chako.\n\nKwa kutumia Conduit, unakubali sera yetu ya faragha.",

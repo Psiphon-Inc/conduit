@@ -259,7 +259,7 @@ describe("Station name page", () => {
 
     it("confirms a saved name with the success sound (no haptic), never an unchanged one", async () => {
         // Regression: 2.5.0 Settings renamed through the old alias editor,
-        // which played successConfirm; the page (3a64fa9) saved silently.
+        // which played successConfirm; the first 2.6 page (3a64fa9) saved silently.
         await SecureStore.setItemAsync(SECURESTORE_CONDUIT_NAME_KEY, "Old");
         const played = jest.mocked(playSound);
         played.mockClear();
@@ -330,7 +330,7 @@ describe("Station name page", () => {
         );
     });
 
-    it("the whole field card focuses a 44px text field (F6)", async () => {
+    it("the whole field card focuses a 44px text field", async () => {
         const { renderer } = await mount(<StationNamePage />);
         const field = input(renderer);
         expect(field.props.style[0].minHeight).toBeGreaterThanOrEqual(44);

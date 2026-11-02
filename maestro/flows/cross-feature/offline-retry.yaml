@@ -1,9 +1,9 @@
-# Flow: p7/p7-offline-retry
+# Flow: cross-feature/offline-retry
 # Android, both E2E builds, signed out (cross-feature row “offline/error/
 # retry”). CHANGES A DEVICE SETTING: airplane mode, through Maestro's
 # `setAirplaneMode`. `onFlowComplete` turns it off again whether the flow
 # passes or fails; if Maestro itself dies mid-flow, run
-# p7-restore-connectivity.yaml (or check the phone) before the next job.
+# restore-connectivity.yaml (or check the phone) before the next job.
 #
 # The E2E marker `hosted-api-offline` (same offline state) is NOT used: it is
 # drawn 8 dp high at top 32 dp (src/app/(app)/_layout.tsx), inside the
@@ -42,7 +42,7 @@ appId: ca.psiphon.conduit
 tags:
     - hosted
     - android
-    - p7
+    - cross-feature
     - airplane-mode
 onFlowComplete:
     - setAirplaneMode: disabled
@@ -73,7 +73,7 @@ onFlowComplete:
       text: "We can.t reach the server right now.*"
 - assertNotVisible:
       id: "hosted-setup-ready"
-- takeScreenshot: p7-offline-hosted-setup
+- takeScreenshot: cross-feature-offline-hosted-setup
 - tapOn:
       text: "Try again"
 - waitForAnimationToEnd:
@@ -88,7 +88,7 @@ onFlowComplete:
       timeout: 30000
 - assertVisible:
       id: "home-card-this-device"
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - tapOn:
       id: "settings-station-name"
 - extendedWaitUntil:
@@ -135,7 +135,7 @@ onFlowComplete:
           id: "signin-google"
           enabled: true
       timeout: 120000
-- takeScreenshot: p7-online-hosted-setup
+- takeScreenshot: cross-feature-online-hosted-setup
 - pressKey: back
 - extendedWaitUntil:
       visible:

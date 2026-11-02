@@ -33,10 +33,10 @@ import { RYVE_CLAIM_DEEP_LINK } from "@/src/constants";
 
 /**
  * Release gate for Ryve claim bundles (wire version 2,
- * `ryve-claim-bundles.md`). Default ON (decision: the Ryve
+ * `ryve-claim-bundles.md`). Default ON (the Ryve
  * release that reads version 2 is assumed to ship soon). A build with
  * `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0` turns it OFF; any other value or none
- * leaves it ON. Receiver-first risk, accepted: Ryve builds
+ * leaves it ON. Receiver-first risk (accepted): Ryve builds
  * without the version 2 reader reject a 2–16 station bundle as invalid
  * (nothing is claimed), and `canOpenURL` cannot tell Ryve versions apart.
  * OFF: the single-station version 1 claim (Android: this device's station;
@@ -135,7 +135,7 @@ export type RyveClaimPlan =
 
 /**
  * The one claim every Ryve entry (OAT, Settings › Rewards) hands over
- * (, ), from one snapshot.
+ * (claimed identity set), from one snapshot.
  *
  * Gate OFF (`bundles: false`, `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`): one
  * station, wire version 1.

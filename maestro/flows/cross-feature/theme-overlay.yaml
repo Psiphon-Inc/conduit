@@ -1,4 +1,4 @@
-# Flow: p7/p7-theme-overlay
+# Flow: cross-feature/theme-overlay
 # Android, both E2E builds, signed out (cross-feature row “theme changes
 # inside overlays”, the app's own control). Settings › Appearance
 # (`app-appearance.md`): three radios applied at once, no Save, native
@@ -12,7 +12,7 @@
 #   3. Match system, then the Send Diagnostic confirm again (opens and
 #      cancels), then back to Classic Light and the confirm once more.
 # The Settings row always shows the chosen preference (never the resolved
-# skin). Screenshots `p7-theme-*` are the paint evidence: Maestro cannot read
+# skin). Screenshots `cross-feature-theme-*` are the paint evidence: Maestro cannot read
 # colours, so the assertions prove the overlays stay usable and the
 # preference is applied, not the exact tokens (APCA is the web verifiers').
 #
@@ -20,7 +20,7 @@
 # Appearance is a pushed page and ModalStore overlays cover the whole screen
 # (one app modal at a time), so no overlay can reach it. The live case — the
 # OS theme changing under an open overlay with Match system — is
-# p7-theme-live-os.yaml (it changes a device setting, so it is separate).
+# theme-live-os.yaml (it changes a device setting, so it is separate).
 #
 # Nothing is sent (Send is never tapped), Ryve is never opened (Open Ryve /
 # Get Ryve are never tapped), no pairing link is copied or shown. The Ryve
@@ -29,18 +29,18 @@ appId: ca.psiphon.conduit
 tags:
     - local
     - android
-    - p7
+    - cross-feature
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
 # --- 1. Classic Light → Classic Dark ------------------------------------------
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - assertVisible:
       id: "skin-picker"
       text: ".*Classic Light.*"
 - evalScript: ${output.appearanceId = "classic-dark"; output.appearanceLabel = "Classic Dark"}
-- runFlow: ../../subflows/p7-select-appearance.yaml
+- runFlow: ../../subflows/select-appearance.yaml
 # --- 2. Overlays in Classic Dark ----------------------------------------------
 # Send Diagnostic confirm (Settings › Support). Swiping to the end leaves the
 # row above the floating navigation (Settings pads its scroll content by the
@@ -60,7 +60,7 @@ tags:
       text: "Send diagnostic info\\?"
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: p7-theme-dark-diagnostics
+- takeScreenshot: cross-feature-theme-dark-diagnostics
 - tapOn:
       id: "diagnostics-cancel"
 - extendedWaitUntil:
@@ -81,7 +81,7 @@ tags:
       id: "ryve-claim-failure"
 - waitForAnimationToEnd:
       timeout: 2000
-- takeScreenshot: p7-theme-dark-ryve
+- takeScreenshot: cross-feature-theme-dark-ryve
 - tapOn:
       id: "ryve-claim-close"
 - extendedWaitUntil:
@@ -110,14 +110,14 @@ tags:
       notVisible:
           id: "pairing-modal"
       timeout: 10000
-- takeScreenshot: p7-theme-dark-home
+- takeScreenshot: cross-feature-theme-dark-home
 # --- 3. Match system, then Classic Light, overlay after each -------------------
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - assertVisible:
       id: "skin-picker"
       text: ".*Classic Dark.*"
 - evalScript: ${output.appearanceId = "match-system"; output.appearanceLabel = "Match system"}
-- runFlow: ../../subflows/p7-select-appearance.yaml
+- runFlow: ../../subflows/select-appearance.yaml
 - runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
       id: "settings-diagnostic"
@@ -125,16 +125,16 @@ tags:
       visible:
           id: "diagnostics-dialog"
       timeout: 10000
-- takeScreenshot: p7-theme-match-system-diagnostics
+- takeScreenshot: cross-feature-theme-match-system-diagnostics
 - tapOn:
       id: "diagnostics-cancel"
 - extendedWaitUntil:
       notVisible:
           id: "diagnostics-dialog"
       timeout: 10000
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - evalScript: ${output.appearanceId = "current"; output.appearanceLabel = "Classic Light"}
-- runFlow: ../../subflows/p7-select-appearance.yaml
+- runFlow: ../../subflows/select-appearance.yaml
 - runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
       id: "settings-diagnostic"
@@ -142,7 +142,7 @@ tags:
       visible:
           id: "diagnostics-dialog"
       timeout: 10000
-- takeScreenshot: p7-theme-light-diagnostics
+- takeScreenshot: cross-feature-theme-light-diagnostics
 - tapOn:
       id: "diagnostics-cancel"
 - extendedWaitUntil:

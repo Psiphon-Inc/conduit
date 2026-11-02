@@ -20,7 +20,8 @@
 /**
  * End-to-end sound wiring through the real `@/src/sound` module (only the
  * platform player is faked): the 2.6 rebuilds moved the Settings switch
- * (, F2 `SwitchControl`) and the Home station switch ( * `useOptimisticStationSwitch` → `toggleInproxy`). These pin that each still
+ * (`SwitchControl`) and the Home station switch
+ * (`useOptimisticStationSwitch` → `toggleInproxy`). These pin that each still
  * reaches the speaker, so a dropped call fails here rather than on a phone.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";

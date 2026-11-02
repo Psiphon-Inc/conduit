@@ -60,14 +60,15 @@ function parseCssColor(value) {
 }
 
 // Dashboard v1. The real web route is verified directly (truthful
-// browser states: no Cloud, This Device unsupported, 600 clamp, hidden /// sections). Station × window × metric, empty/loading/error/stale states,
+// browser states: no Cloud, This Device unsupported, 600 clamp, hidden
+// country/impact sections). Station × window × metric, empty/loading/error/stale states,
 // gaps/dots/partial history and 320px label collisions render the real
 // Dashboard content and data pipeline in `/orb-lab?scenario=dashboard-states`
 // against deterministic fixture reports (render fixtures, not live data).
 const output = ensureDir(
     join(
         process.env.CONDUIT_EVIDENCE_ROOT ??
-            join(PROJECT_ROOT, "artifacts", "conduit-2.6", "p4b", "web"),
+            join(PROJECT_ROOT, "artifacts", "conduit-2.6", "dashboard", "web"),
         "dashboard",
     ),
 );
@@ -90,7 +91,7 @@ const report = {
     crossfade: null,
     skeleton: [],
 };
-// skeleton evidence (its own folder; inside the dashboard evidence
+// Loading skeleton evidence (its own folder; inside the dashboard evidence
 // when a sweep sets CONDUIT_EVIDENCE_ROOT).
 const skeletonOutput = ensureDir(
     process.env.CONDUIT_EVIDENCE_ROOT
@@ -108,8 +109,7 @@ const SKELETON_PAIRS = [
     ["dash-data-card", "dash-data-card"],
 ];
 /**
- * YOUR CONDUITS lists every conduit whatever the selector (decision
- * 2026-10-29): LOCAL first, then each Cloud ID — placeholders in that order.
+ * YOUR CONDUITS lists every conduit whatever the selector: LOCAL first, then each Cloud ID — placeholders in that order.
  */
 const SKELETON_ROWS = [
     ["dash-skeleton-conduit-1", "dash-conduit-local"],
@@ -204,7 +204,7 @@ async function measureApca(page, root, label) {
         });
         const lc = Math.abs(apcaContrast(foreground.rgb, background));
         // 75 below 24px, 45 at 24px+; at most 55 on the Classic Light
-        // sub-page backdrop or glass cards (decisionlib.mjs).
+        // sub-page backdrop or glass cards (accepted exceptions, lib.mjs).
         const requirement = apcaRequirementFields({
             fontSize: info.fontSize,
             surfaceException,
@@ -285,7 +285,7 @@ async function assertGatedSectionsHidden(page, label) {
     for (const pattern of GATED_TEXT) {
         assert(
             !pattern.test(body),
-            `${label}: /section must stay hidden (${pattern})`,
+            `${label}: country/impact section must stay hidden (${pattern})`,
         );
     }
 }
@@ -747,7 +747,7 @@ try {
     // The crossfade runs on the Playwright fake clock (Animated reads
     // `Date.now` and steps on `requestAnimationFrame`, both faked), paused
     // before the tap: frames advance only when the verifier says so, so the
-    // 200ms window cannot be missed under load (: was a wall-clock sample).
+    // 200ms window cannot be missed under load (was a wall-clock sample).
     {
         const { page, context } = await open(browser, {
             reduced: false,
@@ -1045,7 +1045,7 @@ try {
             },
         },
         {
-            // : no data yet → layout-matched skeleton, not a spinner.
+            // Loading skeleton: no data yet → layout-matched skeleton, not a spinner.
             id: "cloud-loading",
             params: { dashStation: "cloud", dashCloud: "loading" },
             check: async (page) => {
@@ -1361,7 +1361,7 @@ try {
         }
     }
 
-    // --- loading skeleton --------------------------------------------
+    // --- Loading skeleton -------------------------------------------------------------
     // Lab loading fixtures (`dashDevice=loading` / `dashCloud=loading`) hold
     // the skeleton until `window.__dashboardLabResolve()` delivers the live
     // fixture, so placeholder and content geometry are compared in place.

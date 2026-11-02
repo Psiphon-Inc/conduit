@@ -57,7 +57,7 @@ import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 const HOME_HREF = "/(app)" as Href;
 
 /**
- * Quiet hours page (`/(app)/quiet-hours`, Figma `1463:6853`, , ):
+ * Quiet hours page (`/(app)/quiet-hours`, Figma `1463:6853`):
  * “‹ Home” / “‹ Settings” back row, title, and a Quiet hours switch. Off: the
  * helper paragraph. On: SCHEDULE From/To rows opening the system time picker
  * (local time, minute precision, stored as fixed UTC), and DURING QUIET HOURS
@@ -68,7 +68,7 @@ const HOME_HREF = "/(app)" as Href;
  *
  * Stage, then Done: the switch, pickers and
  * sliders only change a page-local draft of the five reduced fields, shown
- * at once; nothing reaches the shared owner and no restart prompt appears
+ * at once; nothing reaches the shared runtime owner and no restart prompt appears
  * while editing. Done (shown while the draft differs from the applied
  * baseline; enabled while it is valid) releases the whole draft as one owner
  * patch: the owner asks before a restart only when peers are connected;

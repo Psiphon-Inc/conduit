@@ -184,7 +184,7 @@ export function ToastProvider({
         () => ({ showToast, dismissToast }),
         [showToast, dismissToast],
     );
-    // One live region per tone, never nested (finding): confirmations
+    // One live region per tone, never nested: confirmations
     // sit in the persistent polite status region; an error toast renders in
     // a sibling container with no live attributes, so only its own
     // `role="alert"` (assertive) announces it, once.

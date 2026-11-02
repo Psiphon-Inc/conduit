@@ -1,5 +1,5 @@
 # The measured interaction. The runner owns the exact 20s dwell times so the
-# protocol is identical across APKs and repeated runs. Since an orb tap
+# protocol is identical across APKs and repeated runs. An orb tap
 # shines and focuses its station card (no modal): collapse This Device, then
 # tap the centre orb to expand it again.
 appId: ca.psiphon.conduit.perf

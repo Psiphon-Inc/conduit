@@ -10,7 +10,7 @@ import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
 
 /**
- * Global Personal Pairing card (Home feed, decision):
+ * Global Personal Pairing card (Home feed):
  * “Personal Pairing n / m” in the collapsed station-card look, second in the
  * feed. `pool` comes from `resolveGlobalPersonalPairing` (shown only when
  * n > 0). The whole card is one button that opens the Personal Pairing page.

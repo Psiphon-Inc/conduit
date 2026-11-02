@@ -1,4 +1,4 @@
-# Flow: startup-sequence (device evidence, / / )
+# Flow: startup-sequence (device evidence of the cold-start sequence)
 # Cold-starts an ALREADY-ONBOARDED app (no clearState) and records the
 # startup sequence: flat purple native splash with the white C → JS loader
 # (play-once "C Conduit" wordmark held on the full logo) → fade → Home, with

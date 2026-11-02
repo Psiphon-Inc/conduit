@@ -1,7 +1,7 @@
-# Flow: p7/p7-restart-confirm
+# Flow: cross-feature/restart-confirm
 # Android, both E2E builds (cross-feature row “parameter confirm/cancel/
 # stats reset”). Runtime-settings release on a RUNNING station under the
-# rule: the
+# restart-prompt rule (`inproxy-runtime-settings.md`): the
 # restart asks for consent only when local connected peers > 0 or the count
 # is still unknown; with 0 connected it applies and restarts at once.
 #   1. starts the station (Home LIVE/OFF switch, no confirmation);
@@ -45,7 +45,7 @@ appId: ca.psiphon.conduit
 tags:
     - local
     - android
-    - p7
+    - cross-feature
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
@@ -62,8 +62,8 @@ tags:
           id: "conduit-running"
       timeout: 180000
 # --- 2. Read Public peers, release a higher value -----------------------------
-- runFlow: ../../subflows/p7-open-home-station-settings.yaml
-- runFlow: ../../subflows/p7-scroll-to-public-peers.yaml
+- runFlow: ../../subflows/open-home-station-settings.yaml
+- runFlow: ../../subflows/scroll-to-public-peers.yaml
 - copyTextFrom:
       id: "home-public-peers-value"
 - evalScript: ${output.peersStart = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
@@ -102,7 +102,7 @@ tags:
                 text: "Confirm Changes and Restart Now\\?"
           - assertVisible:
                 id: "runtime-settings-cancel"
-          - takeScreenshot: p7-restart-consent
+          - takeScreenshot: cross-feature-restart-consent
           - tapOn:
                 id: "runtime-settings-cancel"
           - extendedWaitUntil:
@@ -181,7 +181,7 @@ tags:
       id: "home-this-device-notice-apply-failed"
 - assertNotVisible:
       id: "home-this-device-notice-next-start"
-- takeScreenshot: p7-restart-applied
+- takeScreenshot: cross-feature-restart-applied
 # --- 4. Stopped edit: no consent, station stays off ---------------------------
 # Turning off needs a press-and-hold (a tap while LIVE only hints).
 - longPressOn:
@@ -190,7 +190,7 @@ tags:
       notVisible:
           id: "conduit-running"
       timeout: 60000
-- runFlow: ../../subflows/p7-scroll-to-public-peers.yaml
+- runFlow: ../../subflows/scroll-to-public-peers.yaml
 - repeat:
       times: 4
       while:
@@ -219,8 +219,8 @@ tags:
 - stopApp
 - runFlow: ../../subflows/launch.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
-- runFlow: ../../subflows/p7-open-home-station-settings.yaml
-- runFlow: ../../subflows/p7-scroll-to-public-peers.yaml
+- runFlow: ../../subflows/open-home-station-settings.yaml
+- runFlow: ../../subflows/scroll-to-public-peers.yaml
 - extendedWaitUntil:
       visible:
           id: "home-public-peers-value"

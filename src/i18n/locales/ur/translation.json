@@ -125,7 +125,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "آپ کی رازداری",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "ہم Conduit کے صارفین سے ذاتی شناخت والی کوئی معلومات جمع نہیں کرتے۔ آپ کے اسٹیشن سے گزرنے والا تمام ڈیٹا انکرپٹڈ ہوتا ہے اور اسے نہ آپ پڑھ سکتے ہیں نہ Psiphon۔ جڑنے والے لوگ آپ کی ڈیوائس تک رسائی حاصل نہیں کر سکتے۔\n\nConduit استعمال کر کے آپ ہماری رازداری کی پالیسی قبول کرتے ہیں۔",

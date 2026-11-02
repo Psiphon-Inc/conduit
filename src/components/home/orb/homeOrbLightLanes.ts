@@ -1,8 +1,7 @@
 /**
- * Home connection lights (decision, “Connection lights
- * restored”): 2.5's flying lights on the 2.6 Home orbs, one per connected
- * peer (`HomeOrb.lights`, already clamped), in place of the orbiting
- * peer marks.
+ * Home connection lights (restored from 2.5): 2.5's flying lights on the 2.6 Home orbs, one per connected
+ * peer (`HomeOrb.lights`, already clamped), in place of the earlier
+ * orbiting peer marks.
  *
  * The motion is 2.5's, unchanged (`connectionLightMotion`): each light
  * spawns below its orb inside a wedge, fades in as it nears the rim, passes

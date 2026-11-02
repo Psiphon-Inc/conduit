@@ -13,14 +13,13 @@ import {
     summarizeApca,
 } from "./lib.mjs";
 
-// first launch + Home tour (web). : four
+// First launch + Home tour (web). Four
 // first-launch pages — Welcome and What is Conduit? with the 2.5 animations
 // (rendered, static under Reduce Motion, moving otherwise; page 2's orb
 // fully inside the panel between the bands, logo inside), then Your
 // privacy and Stay up to date. Web never had onboarding: it
 // gets no first-launch pages, no automatic tour, and Settings › Support ›
-// More Info keeps opening Learn more (the tour is native only; design
-// decision). The pages are reached directly at /onboarding; the engine is
+// More Info keeps opening Learn more (the tour is native only). The pages are reached directly at /onboarding; the engine is
 // verified on web through the visual lab's home-states fixture
 // (`homeTour=1`): the same `HomeTour`, all four steps.
 //
@@ -33,9 +32,9 @@ import {
 // and trapped in it, the nav inert and hidden while it shows, Reduce Motion
 // (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
 // (lib.mjs thresholds), both skins at 320 and 390. Evidence:
-// artifacts/conduit-2.6/rc4-onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
-// under the sweep).
-const evidenceRoot = packageEvidenceRoot("rc4-onboarding");
+// artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
+// under the web acceptance sweep).
+const evidenceRoot = packageEvidenceRoot("onboarding");
 const output = ensureDir(
     process.env.CONDUIT_EVIDENCE_ROOT
         ? join(evidenceRoot, "onboarding")

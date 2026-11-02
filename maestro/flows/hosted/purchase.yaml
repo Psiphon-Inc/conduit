@@ -27,7 +27,7 @@ tags:
           DEST: dashboard
 - tapOn:
       id: "dash-station-hosted"
-# : until the station's first load the Data card shows a skeleton with
+# Loading skeleton: until the station's first load the Data card shows a skeleton with
 # the window/metric controls disabled; it is replaced by content, an empty
 # state or the error state (bounded at 10 s).
 - extendedWaitUntil:

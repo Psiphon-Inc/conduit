@@ -131,7 +131,7 @@ const surfaces = [
 ] as const;
 
 describe.each(surfaces)(
-    "used-marking on the %s",
+    "identity-sync used-marking on the %s",
     (_name, prefix, element) => {
         test("Copy marks the shared ID used", async () => {
             const h = await mount(element());

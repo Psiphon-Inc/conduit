@@ -267,7 +267,7 @@ function OutlineControl({
             onPress={onPress}
             style={[
                 {
-                    // : Copy (and Share below) keep a 48 dp target.
+                    // Copy (and Share below) keep a 48 dp target.
                     minHeight: compact ? 44 : 48,
                     paddingHorizontal: compact ? 12 : 16,
                     borderRadius: compact ? 8 : 12,

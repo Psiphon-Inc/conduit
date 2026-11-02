@@ -4,7 +4,7 @@
 // uses adb input so a second Maestro physical-driver bootstrap cannot interrupt
 // ADB or extend the capture window.
 //
-// Measured interaction (, current Home since the orb rebuild): orbs no
+// Measured interaction (current Home since the 2.6 orb rebuild): orbs no
 // longer open a modal; tapping one shines it and focuses its station card.
 // Mirroring `maestro/flows/performance/mock-interaction.yaml`, the runner taps
 // the This Device card header (`home-card-this-device-toggle`) to collapse

@@ -60,12 +60,12 @@ function SettingsRestartConsent() {
 }
 
 // ---------------------------------------------------------------------------
-// ConduitSettings — Settings tab (, S12; Figma `1406:20860`)
+// ConduitSettings — Settings tab (S12; Figma `1406:20860`)
 // ---------------------------------------------------------------------------
 
 /**
  * Settings tab root (native): General (Station name, Account, Appearance,
- * Sound effects), Network (Personal Pairing → page, Rewards → shared
+ * Sound effects), Network (Personal Pairing page, Rewards → shared
  * Ryve action), This Device (Android; Home's Station settings, Quiet hours
  * row → `/quiet-hours`), Support (More Info, Send Diagnostic action), Legal,
  * version. Rows are 56/72 glass-card rows in opaque Home tokens. See

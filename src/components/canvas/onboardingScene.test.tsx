@@ -4,7 +4,7 @@ import { act, create } from "react-test-renderer";
 import { OnboardingScene } from "@/src/components/canvas/OnboardingScene";
 import { NativeConnectionLight } from "@/src/components/orb-scene/native/NativeConnectionLight";
 
-// : the 2.5 Welcome/explanation animation in the first-launch
+// The 2.5 Welcome/explanation animation in the first-launch
 // pages. Reduce Motion holds the connection light (no autonomous motion).
 test.each([[true, 2500]])(
     "reducedMotion=%s freezes the connection light at %s ms",

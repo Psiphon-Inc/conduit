@@ -1,12 +1,12 @@
 # Flow: local/personal-pairing
 # Android e2e-mock (signed out, local identity only). Shares the acknowledged
-# link from the Home PP modal, then resets it on the Personal Pairing page
-#: Cancel changes nothing; Reset with the station off persists a new ID
+# link from the Home PP modal, then resets it on the Personal Pairing page:
+# Cancel changes nothing; Reset with the station off persists a new ID
 # for the next start; Reset while LIVE restarts the station with the new ID.
 # Success is the page's old-link notice, shown only after native readback
 # acknowledges the new ID. The mock cannot prove that peers holding the old
 # link are rejected; that needs a real build and controlled peers.
-# The page is opened by deep link until the Settings row lands.
+# The page is opened by deep link.
 # Sharing needs a valid station name; after reset-app there is none, so
 # wait-for-local-pairing-ready names the station ("E2E Station") through the
 # modal's inline name field before waiting for Copy to enable. The name is

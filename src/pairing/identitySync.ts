@@ -24,8 +24,8 @@ import {
 } from "@/src/pairing/compartmentId";
 
 /**
- * Device/account pairing identity sync (; decision,
- * identity sync; `docs/personal-pairing-api.md`). The stored local ID is what the Android station runs; this
+ * Device/account pairing identity sync (`docs/personal-pairing-api.md`).
+ * The stored local ID is what the Android station runs; this
  * record remembers what the device and an account last agreed on, whether
  * the local ID has been used, and a reset made while signed out. Android only.
  */
@@ -65,7 +65,7 @@ export const PersonalPairingIdentityRecordSchema = z.object({
 
 /**
  * What a reserve `409` (`account` = `current_personal_compartment_id`)
- * means for this device, as the case table:
+ * means for this device, as the identity sync case table:
  *
  * - `link`: the account already holds the local ID (same as reserve success).
  * - `push-reset`: a signed-out reset on the linked account is the originating

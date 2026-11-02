@@ -42,8 +42,8 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /**
- * One shared stylesheet for every segmented control (follow-up: no
- * per-instance `<style>` elements). Idempotent across instances and remounts.
+ * One shared stylesheet for every segmented control (no per-instance
+ * `<style>` elements). Idempotent across instances and remounts.
  */
 export function ensureSegmentedControlStyles(doc?: Document): void {
     const target = doc ?? (typeof document === "undefined" ? null : document);

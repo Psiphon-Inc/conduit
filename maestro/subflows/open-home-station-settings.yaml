@@ -1,4 +1,4 @@
-# Reusable subflow (, Android): on Home, make sure the This Device card is
+# Reusable subflow (Android): on Home, make sure the This Device card is
 # expanded and its Station settings disclosure is open, then scroll Home to
 # its end so the Quiet hours row (`home-quiet-hours`) is the last row, just
 # above the floating nav (the Home card leads the feed, above the cards).

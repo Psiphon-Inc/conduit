@@ -1,9 +1,9 @@
-# Flow: p7/p7-process-restart
+# Flow: cross-feature/process-restart
 # Android, both E2E builds, signed out (cross-feature rows “process
 # restart/resume”). Sets user state (Appearance Classic Dark, a station
 # name, Quiet hours on), then checks what survives each lifecycle event:
 #   A0. process death of the UI process with the station OFF
-#       (p7-process-death.yaml: Home key, killApp = `am kill`, relaunch
+#       (process-death.yaml: Home key, killApp = `am kill`, relaunch
 #       without force-stop). Left on Settings › Appearance, so only a new
 #       process opens Home: asserted strictly on both builds, then the
 #       preference, name and Quiet hours row text are unchanged;
@@ -39,15 +39,15 @@ appId: ca.psiphon.conduit
 tags:
     - local
     - android
-    - p7
+    - cross-feature
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
 # --- Set up: Classic Dark, station name, Quiet hours on (station OFF) ----------
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - evalScript: ${output.appearanceId = "classic-dark"; output.appearanceLabel = "Classic Dark"}
-- runFlow: ../../subflows/p7-select-appearance.yaml
+- runFlow: ../../subflows/select-appearance.yaml
 - tapOn:
       id: "settings-station-name"
 - extendedWaitUntil:
@@ -70,7 +70,7 @@ tags:
       file: ../../subflows/go-to.yaml
       env:
           DEST: home
-- runFlow: ../../subflows/p7-open-home-station-settings.yaml
+- runFlow: ../../subflows/open-home-station-settings.yaml
 - assertVisible:
       id: "home-quiet-hours"
       text: ".*Off.*"
@@ -139,14 +139,14 @@ tags:
 - assertTrue: ${output.quietHours.length > 0 && output.quietHours.indexOf("Off") < 0}
 # --- A0. Process death with the station OFF (strict) ---------------------------
 # Left on the Appearance page: only a new process opens Home instead.
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - tapOn:
       id: "skin-picker"
 - extendedWaitUntil:
       visible:
           id: "appearance-options"
       timeout: 30000
-- runFlow: ../../subflows/p7-process-death.yaml
+- runFlow: ../../subflows/process-death.yaml
 - extendedWaitUntil:
       visible:
           id: "home-screen"
@@ -155,18 +155,18 @@ tags:
       id: "appearance-options"
 - assertNotVisible:
       id: "conduit-running"
-- runFlow: ../../subflows/p7-open-home-station-settings.yaml
+- runFlow: ../../subflows/open-home-station-settings.yaml
 - copyTextFrom:
       id: "home-quiet-hours-value"
 - assertTrue: ${String(maestro.copiedText) == output.quietHours}
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - assertVisible:
       id: "skin-picker"
       text: ".*Classic Dark.*"
 - assertVisible:
       id: "settings-station-name"
       text: ".*Restart Station.*"
-- takeScreenshot: p7-process-death-stopped
+- takeScreenshot: cross-feature-process-death-stopped
 # --- Station LIVE ----------------------------------------------------------------
 - runFlow:
       file: ../../subflows/go-to.yaml
@@ -183,7 +183,7 @@ tags:
           id: "conduit-running"
       timeout: 180000
 # --- 0. Resume: route and station kept -------------------------------------------
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - tapOn:
       id: "skin-picker"
 - extendedWaitUntil:
@@ -202,7 +202,7 @@ tags:
       id: "conduit-running"
 # --- A1. Process death attempted with the station RUNNING ------------------------
 - evalScript: ${output.runningDeath = ""}
-- runFlow: ../../subflows/p7-process-death.yaml
+- runFlow: ../../subflows/process-death.yaml
 - extendedWaitUntil:
       visible:
           id: "(home-screen|appearance-options)"
@@ -219,18 +219,18 @@ tags:
                 visible:
                     id: "conduit-running"
                 timeout: 60000
-          - runFlow: ../../subflows/p7-open-home-station-settings.yaml
+          - runFlow: ../../subflows/open-home-station-settings.yaml
           - copyTextFrom:
                 id: "home-quiet-hours-value"
           - assertTrue: ${String(maestro.copiedText) == output.quietHours}
-          - runFlow: ../../subflows/p7-open-settings-root.yaml
+          - runFlow: ../../subflows/open-settings-root.yaml
           - assertVisible:
                 id: "skin-picker"
                 text: ".*Classic Dark.*"
           - assertVisible:
                 id: "settings-station-name"
                 text: ".*Restart Station.*"
-          - takeScreenshot: p7-process-death-running
+          - takeScreenshot: cross-feature-process-death-running
 - runFlow:
       when:
           true: ${output.runningDeath != "killed"}
@@ -240,7 +240,7 @@ tags:
                 id: "appearance-options"
           - assertVisible:
                 id: "conduit-running"
-          - takeScreenshot: p7-process-death-running-not-killed
+          - takeScreenshot: cross-feature-process-death-running-not-killed
 - assertTrue:
       condition: ${output.runningDeath == "killed" || output.runningDeath == "not-killed"}
       label: "Running-station process death recorded as killed or not-killed"
@@ -252,12 +252,12 @@ tags:
       visible:
           id: "home-screen"
       timeout: 60000
-- takeScreenshot: p7-force-stop-home
-- runFlow: ../../subflows/p7-open-home-station-settings.yaml
+- takeScreenshot: cross-feature-force-stop-home
+- runFlow: ../../subflows/open-home-station-settings.yaml
 - copyTextFrom:
       id: "home-quiet-hours-value"
 - assertTrue: ${String(maestro.copiedText) == output.quietHours}
-- runFlow: ../../subflows/p7-open-settings-root.yaml
+- runFlow: ../../subflows/open-settings-root.yaml
 - assertVisible:
       id: "skin-picker"
       text: ".*Classic Dark.*"

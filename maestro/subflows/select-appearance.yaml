@@ -9,7 +9,7 @@
 #   output.appearanceLabel – the row label: “Classic Light” | “Classic Dark”
 #                            | “Match system” (SKIN_*_I18N)
 #
-# Starts on the Settings root (p7-open-settings-root.yaml). The Settings row
+# Starts on the Settings root (open-settings-root.yaml). The Settings row
 # `skin-picker` is labelled “Appearance, <preference>” (SettingsRow joins
 # label and value), and shows the stored preference, never the resolved skin.
 #

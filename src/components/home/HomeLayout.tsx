@@ -60,7 +60,7 @@ import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 export const HOME_ORB_LAYER_TOP = HOME_HEADER_TOP_GAP + HOME_HEADER_HEIGHT;
 
 /**
- * Home composition (2.6 device review), shared by Home and the visual lab:
+ * Home composition, shared by Home and the visual lab:
  *
  * - The orb scene is a **fixed** layer below the header, behind everything
  *   (the sky is the caller's, behind it). It never scrolls, never re-renders
@@ -68,8 +68,7 @@ export const HOME_ORB_LAYER_TOP = HOME_HEADER_TOP_GAP + HOME_HEADER_HEIGHT;
  *   under the header.
  * - Only the feed scrolls. The scroll content starts with a transparent
  *   spacer as tall as the orb stage (so scroll 0 matches the previous
- *   composition), then the Home feed in normal flow (Home feed decision,
- *   user 2026-10-28): Home action card (e.g. the “Keep your station on
+ *   composition), then the Home feed in normal flow: Home action card (e.g. the “Keep your station on
  *   24/7” Cloud CTA) on top, the global Personal Pairing card, This Device,
  *   Cloud. Nothing overlays the feed but the nav.
  * - The orb buttons live in that spacer, translated by the scroll offset so

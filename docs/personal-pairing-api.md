@@ -3,7 +3,7 @@
 - Android SecureStore/query identity is **desired** configuration. One session-scoped
   owner (`useHostedPersonalCompartmentSync`) reconciles it when an account session
   appears, including fresh login, auth-provider restore, and persisted-session
-  bootstrap, and again on every app foreground (, below). Authentication and
+  bootstrap, and again on every app foreground (identity sync, below). Authentication and
   hosted snapshots do not wait for reconciliation. Only the account
   personal-compartment endpoints' validated values (reserve `200`/`409` current,
   replace/roll success) are authoritative for reconciliation; snapshots are never
@@ -73,14 +73,14 @@
   existing `ConduitModule` facade and Expo bridge method signatures remain available.
 - The share modal subscribes to current platform identity and wrapper URL while open.
   Pairing IDs are private; neither the ID nor previews belong in diagnostics.
-- : `PersonalPairingShareModal` is the centred pairing modal (Figma `1164:2`)
+- `PersonalPairingShareModal` is the centred pairing modal (Figma `1164:2`)
   opened from Home's PP button (morphing from it) and from Settings via
   `openPersonalPairingModal(source?)`. Copy writes the share link and toasts
   “Pairing link copied”; Share opens the system sheet and returns to the modal;
   unavailable Share falls back to copying the raw token with an inline notice.
   Both actions are disabled while the acknowledged ID is `null` (Android
   `applying`/missing readback, or hosted pairing not ready). The language picker
-  expands inline (no stacked modal). Reset is not offered here.
+  expands inline (no stacked modal). Reset is not offered here (see the page below).
 - Hosted (web/iOS) shareable identity is the ID of an `active` personal
   conduit only (`resolveHostedPersonalPairingState`, schema-validated). A
   `provisioning` conduit's ID — for example right after a roll — is desired,
@@ -115,7 +115,7 @@ and rejects with `PersonalPairingResetError` (`unavailable`, `stale`,
         - Running: `applied` means the core restarted with the new ID (not broker
           health); the old ID is no longer configured, so the station can no
           longer serve it. The confirm states the restart; that is the restart
-          consent (semantics), so no runtime-owner confirmation follows.
+          consent (restart-on-change semantics), so no runtime-owner confirmation follows.
         - Stopped: `persisted` means the next start uses the new ID; nothing serves
           the old ID meanwhile.
         - Running, restart fails: the service stops; readback then reports
@@ -161,11 +161,11 @@ and rejects with `PersonalPairingResetError` (`unavailable`, `stale`,
   and results after an account change are discarded (`stale`). `429` maps to
   `rate-limited`. Request/response bodies and IDs are never logged.
 - **Limits.**
-    - Sign-in after a signed-out reset: the reset is remembered
+    - Sign-in after a signed-out reset (identity sync): the reset is remembered
       (`pendingResetId`) and pushed on the next sign-in to the linked account
       with `replace` (fallback `roll` on an HCB without it), so the pre-reset
       link stops working. Signing in to a *different* account follows the
-      case table instead.
+      identity-sync case table instead.
     - Without readback (storage load failure, no dispatch) the reset times out
       (45 s) rather than claiming success.
     - The mock module acknowledges immediately; old-link rejection by peers is
@@ -173,11 +173,11 @@ and rejects with `PersonalPairingResetError` (`unavailable`, `stale`,
 
 ## Device/account pairing identity sync
 
-Decision 2026-10-27 (identity sync): **the stored local ID is what the
+**The stored local ID is what the
 Android station runs; fresh accounts take it; once linked, account-side changes
 are adopted without a prompt; a prompt (Choice) appears only when the account
 holds a different ID and the local one was used.** Android only; web/iOS have
-no local identity and keep the hosted-only behaviour.
+no local identity and keep the hosted-only reset behaviour.
 
 ### Stored state (new SecureStore key only)
 
@@ -248,7 +248,7 @@ Each attempt posts the local ID via reserve (`POST
 stale-account discard, compare-and-set so it never reverts a concurrent reset)
 and then publishes the ID as desired identity; the inproxy owner dispatches it
 and **native readback** is the acknowledgement (sharing surfaces show readback
-only, as in ). Signed-in reset is unchanged (`roll`, adopt) and links the
+only, as for reset). Signed-in reset is unchanged (`roll`, adopt) and links the
 rolled ID (`commitDesired(id, isCurrent, accountId)`); a signed-out reset
 commits with `{ kind: "signed-out-reset" }`.
 

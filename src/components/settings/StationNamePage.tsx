@@ -53,9 +53,8 @@ export function useStationNameLeaveCommit(commit: () => void): void {
 }
 
 /**
- * Settings › Station name (, S11; look-reference `1463:6854`): “‹
- * Settings”, title, one glass field (no visible label since , user
- * decision; the input is labelled “Station name” for assistive tech) focused
+ * Settings › Station name (S11; look-reference `1463:6854`): “‹
+ * Settings”, title, one glass field (no visible label; the input is labelled “Station name” for assistive tech) focused
  * on open with a clear × and the hint “Input your Conduit name”, helper
  * “Saved when you leave this page.”. Max 32; empty falls back to
  * “Conduit Station”. Persists through the shared alias writer (hosted

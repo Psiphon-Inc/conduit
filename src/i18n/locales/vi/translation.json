@@ -164,7 +164,7 @@
     },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "Quyền riêng tư của bạn",
-        "developer_comment": "Title of the first first-launch page (privacy notice, )."
+        "developer_comment": "Title of the first first-launch page (privacy notice)."
     },
     "ONBOARDING_PRIVACY_BODY_I18N": {
         "string": "Chúng tôi không thu thập thông tin nhận dạng cá nhân của người dùng Conduit. Mọi dữ liệu đi qua trạm của bạn đều được mã hóa, cả bạn và Psiphon đều không đọc được. Người kết nối không thể truy cập thiết bị của bạn.\n\nKhi sử dụng Conduit, bạn chấp nhận chính sách quyền riêng tư của chúng tôi.",

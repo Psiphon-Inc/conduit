@@ -59,7 +59,7 @@ import type { DashboardStation } from "@/src/hosted/dashboard/dashboardViewState
  * the chart block is accessible (“Loading dashboard”, announced once); every
  * other placeholder is hidden from assistive technology and unfocusable.
  * Country / “Who you're helping” / “Share your impact” have no placeholders:
- * those sections are gated, and a placeholder would imply data.
+ * those sections are gated (hidden country/impact sections), and a placeholder would imply data.
  */
 
 /** Data-card total: “0.0 MB · {period}” ghosted at the total's 40pt line. */

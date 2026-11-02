@@ -334,7 +334,7 @@ function PlanRadioGlyph({ selected }: { readonly selected: boolean }) {
 }
 
 /**
- * Cloud station setting-up step (; Figma `1507:8979`, component
+ * Cloud station setting-up step (Figma `1507:8979`, component
  * `1507:8957`, S3 step 5c): `CloudSetupFrame` with an empty close row (no
  * step pill, no ×), the title, the body on the setup glass card and a 56px
  * spinner centred in the remaining space, with Go to Home as the only
@@ -461,7 +461,7 @@ export function HostedSetupSignInStep({
 /**
  * S3 step 4 · Choose a plan (Figma `1453:6048`, “Step 2 of 2”; 5b adds the
  * “Purchase cancelled…” inline notice): title, the plan radios 24px below
- * it ('s extra room; Figma draws 8), then any notices, Continue,
+ * it (intentionally more room; Figma draws 8), then any notices, Continue,
  * Restore purchases (Outline) and the legal links. Renewal hides the pill.
  */
 export function HostedSetupPlanStep({
@@ -1001,7 +1001,7 @@ export function StatusText(
 
 /**
  * Setup action with button semantics, including disabled state, on native and
- * web. Plain actions are the shared `Button` (F8, Figma setup sign-in
+ * web. Plain actions are the shared `Button` (Figma setup sign-in
  * `1453:6029`): primary is the design's solid `home.actionPrimary` fill with
  * the `home.onActionPrimary` label, secondary the control surface with the
  * skin text colour, both with the shared hover/press paint and 2px accent
@@ -1060,11 +1060,11 @@ export function ActionButton({
 }
 
 /**
- * Figma Button “Outline” on Choose a plan (, `1453:6048`): 48px,
+ * Figma Button “Outline” on Choose a plan (`1453:6048`): 48px,
  * radius 12, control surface, 1.5px border in the setup text colour so it
  * matches its label in both skins (`home.text`; the shared secondary
- * `Button` draws an accent border, Figma's Outline `#4E3677` — asks
- * for the text colour). Shared hover 8% / press 12% paint and
+ * `Button` draws an accent border, Figma's Outline `#4E3677` — the text colour
+ * is intended). Shared hover 8% / press 12% paint and
  * 2px accent focus ring; disabled keeps the label and dashes the border.
  */
 function OutlineActionButton({

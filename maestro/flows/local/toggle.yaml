@@ -1,6 +1,6 @@
 # Flow: local/toggle
 # Android e2e-mock only. Deterministically flips the mock proxy with every
-# Home start control (This Device decision, user 2026-10-28) — the header
+# Home start control (This Device decision) — the header
 # LIVE/OFF switch (optimistic, no confirmation), the This Device card's “Tap
 # to turn on” (in place of the count while off) and the off main orb — and
 # stops it with the switch, the only stop control: a tap while LIVE only

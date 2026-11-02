@@ -47,7 +47,7 @@ export const DASHBOARD_LIVE_POLL_MS = 10_000;
  * live counts (YOUR CONDUITS). Polling runs only while the Dashboard is
  * focused and the app is foregrounded; the recent series polls only while
  * Cloud is the selected station (`polling`), the live counts whenever
- * YOUR CONDUITS lists Cloud rows (`livePolling`; decision:
+ * YOUR CONDUITS lists Cloud rows (`livePolling`:
  * the rows list every conduit whatever the selection).
  *
  * YOUR CONDUITS shows one row per Cloud Conduit ID. For a hosted target the
@@ -61,7 +61,7 @@ export const DASHBOARD_LIVE_POLL_MS = 10_000;
  * 401; a non-401 4xx stops that ID's polling), and `liveByProxyId` maps
  * each response only to the ID that asked for it.
  * Summary and regional queries are not used: summaries have no 48h window and
- * country sections are gated.
+ * country sections are gated (hidden country/impact sections).
  */
 export function useHostedDashboardStatsQueries(input: {
     enabled: boolean;

@@ -3,7 +3,7 @@
 # `output.pairingPreview`.
 #
 # reset-app runs `pm clear`: the Clerk session, the stored compartment ID and
-# the identity record (`personalPairingIdentity`: link, usedId,
+# the identity sync record (`personalPairingIdentity`: link, usedId,
 # pendingResetId) are all wiped, so the next start derives a NEW local ID
 # from a new key pair. A fresh install derives it at first start, before
 # onboarding writes `hasOnboarded`, so the upgrade migration does not mark it
@@ -11,9 +11,9 @@
 #
 # The station is named "E2E Station" through the Home pairing modal
 # (wait-for-local-pairing-ready.yaml), which is then closed so no app modal
-# blocks a later Choice (one app modal at a time). The station stays OFF:
+# blocks a later identity-sync Choice (one app modal at a time). The station stays OFF:
 # a running station (native readback `applied`) would also mark the link
-# used and change which case applies.
+# used and change which identity sync case applies.
 appId: ca.psiphon.conduit
 ---
 - runFlow: reset-app.yaml

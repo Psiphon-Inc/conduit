@@ -89,7 +89,7 @@ export interface DashboardContentProps {
     readonly metric: DashboardMetric;
     /** The view to render (`useDashboardLoad`'s, after the timeout rule). */
     readonly view: DashboardViewState;
-    /** load state: the page renders from it (skeleton, dim, …). */
+    /** Load state: the page renders from it (skeleton, dim, …). */
     readonly load: DashboardLoadState;
     /** The station's previous-window chart, dimmed while this window loads. */
     readonly previousChart: DashboardRetainedChart | null;
@@ -471,7 +471,7 @@ function DataBody(props: DashboardContentProps & { readonly period: string }) {
 /**
  * Window switch to a window with no data yet: the station's chart for the
  * previous window stays, dimmed to 60%, until the new one crossfades in
- * (; never a skeleton). Screen readers hear “Loading
+ * (never a skeleton). Screen readers hear “Loading
  * activity…”, not the previous window's summary.
  */
 function PreviousWindowChart(

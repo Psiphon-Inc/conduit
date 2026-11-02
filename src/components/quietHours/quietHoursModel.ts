@@ -14,8 +14,8 @@ import type {
 export type QuietHoursOrigin = "home" | "settings";
 
 /**
- * Local schedule set when Quiet hours is turned on: daytime, 09:00–17:00
- *. Overnight is when bandwidth and power are most
+ * Local schedule set when Quiet hours is turned on: daytime, 09:00–17:00.
+ * Overnight is when bandwidth and power are most
  * available, so the default reduces sharing during the working day instead.
  * Stored as UTC like any picked time (`quietHoursOnPatch`).
  */
@@ -187,7 +187,7 @@ export const QUIET_HOURS_FIELDS = [
 
 /**
  * The page's staged Quiet hours: all five reduced fields, applied together
- * by Done as one owner patch (decision: stage edits, apply
+ * by Done as one owner patch (stage edits, apply
  * on Done, then the restart prompt).
  */
 export type QuietHoursDraft = Pick<

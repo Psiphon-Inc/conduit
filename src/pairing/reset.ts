@@ -25,7 +25,7 @@ import type {
 } from "@/src/pairing/compartmentId";
 
 /**
- * Personal pairing link reset (, Figma `1406:21585` lane 2).
+ * Personal pairing link reset (Figma `1406:21585` lane 2).
  *
  * A reset succeeds only when the **acknowledged** identity becomes a new ID:
  * Android native readback (newer revision, `persisted`/`applied`, new ID) or,
@@ -190,8 +190,8 @@ export interface AndroidResetDependencies {
     ): Promise<HostedRollResult>;
     /**
      * Serialized SecureStore commit of desired identity. `accountId` is the
-     * account whose roll returned `id` (: link it), or null for a
-     * signed-out reset (: pushed on the next sign-in to the linked account).
+     * account whose roll returned `id` (link it), or null for a
+     * signed-out reset (pushed on the next sign-in to the linked account).
      */
     commitDesired(
         id: PersonalCompartmentId,

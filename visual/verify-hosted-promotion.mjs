@@ -145,7 +145,7 @@ try {
     await page.reload();
     await assertHomeActionUsable(page);
 
-    // 60-day boundary on resume (Home is the only placement since ).
+    // 60-day boundary on resume (Home is the only placement).
     await resumeAt(start + cooldown - 1);
     assert.equal(
         await home.count(),

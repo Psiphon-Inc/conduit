@@ -23,7 +23,7 @@ import { CloudSetupCard } from "@/src/components/CloudSetupFrame";
 import { HostedPlanOptionButton } from "@/src/components/HostedSetupSections";
 import type { HostedPlanOption } from "@/src/hosted/planUtils";
 
-// review: the setup cards are glass cards like every other one, so
+// The setup cards are glass cards like every other one, so
 // they paint through `useGlassCardSurface(24)` (real blur where the screen
 // has a CardBlurScope, governed by CARD_BACKDROP_BLUR_ENABLED) with its
 // backdrop as the first child.

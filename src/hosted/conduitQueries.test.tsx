@@ -491,7 +491,7 @@ async function waitFor(assertion: () => void): Promise<void> {
     throw lastError;
 }
 
-describe("resolveConduitsRefetchInterval (setup polling)", () => {
+describe("resolveConduitsRefetchInterval (Cloud setup polling)", () => {
     const awaitingEmpty = {
         entitlement: { status: "active" },
         conduits: [],

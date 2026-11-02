@@ -220,7 +220,7 @@ it("keeps SDK loading/failure recoverable and enables sign-in only when ready", 
 });
 
 describe.each(["current", "classic-dark"] as const)(
-    "%s hosted setup paint (F8)",
+    "%s hosted setup paint",
     (skinId) => {
         const skin = APP_SKINS[skinId];
 
@@ -358,7 +358,7 @@ describe.each(["current", "classic-dark"] as const)(
             expect(Math.min(...textOn(skin.home.cardSurface))).toBeGreaterThan(
                 75,
             );
-            // : the glass goes through `useGlassCardSurface(24)`; press
+            // The glass goes through `useGlassCardSurface(24)`; press
             // 12% / hover 8% are a wash layer over it, the fill unchanged.
             expect(await washFor(false)).toBeNull();
             expect(await washFor(true)).toBe(skin.bottomNav.pressed);
@@ -632,7 +632,7 @@ describe("Cloud station setting-up step", () => {
         return { root, goHome, loop };
     }
 
-    it("shows the exact copy with Go to Home as the only action", async () => {
+    it("shows the exact Cloud setup copy with Go to Home as the only action", async () => {
         const { root, goHome } = await renderSettingUp(false);
         const texts = root.root
             .findAllByType(Text)

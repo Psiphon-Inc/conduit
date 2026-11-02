@@ -15,16 +15,16 @@ import {
     summarizeApcaExceptions,
 } from "./lib.mjs";
 
-// Settings (, S12). Real web routes /settings,
+// Settings (S12). Real web routes /settings,
 // /station-name and /appearance (no hosted account, backend or native
 // tunnel), plus `/orb-lab?scenario=settings-states` for the Android-only
 // Send Diagnostic confirm/Loading/toast against fixture results (nothing is
 // uploaded) and This Device rendering Home's shared Station settings
 // plus the Quiet hours page against a fixture station (full matrix in
 // verify-quiet-hours.mjs). Evidence:
-// CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/p4c/web)/settings.
-const output = ensureDir(join(packageEvidenceRoot("p4c"), "settings"));
-// : 1440 proves the 600 clamp at the widest acceptance width.
+// CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/settings/web)/settings.
+const output = ensureDir(join(packageEvidenceRoot("settings"), "settings"));
+// 1440 proves the 600 clamp at the widest acceptance width.
 const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
 // `apcaMin`: lowest Lc per measured state (labels carry skin and width).
@@ -129,7 +129,7 @@ try {
                     );
                 assert(box.height >= 44, `${tag}: ${testID} target ≥ 44`);
             }
-            // More Info on web stays a link to Learn more (: the Home
+            // More Info on web stays a link to Learn more (the Home
             // tour is native only; verify-onboarding clicks it).
             assert.equal(
                 await page
@@ -562,7 +562,7 @@ try {
     );
 
     // --- This Device = Home's Station settings; Quiet hours page ------------
-    // : Settings › This Device renders the shared `StationSettings`
+    // Settings › This Device renders the shared `StationSettings`
     // component (same test IDs as Home), auto-applies on release with the
     // restart prompt only when peers are connected, and its Quiet hours row
     // opens the Quiet hours page (lab stands in for the native route push).
@@ -702,7 +702,7 @@ try {
         await noReducedUsageLabel(busy.page, `quiet-hours-${skin}`);
         // With peers connected, turning Quiet hours on only stages; Done
         // asks first, and Cancel keeps the staged draft (stage-then-Done,
-        // decision; full matrix in verify-quiet-hours.mjs).
+        // full matrix in verify-quiet-hours.mjs).
         const quietSwitch = busy.page
             .getByTestId("quiet-hours-page")
             .getByRole("switch");
@@ -727,8 +727,8 @@ try {
         await busy.page.close();
 
         // Zero peers on the Quiet hours page: the switch stages on and off
-        // again; no prompt either way. The whole page is APCA-checked (;
-        // the interim page sampled only its header).
+        // again; no prompt either way. The whole page is APCA-checked (the
+        // interim page sampled only its header).
         const page = await stationLab(skin, {
             settingsStation: "on",
             settingsPeers: "0",

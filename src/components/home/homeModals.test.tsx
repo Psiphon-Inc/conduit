@@ -103,7 +103,7 @@ test("pairing Copy writes the link and toasts; null identity disables Copy and S
         expect(texts(unavailable.renderer)).toContain(
             translation.PERSONAL_PAIRING_NOT_READY_I18N.string,
         );
-        // There is no Reset link here (owns reset).
+        // There is no Reset link here (the Personal Pairing page owns reset).
         expect(
             unavailable.renderer.root.findAll((node) =>
                 String(node.props.testID ?? "").includes("reset"),

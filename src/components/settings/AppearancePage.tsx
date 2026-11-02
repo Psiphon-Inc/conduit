@@ -19,10 +19,10 @@ import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /**
- * Settings › Appearance (, Figma `1406:21180`): “‹ Settings”, title,
+ * Settings › Appearance (Figma `1406:21180`): “‹ Settings”, title,
  * one glass card of radios Classic Light, Classic Dark, Match system. A
  * selection applies at once with the whole-app crossfade; no Save, no
- * carousel. The provider owns persistence, hydration and live OS
+ * carousel. The appearance provider owns persistence, hydration and live OS
  * following; a failed save stays applied and is reported here, and choosing
  * the same option again retries it.
  */

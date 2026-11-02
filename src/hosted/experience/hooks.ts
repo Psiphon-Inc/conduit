@@ -96,7 +96,7 @@ export function useHostedExperienceLastAuthProvider(): OAuthProvider | null {
     return useHostedExperienceContext().lastAuthProvider;
 }
 
-/** device/account pairing Choice controller (stable; inert off Android). */
+/** Identity sync device/account pairing Choice controller (stable; inert off Android). */
 export function useHostedPersonalPairingIdentityChoice(): PersonalPairingIdentityChoiceController {
     return useHostedExperienceContext().personalPairingIdentityChoice;
 }

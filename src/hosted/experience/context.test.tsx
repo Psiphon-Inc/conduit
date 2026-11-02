@@ -74,7 +74,7 @@ import { PairingTokenPayloadV1Schema } from "@/src/pairing/token";
 import { SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY } from "@/src/personalCompartmentId";
 
 /**
- * : a stored local ID without an identity record counts as used (upgrade
+ * A stored local ID without an identity record counts as used (upgrade
  * migration) and a conflict would ask the user. Tests of adoption mechanics
  * seed the record: unused local, or linked to the account (reset elsewhere).
  */
@@ -1478,7 +1478,7 @@ describe("hosted experience context", () => {
                 SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             ),
         ).resolves.toBe(canonicalId);
-        // : every foreground re-checks a synced account with the current token.
+        // Every foreground re-checks a synced account with the current token.
         await act(async () => {
             appStateListeners.forEach((listener) => listener("background"));
             appStateListeners.forEach((listener) => listener("active"));

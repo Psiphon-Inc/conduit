@@ -344,7 +344,7 @@ export default function HomeScreen() {
     }
 
     function openQuietHours(): void {
-        // Interim Quiet hours page (rebuilds it); pushed so Back returns Home.
+        // Quiet hours page; pushed so Back returns Home.
         router.push(QUIET_HOURS_FROM_HOME_HREF);
     }
 

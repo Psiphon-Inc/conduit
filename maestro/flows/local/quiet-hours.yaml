@@ -1,8 +1,7 @@
 # Flow: local/quiet-hours
-# Android, mock build (, ). Daily Quiet hours end to end with the
+# Android, mock build. Daily Quiet hours end to end with the
 # station off (stopped edits persist without a restart or consent). Edits on
-# the page only stage; Done applies them all at once (decision
-# 2026-10-28), and leaving with staged changes asks “Discard changes?”:
+# the page only stage; Done applies them all at once, and leaving with staged changes asks “Discard changes?”:
 #   1. Home › This Device › Station settings › Quiet hours row → the Quiet
 #      hours page (“‹ Home”), Off helper shown, no Done;
 #   2. switch on → SCHEDULE (default daytime 09:00–17:00 local) and DURING

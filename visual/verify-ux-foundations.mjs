@@ -173,7 +173,7 @@ try {
             await page
                 .getByRole("heading", { name: "Pending action" })
                 .waitFor();
-            // : the nav stays rendered beneath the modal's scrim, inert
+            // The nav stays rendered beneath the modal's scrim, inert
             // (no pointer events) and hidden from assistive technology.
             assert.deepEqual(
                 await page.getByTestId("floating-bottom-nav").evaluate((el) => {

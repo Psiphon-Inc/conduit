@@ -31,7 +31,7 @@ export function NavigationClearanceProvider({
     const navigationMounted =
         clearance > (insets?.bottom ?? 0) + HIDDEN_NAVIGATION_CLEARANCE;
     React.useEffect(() => {
-        // Keyboard focus never lands beneath the floating nav (F3).
+        // Keyboard focus never lands beneath the floating nav.
         if (
             !navigationMounted ||
             Platform.OS !== "web" ||

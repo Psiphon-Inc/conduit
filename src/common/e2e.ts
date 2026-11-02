@@ -26,8 +26,8 @@ export function isE2E(): boolean {
  * the still orb scene. Only the Android mock build sets
  * `EXPO_PUBLIC_E2E_REDUCED_MOTION=1` (`scripts/e2e-build.sh android-mock`),
  * because idle animation loops can saturate the UI thread and starve
- * Maestro's input driver on the mock CI runs. The real E2E build (the device
- * walkthrough build) animates like a release build. Test markers and test
+ * Maestro's input driver on the mock CI runs. The real E2E build (the build used
+ * for manual device walkthroughs) animates like a release build. Test markers and test
  * inputs stay on `isE2E()`.
  */
 export function isE2EReducedMotion(): boolean {

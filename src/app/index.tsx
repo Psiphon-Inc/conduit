@@ -61,7 +61,7 @@ const LOADER_REDUCED_MOTION_MIN_DISPLAY_MS = 800;
 const LOADER_IMAGE_LOAD_TIMEOUT_MS = 2500;
 /** Loader fade-out before handing over to the first app route. */
 const LOADER_FADE_OUT_MS = 300;
-/** : the wordmark spans the screen width minus 52 px each side. */
+/** The wordmark spans the screen width minus 52 px each side. */
 const LOADER_HORIZONTAL_MARGIN = 52;
 
 type StartupRoute = "/(app)" | "/(app)/onboarding";

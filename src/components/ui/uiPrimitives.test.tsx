@@ -666,7 +666,7 @@ test.each(["current", "classic-dark"] as const)(
         expect(has("toast-success-glyph")).toBe(false);
         expect(message().props.role).toBe("alert");
         expect(message().props.accessibilityLiveRegion).toBe("assertive");
-        // One live region per tone, never nested (finding): the alert
+        // One live region per tone, never nested: the alert
         // is outside the polite status region, which is then empty.
         const region = (testID: string) =>
             renderer.root.findAll(
