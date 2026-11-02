@@ -2,7 +2,7 @@
     "expo": {
         "name": "Conduit",
         "slug": "conduit",
-        "version": "2.5.1",
+        "version": "2.6.0",
         "orientation": "portrait",
         "scheme": "ca.psiphon.conduit",
         "userInterfaceStyle": "automatic",
@@ -43,7 +43,7 @@
         },
         "android": {
             "package": "ca.psiphon.conduit",
-            "versionCode": 99,
+            "versionCode": 100,
             "permissions": [
                 "android.permission.POST_NOTIFICATIONS",
                 "com.android.vending.BILLING"
