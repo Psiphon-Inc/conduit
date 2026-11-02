@@ -18,7 +18,8 @@ maestro/
     smoke/             # cold-launch reaches an interactive shell;
                        # startup-sequence records splash → loader → Home
     onboarding/        # first launch + Home tour (first-run, tour-skip,
-                       # tour-back, second-launch, replay-more-info, first-on-toast)
+                       # tour-back, second-launch, replay-more-info, first-on-toast,
+                       # upgrade-tour)
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
     cross-feature/     # Android cross-feature acceptance (not in config.yaml)
@@ -34,7 +35,7 @@ maestro/
     reveal-pairing-qr,
     open-settings-root, select-appearance,
     open-home-station-settings, scroll-to-public-peers,
-    process-death
+    process-death, seed-earlier-install
 ```
 
 Subflows are composed with `runFlow` and never run on their own.

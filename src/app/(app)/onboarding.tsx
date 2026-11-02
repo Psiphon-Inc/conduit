@@ -38,11 +38,13 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { isE2E } from "@/src/common/e2e";
 import { toErrorString } from "@/src/common/errors";
 import { timedLog } from "@/src/common/utils";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { OnboardingScene } from "@/src/components/canvas/OnboardingScene";
 import { HomeSky } from "@/src/components/home/HomeSky";
+import { E2EEarlierInstallSeed } from "@/src/components/onboarding/E2EEarlierInstallSeed";
 import { OnboardingOrb } from "@/src/components/onboarding/OnboardingOrb";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
 import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
@@ -401,6 +403,7 @@ export default function OnboardingScreen() {
                     </View>
                 </Animated.View>
             </SafeAreaView>
+            {isE2E() ? <E2EEarlierInstallSeed /> : null}
         </View>
     );
 }

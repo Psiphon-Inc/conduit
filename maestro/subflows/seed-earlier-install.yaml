@@ -1,0 +1,24 @@
+# Reusable subflow: a fresh install turned into one that an earlier version
+# onboarded (hasOnboarded, storage version 3, no onboarding record), then
+# relaunched into this version's upgrade path. Ends on Home with the app
+# shell ready; the Home tour should be starting.
+#
+# E2E builds only: the `e2e-seed-earlier-install` target on the first-launch
+# pages rewrites storage (`seedEarlierInstallForE2E`), so no earlier build
+# has to be installed.
+appId: ca.psiphon.conduit
+---
+- runFlow: reset-app.yaml
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 180000
+- tapOn:
+      id: "e2e-seed-earlier-install"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-earlier-install-seeded"
+      timeout: 10000
+- stopApp
+- runFlow: launch.yaml
+- runFlow: wait-for-ready.yaml

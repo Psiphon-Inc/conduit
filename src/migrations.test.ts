@@ -22,8 +22,11 @@ import { Platform } from "react-native";
 import {
     HOME_TOUR_COMPLETION_KEY,
     ONBOARDING_STATE_KEY,
+    acceptPrivacy,
     claimHomeTourAutoStart,
+    markHomeTourComplete,
     resetOnboardingSessionForTests,
+    seedEarlierInstallForE2E,
 } from "@/src/components/onboarding/onboardingState";
 import {
     ASYNCSTORAGE_HAS_ONBOARDED_KEY,
@@ -175,6 +178,21 @@ describe("migrations", () => {
             expect(await applyMigrations()).toBe(4);
 
             expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBe(null);
+        });
+
+        it("the E2E seed of an earlier install takes this path on the next startup", async () => {
+            // A finished first launch of this version, then the seed.
+            expect(await applyMigrations()).toBe(4);
+            await acceptPrivacy();
+            await markHomeTourComplete();
+            await seedEarlierInstallForE2E();
+            expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBe(null);
+            expect(await AsyncStorage.getItem(HOME_TOUR_COMPLETION_KEY)).toBe(
+                null,
+            );
+
+            expect(await applyMigrations()).toBe(4);
+            expect(await claimHomeTourAutoStart()).toBe(true);
         });
 
         it("a storage failure never stops startup; it only means no tour", async () => {

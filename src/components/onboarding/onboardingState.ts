@@ -19,7 +19,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { z } from "zod";
 
-import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
+import {
+    ASYNCSTORAGE_HAS_ONBOARDED_KEY,
+    ASYNCSTORAGE_STORAGE_VERSION_KEY,
+} from "@/src/constants";
 
 /**
  * First-launch state.
@@ -218,6 +221,22 @@ export async function claimFirstStationOnToast(): Promise<boolean> {
         FIRST_STATION_ON_TOAST_SHOWN,
     ).catch(() => undefined);
     return true;
+}
+
+/**
+ * E2E builds only (`E2EEarlierInstallSeed`): put back what an earlier
+ * version leaves in storage — storage version 3, `hasOnboarded`, none of
+ * this version's first-launch keys — so the next launch takes the upgrade
+ * path (`recordEarlierInstallOnboarding`) without installing that version.
+ */
+export async function seedEarlierInstallForE2E(): Promise<void> {
+    await AsyncStorage.multiRemove([
+        ONBOARDING_STATE_KEY,
+        HOME_TOUR_COMPLETION_KEY,
+        FIRST_STATION_ON_TOAST_KEY,
+    ]);
+    await AsyncStorage.setItem(ASYNCSTORAGE_STORAGE_VERSION_KEY, "3");
+    await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
 }
 
 /** Test-only: forget this session's automatic decision. */
