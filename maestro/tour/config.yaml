@@ -5,8 +5,8 @@
 # screenshot names. Each pass resets the app and deletes its own test account
 # after the account screenshots. Tour-specific steps live in
 # maestro/tour/subflows/; generic 2.6 helpers (reset-app, go-to,
-# onboarding-complete, wait-for-ready, p7-open-settings-root,
-# p7-select-appearance, swipe-to-end, …) are reused from maestro/subflows/
+# onboarding-complete, wait-for-ready, open-settings-root,
+# select-appearance, swipe-to-end, …) are reused from maestro/subflows/
 # via `../../subflows/`. CI stages this tour with those helpers in the same
 # Android upload; this config is only for running the tour folder by itself
 # in Studio/CLI.

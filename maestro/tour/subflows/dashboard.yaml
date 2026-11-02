@@ -7,7 +7,7 @@
 # Connected/Data metric (`dash-metric-connected|data`). The body is the
 # chart, an empty panel, loading or error, whatever the real data is; the
 # tour captures it as it is. Every capture first waits for the first-load
-# skeleton (`dash-skeleton`, ) and the dimmed pending chart
+# skeleton (`dash-skeleton`) and the dimmed pending chart
 # (`dash-chart-pending`) to clear. With no stored choice the Dashboard opens
 # on Live; each window is tapped explicitly anyway.
 #
@@ -37,7 +37,7 @@ appId: ca.psiphon.conduit
                 visible:
                     id: "dash-data-card"
                 timeout: 60000
-          # : until the station's first load the Data card is a
+          # Until the station's first load the Data card is a
           # skeleton with the window/metric controls disabled.
           - extendedWaitUntil:
                 notVisible:

@@ -6,7 +6,7 @@
 # dialog with "Test valid purchase" / "Test failed purchase" / "Cancel"
 # buttons. The tour first captures the dialog and cancels (purchase-cancelled
 # branch), then repeats with a valid test purchase: the setting-up screen
-# (, when the backend is not instant) and the active Cloud station on
+# (when the backend is not instant) and the active Cloud station on
 # Home (`hosted-active`) with the toast “Conduit Cloud is on”, as
 # maestro/subflows/purchase-plan.yaml.
 #
@@ -66,7 +66,7 @@ appId: ca.psiphon.conduit
                 notVisible:
                     text: "(?i)test valid purchase"
                 timeout: 15000
-          # 5b: the plan step shows “Purchase cancelled. You haven’t
+          # Figma S3 5b: the plan step shows “Purchase cancelled. You haven’t
           # been charged.” (`hosted-setup-notice`) when the store reports
           # the cancel; waited for, not required.
           - extendedWaitUntil:
@@ -107,7 +107,7 @@ appId: ca.psiphon.conduit
                 timeout: 30000
           - tapOn:
                 text: "(?i)test valid purchase"
-          # : while the Cloud station is being set up the screen says
+          # While the Cloud station is being set up the screen says
           # “Setting up your Cloud station…” with Go to Home as its only
           # action. A fast backend may skip it, so 345 is conditional.
           - extendedWaitUntil:

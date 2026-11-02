@@ -2,14 +2,14 @@
 # switched on (staged), the restart consent when Done asks for it, and
 # applied (23x screenshots).
 #
-# Quiet hours (+ stage-then-Done, decision): Home's row
+# Quiet hours (stage, then Done): Home's row
 # pushes the page (“‹ Home”). Switching on only STAGES the default daytime
 # schedule (09:00–17:00 local, device 12/24-hour clock) and reduced limits
 # on the page; Done (`quiet-hours-done`, last on the page, shown while the
 # draft differs from what is applied) releases it as one change. No time
 # picker is opened. The station is RUNNING (local-conduit.yaml), so Done
 # restarts it, and the shared runtime owner asks first only with connected
-# peers (or an unknown count; decision):
+# peers (or an unknown count):
 #   - mock APK (`e2e-mock-smoke`): random simulated peers within seconds, so
 #     the consent “Confirm Changes and Restart Now?” normally opens: 232 is
 #     captured, then Confirm applies;

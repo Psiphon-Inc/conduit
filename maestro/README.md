@@ -424,7 +424,7 @@ Branch with `when: { platform: Android|iOS }`.
   card content (which starts at about 33 dp), so use it only where no slider is mounted (the tour swipes only
   on Settings with Station settings collapsed, whose hidden content
   unmounts). The shared helpers (`swipe-to-end.yaml`,
-  `scroll-home-to-top.yaml`, `p7-*`) still swipe at `7%`; before
+  `scroll-home-to-top.yaml`, the cross-feature helpers) still swipe at `7%`; before
   `scroll-home-to-top.yaml` the tour taps the active Home tab, which
   scrolls Home to the top, so that helper normally does not swipe.
 - **Tap Home rows only clear of the bottom Home card.** Maestro ignores

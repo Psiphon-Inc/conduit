@@ -1,7 +1,7 @@
 # Tour subflow: This Device off and running on Home, orb focus and Station
 # settings (200, 21x, 220 screenshots).
 #
-# 2.6 Home (This Device decision, user 2026-10-28): while off, the This
+# 2.6 Home (This Device decision): while off, the This
 # Device card shows “Tap to turn on” (`home-this-device-turn-on`) in place
 # of its count; that text, the off main orb and the header LIVE/OFF switch
 # each start the station (no confirmation); the switch is the only stop
@@ -132,8 +132,8 @@ appId: ca.psiphon.conduit
       when:
           true: ${output.tourStopped != "1"}
       commands:
-          - runFlow: ../../subflows/p7-open-home-station-settings.yaml
-          - runFlow: ../../subflows/p7-scroll-to-public-peers.yaml
+          - runFlow: ../../subflows/open-home-station-settings.yaml
+          - runFlow: ../../subflows/scroll-to-public-peers.yaml
           - waitForAnimationToEnd:
                 timeout: 2000
           - runFlow:

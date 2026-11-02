@@ -1,7 +1,7 @@
 # Tour subflow (TOUR_SKIP_PURCHASE=1 only): leave the plan step without
 # purchasing and capture Home signed in without a Cloud station (360).
 #
-# Same steps as maestro/flows/p7/p7-paywall-leave.yaml: Android Back (at
+# Same steps as maestro/flows/cross-feature/paywall-leave.yaml: Android Back (at
 # most twice, while setup is on screen) returns Home with the navigation;
 # no Cloud card, no Cloud orb, no `hosted-active`. `hosted-purchase` and
 # `hosted-restore` are never tapped. The signed-in disposable account is

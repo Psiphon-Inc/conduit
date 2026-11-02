@@ -25,7 +25,7 @@ appId: ca.psiphon.conduit
       when:
           true: ${output.tourStopped != "1"}
       commands:
-          - runFlow: ../../subflows/p7-open-settings-root.yaml
+          - runFlow: ../../subflows/open-settings-root.yaml
           - tapOn:
                 id: "settings-account"
           - extendedWaitUntil:

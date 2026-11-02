@@ -2,7 +2,7 @@
 # modal before the station has a name, and the Ryve claim modal from the OAT
 # button (10x screenshots).
 #
-# 2.6 Home (Home feed, decision): a fixed three-orb scene
+# 2.6 Home (Home feed): a fixed three-orb scene
 # (centre `orb-primary` = This Device, pool orb `home-orb-pool`; no Cloud
 # orb without a Cloud station) behind a scrolling feed: the Home card in the
 # top slot (“Keep your station on 24/7” / Set up Conduit Cloud,

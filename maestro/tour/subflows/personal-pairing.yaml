@@ -1,12 +1,12 @@
 # Tour subflow: name the station, then the Personal Pairing page and the
 # Home PP modal with a shareable link (15x/16x screenshots).
 #
-# Settings › Station name (; : no field label, placeholder “Input your
+# Settings › Station name (no field label, placeholder “Input your
 # Conduit name”): the field is focused on open (keyboard up);
 # the name is saved when the page is left (back row), never per keystroke.
 # “Tour Station” is a test string, not an identity. With a valid name the
 # acknowledged local link becomes shareable, so the Personal Pairing page
-# (, Settings › Personal Pairing) shows the link group
+# (Settings › Personal Pairing) shows the link group
 # (`pairing-page-link-ready`) and enables Copy.
 #
 # Evidence hygiene: the page shows only the scheme-less excerpt of the link
@@ -21,7 +21,7 @@ appId: ca.psiphon.conduit
       when:
           true: ${output.tourStopped != "1"}
       commands:
-          - runFlow: ../../subflows/p7-open-settings-root.yaml
+          - runFlow: ../../subflows/open-settings-root.yaml
           - tapOn:
                 id: "settings-station-name"
           - extendedWaitUntil:
