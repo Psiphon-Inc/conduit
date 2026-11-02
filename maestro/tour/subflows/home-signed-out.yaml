@@ -22,7 +22,7 @@
 # never taps it then (each modal is closed before the next nav tap).
 #
 # OAT button (`nav-ryve`): every tap opens the Ryve claim modal
-# (`ryve-claim`): Open in Ryve with Ryve installed (the device-lab Pixel),
+# (`ryve-claim`): Open in Ryve with Ryve installed,
 # Get Ryve ↗ without, and the claim QR behind Reveal QR. Only the modal's X
 # (`ryve-claim-close`) is tapped — never Open in Ryve, Get Ryve or Reveal QR.
 appId: ca.psiphon.conduit

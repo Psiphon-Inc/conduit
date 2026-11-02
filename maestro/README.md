@@ -324,22 +324,45 @@ upload (`destructive`).
 account and **deletes it** in the account chapter; `TOUR_KEEP_ACCOUNT=1`
 signs out instead and keeps it. The release Maestro Cloud run (no switches)
 also buys a RevenueCat Test Store plan, which creates a real Cloud host on
-dev HCB (whether deletion removes it is open, ).
+dev HCB (whether deleting the account also removes that host is not yet
+verified). A run that fails between sign-in and deletion leaves its
+disposable account behind.
 
 Switches: `TOUR_SKIP_PURCHASE` (`1` never taps `hosted-purchase` /
 `hosted-restore`, required for every other run on dev HCB), `TOUR_KEEP_ACCOUNT`
 (`1` keeps the account), `TOUR_SKIN` (`current` or `classic-dark`; unset runs
-both) and `TOUR_STOP_AT=<screenshot name>` (end on that screen). The first
+both) and `TOUR_STOP_AT=<screenshot name>` (end on that screen; full or
+skin-less name, and a name the run never reaches fails at the end). The first
 three accept only unset/empty/`0`/`1` (or the two skins) and fail fast on
-anything else. On device-lab (`e2e-mock-smoke`) run one full pass per skin
-with `TOUR_SKIP_PURCHASE=1` and `TOUR_SKIN=<skin>` (about 12–13 min each);
-the screenshots stay on the device-lab host under
-`<artifacts>/<job id>/maestro-debug/tour/takeScreenshot/`. One job per
-screenshot with `TOUR_STOP_AT` is the fallback. E2E state markers show as
-a small black square top left. The Ryve claim modal is only closed with X —
-never Open in Ryve, Get Ryve or Reveal QR. Screenshot list, results (job
-IDs), coverage and gaps: `docs/plans/maestro-tour.md`; MR description:
-`docs/plans/maestro-tour-mr17.md`.
+anything else. `TEST_EMAIL` / `TEST_EMAIL_DARK` pin each pass's (disposable,
+deleted) account, `TEST_ALIAS_PREFIX` prefixes generated addresses and `PLAN`
+forces `plan-<PLAN>` before purchasing.
+
+```sh
+maestro --device <device-id> test maestro/tour -e TOUR_SKIP_PURCHASE=1
+maestro --device <device-id> test maestro/tour \
+  -e TOUR_SKIN=classic-dark -e TOUR_SKIP_PURCHASE=1 \
+  -e TOUR_STOP_AT=classic-dark-233-quiet-hours-on
+```
+
+For a device run, one full pass per skin with `TOUR_SKIP_PURCHASE=1` and
+`TOUR_SKIN=<skin>` takes about 12–13 min; the screenshots land in Maestro's
+debug output under `tour/takeScreenshot/` (the tour writes relative names
+only). Where only the final device screenshot is kept, run one job per
+screenshot with `TOUR_STOP_AT`. The startup captures (000, 005) need the
+real E2E build. E2E state markers show as a small black square top left.
+The Ryve claim modal is only closed with X — never Open in Ryve, Get Ryve
+or Reveal QR.
+
+Screenshots by subflow (`tour/subflows/`): `startup-shots` 000, 005;
+`first-launch` 007, 008, 010, 020; `home-tour` 030–060; `home-signed-out`
+100, 105, 107; `dashboard-signed-out` 110, 115; `settings` 130–135, 140;
+`personal-pairing` 150, 160, 165; `local-conduit` 200, 210–212, 220;
+`quiet-hours` 230–233; `dashboard` 240–244 (This Device) and 420–424
+(Cloud); `local-stop` 249, 250; `hosted-sign-in` 310, 320, 330;
+`hosted-purchase` 340, 341, 345, 350 (purchase runs only);
+`hosted-paywall-leave` 360 (`TOUR_SKIP_PURCHASE=1`); `hosted-conduit` 410
+(purchase runs only); `account` 510–540.
 
 ## Cross-platform handling (Android <-> iOS)
 
@@ -396,10 +419,9 @@ Branch with `when: { platform: Android|iOS }`.
 - **Keep left-margin swipes out of the edge-back zone.** Android's
   gesture navigation treats a swipe that starts near the left screen edge
   as Back. On the Pixel 7 a tour swipe at `x = 7%` was taken as Back and
-  left Settings (device-lab job `(device-lab run)`); the tour's
-  own swipes use `10%`. On the Pixel 7 (1080 px wide, 412 dp) that is
-  108 px ≈ 41 dp, inside the card content (which starts at about 33 dp), so
-  use it only where no slider is mounted (the tour swipes only
+  left Settings (seen in a device run); the tour's own swipes use `10%`.
+  On the Pixel 7 (1080 px wide, 412 dp) that is 108 px ≈ 41 dp, inside the
+  card content (which starts at about 33 dp), so use it only where no slider is mounted (the tour swipes only
   on Settings with Station settings collapsed, whose hidden content
   unmounts). The shared helpers (`swipe-to-end.yaml`,
   `scroll-home-to-top.yaml`, `p7-*`) still swipe at `7%`; before

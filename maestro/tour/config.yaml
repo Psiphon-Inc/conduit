@@ -32,5 +32,5 @@ flows:
 # only the dark account. Leave both empty to generate a fresh account per pass.
 # If supplied, use distinct disposable Clerk test emails without active plans:
 # these accounts will be deleted when their passes reach the cleanup chapter.
-# TOUR_SKIP_PURCHASE, TOUR_STOP_AT and TOUR_SKIN are optional switches; see
-# tour.yaml and docs/plans/maestro-tour.md.
+# TOUR_SKIP_PURCHASE, TOUR_KEEP_ACCOUNT, TOUR_STOP_AT and TOUR_SKIN are
+# optional switches; see tour.yaml and maestro/README.md (Screenshot tour).

@@ -14,10 +14,10 @@
 # with personal peers connected. The mock proxy simulates public (total)
 # peers only and leaves the personal segment at zero
 # (src/inproxy/mockModule.ts), and the real build has no controlled peers,
-# so the card is not reachable on the rig and has no screenshot.
+# so the card is not reachable in these runs and has no screenshot.
 #
-# Runs on either E2E APK (real proxy on Cloud/release, mock on the
-# device-lab `e2e-mock-smoke` variant). The station was named and its
+# Runs on either E2E APK (real proxy on Maestro Cloud/release runs, mock
+# on `e2e-mock-smoke` device runs). The station was named and its
 # pairing identity acknowledged in personal-pairing.yaml, so it starts at
 # once.
 appId: ca.psiphon.conduit

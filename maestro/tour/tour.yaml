@@ -10,8 +10,8 @@
 # and ends signed out. Early failures can leave an account.
 # All screenshot names start with current- or classic-dark-.
 #
-# Screenshot numbering by chapter (list and coverage gaps in
-# docs/plans/maestro-tour.md):
+# Screenshot numbering by chapter (per-subflow numbers in maestro/README.md,
+# Screenshot tour):
 #   0xx startup (000/005, real build), first launch + tour
 #                           1xx signed-out exploration (Home, Dashboard,
 #                               Settings, Personal Pairing, Rewards)

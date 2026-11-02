@@ -1,6 +1,6 @@
 # Tour subflow: native startup evidence right after a cold `launchApp`
-# (000, 005). device-lab keeps only the device screenshot taken after
-# Maestro exits, so these are meant for TOUR_STOP_AT jobs on the REAL E2E
+# (000, 005). Device runs that keep only the screenshot taken after
+# Maestro exits use these with TOUR_STOP_AT on the REAL E2E
 # build (`e2e-real-smoke`), which animates the loader like a release build.
 #
 #   000-cold-start-splash  taken with no wait at all after the launch: the

@@ -11,7 +11,7 @@
 # maestro/subflows/purchase-plan.yaml.
 #
 # "Test failed purchase" is intentionally not exercised: its error/recovery
-# UI is not instrumented yet (gap in docs/plans/maestro-tour.md).
+# UI is not instrumented yet (a known coverage gap).
 #
 # PLAN (workspace env, default "") optionally forces `plan-${PLAN}`;
 # otherwise the app's default selected plan is used - same contract as
