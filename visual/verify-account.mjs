@@ -499,28 +499,80 @@ try {
         }
     }
 
-    // --- Truthful states: no email, email-code, no subscription -----------
-    const truthful = await labPage(browser, {
-        width: 390,
-        skin: "current",
-        params: {
-            accountEmail: "0",
-            accountMethod: "email",
-            accountSubscription: "none",
-        },
-    });
-    await truthful.page.getByText("Signed in", { exact: true }).waitFor();
-    await truthful.page
-        .getByText("Signed in with email", { exact: true })
+    // --- Truthful states: no email, no subscription ------------------------
+    // Without an email the profile group is headed “Account” (never “Signed
+    // in as” with nothing after it), the row states the known method or just
+    // “Signed in”, and the avatar is the generic person glyph.
+    const NO_EMAIL_CASES = [
+        { method: "google", label: "Signed in with Google" },
+        { method: "apple", label: "Signed in with Apple" },
+        { method: "unknown", label: "Signed in" },
+    ];
+    for (const width of [320, 390]) {
+        for (const skin of SKINS) {
+            for (const { method, label } of NO_EMAIL_CASES) {
+                const tag = `no-email-${method}-${width}-${skin}`;
+                const lab = await labPage(browser, {
+                    width,
+                    skin,
+                    params: {
+                        accountEmail: "0",
+                        accountMethod: method,
+                        accountSubscription: "none",
+                    },
+                });
+                const profile = lab.page.getByTestId("account-profile");
+                await profile.getByText("Account", { exact: true }).waitFor();
+                await profile.getByText(label, { exact: true }).waitFor();
+                assert.equal(
+                    await lab.page
+                        .getByText("Signed in as", { exact: true })
+                        .count(),
+                    0,
+                    `${tag}: no “Signed in as” without an email`,
+                );
+                assert.equal(
+                    await lab.page.getByText(/@/).count(),
+                    0,
+                    `${tag}: no email shown`,
+                );
+                assert.equal(
+                    await profile.getByTestId("account-avatar-person").count(),
+                    1,
+                    `${tag}: person glyph avatar`,
+                );
+                const glyph = await profile
+                    .getByTestId("account-avatar-person")
+                    .boundingBox();
+                assert(
+                    glyph && glyph.width >= 19 && glyph.height >= 19,
+                    `${tag}: person glyph drawn`,
+                );
+                await lab.page
+                    .getByText("No active subscription", { exact: true })
+                    .waitFor();
+                assert.equal(await lab.page.getByText(/Renews/).count(), 0);
+                await assertNoHorizontalOverflow(lab.page, tag);
+                await apca(lab.page, '[data-testid="account-signed-in"]', tag);
+                await lab.page.screenshot({
+                    path: join(output, `signed-in-${tag}.png`),
+                });
+                assert.deepEqual(lab.errors, []);
+                await lab.context.close();
+            }
+        }
+    }
+    // With an email the monogram stays and no person glyph is drawn.
+    const withEmail = await labPage(browser, { width: 390, skin: "current" });
+    await withEmail.page
+        .getByTestId("account-profile")
+        .getByText("A", { exact: true })
         .waitFor();
-    await truthful.page
-        .getByText("No active subscription", { exact: true })
-        .waitFor();
-    assert.equal(await truthful.page.getByText(/Renews/).count(), 0);
-    await truthful.page.screenshot({
-        path: join(output, "signed-in-unknown-email-no-subscription.png"),
-    });
-    await truthful.context.close();
+    assert.equal(
+        await withEmail.page.getByTestId("account-avatar-person").count(),
+        0,
+    );
+    await withEmail.context.close();
     const activeNoDate = await labPage(browser, {
         width: 390,
         skin: "current",
