@@ -1,6 +1,6 @@
 # Classic Dark pass only (no screenshots): replay the Home tour from
 # Settings › Support › More Info, which on native returns to Home and runs
-# the same four steps (`onboarding.md`). The bootstrap's Skip tour completed
+# the same four steps (`src/components/onboarding/useReplayHomeTour.ts`). The bootstrap's Skip tour completed
 # the automatic tour, so nothing starts by itself after the deep-linked
 # pages; if a tour is somehow already presenting, this does nothing and
 # home-tour.yaml takes it from step 1.
