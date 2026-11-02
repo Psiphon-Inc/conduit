@@ -45,15 +45,15 @@ describe("regional dashboard map helpers", () => {
             }),
         ).toContain("UNITEDSTATESOFAMERICA");
         expect(
-            toRegionalMapLookupKeys("RU", {
-                RU: "Russia",
+            toRegionalMapLookupKeys("TZ", {
+                TZ: "Tanzania",
             }),
-        ).toContain("RUSSIANFEDERATION");
+        ).toContain("TANZANIAUNITEDREPUBLICOF");
         expect(
-            toRegionalMapLookupKeys("SY", {
-                SY: "Syrian Arab Republic",
+            toRegionalMapLookupKeys("MD", {
+                MD: "Moldova, Republic of",
             }),
-        ).toContain("SYRIA");
+        ).toContain("MOLDOVA");
         expect(
             toRegionalMapLookupKeys("LY", {
                 LY: "Libyan Arab Jamahiriya",

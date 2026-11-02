@@ -112,7 +112,7 @@ describe("hosted dashboard adapters", () => {
             ],
             public_region_activity: [
                 {
-                    region: "IR",
+                    region: "JP",
                     connected_users: 9,
                     connecting_users: 3,
                     bytes_up_total: 80,
@@ -131,7 +131,7 @@ describe("hosted dashboard adapters", () => {
         expect(latest.personalBytesTransferred).toBe(33333);
         expect(latest.isPadded).toBeFalsy();
         expect(recent.personalRegionActivity?.[0]?.region).toBe("US");
-        expect(recent.publicRegionActivity?.[0]?.region).toBe("IR");
+        expect(recent.publicRegionActivity?.[0]?.region).toBe("JP");
     });
 
     it("builds plot series from recent data", () => {

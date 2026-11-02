@@ -38,7 +38,7 @@ CORE_LANGS = {
     'ar': 'ar',         # Arabic
     'de': 'de',         # German
     'es': 'es',         # Spanish
-    'fa': 'fa',         # Farsi/Persian
+    'fa': 'fa',
     'fr': 'fr',         # French
     'hi': 'hi',         # Hindi
     'id': 'id',         # Indonesian

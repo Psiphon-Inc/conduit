@@ -20,7 +20,7 @@
  * Normalizes an i18n language tag to match a supported language option,
  * with exact, base, and regional fallback matching.
  *
- * @param languageTag - The raw language tag (e.g. "pt_BR", "fa-IR", "en")
+ * @param languageTag - The raw language tag (e.g. "pt_BR", "ja-JP", "en")
  * @param supportedCodes - Array of supported language codes to match against
  * @param fallback - The default code to return if no match is found
  */
