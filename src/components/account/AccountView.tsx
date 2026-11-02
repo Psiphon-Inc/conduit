@@ -118,20 +118,28 @@ function SignedInGroups({ model }: { readonly model: AccountSignedInModel }) {
     const deleteRow = React.useRef<View>(null);
     const methodKey = signInMethodKey(model.method);
     const chip = model.subscription.chip;
+    // Without an email the row states only what is known (“Signed in with
+    // Google”, else “Signed in”) under a plain “Account” heading, never
+    // “Signed in as” with nothing after it.
+    const email = model.email;
     return (
         <>
             <AccountGroup
-                heading={t("ACCOUNT_SIGNED_IN_AS_I18N.string")}
+                heading={
+                    email
+                        ? t("ACCOUNT_SIGNED_IN_AS_I18N.string")
+                        : t("ACCOUNT_I18N.string")
+                }
                 testID="account-profile"
             >
                 <AccountRow
                     testID="account-identity"
-                    leading={{ monogram: accountMonogram(model.email) }}
+                    leading={{ monogram: accountMonogram(email) }}
                     label={
-                        model.email ??
-                        t("ACCOUNT_SIGNED_IN_FALLBACK_I18N.string")
+                        email ??
+                        t(methodKey ?? "ACCOUNT_SIGNED_IN_FALLBACK_I18N.string")
                     }
-                    secondary={methodKey ? t(methodKey) : null}
+                    secondary={email && methodKey ? t(methodKey) : null}
                 />
             </AccountGroup>
             <AccountGroup

@@ -85,19 +85,27 @@ export function readHostedAccountIdentity(
 }
 
 /**
- * The method shown as “Signed in with …”, only from the SDK identity: the
+ * The method shown as “Signed in with …”. From the SDK identity first: the
  * linked provider used for this sign-in (`lastProvider`) when linked,
  * otherwise the first linked provider; an email without any linked OAuth
- * account means an email code; nothing reported means unknown. Without an SDK
- * identity the method is unknown (`null`): the remembered provider alone is
- * not proof, because the email-code flow also records `google`.
+ * account means an email code.
+ *
+ * When the SDK reports nothing usable (no user, e.g. the backend session
+ * outlived the SDK session, or a user without email or linked provider), the
+ * remembered provider is used only with `trustLastProvider`. Release builds
+ * pass `true`: sign-in there is only Google or Apple, so the remembered
+ * provider is the one used. E2E builds pass `false`, because their
+ * email-code flow also records `google`; the method is then unknown (`null`).
  */
 export function resolveHostedAccountSignInMethod(
     identity: HostedAccountIdentity | null,
     lastProvider: OAuthProvider | null,
+    { trustLastProvider = false }: { trustLastProvider?: boolean } = {},
 ): HostedAccountSignInMethod | null {
-    if (!identity) return null;
-    if (lastProvider && identity.linkedProviders.includes(lastProvider))
-        return lastProvider;
-    return identity.linkedProviders[0] ?? (identity.email ? "email" : null);
+    const reported = identity
+        ? lastProvider && identity.linkedProviders.includes(lastProvider)
+            ? lastProvider
+            : (identity.linkedProviders[0] ?? (identity.email ? "email" : null))
+        : null;
+    return reported ?? (trustLastProvider ? lastProvider : null);
 }

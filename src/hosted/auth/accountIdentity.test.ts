@@ -57,4 +57,41 @@ describe("hosted account identity", () => {
         expect(empty).toEqual({ email: null, linkedProviders: [] });
         expect(resolveHostedAccountSignInMethod(empty, "google")).toBeNull();
     });
+
+    it("trusts the remembered provider only when asked (release builds) and only without SDK proof", () => {
+        const trust = { trustLastProvider: true };
+        // No SDK user: release names the remembered provider, E2E does not.
+        expect(resolveHostedAccountSignInMethod(null, "apple", trust)).toBe(
+            "apple",
+        );
+        expect(resolveHostedAccountSignInMethod(null, "google", trust)).toBe(
+            "google",
+        );
+        expect(
+            resolveHostedAccountSignInMethod(null, "google", {
+                trustLastProvider: false,
+            }),
+        ).toBeNull();
+        expect(resolveHostedAccountSignInMethod(null, null, trust)).toBeNull();
+        // An SDK user without email or linked account: same rule.
+        const empty = { email: null, linkedProviders: [] };
+        expect(resolveHostedAccountSignInMethod(empty, "apple", trust)).toBe(
+            "apple",
+        );
+        // SDK proof always wins over the remembered provider.
+        expect(
+            resolveHostedAccountSignInMethod(
+                { email: null, linkedProviders: ["apple"] },
+                "google",
+                trust,
+            ),
+        ).toBe("apple");
+        expect(
+            resolveHostedAccountSignInMethod(
+                { email: "alex@example.com", linkedProviders: [] },
+                "google",
+                trust,
+            ),
+        ).toBe("email");
+    });
 });

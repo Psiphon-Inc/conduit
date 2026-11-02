@@ -6,6 +6,7 @@ import {
     AccountIcon,
     type AccountIconName,
 } from "@/src/components/account/accountIcons";
+import { SettingsIcon } from "@/src/components/settings/settingsIcons";
 import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { glassCardMarker } from "@/src/components/ui/glassCard";
@@ -65,6 +66,7 @@ export function AccountGroup({
     );
 }
 
+/** `monogram: null` (no email) draws the generic person glyph in the avatar. */
 export type AccountRowLeading =
     | { readonly icon: AccountIconName }
     | { readonly monogram: string | null };
@@ -149,7 +151,14 @@ export const AccountRow = React.forwardRef<
                         >
                             {leading.monogram}
                         </Text>
-                    ) : null}
+                    ) : (
+                        <View testID="account-avatar-person">
+                            <SettingsIcon
+                                name="account"
+                                color={skin.home.onActionPrimary}
+                            />
+                        </View>
+                    )}
                 </View>
             )}
             <View style={{ flex: 1, minWidth: 0, gap: chip ? 4 : 1 }}>

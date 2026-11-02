@@ -23,6 +23,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 
+import { isE2E } from "@/src/common/e2e";
 import { toErrorString } from "@/src/common/errors";
 import { readOptionalStringField } from "@/src/common/recordUtils";
 import {
@@ -67,7 +68,9 @@ import { HostedCustomerInfo } from "@/src/hosted/revenuecatTypes";
  *   via the existing hosted auth owner and stays on Account (signed in on
  *   success; a cancelled chooser leaves the page as it was). Web and iOS keep
  *   the existing setup sign-in flow.
- * - Signed in: email and method from the auth SDK, renewal/end date only from
+ * - Signed in: email and method from the auth SDK (without an SDK email,
+ *   release builds name the remembered Google/Apple provider; see
+ *   `resolveHostedAccountSignInMethod`), renewal/end date only from
  *   the entitlement's `expires_at`, existing billing management, renew,
  *   restore and refresh actions, and row-origin Sign out / Delete confirms.
  */
@@ -248,7 +251,11 @@ export function HostedConduitAccountPage() {
             loading: restorePurchasesMutation.isPending,
         });
 
-    const method = resolveHostedAccountSignInMethod(identity, lastAuthProvider);
+    const method = resolveHostedAccountSignInMethod(
+        identity,
+        lastAuthProvider,
+        { trustLastProvider: !isE2E() },
+    );
     const { confirmSignOut, confirmDelete } = useAccountConfirmations({
         method,
         signOut: actions.signOut,

@@ -5,7 +5,10 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 import { HostedConduitAccountPage } from "@/src/components/HostedConduitAccountPage";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { ToastProvider } from "@/src/components/ui/Toast";
-import { HostedAccountIdentityProvider } from "@/src/hosted/auth/accountIdentity";
+import {
+    type HostedAccountIdentity,
+    HostedAccountIdentityProvider,
+} from "@/src/hosted/auth/accountIdentity";
 import { HostedAuthServiceError } from "@/src/hosted/auth/types";
 import i18nService from "@/src/i18n/i18n";
 import en from "@/src/i18n/locales/en/translation.json";
@@ -30,11 +33,19 @@ const mockRevenueCat: {
 };
 const mockPortal = jest.fn(async () => ({ url: "https://billing.test/p" }));
 const mockPush = jest.fn();
+const mockLastAuthProvider: { current: "google" | "apple" | null } = {
+    current: "google",
+};
+const mockE2E = { current: false };
 
 jest.mock("@/src/hosted/experience/hooks", () => ({
     useHostedExperienceState: () => mockState.current,
     useHostedExperienceActions: () => mockActions,
-    useHostedExperienceLastAuthProvider: () => "google",
+    useHostedExperienceLastAuthProvider: () => mockLastAuthProvider.current,
+}));
+jest.mock("@/src/common/e2e", () => ({
+    ...jest.requireActual("@/src/common/e2e"),
+    isE2E: () => mockE2E.current,
 }));
 jest.mock("@/src/hosted/experience/context", () => ({
     useHostedExperienceContext: () => ({
@@ -91,6 +102,8 @@ beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     mockRevenueCat.customerInfo = null;
+    mockLastAuthProvider.current = "google";
+    mockE2E.current = false;
 });
 afterEach(() => {
     jest.useRealTimers();
@@ -123,7 +136,13 @@ async function settle() {
     for (let step = 0; step < 6; step++) await advance(200);
 }
 
-async function mountPage() {
+type Identity = HostedAccountIdentity | null;
+const ALEX: Identity = {
+    email: "alex@example.com",
+    linkedProviders: ["google"],
+};
+
+async function mountPage(identity: Identity = ALEX) {
     const client = new QueryClient({
         defaultOptions: { mutations: { retry: false } },
     });
@@ -131,12 +150,7 @@ async function mountPage() {
     await act(async () => {
         renderer = create(
             <QueryClientProvider client={client}>
-                <HostedAccountIdentityProvider
-                    value={{
-                        email: "alex@example.com",
-                        linkedProviders: ["google"],
-                    }}
-                >
+                <HostedAccountIdentityProvider value={identity}>
                     <ToastProvider>
                         <ModalProvider>
                             <HostedConduitAccountPage />
@@ -175,6 +189,99 @@ test("signed-in gating: only an authenticated session shows the signed-in page",
                 expect(texts(page.renderer)).toContain(
                     "Renews January 1, 2099",
                 );
+        } finally {
+            await page.dispose();
+        }
+    }
+});
+
+test("identity row: email with its method, else the remembered provider (release) or Signed in", async () => {
+    mockState.current = signedInState("active");
+    const cases: {
+        name: string;
+        identity: Identity;
+        lastProvider: "google" | "apple" | null;
+        e2e: boolean;
+        heading: string;
+        label: string;
+        secondary: string | null;
+    }[] = [
+        {
+            name: "SDK email",
+            identity: ALEX,
+            lastProvider: "google",
+            e2e: false,
+            heading: "Signed in as",
+            label: "alex@example.com",
+            secondary: "Signed in with Google",
+        },
+        {
+            name: "no SDK user, remembered Apple (release)",
+            identity: null,
+            lastProvider: "apple",
+            e2e: false,
+            heading: "Account",
+            label: "Signed in with Apple",
+            secondary: null,
+        },
+        {
+            name: "no SDK user, remembered Google (release)",
+            identity: null,
+            lastProvider: "google",
+            e2e: false,
+            heading: "Account",
+            label: "Signed in with Google",
+            secondary: null,
+        },
+        {
+            name: "no SDK user, nothing remembered",
+            identity: null,
+            lastProvider: null,
+            e2e: false,
+            heading: "Account",
+            label: "Signed in",
+            secondary: null,
+        },
+        {
+            // E2E email-code sign-ins also record google: not proof there.
+            name: "no SDK user, remembered Google (E2E)",
+            identity: null,
+            lastProvider: "google",
+            e2e: true,
+            heading: "Account",
+            label: "Signed in",
+            secondary: null,
+        },
+    ];
+    for (const entry of cases) {
+        mockLastAuthProvider.current = entry.lastProvider;
+        mockE2E.current = entry.e2e;
+        const page = await mountPage(entry.identity);
+        try {
+            const profile = page.renderer.root.find(
+                (node) => node.props.testID === "account-profile",
+            );
+            const profileTexts = profile
+                .findAllByType(Text)
+                .map((node) => [node.props.children].flat().join(""));
+            const withEmail = entry.label === "alex@example.com";
+            // Monogram “A” with an email; a generic person glyph without.
+            expect([entry.name, profileTexts]).toEqual([
+                entry.name,
+                [
+                    entry.heading,
+                    ...(withEmail ? ["A"] : []),
+                    entry.label,
+                    entry.secondary,
+                ].filter((text): text is string => text !== null),
+            ]);
+            expect([
+                entry.name,
+                exists(page.renderer, "account-avatar-person"),
+            ]).toEqual([entry.name, !withEmail]);
+            expect(texts(page.renderer)).not.toContain(
+                withEmail ? "Signed in" : "Signed in as",
+            );
         } finally {
             await page.dispose();
         }
