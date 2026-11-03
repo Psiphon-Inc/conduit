@@ -188,7 +188,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "El Panel muestra lo que tu terminal ha compartido con el tiempo. En Configuración están tu cuenta, la apariencia y este recorrido. Las leyes varían según el país, así que consulta las del tuyo.",
+        "string": "El Panel muestra lo que tu terminal ha compartido con el tiempo. En Configuración están tu cuenta, la apariencia y más información.",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1688,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Gana recompensas OAT en Ryve",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "Tu terminal gana recompensas OAT. Ryve es la billetera de Psiphon donde las canjeas y las guardas. Esto abre la app Ryve.",
+        "string": "Tu terminal gana recompensas OAT. Ryve es una billetera donde las canjeas y las guardas. Esto abre la app Ryve.",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1699,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "Tu terminal gana recompensas OAT. Las canjeas y las guardas en Ryve, la billetera de Psiphon. Es gratis en Google Play y App Store.",
+        "string": "Tu terminal gana recompensas OAT. Ryve es una billetera donde las canjeas y las guardas. Es gratis en Google Play y App Store.",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

@@ -62,7 +62,7 @@ const TOUR = {
     ],
     nav: [
         "Dashboard and Settings",
-        "Dashboard shows what your station has shared over time. Settings has your account, appearance and this tour. Laws differ by country, so check yours.",
+        "Dashboard shows what your station has shared over time. Settings has your account, appearance, and more information.",
     ],
 };
 // The element each step spotlights (the registered view or its button).

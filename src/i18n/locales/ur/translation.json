@@ -188,7 +188,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "ڈیش بورڈ دکھاتا ہے کہ آپ کے اسٹیشن نے وقت کے ساتھ کیا شیئر کیا ہے۔ سیٹنگز میں آپ کا اکاؤنٹ، ظاہری شکل اور یہ ٹور موجود ہیں۔ قوانین ہر ملک میں مختلف ہیں، اس لیے اپنے ملک کے قوانین دیکھ لیں۔",
+        "string": "ڈیش بورڈ دکھاتا ہے کہ آپ کے اسٹیشن نے وقت کے ساتھ کیا شیئر کیا ہے۔ سیٹنگز میں آپ کا اکاؤنٹ، ظاہری شکل اور مزید معلومات موجود ہیں۔",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1688,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "اپنے OAT انعامات Ryve میں حاصل کریں",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "آپ کا اسٹیشن OAT انعامات کماتا ہے۔ Ryve، Psiphon کا والیٹ ہے جہاں آپ انہیں حاصل کرتے اور رکھتے ہیں۔ اس سے Ryve ایپ کھلتی ہے۔",
+        "string": "آپ کا اسٹیشن OAT انعامات کماتا ہے۔ Ryve ایک والیٹ ہے جہاں آپ انہیں حاصل کرتے اور رکھتے ہیں۔ اس سے Ryve ایپ کھلتی ہے۔",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1699,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "آپ کا اسٹیشن OAT انعامات کماتا ہے۔ آپ انہیں Psiphon کے والیٹ Ryve میں حاصل کرتے اور رکھتے ہیں۔ یہ Google Play اور App Store پر مفت ہے۔",
+        "string": "آپ کا اسٹیشن OAT انعامات کماتا ہے۔ Ryve ایک والیٹ ہے جہاں آپ انہیں حاصل کرتے اور رکھتے ہیں۔ یہ Google Play اور App Store پر مفت ہے۔",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

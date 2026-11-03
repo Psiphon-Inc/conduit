@@ -37,10 +37,10 @@ const report = { apca: [], geometry: [], states: [], qr: [] };
 const COPY = {
     explainerTitle: "Earn OAT rewards in Ryve",
     explainerBody:
-        "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app.",
+        "Your station earns OAT rewards. Ryve is a wallet where you claim and keep them. This opens the Ryve app.",
     getTitle: "Get Ryve to claim your rewards",
     getBody:
-        "Your station earns OAT rewards. You claim and keep them in Ryve, the Psiphon wallet. It’s free on Google Play and the App Store.",
+        "Your station earns OAT rewards. Ryve is a wallet where you claim and keep them. It’s free on Google Play and the App Store.",
     openRyve: "Open Ryve",
     getRyve: "Get Ryve ↗",
     revealQr: "Reveal QR",

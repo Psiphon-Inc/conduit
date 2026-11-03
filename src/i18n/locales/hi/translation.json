@@ -188,7 +188,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "डैशबोर्ड दिखाता है कि आपके स्टेशन ने समय के साथ क्या साझा किया है। सेटिंग्स में आपका खाता, रूप-रंग और यह टूर है। कानून हर देश में अलग होते हैं, इसलिए अपने देश के कानून जांच लें।",
+        "string": "डैशबोर्ड दिखाता है कि आपके स्टेशन ने समय के साथ क्या साझा किया है। सेटिंग्स में आपका खाता, रूप-रंग तथा और जानकारी है।",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1688,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Ryve में OAT पुरस्कार कमाएं",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। Ryve, Psiphon का वॉलेट है जहां आप उन्हें प्राप्त करते और रखते हैं। इससे Ryve ऐप खुलता है।",
+        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। Ryve एक वॉलेट है जहां आप उन्हें प्राप्त करते और रखते हैं। इससे Ryve ऐप खुलता है।",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1699,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। आप उन्हें Psiphon के वॉलेट Ryve में प्राप्त करते और रखते हैं। यह Google Play और App Store पर मुफ़्त है।",
+        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। Ryve एक वॉलेट है जहां आप उन्हें प्राप्त करते और रखते हैं। यह Google Play और App Store पर मुफ़्त है।",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

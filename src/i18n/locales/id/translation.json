@@ -227,7 +227,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "Dasbor menunjukkan apa yang telah dibagikan station Anda dari waktu ke waktu. Setelan berisi akun, tampilan, dan tur ini. Hukum berbeda di tiap negara, jadi periksa hukum di negara Anda.",
+        "string": "Dasbor menunjukkan apa yang telah dibagikan station Anda dari waktu ke waktu. Setelan berisi akun, tampilan, dan info lebih lanjut.",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1688,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Dapatkan hadiah OAT di Ryve",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "Station Anda menghasilkan hadiah OAT. Ryve adalah dompet Psiphon tempat Anda mengklaim dan menyimpannya. Ini akan membuka aplikasi Ryve.",
+        "string": "Station Anda menghasilkan hadiah OAT. Ryve adalah dompet tempat Anda mengklaim dan menyimpannya. Ini akan membuka aplikasi Ryve.",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1699,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "Station Anda menghasilkan hadiah OAT. Anda mengklaim dan menyimpannya di Ryve, dompet Psiphon. Gratis di Google Play dan App Store.",
+        "string": "Station Anda menghasilkan hadiah OAT. Ryve adalah dompet tempat Anda mengklaim dan menyimpannya. Gratis di Google Play dan App Store.",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

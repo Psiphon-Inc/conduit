@@ -188,7 +188,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "Le Tableau de bord montre ce que votre station a partagé au fil du temps. Les Paramètres contiennent votre compte, l’apparence et cette visite. Les lois varient selon les pays : vérifiez celles du vôtre.",
+        "string": "Le Tableau de bord montre ce que votre station a partagé au fil du temps. Les Paramètres contiennent votre compte, l’apparence et plus d’informations.",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1688,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Gagnez des récompenses OAT dans Ryve",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "Votre station gagne des récompenses OAT. Ryve est le portefeuille Psiphon où vous les récupérez et les conservez. Ceci ouvre l’application Ryve.",
+        "string": "Votre station gagne des récompenses OAT. Ryve est un portefeuille où vous les récupérez et les conservez. Ceci ouvre l’application Ryve.",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1699,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "Votre station gagne des récompenses OAT. Vous les récupérez et les conservez dans Ryve, le portefeuille Psiphon. Ryve est gratuit sur Google Play et l’App Store.",
+        "string": "Votre station gagne des récompenses OAT. Ryve est un portefeuille où vous les récupérez et les conservez. Ryve est gratuit sur Google Play et l’App Store.",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

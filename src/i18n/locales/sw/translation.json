@@ -227,7 +227,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "Dashibodi inaonyesha kile kituo chako kimeshiriki kwa muda. Mipangilio ina akaunti yako, mwonekano na ziara hii. Sheria hutofautiana kati ya nchi, kwa hivyo kagua za nchi yako.",
+        "string": "Dashibodi inaonyesha kile kituo chako kimeshiriki kwa muda. Mipangilio ina akaunti yako, mwonekano na maelezo zaidi.",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1688,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Pata zawadi za OAT kwenye Ryve",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "Kituo chako kinapata zawadi za OAT. Ryve ni pochi ya Psiphon ambapo unazidai na kuzihifadhi. Hii inafungua programu ya Ryve.",
+        "string": "Kituo chako kinapata zawadi za OAT. Ryve ni pochi ambapo unazidai na kuzihifadhi. Hii inafungua programu ya Ryve.",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1699,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "Kituo chako kinapata zawadi za OAT. Unazidai na kuzihifadhi kwenye Ryve, pochi ya Psiphon. Ni bure kwenye Google Play na App Store.",
+        "string": "Kituo chako kinapata zawadi za OAT. Ryve ni pochi ambapo unazidai na kuzihifadhi. Ni bure kwenye Google Play na App Store.",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

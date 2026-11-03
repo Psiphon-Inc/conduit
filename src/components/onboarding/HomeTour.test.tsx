@@ -104,7 +104,7 @@ describe("Home tour steps", () => {
             ],
             [
                 "Dashboard and Settings",
-                "Dashboard shows what your station has shared over time. Settings has your account, appearance and this tour. Laws differ by country, so check yours.",
+                "Dashboard shows what your station has shared over time. Settings has your account, appearance, and more information.",
             ],
         ]);
         expect(steps.map((step) => step.placement)).toEqual([
