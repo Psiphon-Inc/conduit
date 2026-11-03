@@ -181,11 +181,6 @@ test.each([
         disabled: true,
     },
     {
-        mode: "restore",
-        label: translation.RESTORE_YOUR_CONDUIT_I18N.string,
-        disabled: false,
-    },
-    {
         mode: "setup",
         label: translation.SIGN_IN_I18N.string,
         disabled: false,
@@ -261,6 +256,128 @@ test("the Set up Conduit Cloud promotion is outline with an X and opens setup", 
     expect(actions).toEqual(["setup"]);
 });
 
+function cardStyle(renderer: ReactTestRenderer, testID: string) {
+    const card = renderer.root.findAll(
+        (node) => node.props.testID === testID && node.props.style != null,
+    )[0];
+    const title = card?.findAllByProps({ accessibilityRole: "header" })[0];
+    return { gap: card?.props.style.gap, titlePadding: title?.props.style };
+}
+
+function memoryStorage() {
+    const values = new Map<string, string>();
+    const storage: HostedPromotionStorage = {
+        getItem: async (key) => values.get(key) ?? null,
+        setItem: async (key, value) => {
+            values.set(key, value);
+        },
+    };
+    return { values, storage };
+}
+
+test.each(["web", "ios", "android"] as const)(
+    "%s restore card keeps its Primary action, gains the X and leaves no card once dismissed",
+    async (platform) => {
+        Platform.OS = platform;
+        const { values, storage } = memoryStorage();
+        const actions: string[] = [];
+        const renderer = await mountActions(storage, {
+            hostedCallToActionMode: "restore",
+            onHostedCallToActionPress: () => actions.push("restore"),
+        });
+        const card = renderer.root.findAllByProps({
+            testID: "home-cloud-restore",
+        })[0];
+        expect(card).toBeDefined();
+        expect(
+            card?.findAllByType(Text).map((node) => node.props.children),
+        ).toEqual(
+            expect.arrayContaining([
+                translation.RESTORE_YOUR_CONDUIT_I18N.string,
+                translation.RESTORE_CONDUIT_DESCRIPTION_I18N.string,
+            ]),
+        );
+        const close = card?.findAll(
+            (node) =>
+                node.props.testID === "dismiss-hosted-promotion" &&
+                node.props.accessibilityRole === "button",
+        )[0];
+        expect(close?.props.accessibilityLabel).toBe(
+            translation.DISMISS_HOSTED_PROMOTION_I18N.string,
+        );
+        await act(async () => hostedAction(renderer)?.props.onPress());
+        expect(actions).toEqual(["restore"]);
+
+        await act(async () => {
+            close?.props.onPress();
+            await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(values.get(ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY)).toBe(
+            String(START),
+        );
+        expect(renderer.toJSON()).toBeNull();
+        expect(
+            (
+                await mountActions(storage, {
+                    hostedCallToActionMode: "restore",
+                })
+            ).toJSON(),
+        ).toBeNull();
+    },
+);
+
+test("restore keeps the 8 stack and reserves the X beside its title; Set up Cloud stacks at 6", async () => {
+    const storage = { getItem: async () => null, setItem: async () => {} };
+    const restore = cardStyle(
+        await mountActions(storage, { hostedCallToActionMode: "restore" }),
+        "home-cloud-restore",
+    );
+    expect(restore.gap).toBe(8);
+    expect(restore.titlePadding).toMatchObject({ paddingRight: 32 });
+    const promotion = cardStyle(
+        await mountActions(storage),
+        "home-hosted-promotion",
+    );
+    expect(promotion.gap).toBe(6);
+    expect(promotion.titlePadding).toMatchObject({ paddingRight: 32 });
+    const signIn = cardStyle(
+        await mountActions(storage, { hasRecentHostedSignIn: true }),
+        "home-cloud-sign-in",
+    );
+    expect(signIn.gap).toBe(8);
+    expect(signIn.titlePadding).toMatchObject({ paddingRight: 0 });
+});
+
+test("restore and Set up Cloud share one dismissal", async () => {
+    const fromRestore = memoryStorage();
+    const restore = await mountActions(fromRestore.storage, {
+        hostedCallToActionMode: "restore",
+    });
+    await act(async () => {
+        restore.root
+            .findByProps({ testID: "dismiss-hosted-promotion" })
+            .props.onPress();
+        await jest.advanceTimersByTimeAsync(0);
+    });
+    expectPlainHostingAction(await mountActions(fromRestore.storage));
+
+    const fromPromotion = memoryStorage();
+    const promotion = await mountActions(fromPromotion.storage);
+    await act(async () => {
+        promotion.root
+            .findByProps({ testID: "dismiss-hosted-promotion" })
+            .props.onPress();
+        await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(
+        (
+            await mountActions(fromPromotion.storage, {
+                hostedCallToActionMode: "restore",
+            })
+        ).toJSON(),
+    ).toBeNull();
+});
+
 test("share mode adds no Home card; pairing opens from the header PP button", async () => {
     const renderer = await mountActions(
         { getItem: async () => String(START), setItem: async () => {} },
@@ -308,7 +425,12 @@ test.each([
     [{ showRenew: true }, null],
     [{ mode: "loading" as const }, "loading"],
     [{ mode: "preparing" as const }, "loading"],
-    [{ mode: "restore" as const }, "restore"],
+    [{ mode: "restore" as const, promotionVisible: true }, "restore"],
+    [{ mode: "restore" as const }, null],
+    [{ mode: "restore" as const, platform: "web" }, null],
+    [{ mode: "restore" as const, hasRecentHostedSignIn: true }, null],
+    [{ mode: "restore" as const, showRenew: true, canRenew: true }, "renew"],
+    [{ mode: "restore" as const, showProvisioning: true }, "provisioning"],
     [{ hasRecentHostedSignIn: true, promotionVisible: true }, "sign-in"],
     [{ promotionVisible: true }, "promotion"],
     [{ platform: "web" }, "host"],

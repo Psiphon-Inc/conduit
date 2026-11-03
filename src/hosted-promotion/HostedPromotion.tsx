@@ -108,7 +108,10 @@ export function HostedPromotionProvider({
     );
 }
 
-/** Optional placements share visibility; this must not gate intentional setup or purchase actions. */
+/**
+ * Optional placements (Home's Set up Cloud and Restore cards) share visibility;
+ * this must not gate intentional setup or purchase actions.
+ */
 export function useHostedPromotion(): HostedPromotionValue {
     return React.useContext(HostedPromotionContext);
 }
