@@ -689,7 +689,7 @@
     },
     "MORE_INFO_I18N": {
         "string": "More Info",
-        "developer_comment": "Settings row label: in the app it replays the short guided tour of the Home screen; on the web it opens the Conduit website."
+        "developer_comment": "Settings row label: in the app it replays the welcome pages and the short guided tour of the Home screen; on the web it opens the Conduit website."
     },
     "ACCOUNT_I18N": {
         "string": "Account",
