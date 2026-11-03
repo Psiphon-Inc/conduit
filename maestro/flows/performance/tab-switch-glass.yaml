@@ -1,0 +1,75 @@
+# Evidence workload: switch bottom-nav tabs (Home → Dashboard → Settings →
+# Home, three rounds) inside a recording, to check the glass cards across the
+# Stack's fade (`src/app/(app)/_layout.tsx`) for dark frames (card backdrop
+# blur, `src/components/ui/GlassCardBlur.tsx`).
+#
+# Review `tab-switch-glass.mp4`: measure a card rectangle's mean luminance
+# per frame (e.g. ffmpeg `crop` + `signalstats` YAVG). The card region must
+# not dip below both of its steady values around a tap. The `tsg-*`
+# screenshots show each tab at rest for picking the rectangle.
+#
+# Destructive: wipes app state. Not in config.yaml's suite (flows/performance
+# is never listed), so whole-workspace runs skip it. The station stays off.
+appId: ca.psiphon.conduit
+tags:
+    - performance
+    - android
+    - destructive
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+# Warm each tab once (lazy route chunks) and capture it at rest.
+- takeScreenshot: tsg-home
+- tapOn:
+      id: "nav-dashboard"
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: tsg-dashboard
+- tapOn:
+      id: "nav-settings"
+- waitForAnimationToEnd:
+      timeout: 3000
+- takeScreenshot: tsg-settings
+- tapOn:
+      id: "nav-home"
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+# --- Recorded section: fixed pauses so every transition plays out ----------
+- startRecording: tab-switch-glass
+- repeat:
+      times: 3
+      commands:
+          - tapOn:
+                id: "nav-dashboard"
+                waitToSettleTimeoutMs: 0
+          - extendedWaitUntil:
+                visible:
+                    id: "tsg-never-present"
+                timeout: 1500
+                optional: true
+          - tapOn:
+                id: "nav-settings"
+                waitToSettleTimeoutMs: 0
+          - extendedWaitUntil:
+                visible:
+                    id: "tsg-never-present"
+                timeout: 1500
+                optional: true
+          - tapOn:
+                id: "nav-home"
+                waitToSettleTimeoutMs: 0
+          - extendedWaitUntil:
+                visible:
+                    id: "tsg-never-present"
+                timeout: 1500
+                optional: true
+- stopRecording
