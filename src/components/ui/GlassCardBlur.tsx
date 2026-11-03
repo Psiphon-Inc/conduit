@@ -32,6 +32,9 @@ const CardBlurTargetContext = React.createContext<
  * plus orb scene) mounts in a `CardBlurTarget`, and the cards — siblings of
  * that target, never inside it — blur it (a Dimezis BlurView may not sit in
  * the BlurTarget it samples). Retained Stack screens each own their scope.
+ * A removed screen's target keeps painting while it fades out only with
+ * `patches/expo-blur+57.0.3.patch`; without it its cards sample nothing and
+ * flash the dark window background.
  */
 export function CardBlurScope({ children, ...props }: ViewProps) {
     const target = React.useRef<View>(null);

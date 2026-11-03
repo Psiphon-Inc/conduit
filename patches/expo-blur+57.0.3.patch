@@ -1,0 +1,33 @@
+diff --git a/node_modules/expo-blur/android/src/main/java/expo/modules/blur/ExpoBlurTargetView.kt b/node_modules/expo-blur/android/src/main/java/expo/modules/blur/ExpoBlurTargetView.kt
+index 7089679..70c5901 100644
+--- a/node_modules/expo-blur/android/src/main/java/expo/modules/blur/ExpoBlurTargetView.kt
++++ b/node_modules/expo-blur/android/src/main/java/expo/modules/blur/ExpoBlurTargetView.kt
+@@ -109,6 +109,28 @@ class ExpoBlurTargetView(context: Context, appContext: AppContext) : ExpoView(co
+     return blurTargetView.indexOfChild(child)
+   }
+ 
++  // Backport of expo/expo#48141 (expo-blur 58). `ViewGroup.startViewTransition` only records a
++  // view whose real parent is the receiver, and every proxied child's real parent is
++  // `blurTargetView`, so on this host it silently did nothing. `react-native-screens`
++  // (`Screen.startRemovalTransition`) calls it to keep an outgoing screen painted while it
++  // animates out; without the proxy the target's contents were detached at once, and every
++  // BlurView sampling it drew the window background (dark) for the whole transition.
++  override fun startViewTransition(view: View?) {
++    if (view === blurTargetView) {
++      super.startViewTransition(view)
++      return
++    }
++    blurTargetView.startViewTransition(view)
++  }
++
++  override fun endViewTransition(view: View?) {
++    if (view === blurTargetView) {
++      super.endViewTransition(view)
++      return
++    }
++    blurTargetView.endViewTransition(view)
++  }
++
+   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+     val width = MeasureSpec.getSize(widthMeasureSpec)
+     val height = MeasureSpec.getSize(heightMeasureSpec)
