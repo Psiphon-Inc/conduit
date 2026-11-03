@@ -33,8 +33,10 @@ const CardBlurTargetContext = React.createContext<
  * that target, never inside it — blur it (a Dimezis BlurView may not sit in
  * the BlurTarget it samples). Retained Stack screens each own their scope.
  * A removed screen's target keeps painting while it fades out only with
- * `patches/expo-blur+57.0.3.patch`; without it its cards sample nothing and
- * flash the dark window background.
+ * `patches/expo-blur+57.0.3.patch`, which needs expo-blur built from source
+ * (package.json `expo.autolinking.android.buildFromSource`, not the prebuilt
+ * AAR); without it its cards sample nothing and flash the dark window
+ * background.
  */
 export function CardBlurScope({ children, ...props }: ViewProps) {
     const target = React.useRef<View>(null);
