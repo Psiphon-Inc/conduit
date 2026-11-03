@@ -19,7 +19,8 @@ import {
 // fully inside the panel between the bands, logo inside), then Your
 // privacy and Stay up to date. Web never had onboarding: it
 // gets no first-launch pages, no automatic tour, and Settings › Support ›
-// More Info keeps opening Learn more (the tour is native only). The pages are reached directly at /onboarding; the engine is
+// More Info keeps opening Learn more (its replay of these pages and the
+// tour is native only). The pages are reached directly at /onboarding; the engine is
 // verified on web through the visual lab's home-states fixture
 // (`homeTour=1`): the same `HomeTour`, all four steps.
 //
@@ -573,7 +574,8 @@ try {
         }
     }
 
-    // --- 2. Web More Info opens Learn more (the Home tour is native only).
+    // --- 2. Web More Info opens Learn more (the onboarding replay and the
+    //        Home tour are native only).
     for (const skin of SKINS) {
         const tag = `more-info-390-${skin}`;
         const { context, page, errors } = await newPage(browser, {

@@ -18,7 +18,8 @@
 import React from "react";
 
 /**
- * Settings › Support › More Info asks Home to replay the tour. The request
+ * The end of a More Info replay of the first-launch pages
+ * (`/(app)/onboarding?replay=1`) asks Home to replay the tour. The request
  * waits here until Home is focused and ready, then Home consumes it.
  */
 let replayRequested = false;
@@ -48,7 +49,7 @@ function getSnapshot(): boolean {
     return replayRequested;
 }
 
-/** True while a More Info replay request is pending. */
+/** True while a tour replay request is pending. */
 export function useHomeTourReplayRequested(): boolean {
     return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

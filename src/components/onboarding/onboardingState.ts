@@ -53,7 +53,8 @@ const FIRST_STATION_ON_TOAST_SHOWN = "shown";
  * Automatic tour presentations per install: the first one after Stay up to
  * date (for an earlier install, on its first launch of this version), plus
  * one resume on a later launch if the app was closed before the tour ended
- * (Done/Skip). After that it is only offered from More Info.
+ * (Done/Skip). After that it only runs at the end of a More Info replay of
+ * the first-launch pages (`homeTourReplay.ts`).
  */
 export const HOME_TOUR_MAX_AUTO_STARTS = 2;
 

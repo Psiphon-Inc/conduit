@@ -6,13 +6,26 @@ import { BackHandler, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import OnboardingScreen from "@/src/app/(app)/onboarding";
+import {
+    consumeHomeTourReplay,
+    useHomeTourReplayRequested,
+} from "@/src/components/onboarding/homeTourReplay";
 import { ONBOARDING_STATE_KEY } from "@/src/components/onboarding/onboardingState";
 import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
 
 const mockReplace = jest.fn();
+const mockDismissTo = jest.fn();
+const mockBack = jest.fn();
+let mockSearchParams: { replay?: string } = {};
 jest.mock("expo-router", () => ({
-    useRouter: () => ({ replace: mockReplace }),
+    useRouter: () => ({
+        replace: mockReplace,
+        dismissTo: mockDismissTo,
+        back: mockBack,
+        canGoBack: () => true,
+    }),
+    useLocalSearchParams: () => mockSearchParams,
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -52,6 +65,11 @@ let renderer: ReactTestRenderer | null = null;
 beforeEach(async () => {
     await AsyncStorage.clear();
     mockReplace.mockClear();
+    mockDismissTo.mockClear();
+    mockBack.mockClear();
+    mockLoadPairingId.mockClear();
+    mockSearchParams = {};
+    consumeHomeTourReplay();
     jest.mocked(Notifications.requestPermissionsAsync).mockClear();
     jest.mocked(Linking.openSettings).mockClear();
     mockPermission = "NOT_GRANTED_CAN_ASK";
@@ -188,7 +206,8 @@ test("permission already granted (or no runtime prompt): Stay up to date is skip
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 });
 
-test("Android Back returns to the previous page, and leaves Welcome to the system", async () => {
+/** Records our `hardwareBackPress` handlers; `back()` runs the newest. */
+function captureBackHandlers() {
     const handlers: (() => boolean | null | undefined)[] = [];
     const removed = new Set<() => boolean | null | undefined>();
     const spy = jest
@@ -206,6 +225,26 @@ test("Android Back returns to the previous page, and leaves Welcome to the syste
         });
         return consumed;
     };
+    return { live, back, restore: () => spy.mockRestore() };
+}
+
+/** Whether a Home tour replay is waiting for Home. */
+async function tourReplayRequested(): Promise<boolean> {
+    let requested = false;
+    function Probe() {
+        requested = useHomeTourReplayRequested();
+        return null;
+    }
+    let probe: ReactTestRenderer | null = null;
+    await act(async () => {
+        probe = create(<Probe />);
+    });
+    await act(async () => probe!.unmount());
+    return requested;
+}
+
+test("Android Back returns to the previous page, and leaves Welcome to the system", async () => {
+    const { live, back, restore } = captureBackHandlers();
     try {
         const r = await mount();
         // Welcome: no handler of ours (Back leaves the app as before).
@@ -221,8 +260,77 @@ test("Android Back returns to the previous page, and leaves Welcome to the syste
         expect(title(r)).toBe("Welcome to Conduit!");
         expect(live()).toHaveLength(0);
     } finally {
-        spy.mockRestore();
+        restore();
     }
+});
+
+describe("More Info replay (?replay=1)", () => {
+    beforeEach(async () => {
+        mockSearchParams = { replay: "1" };
+        // An onboarded install from an older version: no onboarding record.
+        await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
+    });
+
+    test("the same pages; the end returns to Home and replays the Home tour, storing nothing", async () => {
+        const r = await mount();
+        expect(title(r)).toBe("Welcome to Conduit!");
+        expect(dots(r)).toBe("Page 1 of 4");
+        await press(r, "onboarding-welcome-next");
+        expect(title(r)).toBe("What is Conduit?");
+        await press(r, "onboarding-explanation-next");
+        expect(title(r)).toBe("Your privacy");
+        await press(r, "onboarding-privacy-accept");
+        expect(title(r)).toBe("Stay up to date");
+        expect(mockLoadPairingId).not.toHaveBeenCalled();
+        expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBeNull();
+        expect(await tourReplayRequested()).toBe(false);
+
+        await press(r, "onboarding-notifications-not-now");
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(mockReplace).not.toHaveBeenCalled();
+        expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    });
+
+    test("Turn on notifications asks the system, then returns to Home with the tour", async () => {
+        const r = await mount();
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        await press(r, "onboarding-notifications-enable");
+        expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+    });
+
+    test("notifications need no prompt: Your privacy returns to Home with the tour", async () => {
+        mockPermission = "GRANTED";
+        const r = await mount();
+        expect(dots(r)).toBe("Page 1 of 3");
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    test("Android Back steps back through the pages; on Welcome it returns to Settings without the tour", async () => {
+        const { back, restore } = captureBackHandlers();
+        try {
+            const r = await mount();
+            await toPrivacy(r);
+            expect(await back()).toBe(true);
+            expect(title(r)).toBe("What is Conduit?");
+            expect(await back()).toBe(true);
+            expect(title(r)).toBe("Welcome to Conduit!");
+            expect(mockBack).not.toHaveBeenCalled();
+            expect(await back()).toBe(true);
+            expect(mockBack).toHaveBeenCalledTimes(1);
+            expect(mockDismissTo).not.toHaveBeenCalled();
+            expect(await tourReplayRequested()).toBe(false);
+        } finally {
+            restore();
+        }
+    });
 });
 
 test("storage failure never traps the user on Your privacy", async () => {

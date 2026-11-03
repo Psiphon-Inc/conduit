@@ -129,8 +129,9 @@ try {
                     );
                 assert(box.height >= 44, `${tag}: ${testID} target ≥ 44`);
             }
-            // More Info on web stays a link to Learn more (the Home
-            // tour is native only; verify-onboarding clicks it).
+            // More Info on web stays a link to Learn more (the onboarding
+            // replay and the Home tour are native only; verify-onboarding
+            // clicks it).
             assert.equal(
                 await page
                     .getByTestId("settings-more-info")

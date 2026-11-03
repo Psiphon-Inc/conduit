@@ -29,7 +29,7 @@ import {
 import { useAppearanceStyles } from "@/src/appearance/AppAppearance";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
-import { useReplayHomeTour } from "@/src/components/onboarding/useReplayHomeTour";
+import { useReplayOnboarding } from "@/src/components/onboarding/useReplayOnboarding";
 import { useDiagnosticsAction } from "@/src/components/settings/DiagnosticsConfirmModal";
 import {
     SettingsGroup,
@@ -74,7 +74,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const ss = useAppearanceStyles();
     const { t } = useTranslation();
     const router = useRouter();
-    const replayHomeTour = useReplayHomeTour();
+    const replayOnboarding = useReplayOnboarding();
 
     const { sendFeedback } = useInproxyContext();
     const showLocalConduitSettings = Platform.OS !== "ios";
@@ -156,7 +156,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                             icon="more-info"
                             label={t("MORE_INFO_I18N.string")}
                             chevron
-                            onPress={replayHomeTour}
+                            onPress={replayOnboarding}
                         />
                         {showDiagnostics ? (
                             <SettingsRow

@@ -5,7 +5,7 @@
 # pass starts from a fresh install and captures the first launch
 # (Your privacy, Stay up to date, the four-step Home tour): Classic Light on
 # the real first launch; Classic Dark after selecting it on Settings ›
-# Appearance, reopening the pages by deep link and replaying the tour from
+# Appearance, replaying the pages and the tour from Settings › Support ›
 # More Info. Each pass uses its own Clerk test account. Each pass deletes its account after capturing the account screens
 # and ends signed out. Early failures can leave an account.
 # All screenshot names start with current- or classic-dark-.

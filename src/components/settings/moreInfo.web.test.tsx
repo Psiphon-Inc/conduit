@@ -12,7 +12,7 @@ import { LEARN_MORE_URL } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
 
 // Web More Info keeps opening Learn more;
-// the Home tour is native only.
+// the onboarding replay and the Home tour are native only.
 const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
 jest.mock("expo-router", () => ({
@@ -52,7 +52,7 @@ jest.mock("@/src/sound", () => ({
 
 beforeAll(() => i18nService.initI18n());
 
-test("web More Info opens Learn more and never queues a Home tour replay", async () => {
+test("web More Info opens Learn more, never the onboarding replay or a Home tour replay", async () => {
     consumeHomeTourReplay();
     let requested = false;
     function Probe() {
@@ -82,6 +82,7 @@ test("web More Info opens Learn more and never queues a Home tour replay", async
     await act(async () => row.props.onPress());
     expect(Linking.openURL).toHaveBeenCalledWith(LEARN_MORE_URL);
     expect(mockDismissTo).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
     expect(requested).toBe(false);
     await act(async () => renderer!.unmount());
     client.clear();

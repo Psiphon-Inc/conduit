@@ -18,7 +18,7 @@
  */
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -46,6 +46,7 @@ import { OnboardingScene } from "@/src/components/canvas/OnboardingScene";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { E2EEarlierInstallSeed } from "@/src/components/onboarding/E2EEarlierInstallSeed";
 import { OnboardingOrb } from "@/src/components/onboarding/OnboardingOrb";
+import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourReplay";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
 import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
 import { Button } from "@/src/components/ui/Button";
@@ -72,9 +73,16 @@ const PAGE_REDUCED_FADE_MS = 150;
  * prompt) → Home, where the Home tour starts (`HomeTour`). Full-screen:
  * the bottom nav is hidden on this route (`navigationPolicy.ts`).
  * Persistence and resume rules: `components/onboarding/onboardingState.ts`.
+ *
+ * `?replay=1` (Settings › Support › More Info, `useReplayOnboarding`):
+ * the same pages, pushed over Settings. Nothing is stored; the end returns
+ * to Home and replays the Home tour (`homeTourReplay.ts`), and Back on
+ * Welcome returns to Settings.
  */
 export default function OnboardingScreen() {
     const router = useRouter();
+    const replaying =
+        useLocalSearchParams<{ replay?: string }>().replay === "1";
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
     const win = useWindowDimensions();
@@ -114,38 +122,49 @@ export default function OnboardingScreen() {
     }, [page]);
 
     // Android Back returns to the previous page; on Welcome the system
-    // default applies (leave the app).
+    // default applies (leave the app), or a replay returns to Settings.
     React.useEffect(() => {
-        if (pageIndex <= 0) return;
+        if (pageIndex <= 0 && !replaying) return;
         const subscription = BackHandler.addEventListener(
             "hardwareBackPress",
             () => {
-                setPage(PAGES[pageIndex - 1]);
+                if (pageIndex > 0) setPage(PAGES[pageIndex - 1]);
+                else if (router.canGoBack()) router.back();
+                else router.replace("/(app)");
                 return true;
             },
         );
         return () => subscription.remove();
-    }, [pageIndex]);
+    }, [pageIndex, replaying, router]);
 
     function goHome(): void {
-        router.replace("/(app)");
+        if (replaying) {
+            requestHomeTourReplay();
+            router.dismissTo("/(app)");
+        } else router.replace("/(app)");
     }
 
     async function onAccept(): Promise<void> {
         if (busy) return;
         setBusy(true);
-        try {
-            // `hasOnboarded` marks an install that ran before; the local
-            // pairing ID derived on this first start must be settled first
-            // (serialized identity load), so it is never counted as used.
-            await loadAndroidPersonalCompartmentId().catch(() => null);
-            await acceptPrivacy();
-        } catch (error) {
-            // Never trap the user here: continue; a later launch shows Your
-            // privacy again if the acceptance was not stored.
-            timedLog(
-                `onboarding: privacy acceptance not stored: ${toErrorString(error)}`,
-            );
+        // A replay comes from an onboarded install: storing the acceptance
+        // again would give an older install the new-onboarding record (and
+        // with it the automatic tour and the first-on toast).
+        if (!replaying) {
+            try {
+                // `hasOnboarded` marks an install that ran before; the local
+                // pairing ID derived on this first start must be settled
+                // first (serialized identity load), so it is never counted
+                // as used.
+                await loadAndroidPersonalCompartmentId().catch(() => null);
+                await acceptPrivacy();
+            } catch (error) {
+                // Never trap the user here: continue; a later launch shows
+                // Your privacy again if the acceptance was not stored.
+                timedLog(
+                    `onboarding: privacy acceptance not stored: ${toErrorString(error)}`,
+                );
+            }
         }
         const status =
             permissions.data ??
