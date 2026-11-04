@@ -15,8 +15,8 @@
 #         and the preferences are unchanged (mock build: its running flag
 #         is restored from AsyncStorage);
 #       - "not-killed": Android declined to kill the UI process and the
-#         relaunch resumed the Appearance page (real build, device run at
-#         adb581a). Likely cause, consistent with the source but not
+#         relaunch resumed the Appearance page (seen with the real
+#         build). Likely cause, consistent with the source but not
 #         verified with dumpsys: the UI process hosts
 #         `LoggingContentProvider` (which `:ConduitService` writes to via
 #         `AppLogStore` → `contentResolver.insert`) and

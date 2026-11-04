@@ -80,7 +80,7 @@ tags:
 # distinct draft makes the text check below meaningful. Never submitted.
 - inputText: "cancel-draft@example.invalid"
 # The email keyboard covers the lower half of the screen and the field with
-# it (device run at c4838b1), so Maestro cannot see the field until the
+# it, so Maestro cannot see the field until the
 # keyboard is closed. `hideKeyboard` is safe here: the keyboard is up after
 # inputText (sign-in-e2e.yaml does the same on this screen), and leaving
 # this screen saves nothing. The field was visible before the tap, so it is
@@ -120,8 +120,8 @@ tags:
       visible:
           id: "e2e-email-input"
       timeout: 60000
-# No contract says the E2E draft must clear, so it is not asserted (the
-# device run at adb581a showed the field empty: its placeholder had matched).
+# No contract says the E2E draft must clear, so it is not asserted (an
+# empty field would match its placeholder text anyway).
 - assertVisible:
       id: "e2e-signin-submit"
 - pressKey: back

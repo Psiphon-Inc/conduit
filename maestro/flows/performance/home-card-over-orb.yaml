@@ -14,8 +14,8 @@
 # Destructive: wipes app state. Not in config.yaml's suite (flows/performance
 # is never listed), so whole-workspace runs skip it.
 #
-# On a fresh Pixel 7 Home the feed fits the screen and cannot scroll (seen in
-# a device run), so the flow first opens This Device's
+# On a fresh Pixel 7 Home the feed fits the screen and cannot scroll, so the
+# flow first opens This Device's
 # Station settings (home-open-station-settings.yaml) to make the feed tall
 # enough. Geometry (Pixel 7, 412 × 915 dp; screenshots 900 × 2000 px): the
 # centre orb's disc spans ≈ 19–38% of the height (centre ≈ 28.5%); the feed's

@@ -17,7 +17,7 @@
 # Scrolling: left-margin swipes and the 2.6 helpers only (README: the
 # station sliders take swipes that start on them). Tour-owned swipes run at
 # x = 10%, outside Android's edge-back gesture zone: a 7% swipe was taken as
-# Back on a Pixel 7 and left Settings (seen in a device run).
+# Back on a Pixel 7 and left Settings.
 # 10% can reach card content, so these swipes run only while Settings ›
 # This Device › Station settings is collapsed (no slider mounted).
 appId: ca.psiphon.conduit

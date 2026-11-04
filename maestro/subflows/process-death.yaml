@@ -14,7 +14,7 @@
 # process always opens Home) and asserting Home afterwards.
 #
 # Real build with the station RUNNING: `am kill` does not kill the UI
-# process (device run at adb581a: the relaunch resumed the previous route).
+# process (the relaunch resumes the previous route).
 # Consistent with the UI process hosting `LoggingContentProvider` (and
 # `ConduitStateService`), which a client connection from `:ConduitService`
 # keeps important; not verified with dumpsys.

@@ -420,7 +420,7 @@ Branch with `when: { platform: Android|iOS }`.
 - **Keep left-margin swipes out of the edge-back zone.** Android's
   gesture navigation treats a swipe that starts near the left screen edge
   as Back. On the Pixel 7 a tour swipe at `x = 7%` was taken as Back and
-  left Settings (seen in a device run); the tour's own swipes use `10%`.
+  left Settings; the tour's own swipes use `10%`.
   On the Pixel 7 (1080 px wide, 412 dp) that is 108 px ≈ 41 dp, inside the
   card content (which starts at about 33 dp), so use it only where no slider is mounted (the tour swipes only
   on Settings with Station settings collapsed, whose hidden content
