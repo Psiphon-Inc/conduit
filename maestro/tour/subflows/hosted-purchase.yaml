@@ -112,7 +112,7 @@ appId: ca.psiphon.conduit
           # action. A fast backend may skip it, so 345 is conditional.
           - extendedWaitUntil:
                 visible:
-                    id: "(hosted-setup-setting-up|hosted-active)"
+                    id: "(hosted-setup-setting-up|nav-home)"
                 timeout: 180000
           - runFlow:
                 when:
@@ -128,8 +128,16 @@ appId: ca.psiphon.conduit
                           env:
                               SHOT: 345-hosted-setting-up
 
-# Go to Home (if the setting-up screen showed; leaving never cancels setup);
-# the active Cloud station on Home with the “Conduit Cloud is on” toast.
+# Go to Home (if the setting-up screen still shows; leaving never cancels
+# setup), then the active Cloud station on Home. The setting-up screen polls
+# behind a spinner and never settles, so Go to Home is tapped without a
+# settle wait (as in maestro/subflows/purchase-plan.yaml): a settled-hierarchy
+# wait there can outlast the setup, and a late tap then lands on whatever
+# replaced the screen. Whether Go to Home or setup itself left the screen,
+# the flow makes sure Home shows before waiting for `hosted-active` (a
+# Home-only marker). The “Conduit Cloud is on” toast (4 s) is caught when
+# possible, not required: on a live Home each hierarchy read on an emulator
+# can outlast it.
 - runFlow:
       when:
           true: ${output.tourStopped != "1"}
@@ -142,6 +150,19 @@ appId: ca.psiphon.conduit
                     - tapOn:
                           id: "hosted-setup-go-home"
                           optional: true
+                          waitToSettleTimeoutMs: 0
+                          retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "nav-home"
+                timeout: 180000
+          - runFlow:
+                when:
+                    notVisible:
+                        id: "hosted-active"
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
           - extendedWaitUntil:
                 visible:
                     id: "hosted-active"
@@ -150,6 +171,8 @@ appId: ca.psiphon.conduit
                 visible:
                     text: "Conduit Cloud is on"
                 timeout: 15000
+                optional: true
+                label: "Catch the Conduit Cloud is on toast"
           - runFlow:
                 file: shot.yaml
                 env:

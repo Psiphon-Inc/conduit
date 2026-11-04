@@ -1,5 +1,6 @@
 # Reusable subflow: optionally select a hosted plan, start purchase, and wait
-# for the active Cloud station on Home and its "Conduit Cloud is on" toast.
+# for the active Cloud station on Home (and, when it can be caught, its
+# "Conduit Cloud is on" toast). Ends on Home.
 # Pass PLAN to force `plan-${PLAN}`; otherwise the app's default selected
 # plan is used. E2E builds use RevenueCat Test
 # Store (test_*) keys, which show a native confirmation dialog with
@@ -21,9 +22,17 @@ appId: ca.psiphon.conduit
       timeout: 30000
 - tapOn:
       text: "(?i)test valid purchase"
-# While the Cloud station is being set up, the setting-up screen's
-# only action is Go to Home; leaving must not cancel setup. A fast backend
-# may skip the screen (or redirect Home mid-tap), so the tap is optional.
+# While the Cloud station is being set up, the setting-up screen's only
+# action is Go to Home; leaving must not cancel setup. The screen polls the
+# station status behind a spinner, so it never settles: Go to Home is tapped
+# without waiting for a settled hierarchy (a settle wait there outlasted the
+# setup itself, and the late tap at the old coordinates hit the bottom nav of
+# the screen that had replaced it). A fast backend may skip the screen or
+# leave it on its own, so the tap is optional.
+- extendedWaitUntil:
+      visible:
+          id: "(hosted-setup-setting-up|nav-home)"
+      timeout: 180000
 - runFlow:
       when:
           visible:
@@ -34,12 +43,33 @@ appId: ca.psiphon.conduit
           - tapOn:
                 id: "hosted-setup-go-home"
                 optional: true
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+# Setup left (by Go to Home, or on its own once ready): the bottom nav is
+# back. Make sure Home is showing, whichever screen setup handed over to.
+- extendedWaitUntil:
+      visible:
+          id: "nav-home"
+      timeout: 180000
+- runFlow:
+      when:
+          notVisible:
+              id: "hosted-active"
+      file: go-to.yaml
+      env:
+          DEST: home
+# `hosted-active` is rendered on Home only, once the Cloud station is active.
 - extendedWaitUntil:
       visible:
           id: "hosted-active"
       timeout: 180000
-# The toast fires on Home for the observed ready transition (4 s on screen).
+# The toast fires on Home for the observed ready transition and stays 4 s.
+# On a Home whose orbs move, each hierarchy read on an emulator can take
+# longer than that, so the toast is caught when possible but not required;
+# `hosted-active` above is the proof that the station is active.
 - extendedWaitUntil:
       visible:
           text: "Conduit Cloud is on"
       timeout: 15000
+      optional: true
+      label: "Catch the Conduit Cloud is on toast"
