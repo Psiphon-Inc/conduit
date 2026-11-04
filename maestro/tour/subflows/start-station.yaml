@@ -1,0 +1,31 @@
+# Tour subflow (no screenshots): start This Device from the Home header
+# LIVE/OFF switch and wait until it runs, for sections that need a running
+# station but don't capture Home (dashboard-local). One tap without a settle
+# wait (a live Home never settles; see local-conduit.yaml); the one-time
+# first-on toast is let go so it can't cover the next screen.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+- assertNotVisible:
+      id: "conduit-running"
+- tapOn:
+      id: "home-station-switch"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- extendedWaitUntil:
+      notVisible:
+          text: "Your station is on.*"
+      timeout: 20000
+      optional: true
+      label: "Let the one-time first-on toast go"

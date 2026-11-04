@@ -1,5 +1,5 @@
-# Tour subflow: This Device off and running on Home, orb focus and Station
-# settings (200, 21x, 220 screenshots).
+# Tour subflow: This Device off and running on Home, and orb focus (200,
+# 210, 211, 212). Station settings (220) are in station-settings.yaml.
 #
 # 2.6 Home (This Device decision): while off, the This
 # Device card shows “Tap to turn on” (`home-this-device-turn-on`) in place
@@ -17,9 +17,13 @@
 # so the card is not reachable in these runs and has no screenshot.
 #
 # Runs on either E2E APK (real proxy on Maestro Cloud/release runs, or the
-# mock proxy build). The station was named and its
-# pairing identity acknowledged in personal-pairing.yaml, so it starts at
-# once.
+# mock proxy build). Starting needs no station name.
+#
+# Live Home never settles (floating orbs, connection lights), so every tap
+# once the station runs skips the settle wait and the no-change retry
+# (`waitToSettleTimeoutMs: 0`, `retryTapIfNoChange: false`): with them, a
+# single tap on a live Home took one to three minutes on a Maestro Cloud
+# emulator. Each assertion that follows still reads the hierarchy.
 appId: ca.psiphon.conduit
 ---
 # Station off: the This Device card offers “Tap to turn on”.
@@ -39,6 +43,8 @@ appId: ca.psiphon.conduit
           # then only confirms the Home card is on screen.
           - tapOn:
                 id: "nav-home"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - runFlow: ../../subflows/scroll-home-to-top.yaml
           - extendedWaitUntil:
                 visible:
@@ -60,6 +66,8 @@ appId: ca.psiphon.conduit
       commands:
           - tapOn:
                 id: "home-this-device-turn-on"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - extendedWaitUntil:
                 visible:
                     id: "conduit-running"
@@ -74,7 +82,7 @@ appId: ca.psiphon.conduit
           - extendedWaitUntil:
                 visible:
                     text: "Your station is on.*"
-                timeout: 10000
+                timeout: 30000
                 optional: true
                 label: "Catch the one-time first-on toast"
           - runFlow:
@@ -96,10 +104,12 @@ appId: ca.psiphon.conduit
                 commands:
                     - tapOn:
                           id: "home-card-this-device-toggle"
+                          waitToSettleTimeoutMs: 0
+                          retryTapIfNoChange: false
           - extendedWaitUntil:
                 notVisible:
                     id: "home-card-this-device-body"
-                timeout: 10000
+                timeout: 30000
           - waitForAnimationToEnd:
                 timeout: 2000
           - runFlow:
@@ -114,10 +124,12 @@ appId: ca.psiphon.conduit
       commands:
           - tapOn:
                 id: "orb-primary"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - extendedWaitUntil:
                 visible:
                     id: "home-card-this-device-body"
-                timeout: 10000
+                timeout: 30000
           - assertVisible:
                 id: "conduit-running"
           - waitForAnimationToEnd:
@@ -126,17 +138,3 @@ appId: ca.psiphon.conduit
                 file: shot.yaml
                 env:
                     SHOT: 212-home-orb-focus-this-device
-
-# Station settings expanded (sliders, Speed per peer, Quiet hours row).
-- runFlow:
-      when:
-          true: ${output.tourStopped != "1"}
-      commands:
-          - runFlow: ../../subflows/open-home-station-settings.yaml
-          - runFlow: ../../subflows/scroll-to-public-peers.yaml
-          - waitForAnimationToEnd:
-                timeout: 2000
-          - runFlow:
-                file: shot.yaml
-                env:
-                    SHOT: 220-home-station-settings

@@ -1,22 +1,31 @@
 # Flow: tour (Android only)
 #
 # Repeat the same journey in the default appearance (Classic Light, id
-# `current`) and Classic Dark for design review, on the Conduit 2.6 UI. Each
-# pass starts from a fresh install and captures the first launch
-# (Your privacy, Stay up to date, the four-step Home tour): Classic Light on
-# the real first launch; Classic Dark after selecting it on Settings ›
-# Appearance, replaying the pages and the tour from Settings › Support ›
-# More Info. Each pass uses its own Clerk test account. Each pass deletes its account after capturing the account screens
-# and ends signed out. Early failures can leave an account.
+# `current`) and Classic Dark for design review, on the Conduit 2.6 UI.
+# Each appearance pass runs the seven tour sections in order (subflows/
+# section-*.yaml); every section starts from a fresh install and sets up its
+# own state, so each can also run alone. Maestro Cloud runs them as
+# separate flows (maestro/tour/sections/, one file per skin and section), so
+# no flow comes near Cloud's 20-minute limit and they run in parallel. The
+# first section captures the first launch (Your privacy, Stay up to date,
+# the four-step Home tour): Classic Light on the real first launch; Classic
+# Dark after selecting it on Settings › Appearance, replaying the pages and
+# the tour from Settings › Support › More Info. The two Cloud sections each
+# sign in with their own Clerk test account and delete it at the end.
+# Early failures can leave an account.
 # All screenshot names start with current- or classic-dark-.
 #
-# Screenshot numbering by chapter (per-subflow numbers in maestro/README.md,
-# Screenshot tour):
-#   0xx startup (000/005, real build), first launch + tour
-#                           1xx signed-out exploration (Home, Dashboard,
-#                               Settings, Personal Pairing, Rewards)
-#   2xx This Device         3xx Cloud setup / sign-in / purchase
-#   4xx active Cloud        5xx account lifecycle + finish
+# Sections and screenshot numbering (per-section numbers in
+# maestro/README.md, Screenshot tour):
+#   1 first-launch      000–060  cold start, first launch, Home tour
+#   2 signed-out        100–165  Home, Dashboard, Settings, Personal Pairing
+#   3 this-device       200–212  This Device off/on, collapse, orb focus
+#   4 station-settings  220, 230–233, 249, 250  Station settings, Quiet
+#                                hours, stopping the station
+#   5 dashboard-local   240–244  Dashboard › This Device, station running
+#   6 cloud-account     310–360, 510–540  Cloud setup, sign-in, purchase,
+#                                Account, deletion
+#   7 cloud-active      410–424  active Cloud station (needs a purchase)
 #
 # Switches (all optional; defaults keep the Maestro Cloud release behaviour):
 #   TOUR_SKIP_PURCHASE=1  never tap `hosted-purchase` / `hosted-restore`:
@@ -38,7 +47,8 @@
 #   TOUR_SKIN=current|classic-dark  run only that appearance pass (unset or
 #                         "" = both; anything else fails at the start).
 #   TEST_EMAIL / TEST_EMAIL_DARK / TEST_ALIAS_PREFIX / PLAN: see
-#                         subflows/appearance-pass.yaml and hosted-purchase.yaml.
+#                         subflows/section-cloud-account.yaml and
+#                         hosted-purchase.yaml.
 #
 # Stopping: every step that changes the screen sits in a segment guarded by
 # `output.tourStopped`, and each segment ends with subflows/shot.yaml, which
@@ -56,48 +66,92 @@ env:
     TEST_EMAIL_DARK: '${typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK}'
     PLAN: '${typeof PLAN == "undefined" ? "" : PLAN}'
 ---
-# Read the switches once into `output.*` (shared by every subflow; a runFlow
-# `env:` here would shadow the CLI value of TOUR_SKIN, which the passes set).
-- evalScript: >-
-      ${output.tourStopAt = typeof TOUR_STOP_AT == "undefined" ? "" : String(TOUR_STOP_AT).trim();
-      output.tourSkipPurchaseRaw = typeof TOUR_SKIP_PURCHASE == "undefined" ? "" : String(TOUR_SKIP_PURCHASE).trim();
-      output.tourSkin = typeof TOUR_SKIN == "undefined" ? "" : String(TOUR_SKIN).trim();
-      output.tourKeepAccountRaw = typeof TOUR_KEEP_ACCOUNT == "undefined" ? "" : String(TOUR_KEEP_ACCOUNT).trim();
-      output.tourStopped = ""}
-# Fail fast on any other value (e.g. `true`, `yes`), so a typo can never
-# silently run the purchase chapter. Guards run subflows/fail.yaml, whose
-# failure text Maestro prints verbatim (assertTrue labels and thrown errors
-# are not shown; see fail.yaml). Values are sanitised: MESSAGE is a regex.
-- runFlow:
-      when:
-          true: ${!(output.tourSkipPurchaseRaw == "" || output.tourSkipPurchaseRaw == "0" || output.tourSkipPurchaseRaw == "1")}
-      file: subflows/fail.yaml
-      env:
-          MESSAGE: 'TOUR_SKIP_PURCHASE must be 1 or 0, got ${output.tourSkipPurchaseRaw.replace(/[^A-Za-z0-9_-]/g, "_")}'
-- evalScript: '${output.tourSkipPurchase = output.tourSkipPurchaseRaw == "1" ? "1" : ""}'
-- runFlow:
-      when:
-          true: ${!(output.tourKeepAccountRaw == "" || output.tourKeepAccountRaw == "0" || output.tourKeepAccountRaw == "1")}
-      file: subflows/fail.yaml
-      env:
-          MESSAGE: 'TOUR_KEEP_ACCOUNT must be 1 or 0, got ${output.tourKeepAccountRaw.replace(/[^A-Za-z0-9_-]/g, "_")}'
-- evalScript: '${output.tourKeepAccount = output.tourKeepAccountRaw == "1" ? "1" : ""}'
-- runFlow:
-      when:
-          true: ${!(output.tourSkin == "" || output.tourSkin == "current" || output.tourSkin == "classic-dark")}
-      file: subflows/fail.yaml
-      env:
-          MESSAGE: 'TOUR_SKIN must be current or classic-dark, got ${output.tourSkin.replace(/[^A-Za-z0-9_-]/g, "_")}'
+# Read and check the switches once (subflows/tour-init.yaml).
+- runFlow: subflows/tour-init.yaml
+# Classic Light pass.
 - runFlow:
       when:
           true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
-      file: subflows/appearance-pass.yaml
+      file: subflows/section-first-launch.yaml
       env:
           TOUR_SKIN: current
 - runFlow:
       when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
+      file: subflows/section-signed-out.yaml
+      env:
+          TOUR_SKIN: current
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
+      file: subflows/section-this-device.yaml
+      env:
+          TOUR_SKIN: current
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
+      file: subflows/section-station-settings.yaml
+      env:
+          TOUR_SKIN: current
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
+      file: subflows/section-dashboard-local.yaml
+      env:
+          TOUR_SKIN: current
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
+      file: subflows/section-cloud-account.yaml
+      env:
+          TOUR_SKIN: current
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "current")}
+      file: subflows/section-cloud-active.yaml
+      env:
+          TOUR_SKIN: current
+# Classic Dark pass.
+- runFlow:
+      when:
           true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
-      file: subflows/appearance-pass.yaml
+      file: subflows/section-first-launch.yaml
+      env:
+          TOUR_SKIN: classic-dark
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
+      file: subflows/section-signed-out.yaml
+      env:
+          TOUR_SKIN: classic-dark
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
+      file: subflows/section-this-device.yaml
+      env:
+          TOUR_SKIN: classic-dark
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
+      file: subflows/section-station-settings.yaml
+      env:
+          TOUR_SKIN: classic-dark
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
+      file: subflows/section-dashboard-local.yaml
+      env:
+          TOUR_SKIN: classic-dark
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
+      file: subflows/section-cloud-account.yaml
+      env:
+          TOUR_SKIN: classic-dark
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (output.tourSkin == "" || output.tourSkin == "classic-dark")}
+      file: subflows/section-cloud-active.yaml
       env:
           TOUR_SKIN: classic-dark
 - runFlow:

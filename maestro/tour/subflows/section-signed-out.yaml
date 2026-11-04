@@ -1,0 +1,24 @@
+# Tour section 2 (100–165): signed out with the station OFF: Home and its
+# Personal Pairing and Ryve claim modals, Dashboard, Settings and its pages,
+# the signed-out Account page, then the station named on Settings › Station
+# name, the Personal Pairing page and the shareable pairing modal.
+# Requires TOUR_SKIN.
+appId: ca.psiphon.conduit
+---
+- runFlow: section-start.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: home-signed-out.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: dashboard-signed-out.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: settings.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: personal-pairing.yaml

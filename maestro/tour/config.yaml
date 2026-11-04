@@ -2,24 +2,27 @@
 #
 # The tour repeats the same journey in current (Classic Light) and
 # classic-dark appearance on the Conduit 2.6 UI, with skin-prefixed
-# screenshot names. Each pass resets the app and deletes its own test account
-# after the account screenshots. Tour-specific steps live in
+# screenshot names. Each pass runs seven sections, each from a fresh install;
+# the two Cloud sections delete their own test accounts at the end.
+# Tour-specific steps live in
 # maestro/tour/subflows/; generic 2.6 helpers (reset-app, go-to,
 # onboarding-complete, wait-for-ready, open-settings-root,
 # select-appearance, swipe-to-end, …) are reused from maestro/subflows/
-# via `../../subflows/`. CI stages this tour with those helpers in the same
-# Android upload; this config is only for running the tour folder by itself
-# in Studio/CLI.
+# via `../../subflows/`. CI uploads the sections (sections/, one flow per
+# skin and section) with those helpers in the same Android upload; this
+# config is only for running the whole tour folder by itself in Studio/CLI.
 #
 # Run it:        maestro --device <udid> test maestro/tour
 # Cloud:         scripts/e2e-cloud.sh --android-real (as the release pipeline)
+# One section:   maestro --device <udid> test \
+#                  maestro/tour/sections/current-3-this-device.yaml
 # One screen:    maestro --device <udid> test maestro/tour \
 #                  -e TOUR_SKIN=classic-dark -e TOUR_SKIP_PURCHASE=1 \
 #                  -e TOUR_STOP_AT=classic-dark-160-personal-pairing-page
 #
-# Only tour.yaml is an entry flow. The files under subflows/ are building
-# blocks invoked via runFlow and must never be discovered as standalone tests,
-# which is why the flow list below selects tour.yaml alone.
+# Only tour.yaml is selected here (the section files would run the same
+# screenshots again). The files under subflows/ are building blocks invoked
+# via runFlow and must never be discovered as standalone tests.
 #
 # Requirements match the main suite (see maestro/README.md): a dedicated E2E
 # build (EXPO_PUBLIC_E2E=true) pointed at the dev Conduit server, RevenueCat

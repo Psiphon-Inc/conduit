@@ -1,0 +1,44 @@
+# Tour section 7 (410, 420–424): the active Cloud station: the Cloud orb
+# focusing the Cloud card on Home, and Dashboard › Cloud in every window and
+# the Connected metric. Needs a purchase, so the whole section is skipped
+# with TOUR_SKIP_PURCHASE=1.
+#
+# It signs in with its own generated disposable Clerk test account (never
+# TEST_EMAIL*, which belong to the cloud-account section), buys a Test
+# Store plan without screenshots (the purchase screens are captured by the
+# cloud-account section), and deletes the account at the end
+# (cleanup-account.yaml), or signs out with TOUR_KEEP_ACCOUNT=1: a purchase
+# made here is always paired with the deletion. Requires TOUR_SKIN.
+appId: ca.psiphon.conduit
+---
+- runFlow: skin-guard.yaml
+- runFlow:
+      when:
+          true: ${output.tourSkipPurchase != "1"}
+      commands:
+          - evalScript: >-
+                ${output.email = (typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX)
+                + TOUR_SKIN.replace(/-/g, "") + "cloud" + Date.now()
+                + Math.floor(Math.random() * 1000000) + "+clerk_test@example.com"}
+          - runFlow: section-start.yaml
+          - runFlow: ../../subflows/sign-in-from-home.yaml
+          - runFlow: ../../subflows/purchase-plan.yaml
+          - runFlow:
+                when:
+                    true: ${output.tourStopped != "1"}
+                file: hosted-conduit.yaml
+          - runFlow:
+                when:
+                    true: ${output.tourStopped != "1"}
+                file: dashboard.yaml
+                env:
+                    STATION: hosted
+                    SHOT_PREFIX: "42"
+                    SHOT_NAME: dashboard-hosted
+          # As in the account chapter, a run that TOUR_STOP_AT ended early
+          # stays on its target screen, so it skips the clean-up and leaves
+          # the account (documented in maestro/README.md).
+          - runFlow:
+                when:
+                    true: ${output.tourStopped != "1"}
+                file: cleanup-account.yaml

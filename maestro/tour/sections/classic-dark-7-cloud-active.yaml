@@ -1,0 +1,33 @@
+# Tour section 7, Classic Dark: the active Cloud station on Home and the Dashboard (screenshots 410, 420–424).
+# Maestro Cloud runs every tour section as its own flow (each well under the
+# 20-minute flow limit, in parallel); maestro/tour/tour.yaml runs all of
+# them in order. The section starts from a fresh install and sets up its own
+# state. Switches as in tour.yaml: TOUR_SKIN skips the sections of the other
+# skin; TOUR_STOP_AT stops after that screenshot when this section reaches it
+# (only tour.yaml reports a target it never reached).
+# Signs in with its own disposable dev Clerk test account and deletes it at
+# the end (TOUR_KEEP_ACCOUNT=1 signs out instead); see
+# subflows/section-cloud-active.yaml.
+appId: ca.psiphon.conduit
+name: tour-classic-dark-7-cloud-active
+tags:
+    - tour
+    - android
+    # The tour as a whole creates and deletes accounts; every section keeps
+    # the tag so `e2e:safe` keeps skipping it.
+    - destructive
+# Defaults belong to the entry flow, not workspace config.yaml. Preserve
+# values supplied by Studio or CLI.
+env:
+    TEST_ALIAS_PREFIX: '${typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX}'
+    TEST_EMAIL: '${typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL}'
+    TEST_EMAIL_DARK: '${typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK}'
+    PLAN: '${typeof PLAN == "undefined" ? "" : PLAN}'
+---
+- runFlow: ../subflows/tour-init.yaml
+- runFlow:
+      when:
+          true: ${output.tourSkin == "" || output.tourSkin == "classic-dark"}
+      file: ../subflows/section-cloud-active.yaml
+      env:
+          TOUR_SKIN: classic-dark

@@ -1,0 +1,10 @@
+# Tour section 3 (200–212): This Device off with “Tap to turn on”, started
+# from the card, collapsed, then focused by a live orb tap.
+# Requires TOUR_SKIN.
+appId: ca.psiphon.conduit
+---
+- runFlow: section-start.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: local-conduit.yaml

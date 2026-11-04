@@ -1,0 +1,10 @@
+# Tour subflow: fail unless TOUR_SKIN (set by the caller for this pass or
+# section) is `current` or `classic-dark`.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${!(TOUR_SKIN == "current" || TOUR_SKIN == "classic-dark")}
+      file: fail.yaml
+      env:
+          MESSAGE: 'The pass must run in current or classic-dark, got ${String(TOUR_SKIN).replace(/[^A-Za-z0-9_-]/g, "_")}'

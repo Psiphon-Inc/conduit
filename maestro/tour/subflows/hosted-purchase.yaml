@@ -1,5 +1,5 @@
 # Tour subflow: RevenueCat Test Store purchase, including the cancel branch
-# (340, 341, 345 when shown, 350). Default runs only: appearance-pass skips this file
+# (340, 341, 345 when shown, 350). Default runs only: section-cloud-account skips this file
 # with TOUR_SKIP_PURCHASE=1 (dev HCB creates a real host on purchase).
 #
 # E2E builds use Test Store (test_*) keys, which show a native confirmation

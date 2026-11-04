@@ -1,0 +1,41 @@
+# Tour section 6 (310–360, 510–540): Cloud setup, E2E sign-in and the plan
+# step; then the Test Store purchase (default) or leaving the plan step
+# with Back (TOUR_SKIP_PURCHASE=1); then the signed-in Account page, its
+# confirms and the account deletion (or sign-out with TOUR_KEEP_ACCOUNT=1).
+#
+# The section signs in with its own disposable Clerk test account:
+# TEST_EMAIL (Classic Light) / TEST_EMAIL_DARK (Classic Dark) when given,
+# otherwise a generated `+clerk_test@example.com` address unique to this
+# skin and section, so sections running in parallel never share one. It
+# deletes that account at the end (account.yaml) unless TOUR_KEEP_ACCOUNT=1;
+# a purchase made here is therefore always paired with the deletion.
+# Requires TOUR_SKIN.
+appId: ca.psiphon.conduit
+---
+- runFlow: skin-guard.yaml
+# A native app reset does not clear Maestro's output object: always replace
+# the address.
+- evalScript: >-
+      ${output.email = (TOUR_SKIN == "current"
+      ? (typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL)
+      : (typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK))
+      || (typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX)
+      + TOUR_SKIN.replace(/-/g, "") + "acct" + Date.now()
+      + Math.floor(Math.random() * 1000000) + "+clerk_test@example.com"}
+- runFlow: section-start.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: hosted-sign-in.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourSkipPurchase != "1"}
+      file: hosted-purchase.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.tourSkipPurchase == "1"}
+      file: hosted-paywall-leave.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: account.yaml

@@ -7,7 +7,7 @@
 # maestro/subflows/delete-account.yaml: success closes the confirm to the
 # signed-out page (`account-signed-out`) with the toast “Account deleted”;
 # a failure would keep the confirm open with its error. Deleting also signs
-# out. Each appearance pass cleans up its own account here, in both modes:
+# out. The cloud-account section cleans up its own account here, in both modes:
 # with TOUR_SKIP_PURCHASE=1 the account has no subscription, and deleting
 # it is the same purchase-free path as maestro/flows/hosted/sign-in.yaml.
 #
@@ -160,6 +160,8 @@ appId: ca.psiphon.conduit
                 timeout: 30000
           - tapOn:
                 id: "nav-home"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - runFlow: ../../subflows/wait-for-ready.yaml
           - assertNotVisible:
                 id: "hosted-active"

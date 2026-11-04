@@ -7,7 +7,7 @@
 # schedule (09:00–17:00 local, device 12/24-hour clock) and reduced limits
 # on the page; Done (`quiet-hours-done`, last on the page, shown while the
 # draft differs from what is applied) releases it as one change. No time
-# picker is opened. The station is RUNNING (local-conduit.yaml), so Done
+# picker is opened. The station is RUNNING (station-settings.yaml), so Done
 # restarts it, and the shared runtime owner asks first only with connected
 # peers (or an unknown count):
 #   - mock E2E APK: random simulated peers within seconds, so
@@ -16,8 +16,8 @@
 #   - real APK without live peers: no consent, Done applies directly and 232
 #     is not taken (TOUR_STOP_AT=…232… then fails at the end with “stop
 #     target never reached”, by design).
-# Quiet hours stays on for the rest of the pass (the next pass starts from a
-# fresh install). Leaving with staged changes would ask “Discard changes?”;
+# Quiet hours stays on for the rest of the section (the next section starts
+# from a fresh install). Leaving with staged changes would ask “Discard changes?”;
 # the tour leaves only after Done, so it never sees that dialog.
 #
 # Scrolling to Done uses the 7% left lane like maestro/flows/local/
@@ -30,14 +30,28 @@ appId: ca.psiphon.conduit
       when:
           true: ${output.tourStopped != "1"}
       commands:
-          - runFlow: ../../subflows/swipe-to-end.yaml
+          # Home is LIVE here (station-settings.yaml) and never settles:
+          # swipe to the end of the feed without settle waits, so the Quiet
+          # hours row ends above the floating nav (a row behind the nav
+          # would hand the tap to the nav). The lane (8%) is right of
+          # Android's edge-back zone and left of the slider tracks.
+          - repeat:
+                times: 4
+                commands:
+                    - swipe:
+                          start: 8%, 55%
+                          end: 8%, 30%
+                          duration: 800
+                          waitToSettleTimeoutMs: 0
           - extendedWaitUntil:
                 visible:
                     id: "home-quiet-hours"
                     text: ".*Off.*"
-                timeout: 10000
+                timeout: 30000
           - tapOn:
                 id: "home-quiet-hours"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - extendedWaitUntil:
                 visible:
                     id: "quiet-hours-page"
