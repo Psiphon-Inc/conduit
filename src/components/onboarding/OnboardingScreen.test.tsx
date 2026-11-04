@@ -128,10 +128,9 @@ async function press(r: ReactTestRenderer, testID: string): Promise<void> {
     await act(async () => node.props.onPress());
 }
 
-/** Pages 1–2 (the 2.5 animated Welcome and explanation) → Your privacy. */
+/** Welcome → Your privacy. */
 async function toPrivacy(r: ReactTestRenderer): Promise<void> {
     await press(r, "onboarding-welcome-next");
-    await press(r, "onboarding-explanation-next");
 }
 
 const dots = (r: ReactTestRenderer) =>
@@ -141,23 +140,21 @@ const dots = (r: ReactTestRenderer) =>
             node.props.accessibilityLabel !== undefined,
     )[0]?.props.accessibilityLabel;
 
-test("fresh install: Welcome → What is Conduit? → Your privacy → Stay up to date → Not now → Home, without asking the system", async () => {
+test("fresh install: Welcome → Your privacy → Stay up to date → Not now → Home, without asking the system", async () => {
     const r = await mount();
     expect(title(r)).toBe("Welcome to Conduit!");
-    expect(dots(r)).toBe("Page 1 of 4");
-    expect(
-        r.root.findAll((node) => node.props.testID === "onboarding-scene"),
-    ).not.toHaveLength(0);
+    expect(dots(r)).toBe("Page 1 of 3");
+    const art = (testID: string) =>
+        r.root.findAll((node) => node.props.testID === testID);
+    expect(art("onboarding-art-welcome")).not.toHaveLength(0);
+    // The 2.5 animated scene and What is Conduit? are gone.
+    expect(art("onboarding-scene")).toHaveLength(0);
+    expect(art("onboarding-explanation-next")).toHaveLength(0);
     await press(r, "onboarding-welcome-next");
-    expect(title(r)).toBe("What is Conduit?");
-    expect(dots(r)).toBe("Page 2 of 4");
-    // Nothing is stored before Your privacy.
-    expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
-        null,
-    );
-    await press(r, "onboarding-explanation-next");
     expect(title(r)).toBe("Your privacy");
-    expect(dots(r)).toBe("Page 3 of 4");
+    expect(dots(r)).toBe("Page 2 of 3");
+    expect(art("onboarding-art-privacy")).not.toHaveLength(0);
+    // Nothing is stored before Accept and continue.
     expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
         null,
     );
@@ -175,7 +172,8 @@ test("fresh install: Welcome → What is Conduit? → Your privacy → Stay up t
     );
     expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).not.toBeNull();
     expect(title(r)).toBe("Stay up to date");
-    expect(dots(r)).toBe("Page 4 of 4");
+    expect(dots(r)).toBe("Page 3 of 3");
+    expect(art("onboarding-art-notifications")).not.toHaveLength(0);
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 
     await press(r, "onboarding-notifications-not-now");
@@ -203,12 +201,12 @@ test("when the system can't ask again, the button opens the app's settings", asy
     expect(mockReplace).toHaveBeenCalledWith("/(app)");
 });
 
-test("permission already granted (or no runtime prompt): Stay up to date is skipped and the pager shows 3 pages", async () => {
+test("permission already granted (or no runtime prompt): Stay up to date is skipped and the pager shows 2 pages", async () => {
     mockPermission = "GRANTED";
     const r = await mount();
-    expect(dots(r)).toBe("Page 1 of 3");
+    expect(dots(r)).toBe("Page 1 of 2");
     await toPrivacy(r);
-    expect(dots(r)).toBe("Page 3 of 3");
+    expect(dots(r)).toBe("Page 2 of 2");
     await press(r, "onboarding-privacy-accept");
     expect(mockReplace).toHaveBeenCalledWith("/(app)");
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
@@ -263,8 +261,6 @@ test("Android Back returns to the previous page, and leaves Welcome to the syste
         expect(await back()).toBe(true);
         expect(title(r)).toBe("Your privacy");
         expect(await back()).toBe(true);
-        expect(title(r)).toBe("What is Conduit?");
-        expect(await back()).toBe(true);
         expect(title(r)).toBe("Welcome to Conduit!");
         expect(live()).toHaveLength(0);
     } finally {
@@ -283,10 +279,8 @@ describe("More Info replay (?replay=1)", () => {
     test("the same pages; the end returns to Home and replays the Home tour, storing nothing", async () => {
         const r = await mount();
         expect(title(r)).toBe("Welcome to Conduit!");
-        expect(dots(r)).toBe("Page 1 of 4");
+        expect(dots(r)).toBe("Page 1 of 3");
         await press(r, "onboarding-welcome-next");
-        expect(title(r)).toBe("What is Conduit?");
-        await press(r, "onboarding-explanation-next");
         expect(title(r)).toBe("Your privacy");
         await press(r, "onboarding-privacy-accept");
         expect(title(r)).toBe("Stay up to date");
@@ -314,7 +308,7 @@ describe("More Info replay (?replay=1)", () => {
     test("notifications need no prompt: Your privacy returns to Home with the tour", async () => {
         mockPermission = "GRANTED";
         const r = await mount();
-        expect(dots(r)).toBe("Page 1 of 3");
+        expect(dots(r)).toBe("Page 1 of 2");
         await toPrivacy(r);
         await press(r, "onboarding-privacy-accept");
         expect(await tourReplayRequested()).toBe(true);
@@ -404,8 +398,6 @@ describe("More Info replay (?replay=1)", () => {
             const r = await mount();
             await toPrivacy(r);
             expect(await back()).toBe(true);
-            expect(title(r)).toBe("What is Conduit?");
-            expect(await back()).toBe(true);
             expect(title(r)).toBe("Welcome to Conduit!");
             expect(mockBack).not.toHaveBeenCalled();
             expect(await back()).toBe(true);
@@ -428,7 +420,7 @@ test("storage failure never traps the user on Your privacy", async () => {
     expect(title(r)).toBe("Stay up to date");
 });
 
-test("the pager waits for the notification status: no pager while pending, then 3 (granted) or 4 (undetermined) — in the same space", async () => {
+test("the pager waits for the notification status: no pager while pending, then 2 (granted) or 3 (undetermined) — in the same space", async () => {
     mockPermission = undefined;
     const r = await mount();
     const pending = () =>
@@ -441,11 +433,11 @@ test("the pager waits for the notification status: no pager while pending, then 
     expect(pending()).toHaveLength(1);
     const reserved = [pending()[0].props.style].flat();
 
-    // Resolved granted: Stay up to date will be skipped → 3 pages.
+    // Resolved granted: Stay up to date will be skipped → 2 pages.
     mockPermission = "GRANTED";
     await act(async () => renderer!.update(tree()));
     expect(pending()).toHaveLength(0);
-    expect(dots(r)).toBe("Page 1 of 3");
+    expect(dots(r)).toBe("Page 1 of 2");
     const shown = [
         r.root.findAll(
             (node) =>
@@ -462,15 +454,15 @@ test("the pager waits for the notification status: no pager while pending, then 
     expect(height(reserved).marginBottom).toBe(height(shown).marginBottom);
     expect(height(reserved).height).toBe(8);
 
-    // Resolved undetermined → 4 pages.
+    // Resolved undetermined → 3 pages.
     mockPermission = "NOT_GRANTED_CAN_ASK";
     await act(async () => renderer!.update(tree()));
-    expect(dots(r)).toBe("Page 1 of 4");
+    expect(dots(r)).toBe("Page 1 of 3");
 });
 
-test("a failed notification check still shows the pager (4 pages)", async () => {
+test("a failed notification check still shows the pager (3 pages)", async () => {
     mockPermission = undefined;
     mockPermissionError = true;
     const r = await mount();
-    expect(dots(r)).toBe("Page 1 of 4");
+    expect(dots(r)).toBe("Page 1 of 3");
 });

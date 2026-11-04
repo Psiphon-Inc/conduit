@@ -13,19 +13,18 @@ import {
     summarizeApca,
 } from "./lib.mjs";
 
-// First launch + Home tour (web). Four
-// first-launch pages — Welcome and What is Conduit? with the 2.5 animations
-// (rendered, static under Reduce Motion, moving otherwise; page 2's orb
-// fully inside the panel between the bands, logo inside), then Your
-// privacy and Stay up to date. Web never had onboarding: it
-// gets no first-launch pages, no automatic tour, and Settings › Support ›
-// More Info keeps opening Learn more (its replay of these pages and the
-// tour is native only). The pages are reached directly at /onboarding; the engine is
-// verified on web through the visual lab's home-states fixture
-// (`homeTour=1`): the same `HomeTour`, all four steps.
+// First launch + Home tour (web). Three first-launch pages — Welcome,
+// Your privacy and Stay up to date, each with its Figma art in the
+// illustration panel (static: Figma defines no motion). Web never had
+// onboarding: it gets no first-launch pages, no automatic tour, and
+// Settings › Support › More Info keeps opening Learn more (its replay of
+// these pages and the tour is native only). The pages are reached directly
+// at /onboarding; the engine is verified on web through the visual lab's
+// home-states fixture (`homeTour=1`): the same `HomeTour`, all four steps.
 //
-// Checks: page copy, the Your privacy / Stay up to date art (inside and
-// centred in its panel, scaled with it, badge loaded, hidden from AT), no
+// Checks: page copy, pager n of 3, no 2.5 scene, the art on every page
+// (inside and centred in its panel, scaled with it, image loaded, hidden
+// from AT, still with and without Reduce Motion), no
 // nav and actions on screen; web More Info opens
 // Learn more and queues no tour; an install onboarded by an earlier version
 // gets no pages and no tour on web (native gives it the tour once:
@@ -79,10 +78,6 @@ const WELCOME = [
     "Welcome to Conduit!",
     "Turn your device into an Internet Freedom beacon!\n\nYou can help people around the world break through restrictive networks and access the global internet securely through the Psiphon Network.",
 ];
-const EXPLANATION = [
-    "What is Conduit?",
-    "Conduit is an open-source application that enables Psiphon users worldwide to bounce off your device and into the Psiphon Network.\n\nThe more Conduit Stations there are, the stronger Psiphon is and the more open the internet becomes.",
-];
 const PRIVACY_BODY =
     "We don’t collect personally identifiable information from Conduit users. All data passing through your station is encrypted and can’t be read by you or by Psiphon. People who connect can’t access your device.\n\nBy using Conduit, you accept our privacy policy.";
 const LEARN_MORE = "https://conduit.psiphon.ca/en"; // LEARN_MORE_URL
@@ -123,10 +118,11 @@ async function newPage(
 }
 
 /**
- * Your privacy / Stay up to date art (Figma `1621:12497` / `1626:12667`):
- * present, decorative (inside the panel that is hidden from assistive
- * technology), inside the illustration panel and centred in it, scaled
- * with it (207.5 of Figma's 268), the badge image loaded and inside the art.
+ * The first-launch art (Figma `Art · Welcome` / `Art · Privacy` /
+ * `Art · Stay up to date`): present, decorative (inside the panel that is
+ * hidden from assistive technology), inside the illustration panel and
+ * centred in it, scaled with it, its image layer loaded (the badge inside
+ * the art for pages 2–3).
  */
 async function checkPageArt(page, kind, label) {
     const geometry = await page.evaluate((kind) => {
@@ -142,7 +138,12 @@ async function checkPageArt(page, kind, label) {
             const r = element.getBoundingClientRect();
             return { x: r.x, y: r.y, width: r.width, height: r.height };
         };
-        const image = badge?.querySelector("img");
+        const image = (
+            badge ??
+            document.querySelector(
+                `[data-testid="onboarding-art-${kind}-tunnel"]`,
+            )
+        )?.querySelector("img");
         return {
             art: rect(art),
             panel: rect(panel),
@@ -165,12 +166,22 @@ async function checkPageArt(page, kind, label) {
                 1,
         `${label}: ${kind} art not centred in the panel`,
     );
+    // Welcome fills Figma's 361×268 panel (fitted inside the 1px border);
+    // the others are 207.5 tall of its 268.
+    const expected =
+        kind === "welcome"
+            ? 268 * Math.min((panel.width - 2) / 361, (panel.height - 2) / 268)
+            : (panel.height * 207.5) / 268;
     assert(
-        Math.abs(art.height - (panel.height * 207.5) / 268) <= 1.5,
-        `${label}: ${kind} art ${art.height} tall in a ${panel.height} panel`,
+        Math.abs(art.height - expected) <= 1.5,
+        `${label}: ${kind} art ${art.height} tall in a ${panel.height} panel (expected ${expected})`,
     );
-    assert(badge && inside(badge, art), `${label}: ${kind} badge placement`);
-    assert(geometry.badgeLoaded, `${label}: ${kind} badge image not loaded`);
+    if (kind !== "welcome")
+        assert(
+            badge && inside(badge, art),
+            `${label}: ${kind} badge placement`,
+        );
+    assert(geometry.badgeLoaded, `${label}: ${kind} art image not loaded`);
     assert(geometry.hidden, `${label}: ${kind} art not hidden from AT`);
     return { kind, art, panel };
 }
@@ -298,37 +309,6 @@ async function assertSpotlight(page, step, label) {
     };
 }
 
-/** Explanation-scene boxes once the orb has stopped moving (≤ 8 s). */
-async function explanationGeometry(page) {
-    const read = () =>
-        page.getByTestId("onboarding-scene").evaluate((scene) => {
-            const box = (element) => {
-                const r = element.getBoundingClientRect();
-                return { x: r.x, y: r.y, width: r.width, height: r.height };
-            };
-            const byId = (id) => scene.querySelector(`[data-testid="${id}"]`);
-            return {
-                panel: box(scene.parentElement),
-                orb: box(byId("onboarding-scene-orb")),
-                left: box(byId("onboarding-scene-band-left")),
-                right: box(byId("onboarding-scene-band-right")),
-                logo: box(scene.querySelector('img[src*="psiphon-logo"]')),
-            };
-        });
-    let previous = await read();
-    for (let i = 0; i < 27; i++) {
-        await page.waitForTimeout(300);
-        const next = await read();
-        if (
-            Math.abs(next.orb.x - previous.orb.x) < 0.5 &&
-            Math.abs(next.orb.width - previous.orb.width) < 0.5
-        )
-            return next;
-        previous = next;
-    }
-    return previous;
-}
-
 async function switchChecked(page) {
     return page.getByTestId("home-station-switch").getAttribute("aria-checked");
 }
@@ -352,8 +332,8 @@ async function overlayGone(page, label) {
 const browser = await chromium.launch();
 try {
     // --- 1. First-launch pages (route /onboarding; web never routes here):
-    // Welcome and What is Conduit? (the 2.5 animations), Your privacy, Stay
-    // up to date. Reduce Motion everywhere, plus one full-motion pass.
+    // Welcome, Your privacy, Stay up to date. Reduce Motion everywhere, plus
+    // one full-motion pass.
     const pageCases = [];
     for (const { width, height } of SIZES)
         for (const skin of SKINS)
@@ -370,14 +350,13 @@ try {
             });
             await page.goto(new URL("/onboarding", BASE_URL).toString());
             const animated = [];
-            for (const [step, [title, body], next] of [
-                ["welcome", WELCOME, "onboarding-welcome-next"],
-                ["explanation", EXPLANATION, "onboarding-explanation-next"],
-            ]) {
+            {
+                const step = "welcome";
+                const [title, body] = WELCOME;
+                const next = "onboarding-welcome-next";
                 await page.getByTestId(next).waitFor({ timeout: 120000 });
-                // Let the page fade and the scene's entry settle (the phone
-                // fades in 1.4–2.2 s after the chains break).
-                await page.waitForTimeout(motion ? 2600 : 600);
+                // Let the page fade in.
+                await page.waitForTimeout(motion ? 1200 : 600);
                 assert.equal(
                     await page.getByTestId("onboarding-title").innerText(),
                     title,
@@ -393,7 +372,7 @@ try {
                     await page
                         .getByTestId("onboarding-dots")
                         .getAttribute("aria-label"),
-                    `Page ${step === "welcome" ? 1 : 2} of 4`,
+                    "Page 1 of 3",
                     `${tag}: ${step} pager`,
                 );
                 assert.equal(
@@ -401,101 +380,28 @@ try {
                     0,
                     `${tag}: no bottom nav on ${step}`,
                 );
+                assert.equal(
+                    await page
+                        .locator('[data-testid^="onboarding-scene"]')
+                        .count(),
+                    0,
+                    `${tag}: no 2.5 scene`,
+                );
                 await inViewport(page, next, `${tag} ${step}`);
                 await noHorizontalOverflow(page, `${tag} ${step}`);
-                // The 2.5 animation renders inside the illustration panel.
-                const scene = await page
-                    .getByTestId("onboarding-scene")
-                    .evaluate((element) => {
-                        const panel = element.parentElement;
-                        const box = panel.getBoundingClientRect();
-                        const logo = element.querySelector(
-                            'img[src*="psiphon-logo"]',
-                        );
-                        let logoOpacity = 0;
-                        if (logo) {
-                            logoOpacity = 1;
-                            for (
-                                let n = logo;
-                                n && n !== element;
-                                n = n.parentElement
-                            )
-                                logoOpacity *= Number(
-                                    getComputedStyle(n).opacity,
-                                );
-                        }
-                        return {
-                            svgs: element.querySelectorAll("svg").length,
-                            panel: {
-                                x: box.x,
-                                y: box.y,
-                                width: box.width,
-                                height: box.height,
-                            },
-                            logoOpacity,
-                        };
-                    });
-                assert(scene.svgs >= 3, `${tag}: ${step} scene drawn`);
-                assert(
-                    scene.panel.x >= 0 &&
-                        scene.panel.x + scene.panel.width <= width + 0.5 &&
-                        scene.panel.y >= 0,
-                    `${tag}: ${step} panel fits`,
+                const art = await checkPageArt(
+                    page,
+                    "welcome",
+                    `${step}-${tag}`,
                 );
-                if (step === "explanation") {
-                    assert(
-                        scene.logoOpacity > 0.9,
-                        `${tag}: the phone / Psiphon scene shows (${scene.logoOpacity})`,
-                    );
-                    // The orb springs from its Welcome size: once it rests,
-                    // the whole story fits the panel — orb between the
-                    // bands with margin, logo inside.
-                    const fit = await explanationGeometry(page);
-                    const tol = 0.5;
-                    const { orb, left, right, logo, panel } = fit;
-                    assert(
-                        orb.x >= panel.x + 4 - tol &&
-                            orb.y >= panel.y + 4 - tol &&
-                            orb.x + orb.width <=
-                                panel.x + panel.width - 4 + tol &&
-                            orb.y + orb.height <=
-                                panel.y + panel.height - 4 + tol,
-                        `${tag}: orb inside the panel ${JSON.stringify(fit)}`,
-                    );
-                    assert(
-                        orb.x >= left.x + left.width - tol &&
-                            orb.x + orb.width <= right.x + tol,
-                        `${tag}: orb between the bands ${JSON.stringify(fit)}`,
-                    );
-                    assert(
-                        logo.x >= right.x - tol &&
-                            logo.x + logo.width <=
-                                panel.x + panel.width + tol &&
-                            logo.y >= panel.y - tol &&
-                            logo.y + logo.height <=
-                                panel.y + panel.height + tol,
-                        `${tag}: logo inside the panel ${JSON.stringify(fit)}`,
-                    );
-                    assert(
-                        orb.height >= panel.height * 0.4,
-                        `${tag}: the orb is still the hero (${orb.height} of ${panel.height})`,
-                    );
-                    report.geometry = [
-                        ...(report.geometry ?? []),
-                        { tag, ...fit },
-                    ];
-                }
-                // Reduce Motion: a static frame. Full motion: it moves.
-                const clip = scene.panel;
+                report.art.push({ tag, ...art });
+                // Figma defines no motion for the art: still in both modes.
+                const clip = art.panel;
                 const first = await page.screenshot({ clip });
                 await page.waitForTimeout(700);
                 const second = await page.screenshot({ clip });
                 const moved = !first.equals(second);
-                assert.equal(
-                    moved,
-                    motion,
-                    `${tag}: ${step} ${motion ? "animates" : "is static under Reduce Motion"}`,
-                );
+                assert.equal(moved, false, `${tag}: ${step} art is static`);
                 const apca = await measureTextApca(
                     page,
                     `[data-testid="onboarding-${step}"]`,
@@ -515,7 +421,7 @@ try {
                 await page
                     .getByTestId("onboarding-dots")
                     .getAttribute("aria-label"),
-                "Page 3 of 4",
+                "Page 2 of 3",
                 `${tag}: privacy pager`,
             );
             assert.equal(
@@ -592,7 +498,7 @@ try {
                 await page
                     .getByTestId("onboarding-dots")
                     .getAttribute("aria-label"),
-                "Page 4 of 4",
+                "Page 3 of 3",
                 `${tag}: notifications pager`,
             );
             await inViewport(page, "onboarding-notifications-enable", tag);
@@ -1004,5 +910,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, art in its panel, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

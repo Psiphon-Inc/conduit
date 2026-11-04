@@ -10,8 +10,7 @@
 # startup captures, then reopen the first-launch pages from Settings ›
 # Support › More Info (replay-onboarding.yaml), the product's native replay.
 # Notifications are still not allowed (Not now never asks the system), so
-# the pages show Welcome, What is Conduit?, Your privacy and then Stay up
-# to date again.
+# the pages show Welcome, Your privacy and then Stay up to date again.
 #
 # The replay stores nothing (the onboarding record and the tour's Skip
 # stay as they are); its end returns to Home and replays the Home tour. The

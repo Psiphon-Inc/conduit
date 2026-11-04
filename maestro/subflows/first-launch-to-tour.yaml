@@ -1,5 +1,5 @@
 # Reusable subflow: fresh install with notifications NOT yet
-# allowed, through Welcome, What is Conduit? (Next, Next), Your privacy and
+# allowed, through Welcome (Next), Your privacy and
 # Stay up to date (Not now) to the first Home tour step. Leaves the tour on step 1 (`home-tour-step-orb`).
 #
 # Unlike reset-app.yaml it launches with notifications denied, so Stay up to
@@ -16,7 +16,7 @@ appId: ca.psiphon.conduit
 - launchApp:
       permissions:
           notifications: deny
-# Page 1: Welcome (2.5 chains animation), page 2: What is Conduit?
+# Page 1: Welcome
 - extendedWaitUntil:
       visible:
           id: "onboarding-welcome-next"
@@ -27,14 +27,6 @@ appId: ca.psiphon.conduit
       id: "floating-bottom-nav"
 - tapOn:
       id: "onboarding-welcome-next"
-- extendedWaitUntil:
-      visible:
-          id: "onboarding-explanation-next"
-      timeout: 10000
-- assertVisible:
-      text: "What is Conduit\\?"
-- tapOn:
-      id: "onboarding-explanation-next"
 - extendedWaitUntil:
       visible:
           id: "onboarding-privacy-accept"

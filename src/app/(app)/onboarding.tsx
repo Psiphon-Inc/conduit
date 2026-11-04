@@ -42,10 +42,12 @@ import { isE2E } from "@/src/common/e2e";
 import { toErrorString } from "@/src/common/errors";
 import { timedLog } from "@/src/common/utils";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
-import { OnboardingScene } from "@/src/components/canvas/OnboardingScene";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { E2EEarlierInstallSeed } from "@/src/components/onboarding/E2EEarlierInstallSeed";
-import { OnboardingArt } from "@/src/components/onboarding/OnboardingArt";
+import {
+    OnboardingArt,
+    WelcomeArt,
+} from "@/src/components/onboarding/OnboardingArt";
 import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourReplay";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
 import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
@@ -58,17 +60,16 @@ import {
 import { loadAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
 
 /** Pages in order; Stay up to date is left out when no prompt is needed. */
-const PAGES = ["welcome", "explanation", "privacy", "notifications"] as const;
+const PAGES = ["welcome", "privacy", "notifications"] as const;
 type OnboardingPage = (typeof PAGES)[number];
 
 const PAGE_FADE_MS = 200;
 const PAGE_REDUCED_FADE_MS = 150;
 
 /**
- * First launch (Figma S1 `1469:6624` layout, keeping the 2.5 animated
- * pages): Welcome (the orb breaking its
- * chains) → explanation (a Psiphon user's connection passing through the
- * orb) → Your privacy (Accept and continue is required) → Stay up to date
+ * First launch (Figma S1 `1469:6624`, each page's art in the illustration
+ * panel: `OnboardingArt`): Welcome (what Conduit does) → Your privacy
+ * (Accept and continue is required) → Stay up to date
  * (Turn on notifications / Not now; skipped when notifications need no
  * prompt) → Home, where the Home tour starts (`HomeTour`). Full-screen:
  * the bottom nav is hidden on this route (`navigationPolicy.ts`).
@@ -91,7 +92,7 @@ export default function OnboardingScreen() {
     const [page, setPage] = React.useState<OnboardingPage>("welcome");
     const [busy, setBusy] = React.useState(false);
     const notificationsStep = resolveNotificationsStep(permissions.data);
-    const pageCount = notificationsStep === "skip" ? 3 : 4;
+    const pageCount = notificationsStep === "skip" ? 2 : 3;
     // The page count depends on the notification status, which resolves a
     // moment after mount: until then the pager's space is kept empty, so a
     // granted device never shows a fourth dot that then disappears. A failed
@@ -100,13 +101,6 @@ export default function OnboardingScreen() {
         permissions.data !== undefined || permissions.isError === true;
     const pageIndex = PAGES.indexOf(page);
     const titleRef = React.useRef<Text>(null);
-    // The 2.5 scene follows the page: 0 Welcome, 1 explanation.
-    const sceneView = useSharedValue(0);
-    React.useEffect(() => {
-        if (page === "welcome") sceneView.value = 0;
-        else if (page === "explanation") sceneView.value = 1;
-    }, [page, sceneView]);
-
     const opacity = useSharedValue(0);
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     React.useEffect(() => {
@@ -196,7 +190,7 @@ export default function OnboardingScreen() {
     }
 
     const privacy = page === "privacy";
-    const animated = page === "welcome" || page === "explanation";
+    const welcome = page === "welcome";
     const illustrationHeight = Math.round(
         Math.min(268, Math.max(132, win.height * 0.3)),
     );
@@ -209,12 +203,6 @@ export default function OnboardingScreen() {
             body: isIOS
                 ? t("ONBOARDING_WELCOME_BODY_IOS_I18N.string")
                 : t("ONBOARDING_WELCOME_BODY_I18N.string"),
-        },
-        explanation: {
-            title: t("ONBOARDING_INFO_1_HEADER_I18N.string"),
-            body: isIOS
-                ? t("ONBOARDING_INFO_1_BODY_IOS_I18N.string")
-                : t("ONBOARDING_INFO_1_BODY_I18N.string"),
         },
         privacy: {
             title: t("ONBOARDING_PRIVACY_TITLE_I18N.string"),
@@ -262,14 +250,10 @@ export default function OnboardingScreen() {
                                 overflow: "hidden",
                             }}
                         >
-                            {animated ? (
-                                // Stays mounted across Welcome ↔ explanation,
-                                // so the chains break (or mend) in place.
-                                <OnboardingScene
-                                    currentView={sceneView}
-                                    sceneWidth={illustrationWidth}
-                                    sceneHeight={illustrationHeight - 2}
-                                    reducedMotion={reducedMotion}
+                            {welcome ? (
+                                <WelcomeArt
+                                    panelWidth={illustrationWidth}
+                                    panelHeight={illustrationHeight - 2}
                                 />
                             ) : (
                                 <OnboardingArt
@@ -343,29 +327,18 @@ export default function OnboardingScreen() {
                                 ))}
                             </View>
                         ) : null}
-                        {animated ? (
+                        {welcome ? (
                             <>
                                 <Button
-                                    testID={`onboarding-${page}-next`}
-                                    label={
-                                        page === "welcome"
-                                            ? t(
-                                                  "ONBOARDING_WELCOME_BUTTON_I18N.string",
-                                              )
-                                            : t(
-                                                  "ONBOARDING_INFO_1_BUTTON_I18N.string",
-                                              )
-                                    }
-                                    onPress={() =>
-                                        setPage(
-                                            page === "welcome"
-                                                ? "explanation"
-                                                : "privacy",
-                                        )
-                                    }
+                                    testID="onboarding-welcome-next"
+                                    label={t(
+                                        "ONBOARDING_WELCOME_BUTTON_I18N.string",
+                                    )}
+                                    onPress={() => setPage("privacy")}
                                 />
-                                {/* Keeps the pager and Next where pages 3–4
-                                    put them (their second, text action). */}
+                                {/* Keeps the pager and Next where the later
+                                    pages put them (their second, text
+                                    action). */}
                                 <View style={styles.actionSpacer} />
                             </>
                         ) : privacy ? (

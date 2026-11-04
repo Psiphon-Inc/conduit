@@ -315,7 +315,7 @@ replay, a cut-off word, or the bottom nav before Home.
 Dark and takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and
 state, starting from a cold start (000 native splash, 005 animated loader:
 real build `e2e-real-smoke` only, best-effort timing) and the first
-launch (Welcome, What is Conduit?, Your privacy, Stay up to date, the four
+launch (Welcome, Your privacy, Stay up to date, the four
 Home tour steps; Classic
 Dark replays the pages and then the tour from More Info). It
 reuses the subflows above and is in `config.yaml` and the Android Cloud
@@ -356,7 +356,7 @@ The Ryve claim modal is only closed with X — never Open in Ryve, Get Ryve
 or Reveal QR.
 
 Screenshots by subflow (`tour/subflows/`): `startup-shots` 000, 005;
-`first-launch` 007, 008, 010, 020; `home-tour` 030–060; `home-signed-out`
+`first-launch` 007, 010, 020; `home-tour` 030–060; `home-signed-out`
 100, 105, 107; `dashboard-signed-out` 110, 115; `settings` 130–135, 140;
 `personal-pairing` 150, 160, 165; `local-conduit` 200, 210–212, 220;
 `quiet-hours` 230–233; `dashboard` 240–244 (This Device) and 420–424

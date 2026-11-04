@@ -14,6 +14,12 @@ const storage = (skin: string) => ({
     setItem: async () => {},
 });
 
+const mounted: ReactTestRenderer[] = [];
+afterEach(async () => {
+    for (const renderer of mounted.splice(0))
+        await act(async () => renderer.unmount());
+});
+
 async function mount(
     element: React.ReactElement,
     skin = "current",
@@ -29,6 +35,7 @@ async function mount(
         );
     });
     if (!renderer) throw new Error("did not mount");
+    mounted.push(renderer);
     return renderer;
 }
 

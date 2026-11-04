@@ -18,10 +18,23 @@
 import { Image } from "expo-image";
 import React from "react";
 import { View } from "react-native";
-import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+import Svg, {
+    Circle,
+    ClipPath,
+    Defs,
+    Ellipse,
+    G,
+    LinearGradient,
+    Path,
+    RadialGradient,
+    Stop,
+} from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { HomeOrbStill } from "@/src/components/home/orb/HomeOrbs";
+import {
+    HomeOrbStill,
+    HomeOrbStillShapes,
+} from "@/src/components/home/orb/HomeOrbs";
 
 /** Figma's illustration panel height: the art below is drawn for it. */
 export const ONBOARDING_ART_PANEL_HEIGHT = 268;
@@ -141,6 +154,171 @@ export function OnboardingArt({
                     height: art.badgeFrame.height * scale,
                 }}
             />
+        </View>
+    );
+}
+
+/** Figma “Art · Welcome” (`1621:12474`) fills the 361×268 panel. */
+const WELCOME_FRAME = { width: 361, height: 268 } as const;
+/**
+ * Everything under the orb, as one image: the soft white glow, the floor
+ * ripples, the hole glow, the tunnel opening and depth, the light beam.
+ */
+const WELCOME_TUNNEL = require("@/assets/images/onboarding/welcome-tunnel.webp");
+/** The tunnel's front rim (over the orb), at 95–265 × 185–242. */
+const WELCOME_FRONT_RIM = require("@/assets/images/onboarding/welcome-front-rim.webp");
+const WELCOME_FRONT_RIM_FRAME = { x: 95, y: 185, width: 170, height: 57 };
+/** The orb rising out of the tunnel: everything above the rim's centre line
+ * plus the rim's lower half (Figma's “Orb mask (above front rim)”). */
+const WELCOME_ORB_MASK =
+    "M361 212H255C255 223.046 221.421 232 180 232C138.579 232 105 223.046 105 212H0V0H361V212Z";
+const WELCOME_ORB = { cx: 180, cy: 174, r: 56, haloR: 76 } as const;
+const WELCOME_PARTICLES = [
+    { cx: 120, cy: 120, r: 7 },
+    { cx: 248, cy: 104, r: 5 },
+    { cx: 226, cy: 52, r: 6 },
+] as const;
+const WELCOME_SPARKS = [
+    { cx: 215.5, cy: 129.5, r: 1.5, color: "#D9C4FA" },
+    { cx: 111.5, cy: 97.5, r: 1.5, color: "#F59E87" },
+    { cx: 252, cy: 74, r: 2, color: "#D9C4FA" },
+] as const;
+
+/**
+ * Welcome's art: an orb rising out of a glowing tunnel in a rippling floor,
+ * under a beam of light, with a few small orbs and sparks around it. The
+ * tunnel and its front rim are exported art; the orb (with its halo, drawn
+ * over it as in Figma) and the small orbs use the skin's Home orb paint, so
+ * Classic Dark gets its own orbs. Scaled to fit the panel (never past
+ * Figma's size relative to it) and centred; static, decorative.
+ */
+export function WelcomeArt({
+    panelWidth,
+    panelHeight,
+}: {
+    readonly panelWidth: number;
+    readonly panelHeight: number;
+}) {
+    const { skin } = useAppAppearance();
+    const id = React.useId().replace(/[^a-zA-Z0-9]/g, "");
+    const scale = Math.min(
+        panelWidth / WELCOME_FRAME.width,
+        panelHeight / WELCOME_FRAME.height,
+    );
+    const width = WELCOME_FRAME.width * scale;
+    const height = WELCOME_FRAME.height * scale;
+    const viewBox = `0 0 ${WELCOME_FRAME.width} ${WELCOME_FRAME.height}`;
+    const layer = { position: "absolute" as const, left: 0, top: 0 };
+    return (
+        <View
+            testID="onboarding-art-welcome"
+            pointerEvents="none"
+            style={{ width, height }}
+        >
+            <Image
+                testID="onboarding-art-welcome-tunnel"
+                source={WELCOME_TUNNEL}
+                contentFit="fill"
+                accessible={false}
+                style={[layer, { width, height }]}
+            />
+            <Svg width={width} height={height} viewBox={viewBox} style={layer}>
+                <Defs>
+                    <ClipPath id={`welcomeMask${id}`}>
+                        <Path d={WELCOME_ORB_MASK} />
+                    </ClipPath>
+                    <RadialGradient
+                        id={`welcomeHalo${id}`}
+                        cx={WELCOME_ORB.cx}
+                        cy={WELCOME_ORB.cy}
+                        r={WELCOME_ORB.haloR}
+                        gradientUnits="userSpaceOnUse"
+                    >
+                        <Stop
+                            offset={0.55}
+                            stopColor={skin.home.orb.ring}
+                            stopOpacity={0.45}
+                        />
+                        <Stop
+                            offset={1}
+                            stopColor={skin.home.orb.ring}
+                            stopOpacity={0}
+                        />
+                    </RadialGradient>
+                    {/* Figma's tunnel shade on the orb's lower edge. */}
+                    <LinearGradient
+                        id={`welcomeShade${id}`}
+                        x1={0}
+                        y1={192}
+                        x2={0}
+                        y2={232}
+                        gradientUnits="userSpaceOnUse"
+                    >
+                        <Stop
+                            offset={0.35}
+                            stopColor="#4A2E7A"
+                            stopOpacity={0}
+                        />
+                        <Stop
+                            offset={1}
+                            stopColor="#4A2E7A"
+                            stopOpacity={0.7}
+                        />
+                    </LinearGradient>
+                </Defs>
+                <G clipPath={`url(#welcomeMask${id})`}>
+                    <HomeOrbStillShapes
+                        cx={WELCOME_ORB.cx}
+                        cy={WELCOME_ORB.cy}
+                        radius={WELCOME_ORB.r}
+                    />
+                    <Circle
+                        cx={WELCOME_ORB.cx}
+                        cy={WELCOME_ORB.cy}
+                        r={WELCOME_ORB.haloR}
+                        fill={`url(#welcomeHalo${id})`}
+                    />
+                    <Ellipse
+                        cx={180}
+                        cy={212}
+                        rx={75}
+                        ry={20}
+                        fill={`url(#welcomeShade${id})`}
+                    />
+                </G>
+            </Svg>
+            <Image
+                source={WELCOME_FRONT_RIM}
+                contentFit="fill"
+                accessible={false}
+                style={{
+                    position: "absolute",
+                    left: WELCOME_FRONT_RIM_FRAME.x * scale,
+                    top: WELCOME_FRONT_RIM_FRAME.y * scale,
+                    width: WELCOME_FRONT_RIM_FRAME.width * scale,
+                    height: WELCOME_FRONT_RIM_FRAME.height * scale,
+                }}
+            />
+            <Svg width={width} height={height} viewBox={viewBox} style={layer}>
+                {WELCOME_PARTICLES.map((particle) => (
+                    <HomeOrbStillShapes
+                        key={`${particle.cx}:${particle.cy}`}
+                        cx={particle.cx}
+                        cy={particle.cy}
+                        radius={particle.r}
+                    />
+                ))}
+                {WELCOME_SPARKS.map((spark) => (
+                    <Circle
+                        key={`${spark.cx}:${spark.cy}`}
+                        cx={spark.cx}
+                        cy={spark.cy}
+                        r={spark.r}
+                        fill={spark.color}
+                        fillOpacity={0.85}
+                    />
+                ))}
+            </Svg>
         </View>
     );
 }

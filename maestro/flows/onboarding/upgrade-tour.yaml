@@ -66,12 +66,6 @@ tags:
       id: "onboarding-welcome-next"
 - extendedWaitUntil:
       visible:
-          id: "onboarding-explanation-next"
-      timeout: 10000
-- tapOn:
-      id: "onboarding-explanation-next"
-- extendedWaitUntil:
-      visible:
           id: "onboarding-privacy-accept"
       timeout: 10000
 - tapOn:

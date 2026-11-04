@@ -11,7 +11,7 @@ import Animated, {
     withSequence,
     withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, G, RadialGradient, Stop } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { type HomeOrbPaint } from "@/src/appearance/appSkins";
@@ -518,6 +518,115 @@ export function HomeOrbStill({ radius }: { readonly radius: number }) {
                 <OrbHighlight radius={radius} paint={paint} />
             </View>
         </View>
+    );
+}
+
+/**
+ * `HomeOrbStill` as SVG shapes (glow, body, rim highlight) centred on
+ * `cx`/`cy`, for illustrations that clip or layer the orb with other SVG
+ * (the Welcome art's orb rising out of a tunnel). Same paint and
+ * proportions; static.
+ */
+export function HomeOrbStillShapes({
+    cx,
+    cy,
+    radius,
+}: {
+    readonly cx: number;
+    readonly cy: number;
+    readonly radius: number;
+}) {
+    const { skin } = useAppAppearance();
+    const paint = skin.home.orb;
+    const glowId = useSvgId("orbStillGlow");
+    const bodyId = useSvgId("orbStillBody");
+    const rimId = useSvgId("orbStillRim");
+    const scale = radius / HOME_ORB_CIRCLES.centre.r;
+    const outer = radius + HOME_ORB_GLOW_EXTENT * scale;
+    return (
+        <G>
+            <Defs>
+                <RadialGradient
+                    id={glowId}
+                    cx={cx}
+                    cy={cy}
+                    r={outer}
+                    gradientUnits="userSpaceOnUse"
+                >
+                    {[
+                        <Stop
+                            key="inside"
+                            offset={Math.max(0, (radius - 0.5) / outer)}
+                            stopColor={paint.glow}
+                            stopOpacity={0}
+                        />,
+                        ...HOME_ORB_GLOW_STOPS.map(([distance, strength]) => (
+                            <Stop
+                                key={distance}
+                                offset={Math.min(
+                                    1,
+                                    (radius + distance * scale) / outer,
+                                )}
+                                stopColor={paint.glow}
+                                stopOpacity={strength * paint.glowLiveOpacity}
+                            />
+                        )),
+                    ]}
+                </RadialGradient>
+                <RadialGradient
+                    id={bodyId}
+                    cx={cx}
+                    cy={cy}
+                    r={radius * HOME_ORB_RING_RADIUS}
+                    gradientUnits="userSpaceOnUse"
+                >
+                    <Stop
+                        offset={paint.liveRingStart}
+                        stopColor={paint.ring}
+                        stopOpacity={0}
+                    />
+                    <Stop
+                        offset={HOME_ORB_RING_END}
+                        stopColor={paint.ring}
+                        stopOpacity={1}
+                    />
+                </RadialGradient>
+                <RadialGradient
+                    id={rimId}
+                    cx={cx + HOME_ORB_HIGHLIGHT.dx * radius}
+                    cy={cy + HOME_ORB_HIGHLIGHT.dy * radius}
+                    r={radius * HOME_ORB_HIGHLIGHT.radius}
+                    gradientUnits="userSpaceOnUse"
+                >
+                    <Stop
+                        offset={HOME_ORB_HIGHLIGHT.start}
+                        stopColor={paint.highlight}
+                        stopOpacity={0}
+                    />
+                    <Stop
+                        offset={1}
+                        stopColor={paint.highlight}
+                        stopOpacity={1}
+                    />
+                </RadialGradient>
+            </Defs>
+            <Circle cx={cx} cy={cy} r={outer} fill={`url(#${glowId})`} />
+            <Circle
+                cx={cx}
+                cy={cy}
+                r={radius}
+                fill={paint.body}
+                fillOpacity={paint.bodyOpacity}
+            />
+            <Circle cx={cx} cy={cy} r={radius} fill={`url(#${bodyId})`} />
+            <Circle
+                cx={cx}
+                cy={cy}
+                r={radius}
+                fill={`url(#${rimId})`}
+                fillOpacity={paint.highlightOpacity}
+            />
+        </G>
     );
 }
 

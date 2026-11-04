@@ -1,8 +1,9 @@
 # Flow: replay the first launch from Settings › Support › More Info
 # Android e2e-mock only. With the station LIVE, More Info opens the
 # first-launch pages again (no bottom nav); Back on Welcome returns to
-# Settings. Through the pages (reset-app grants notifications, so Stay up to
-# date is skipped and Accept and continue ends them) the app returns to Home
+# Settings, Back on Your privacy to Welcome. Through the pages (reset-app
+# grants notifications, so Stay up to date is skipped and Accept and
+# continue ends them) the app returns to Home
 # and runs the same four tour steps; the spotlit switch can't be operated,
 # and after Done the station is still LIVE (neither the pages nor the tour
 # start or stop it).
@@ -56,16 +57,22 @@ tags:
       id: "onboarding-welcome-next"
 - extendedWaitUntil:
       visible:
-          id: "onboarding-explanation-next"
-      timeout: 10000
-- tapOn:
-      id: "onboarding-explanation-next"
-- extendedWaitUntil:
-      visible:
           id: "onboarding-privacy-accept"
       timeout: 10000
 - assertVisible:
       text: "Your privacy"
+# Back on Your privacy returns to Welcome (there is no page between them).
+- back
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 10000
+- tapOn:
+      id: "onboarding-welcome-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
 - tapOn:
       id: "onboarding-privacy-accept"
 # Stay up to date only if notifications still need a prompt.

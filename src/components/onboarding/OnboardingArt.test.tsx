@@ -2,11 +2,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppAppearanceProvider } from "@/src/appearance/AppAppearance";
-import { OnboardingArt } from "@/src/components/onboarding/OnboardingArt";
+import {
+    OnboardingArt,
+    WelcomeArt,
+} from "@/src/components/onboarding/OnboardingArt";
 
 const storage = (skin: string) => ({
     getItem: async () => skin,
     setItem: async () => {},
+});
+
+const mounted: ReactTestRenderer[] = [];
+afterEach(async () => {
+    for (const renderer of mounted.splice(0))
+        await act(async () => renderer.unmount());
 });
 
 async function mount(
@@ -24,6 +33,7 @@ async function mount(
         );
     });
     if (!renderer) throw new Error("did not mount");
+    mounted.push(renderer);
     return renderer;
 }
 
@@ -54,4 +64,21 @@ describe("onboarding page art", () => {
             );
         },
     );
+});
+
+describe("Welcome art", () => {
+    it("fills the panel as drawn (361×268), never stretched", async () => {
+        // Wider than tall relative to Figma: the height decides.
+        const renderer = await mount(
+            <WelcomeArt panelWidth={356} panelHeight={134} />,
+        );
+        const art = styleOf(renderer, "onboarding-art-welcome");
+        expect(art.height).toBeCloseTo(134);
+        expect(art.width).toBeCloseTo((361 * 134) / 268);
+        expect(
+            renderer.root.findAll(
+                (node) => node.props.testID === "onboarding-art-welcome-tunnel",
+            ),
+        ).not.toHaveLength(0);
+    });
 });
