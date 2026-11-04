@@ -18,6 +18,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
+import { useIsModalOpen } from "@/src/components/ModalStore";
 import {
     GuidedFlow,
     type GuidedFlowEndReason,
@@ -114,10 +115,14 @@ const appPersistence: GuidedFlowPersistence = {
  * station owner, every touch on Home (the spotlit target included) is
  * blocked while it shows, and Done/Skip/Back leave Home as it was.
  *
- * `app` mode starts by itself once after the new first launch
- * (`onboardingState.ts`, native only) and replays on a native More Info
- * request (`homeTourReplay.ts`); `lab` mode (visual lab) runs whenever
- * enabled and persists nothing.
+ * `app` mode starts by itself once after the first launch, or on an earlier
+ * install's first launch of this version (`onboardingState.ts`, native
+ * only), and replays on a native More Info request (`homeTourReplay.ts`). It
+ * waits while an app modal is open (an account's pairing-link choice can
+ * open on launch), and a modal that opens mid-tour ends this session's run
+ * like leaving Home does: the start was counted, so it resumes once on a
+ * later launch. `lab` mode (visual lab) runs whenever enabled and persists
+ * nothing.
  */
 export const HomeTour = React.forwardRef<
     GuidedFlowHandle,
@@ -141,6 +146,8 @@ export const HomeTour = React.forwardRef<
     ref,
 ) {
     const { t } = useTranslation();
+    const modalOpen = useIsModalOpen();
+    const flowEnabled = enabled && !(mode === "app" && modalOpen);
     const flow = React.useRef<GuidedFlowHandle>(null);
     React.useImperativeHandle(ref, () => ({
         replay: () => flow.current?.replay(),
@@ -151,10 +158,10 @@ export const HomeTour = React.forwardRef<
     );
     const replayRequested = useHomeTourReplayRequested();
     React.useEffect(() => {
-        if (mode !== "app" || !enabled || !replayRequested) return;
+        if (mode !== "app" || !flowEnabled || !replayRequested) return;
         consumeHomeTourReplay();
         flow.current?.replay();
-    }, [enabled, mode, replayRequested]);
+    }, [flowEnabled, mode, replayRequested]);
 
     // Stable for GuidedFlow (it reports `false` again on a callback
     // change): the host's latest callback is read through a ref.
@@ -182,7 +189,7 @@ export const HomeTour = React.forwardRef<
             flowId={HOME_TOUR_FLOW_ID}
             steps={steps}
             persistence={mode === "app" ? appPersistence : undefined}
-            enabled={enabled}
+            enabled={flowEnabled}
             skipLabel={t("HOME_TOUR_SKIP_I18N.string")}
             continueLabel={t("HOME_TOUR_NEXT_I18N.string")}
             doneLabel={t("HOME_TOUR_DONE_I18N.string")}

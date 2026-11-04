@@ -19,15 +19,24 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { z } from "zod";
 
-import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
+import {
+    ASYNCSTORAGE_HAS_ONBOARDED_KEY,
+    ASYNCSTORAGE_STORAGE_VERSION_KEY,
+} from "@/src/constants";
 
 /**
  * First-launch state.
  *
- * - `ONBOARDING_STATE_KEY` exists only on installs that went through the
- *   new first launch (privacy accepted in this version or later). Installs
- *   onboarded by an older version have `hasOnboarded` without it, so they
- *   never get the tour or the first-on toast.
+ * - `ONBOARDING_STATE_KEY` is the record the Home tour counts its automatic
+ *   starts in. Two kinds of install have one:
+ *   - installs that went through the first-launch pages (privacy accepted in
+ *     this version or later): `privacyAcceptedAt`;
+ *   - installs onboarded by an earlier version, which the storage migration
+ *     to version 4 finds with `hasOnboarded` but no record
+ *     (`recordEarlierInstallOnboarding`): `earlierInstallMigratedAt`. They get
+ *     the tour once (same start and resume rules) but not the first-launch
+ *     pages or the first-on toast.
+ *   Without a record there is no automatic tour and no toast.
  * - `HOME_TOUR_COMPLETION_KEY` is written when the tour ends by Done or
  *   Skip (Back/Escape skip), never by a watchdog stand-down.
  * - `FIRST_STATION_ON_TOAST_KEY` is written when the one-time “Your station
@@ -42,19 +51,35 @@ const FIRST_STATION_ON_TOAST_SHOWN = "shown";
 
 /**
  * Automatic tour presentations per install: the first one after Stay up to
- * date, plus one resume on a later launch if the app was closed before the
- * tour ended (Done/Skip). After that it is only offered from More Info.
+ * date (for an earlier install, on its first launch of this version), plus
+ * one resume on a later launch if the app was closed before the tour ended
+ * (Done/Skip). After that it is only offered from More Info.
  */
 export const HOME_TOUR_MAX_AUTO_STARTS = 2;
 
-const OnboardingStateSchema = z.object({
-    privacyAcceptedAt: z.string(),
-    tourAutoStarts: z.number().int().min(0),
-});
+const OnboardingStateSchema = z
+    .object({
+        /** Accept and continue on Your privacy (first launch). */
+        privacyAcceptedAt: z.string().optional(),
+        /**
+         * Set instead of `privacyAcceptedAt` by the storage migration for an
+         * install that an earlier version had already onboarded.
+         */
+        earlierInstallMigratedAt: z.string().optional(),
+        tourAutoStarts: z.number().int().min(0),
+    })
+    .refine(
+        (state) =>
+            state.privacyAcceptedAt !== undefined ||
+            state.earlierInstallMigratedAt !== undefined,
+    );
 
 export type OnboardingState = z.infer<typeof OnboardingStateSchema>;
 
-/** The new-onboarding record, or null (older install / never accepted). */
+/**
+ * The onboarding record, or null (never onboarded, or onboarded by an earlier
+ * version and not migrated).
+ */
 export async function readOnboardingState(): Promise<OnboardingState | null> {
     const raw = await AsyncStorage.getItem(ONBOARDING_STATE_KEY);
     if (raw === null) return null;
@@ -93,10 +118,42 @@ export async function acceptPrivacy(now: Date = new Date()): Promise<void> {
 }
 
 /**
+ * Storage migration 3 → 4: an install that an earlier version onboarded
+ * (`hasOnboarded` set, no record) gets a record without `privacyAcceptedAt`,
+ * so Home offers it the tour once and nothing else from the first launch.
+ *
+ * Runs once, when the storage version crosses 4, so the decision rests on
+ * the state the earlier version left behind and is never revisited: a fresh
+ * install runs it before `hasOnboarded` exists, an install onboarded by this
+ * version already has its record, and a record that is later lost or
+ * unreadable is not mistaken for an earlier install. An existing record,
+ * even an unreadable one, is never overwritten. Returns whether it wrote.
+ */
+export async function recordEarlierInstallOnboarding(
+    now: Date = new Date(),
+): Promise<boolean> {
+    const [hasOnboarded, raw] = await Promise.all([
+        AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY),
+        AsyncStorage.getItem(ONBOARDING_STATE_KEY),
+    ]);
+    if (hasOnboarded === null || raw !== null) return false;
+    await AsyncStorage.setItem(
+        ONBOARDING_STATE_KEY,
+        JSON.stringify({
+            earlierInstallMigratedAt: now.toISOString(),
+            tourAutoStarts: 0,
+        } satisfies OnboardingState),
+    );
+    return true;
+}
+
+/**
  * Whether Home should start the tour on its own now, counting the start.
- * Native only (web never had onboarding). False for older installs, after
- * Done/Skip, and once the automatic starts are used up. Throws on storage
- * failure; callers treat that as “don't start”.
+ * Native only (web never had onboarding). False without a record, after
+ * Done/Skip, and once the automatic starts are used up. The start is counted
+ * before the tour shows, so a count that can't be written means no tour
+ * (never a tour on every launch). Throws on storage failure; callers treat
+ * that as “don't start”.
  */
 export async function claimHomeTourAutoStart(): Promise<boolean> {
     if (Platform.OS === "web") return false;
@@ -144,7 +201,8 @@ export function consumeHomeTourAutoStart(): void {
 
 /**
  * Whether to show the one-time first-on toast now, recording it. Only for
- * installs with the new-onboarding record; false once shown. A failed write
+ * installs that went through the first-launch pages (not for earlier
+ * installs, which already know the switch); false once shown. A failed write
  * still shows it (once per session, by the caller), so a broken storage
  * never hides the confirmation — it may then show again on a later launch.
  */
@@ -153,12 +211,32 @@ export async function claimFirstStationOnToast(): Promise<boolean> {
         readOnboardingState(),
         AsyncStorage.getItem(FIRST_STATION_ON_TOAST_KEY),
     ]);
-    if (state === null || shown === FIRST_STATION_ON_TOAST_SHOWN) return false;
+    if (
+        state?.privacyAcceptedAt === undefined ||
+        shown === FIRST_STATION_ON_TOAST_SHOWN
+    )
+        return false;
     await AsyncStorage.setItem(
         FIRST_STATION_ON_TOAST_KEY,
         FIRST_STATION_ON_TOAST_SHOWN,
     ).catch(() => undefined);
     return true;
+}
+
+/**
+ * E2E builds only (`E2EEarlierInstallSeed`): put back what an earlier
+ * version leaves in storage — storage version 3, `hasOnboarded`, none of
+ * this version's first-launch keys — so the next launch takes the upgrade
+ * path (`recordEarlierInstallOnboarding`) without installing that version.
+ */
+export async function seedEarlierInstallForE2E(): Promise<void> {
+    await AsyncStorage.multiRemove([
+        ONBOARDING_STATE_KEY,
+        HOME_TOUR_COMPLETION_KEY,
+        FIRST_STATION_ON_TOAST_KEY,
+    ]);
+    await AsyncStorage.setItem(ASYNCSTORAGE_STORAGE_VERSION_KEY, "3");
+    await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
 }
 
 /** Test-only: forget this session's automatic decision. */

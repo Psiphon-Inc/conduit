@@ -1,0 +1,88 @@
+# Flow: an upgrade from an earlier version gets the Home tour once
+# An install that an earlier version onboarded (hasOnboarded, storage
+# version 3, no onboarding record) launches this version: no first-launch
+# pages, and the Home tour starts. After Skip it never starts again by
+# itself; closed mid-tour it resumes once, then stops.
+#
+# Simulated without installing the earlier version (seed-earlier-install:
+# its storage keys are reproduced, not its other data). The first-on toast
+# staying off for upgraders is unit-tested (it needs a running station).
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - android
+    - ios
+---
+# --- Skip: once, then never again.
+- runFlow: ../../subflows/seed-earlier-install.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-orb"
+      timeout: 60000
+- assertVisible:
+      text: "This is your station.*"
+- assertNotVisible:
+      id: "onboarding-welcome-next"
+- assertNotVisible:
+      id: "onboarding-privacy-accept"
+- tapOn:
+      id: "home-tour-skip"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
+- assertVisible:
+      id: "home-screen"
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+# Give a (wrong) tour time to present before asserting it doesn't.
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-(overlay|preparing)"
+      timeout: 8000
+      optional: true
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"
+
+# --- Closed mid-tour: one resume from step 1, then no more.
+- runFlow: ../../subflows/seed-earlier-install.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-orb"
+      timeout: 60000
+- runFlow:
+      when:
+          platform: Android
+      commands:
+          - tapOn:
+                id: "home-tour-continue"
+          - extendedWaitUntil:
+                visible:
+                    id: "home-tour-step-switch"
+                timeout: 10000
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-orb"
+      timeout: 60000
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-(overlay|preparing)"
+      timeout: 8000
+      optional: true
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"
