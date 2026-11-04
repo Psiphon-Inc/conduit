@@ -272,14 +272,17 @@ try {
     // the longest Home / Dashboard / Settings strings. Labels stay on one
     // line, never break mid-word or clip, and shrink together (≥ 9px, the
     // 75% floor) only when the natural 12px widths don't fit.
+    // Under a gate (CONDUIT_EVIDENCE_ROOT) inside this verifier's folder.
     const navFitOutput = ensureDir(
-        join(
-            PROJECT_ROOT,
-            "artifacts",
-            "conduit-2.6",
-            "translations",
-            "nav-fit",
-        ),
+        process.env.CONDUIT_EVIDENCE_ROOT
+            ? join(output, "nav-fit")
+            : join(
+                  PROJECT_ROOT,
+                  "artifacts",
+                  "conduit-2.6",
+                  "translations",
+                  "nav-fit",
+              ),
     );
     for (const locale of [
         "en-XA",
