@@ -218,7 +218,12 @@ falls back to `index.html`), runs the sweep and every verifier against it, then
 stops the server and deletes the temporary export. The same server is the
 `--auth-url`: the hosted-auth verifier needs a production bundle (no Expo
 development overlay over the auth SDK), which the export already is. Set
-`CONDUIT_EVIDENCE_ROOT` as usual; the evidence layout is unchanged.
+`CONDUIT_EVIDENCE_ROOT` as usual; the evidence layout is unchanged. The sweep fingerprints
+the checkout before the sweep and pooled verifiers start and again after both
+finish, and fails if it changed; the temporary export therefore goes to the
+system temp folder (or the ignored `artifacts/` folder if `TMPDIR` points into
+the checkout), and `--dist` refuses a path inside the checkout that git would
+report.
 
 Verifiers run in a bounded pool alongside the sweep, slowest first (the
 previous `report.json` timings, else the hints in `verifier-pool.mjs`). On an

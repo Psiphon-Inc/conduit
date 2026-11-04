@@ -1,8 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { wouldDirtyCheckout } from "./checkout-paths.mjs";
 import { PROJECT_ROOT } from "./lib.mjs";
 import { startStaticServer } from "./static-server.mjs";
 
@@ -59,8 +60,21 @@ function run(command, args, env = process.env) {
 }
 
 const started = Date.now();
+// The sweep fingerprints the checkout before and after the run and fails if
+// it changed, so the export must not land at a path git would report. The
+// temporary export goes to the system temp folder, or to the ignored
+// `artifacts/` folder if TMPDIR points into the checkout; an explicit
+// --dist inside the checkout must be git-ignored.
+if (providedDist && wouldDirtyCheckout(providedDist))
+    throw new Error(
+        `--dist ${providedDist} is inside the checkout and not git-ignored; the gate's tree check would fail. Use a path outside the checkout or under artifacts/.`,
+    );
+const tempParent = wouldDirtyCheckout(tmpdir())
+    ? join(PROJECT_ROOT, "artifacts")
+    : tmpdir();
+mkdirSync(tempParent, { recursive: true });
 const dist =
-    providedDist ?? mkdtempSync(join(tmpdir(), "conduit-web-gate-export-"));
+    providedDist ?? mkdtempSync(join(tempParent, "conduit-web-gate-export-"));
 let server;
 let exitCode = 1;
 try {
