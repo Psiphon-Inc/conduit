@@ -7,7 +7,7 @@
 # restores the scroll offset it had when it was last left
 # (`useNavigationScroll`, src/layout/NavigationScroll.tsx keeps offsets per
 # path), so after a swipe to the end Settings comes back scrolled down with
-# its title off screen (device run theme-live-os at adb581a). Tapping the
+# its title off screen. Tapping the
 # ACTIVE tab then does what a familiar tab bar does: on a sub-page it pops to
 # the root (`router.dismissTo`), at the root it scrolls to the top. The
 # bounded loop below taps it until the title shows (at most: pop, then
