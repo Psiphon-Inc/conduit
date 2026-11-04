@@ -1,7 +1,7 @@
 // Pins the web gate's verifier scheduling (`verifier-pool.mjs`):
 //   node --test visual/verifier-pool.test.mjs
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -76,4 +76,5 @@ test("a child's stdout then stderr land in its own log; the exit code is kept", 
     assert.equal(run.stdout.trim(), "out line");
     assert.equal(run.stderr.trim(), "err line");
     assert.equal(readFileSync(logPath, "utf8"), "out line\n\nerr line\n");
+    rmSync(dir, { recursive: true, force: true });
 });

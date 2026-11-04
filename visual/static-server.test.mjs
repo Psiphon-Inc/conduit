@@ -1,7 +1,7 @@
 // Pins the gate's static server routing against `ci/web/nginx.conf`:
 //   node --test visual/static-server.test.mjs
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -18,7 +18,10 @@ before(async () => {
     writeFileSync(join(root, "service-worker.js"), "self;");
     server = await startStaticServer({ root, port: 0 });
 });
-after(async () => server?.close());
+after(async () => {
+    await server?.close();
+    rmSync(root, { recursive: true, force: true });
+});
 
 const get = (path) => fetch(new URL(path, server.url));
 
