@@ -198,7 +198,48 @@ CONDUIT_WEB_URL=http://localhost:8117 node visual/verify-web-acceptance.mjs
 # codes recorded); hosted-auth runs in full against a --no-dev server:
 node visual/verify-web-acceptance.mjs --verifiers --auth-url=http://localhost:8118
 # subsets: --only=home,settings  --sections=screens,hover,motion,modals,resize,history
+# --verifier-concurrency=<n>: verifiers at once (default 4; 1 = one by one)
 ```
+
+#### Full gate, the fast way (`npm run web:gate`)
+
+```sh
+npm run web:gate                       # export, serve on :8191, sweep + verifiers
+npm run web:gate -- --port=8192 --verifier-concurrency=2
+npm run web:gate -- --dist=/tmp/conduit-web --keep-dist   # reuse an export
+npm run web:gate -- --no-verifiers --only=home            # sweep subset only
+```
+
+`visual/web-gate.mjs` builds `expo export --platform web` once (with
+`EXPO_PUBLIC_VISUAL_LAB=1`, so the `/orb-lab` fixtures exist in a production
+bundle), serves it with `visual/static-server.mjs` (production routing as in
+`ci/web/nginx.conf`: existing files as is, missing assets 404, every other path
+falls back to `index.html`), runs the sweep and every verifier against it, then
+stops the server and deletes the temporary export. The same server is the
+`--auth-url`: the hosted-auth verifier needs a production bundle (no Expo
+development overlay over the auth SDK), which the export already is. Set
+`CONDUIT_EVIDENCE_ROOT` as usual; the evidence layout is unchanged.
+
+Verifiers run in a bounded pool alongside the sweep, slowest first (the
+previous `report.json` timings, else the hints in `verifier-pool.mjs`). On an
+18-core laptop the full gate takes about 7 minutes at the default 4 and about
+5 at 6 (the slowest single verifier is then the limit), against about 33
+sequentially on a dev server; each verifier's own duration barely changes
+under the pool, since most of it is animation and settle time. Each still writes only its own
+subfolder and `verifier-logs/<name>.log`; progress lines print on start and
+finish, and the summary keeps alphabetical order. Lower
+`--verifier-concurrency` on a small machine; `1` reproduces the old sequential
+run.
+
+When to use which server:
+
+- **Export (`web:gate`)**: the full gate and anything that should behave like
+  the deployed web app. It does not watch files: rebuild after a change.
+- **Metro dev server** (`npx expo start --web --port <n>` and
+  `CONDUIT_WEB_URL`): iterating on one verifier or screen, with fast refresh
+  and development warnings. The verifiers are the same; the sweep's
+  `--verifiers` mode still accepts any `CONDUIT_WEB_URL` and `--auth-url`
+  (a `--no-dev` server for hosted-auth in full).
 
 It writes `acceptance/{report.json,matrix.md,*.png}` (and
 `verifier-logs/`) under `CONDUIT_EVIDENCE_ROOT` (default
