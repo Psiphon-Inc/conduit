@@ -24,7 +24,9 @@ import {
 // verified on web through the visual lab's home-states fixture
 // (`homeTour=1`): the same `HomeTour`, all four steps.
 //
-// Checks: page copy, no nav and actions on screen; web More Info opens
+// Checks: page copy, the Your privacy / Stay up to date art (inside and
+// centred in its panel, scaled with it, badge loaded, hidden from AT), no
+// nav and actions on screen; web More Info opens
 // Learn more and queues no tour; an install onboarded by an earlier version
 // gets no pages and no tour on web (native gives it the tour once:
 // maestro/flows/onboarding/upgrade-tour.yaml); tour copy (the 2026-10-28 revision),
@@ -87,7 +89,7 @@ const LEARN_MORE = "https://conduit.psiphon.ca/en"; // LEARN_MORE_URL
 const NOTIFICATIONS_BODY =
     "Turn on notifications so we can tell you about important updates to your Conduit station.";
 
-const report = { pages: [], tours: [], apca: [], motion: [] };
+const report = { pages: [], tours: [], apca: [], motion: [], art: [] };
 const failures = [];
 
 /**
@@ -118,6 +120,59 @@ async function newPage(
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     return { context, page, errors };
+}
+
+/**
+ * Your privacy / Stay up to date art (Figma `1621:12497` / `1626:12667`):
+ * present, decorative (inside the panel that is hidden from assistive
+ * technology), inside the illustration panel and centred in it, scaled
+ * with it (207.5 of Figma's 268), the badge image loaded and inside the art.
+ */
+async function checkPageArt(page, kind, label) {
+    const geometry = await page.evaluate((kind) => {
+        const art = document.querySelector(
+            `[data-testid="onboarding-art-${kind}"]`,
+        );
+        if (!art) return null;
+        const panel = art.parentElement;
+        const badge = document.querySelector(
+            `[data-testid="onboarding-art-${kind}-badge"]`,
+        );
+        const rect = (element) => {
+            const r = element.getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+        };
+        const image = badge?.querySelector("img");
+        return {
+            art: rect(art),
+            panel: rect(panel),
+            badge: badge ? rect(badge) : null,
+            badgeLoaded: Boolean(image?.complete && image.naturalWidth > 0),
+            hidden: Boolean(art.closest('[aria-hidden="true"]')),
+        };
+    }, kind);
+    assert(geometry, `${label}: ${kind} art missing`);
+    const { art, panel, badge } = geometry;
+    const inside = (inner, outer) =>
+        inner.x >= outer.x - 0.5 &&
+        inner.y >= outer.y - 0.5 &&
+        inner.x + inner.width <= outer.x + outer.width + 0.5 &&
+        inner.y + inner.height <= outer.y + outer.height + 0.5;
+    assert(inside(art, panel), `${label}: ${kind} art outside the panel`);
+    assert(
+        Math.abs(art.x + art.width / 2 - (panel.x + panel.width / 2)) <= 1 &&
+            Math.abs(art.y + art.height / 2 - (panel.y + panel.height / 2)) <=
+                1,
+        `${label}: ${kind} art not centred in the panel`,
+    );
+    assert(
+        Math.abs(art.height - (panel.height * 207.5) / 268) <= 1.5,
+        `${label}: ${kind} art ${art.height} tall in a ${panel.height} panel`,
+    );
+    assert(badge && inside(badge, art), `${label}: ${kind} badge placement`);
+    assert(geometry.badgeLoaded, `${label}: ${kind} badge image not loaded`);
+    assert(geometry.hidden, `${label}: ${kind} art not hidden from AT`);
+    return { kind, art, panel };
 }
 
 function recordApca(entries, label) {
@@ -492,6 +547,10 @@ try {
             await inViewport(page, "onboarding-privacy-accept", tag);
             await inViewport(page, "onboarding-privacy-policy", tag);
             await noHorizontalOverflow(page, tag);
+            report.art.push({
+                tag,
+                ...(await checkPageArt(page, "privacy", `privacy-${tag}`)),
+            });
             const privacyApca = await measureTextApca(
                 page,
                 '[data-testid="onboarding-privacy"]',
@@ -539,6 +598,14 @@ try {
             await inViewport(page, "onboarding-notifications-enable", tag);
             await inViewport(page, "onboarding-notifications-not-now", tag);
             await noHorizontalOverflow(page, `${tag} notifications`);
+            report.art.push({
+                tag,
+                ...(await checkPageArt(
+                    page,
+                    "notifications",
+                    `notifications-${tag}`,
+                )),
+            });
             const stored = await page.evaluate(() => ({
                 hasOnboarded: localStorage.getItem("hasOnboarded"),
                 record: localStorage.getItem("conduit/onboarding:v1"),
@@ -937,5 +1004,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, art in its panel, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

@@ -45,7 +45,7 @@ import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { OnboardingScene } from "@/src/components/canvas/OnboardingScene";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { E2EEarlierInstallSeed } from "@/src/components/onboarding/E2EEarlierInstallSeed";
-import { OnboardingOrb } from "@/src/components/onboarding/OnboardingOrb";
+import { OnboardingArt } from "@/src/components/onboarding/OnboardingArt";
 import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourReplay";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
 import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
@@ -272,13 +272,9 @@ export default function OnboardingScreen() {
                                     reducedMotion={reducedMotion}
                                 />
                             ) : (
-                                <OnboardingOrb
-                                    size={Math.round(
-                                        Math.min(
-                                            150,
-                                            illustrationHeight * 0.56,
-                                        ),
-                                    )}
+                                <OnboardingArt
+                                    kind={privacy ? "privacy" : "notifications"}
+                                    panelHeight={illustrationHeight}
                                 />
                             )}
                         </View>

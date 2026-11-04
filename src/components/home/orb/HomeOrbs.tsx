@@ -18,6 +18,7 @@ import { type HomeOrbPaint } from "@/src/appearance/appSkins";
 import { useHighlightTarget } from "@/src/components/guidedFlow";
 import { HomeOrbLights } from "@/src/components/home/orb/HomeOrbLights";
 import {
+    HOME_ORB_CIRCLES,
     HOME_ORB_GLOW_EXTENT,
     HOME_ORB_GLOW_STOPS,
     HOME_ORB_HIGHLIGHT,
@@ -474,6 +475,49 @@ function HomeOrbTarget({
                 />
             )}
         </Animated.View>
+    );
+}
+
+/**
+ * A still, live Home orb (glow, body and rim highlight in the skin's paint)
+ * for illustrations: the onboarding art and Cloud setup's sign-in step. No
+ * motion, no touch target, nothing for assistive technology. The glow keeps
+ * the Home orb's proportions (its 175.75px orb is scale 1).
+ */
+export function HomeOrbStill({ radius }: { readonly radius: number }) {
+    const { skin } = useAppAppearance();
+    const paint = skin.home.orb;
+    const scale = radius / HOME_ORB_CIRCLES.centre.r;
+    const glowExtent = HOME_ORB_GLOW_EXTENT * scale;
+    const glowSize = (radius + glowExtent) * 2;
+    return (
+        <View
+            pointerEvents="none"
+            style={{ width: radius * 2, height: radius * 2 }}
+        >
+            <View
+                style={{
+                    position: "absolute",
+                    left: -glowExtent,
+                    top: -glowExtent,
+                    width: glowSize,
+                    height: glowSize,
+                }}
+            >
+                <OrbGlow
+                    size={glowSize}
+                    radius={radius}
+                    scale={scale}
+                    paint={paint}
+                />
+            </View>
+            <View style={StyleSheet.absoluteFill}>
+                <OrbBody radius={radius} paint={paint} live />
+            </View>
+            <View style={StyleSheet.absoluteFill}>
+                <OrbHighlight radius={radius} paint={paint} />
+            </View>
+        </View>
     );
 }
 
