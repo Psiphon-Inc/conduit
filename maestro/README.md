@@ -314,7 +314,7 @@ replay, a cut-off word, or the bottom nav before Home.
 `tour/tour.yaml` walks the whole Android app in Classic Light and Classic
 Dark and takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and
 state, starting from a cold start (000 native splash, 005 animated loader:
-real build `e2e-real-smoke` only, best-effort timing) and the first
+real E2E build only, best-effort timing) and the first
 launch (Welcome, Your privacy, Stay up to date, the four
 Home tour steps; Classic
 Dark replays the pages and then the tour from More Info). It

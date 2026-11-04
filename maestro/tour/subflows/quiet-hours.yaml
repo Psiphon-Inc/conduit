@@ -10,7 +10,7 @@
 # picker is opened. The station is RUNNING (local-conduit.yaml), so Done
 # restarts it, and the shared runtime owner asks first only with connected
 # peers (or an unknown count):
-#   - mock APK (`e2e-mock-smoke`): random simulated peers within seconds, so
+#   - mock E2E APK: random simulated peers within seconds, so
 #     the consent “Confirm Changes and Restart Now?” normally opens: 232 is
 #     captured, then Confirm applies;
 #   - real APK without live peers: no consent, Done applies directly and 232

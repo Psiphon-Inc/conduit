@@ -9,7 +9,7 @@
 # - a flat, uniform white/grey card with no orb at all → the blur samples
 #   the wrong content (frame-clear drawable / empty target).
 #
-# Mock E2E build is fine (`e2e-mock-smoke`: reduced motion keeps the orbs
+# Mock E2E build is fine (reduced motion keeps the orbs
 # still, which makes the pixels comparable); the real build works too.
 # Destructive: wipes app state. Not in config.yaml's suite (flows/performance
 # is never listed), so whole-workspace runs skip it.
