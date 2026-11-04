@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -45,7 +46,9 @@ import {
 //   --from-report         rebuild matrix.md from the saved report.json
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/web-acceptance/web);
 // the sweep writes acceptance/{report.json,matrix.md,*.png}. Exit 1 when any
-// check fails or any verifier exits non-zero.
+// check fails, any verifier exits non-zero, or the checkout changed during
+// the run (the dev server serves it live; the report names `<sha>+dirty`
+// when it started with uncommitted changes).
 
 const args = parseArgs(process.argv);
 const evidenceRoot = packageEvidenceRoot("web-acceptance");
@@ -1849,13 +1852,61 @@ const sections = new Set(
     typeof args.sections === "string" ? args.sections.split(",") : SECTIONS,
 );
 const screens = SCREENS.filter((screen) => !only || only.has(screen.id));
+/**
+ * The checkout the dev server and the verifiers run from: HEAD, the
+ * uncommitted changes (tracked diffs and untracked, not ignored, files) and
+ * a fingerprint of their content. The report names one tree only if the
+ * fingerprint is the same at the start and the end: a Metro dev server
+ * serves the working copy live, so edits during a run reach the app (and
+ * reload open pages) while the report would still name HEAD.
+ */
+function treeState() {
+    const git = (...gitArgs) =>
+        spawnSync("git", gitArgs, {
+            cwd: PROJECT_ROOT,
+            encoding: "utf8",
+            maxBuffer: 256 * 1024 * 1024,
+        }).stdout ?? "";
+    const head = git("rev-parse", "HEAD").trim() || "unknown";
+    // `node_modules` may be a symlink to a shared install, which the
+    // directory ignore rule doesn't match; it is never part of the tree.
+    const outside = ":(exclude)node_modules";
+    const changes = git("status", "--porcelain=v1", "--", ".", outside)
+        .split("\n")
+        .filter(Boolean);
+    const untracked = git(
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "-z",
+        "--",
+        ".",
+        outside,
+    )
+        .split("\0")
+        .filter(Boolean);
+    const hash = createHash("sha256")
+        .update(head)
+        .update(git("diff", "HEAD", "--binary"));
+    for (const path of untracked) {
+        hash.update(path);
+        try {
+            hash.update(readFileSync(join(PROJECT_ROOT, path)));
+        } catch {
+            hash.update("(unreadable)");
+        }
+    }
+    return { head, changes, fingerprint: hash.digest("hex") };
+}
+
+const treeAtStart = treeState();
+if (treeAtStart.changes.length)
+    console.warn(
+        `Working tree has uncommitted changes; this run describes ${treeAtStart.head}+dirty, not ${treeAtStart.head}:\n  ${treeAtStart.changes.join("\n  ")}`,
+    );
 const browser = await chromium.launch();
-let commit = "unknown";
+let commit = `${treeAtStart.head}${treeAtStart.changes.length ? "+dirty" : ""}`;
 try {
-    commit = spawnSync("git", ["rev-parse", "HEAD"], {
-        cwd: PROJECT_ROOT,
-        encoding: "utf8",
-    }).stdout.trim();
     if (sections.has("screens"))
         for (const screen of screens)
             for (const width of WIDTHS)
@@ -1877,12 +1928,22 @@ try {
 }
 
 const verifiers = args.verifiers ? runVerifiers() : [];
+const treeAtEnd = treeState();
+const treeChanged = treeAtEnd.fingerprint !== treeAtStart.fingerprint;
+if (treeChanged)
+    findings.push(
+        `Working tree changed during the run (${treeAtStart.head} → ${treeAtEnd.head}${treeAtEnd.changes.length ? "+dirty" : ""}); results mix trees and are not valid for either.`,
+    );
 for (const row of rows.filter((r) => r.result !== "PASS"))
     findings.push(
         `${row.screen} ${row.width ?? "-"} ${row.skin ?? "-"} ${row.check}: ${row.detail}`,
     );
 const report = {
     commit,
+    tree: {
+        uncommittedAtStart: treeAtStart.changes,
+        changedDuringRun: treeChanged,
+    },
     baseUrl: BASE_URL,
     generatedAt: new Date().toISOString(),
     totals: {
@@ -1908,4 +1969,9 @@ console.log(
             : "") +
         `. Evidence: ${output}`,
 );
-if (report.totals.failed || failedVerifiers.length) process.exitCode = 1;
+if (treeChanged)
+    console.error(
+        "FAIL: the working tree changed during the run (the dev server serves it live); rerun on a tree nobody is editing.",
+    );
+if (report.totals.failed || failedVerifiers.length || treeChanged)
+    process.exitCode = 1;

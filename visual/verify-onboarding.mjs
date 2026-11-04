@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
 import {
     BASE_URL,
+    PROJECT_ROOT,
     READY_SELECTOR,
     ensureDir,
     labUrl,
@@ -84,6 +85,31 @@ const LEARN_MORE = "https://conduit.psiphon.ca/en"; // LEARN_MORE_URL
 const NOTIFICATIONS_BODY =
     "Turn on notifications so we can tell you about important updates to your Conduit station.";
 
+/**
+ * The pager follows the notification status the app reads: Stay up to date
+ * is left out only when it is "GRANTED" (`resolveNotificationsStep`). The web
+ * build does not ask the browser: `useNotificationsPermissions` in
+ * src/hooks.web.tsx returns a fixed status, so the browser's notification
+ * permission (granted or not in the test context) never changes the page
+ * count. Read that status from the app source so the expectation follows it.
+ */
+const WEB_NOTIFICATIONS_STATUS = (() => {
+    const source = readFileSync(
+        join(PROJECT_ROOT, "src", "hooks.web.tsx"),
+        "utf8",
+    );
+    const hook = source.slice(source.indexOf("useNotificationsPermissions"));
+    const match = /PermissionsStatusSchema\.parse\("(\w+)"\)/.exec(hook);
+    assert(match, "web notification status not found in src/hooks.web.tsx");
+    return match[1];
+})();
+const NOTIFICATIONS_PAGE_SHOWN = WEB_NOTIFICATIONS_STATUS !== "GRANTED";
+const PAGE_COUNT = NOTIFICATIONS_PAGE_SHOWN ? 3 : 2;
+assert(
+    NOTIFICATIONS_PAGE_SHOWN,
+    `web reports notifications ${WEB_NOTIFICATIONS_STATUS}: Stay up to date is skipped, so this walk (which checks it) needs updating`,
+);
+
 const report = { pages: [], tours: [], apca: [], motion: [], art: [] };
 const failures = [];
 
@@ -93,12 +119,22 @@ const failures = [];
  */
 async function newPage(
     browser,
-    { width, height, skin, reducedMotion, storage = {} },
+    {
+        width,
+        height,
+        skin,
+        reducedMotion,
+        storage = {},
+        notificationsGranted = false,
+    },
 ) {
     const context = await browser.newContext({
         viewport: { width, height },
         reducedMotion: reducedMotion ? "reduce" : "no-preference",
         serviceWorkers: "block",
+        // The browser's own notification permission (the app's web build
+        // must not depend on it, see WEB_NOTIFICATIONS_STATUS).
+        permissions: notificationsGranted ? ["notifications"] : [],
     });
     await context.addInitScript(
         ({ skin, storage }) => {
@@ -339,15 +375,45 @@ try {
         for (const skin of SKINS)
             pageCases.push({ width, height, skin, motion: false });
     pageCases.push({ width: 390, height: 844, skin: "current", motion: true });
-    for (const { width, height, skin, motion } of pageCases) {
+    // The browser granting notifications changes nothing on web.
+    pageCases.push({
+        width: 320,
+        height: 568,
+        skin: "current",
+        motion: false,
+        notificationsGranted: true,
+    });
+    for (const {
+        width,
+        height,
+        skin,
+        motion,
+        notificationsGranted = false,
+    } of pageCases) {
         {
-            const tag = `${width}-${skin}${motion ? "-motion" : ""}`;
+            const tag = `${width}-${skin}${motion ? "-motion" : ""}${notificationsGranted ? "-browser-granted" : ""}`;
             const { context, page, errors } = await newPage(browser, {
                 width,
                 height,
                 skin,
                 reducedMotion: !motion,
+                notificationsGranted,
             });
+            if (notificationsGranted)
+                // Headless Chromium keeps Notification.permission "denied";
+                // the Permissions API reports the grant.
+                assert.equal(
+                    await page.evaluate(
+                        async () =>
+                            (
+                                await navigator.permissions.query({
+                                    name: "notifications",
+                                })
+                            ).state,
+                    ),
+                    "granted",
+                    `${tag}: browser permission set up`,
+                );
             await page.goto(new URL("/onboarding", BASE_URL).toString());
             const animated = [];
             {
@@ -372,7 +438,7 @@ try {
                     await page
                         .getByTestId("onboarding-dots")
                         .getAttribute("aria-label"),
-                    "Page 1 of 3",
+                    `Page 1 of ${PAGE_COUNT}`,
                     `${tag}: ${step} pager`,
                 );
                 assert.equal(
@@ -421,7 +487,7 @@ try {
                 await page
                     .getByTestId("onboarding-dots")
                     .getAttribute("aria-label"),
-                "Page 2 of 3",
+                `Page 2 of ${PAGE_COUNT}`,
                 `${tag}: privacy pager`,
             );
             assert.equal(
@@ -498,7 +564,7 @@ try {
                 await page
                     .getByTestId("onboarding-dots")
                     .getAttribute("aria-label"),
-                "Page 3 of 3",
+                `Page 3 of ${PAGE_COUNT}`,
                 `${tag}: notifications pager`,
             );
             await inViewport(page, "onboarding-notifications-enable", tag);
