@@ -255,6 +255,12 @@ export interface AppSkinTokens {
         readonly pageVeil: string;
         readonly illustrationSurface: string;
         readonly illustrationBorder: string;
+        /**
+         * Opacity of the white cloud art on Cloud setup's sign-in step: full
+         * on the light backdrop; a faint mist on the dark one, so the light
+         * small print over it keeps its contrast.
+         */
+        readonly cloudArtOpacity: number;
         readonly bodySurface: string;
         readonly bodyBorder: string;
         readonly dotActive: string;
@@ -557,6 +563,7 @@ export const APP_SKINS: {
             pageVeil: "rgba(255,255,255,0.4)",
             illustrationSurface: "rgba(255,255,255,0.35)",
             illustrationBorder: "#FFFFFF",
+            cloudArtOpacity: 1,
             bodySurface: "rgba(255,255,255,0.4)",
             bodyBorder: "#FFFFFF",
             dotActive: "#4E3677",
@@ -812,6 +819,7 @@ export const APP_SKINS: {
             pageVeil: "rgba(0,0,0,0)",
             illustrationSurface: "rgba(16,22,28,0.6)",
             illustrationBorder: "rgba(196,215,223,0.4)",
+            cloudArtOpacity: 0.16,
             // The Home card glass (`home.cardSurface`), so rim text stays opaque.
             bodySurface: "rgba(16,22,28,0.95)",
             bodyBorder: "rgba(196,215,223,0.24)",

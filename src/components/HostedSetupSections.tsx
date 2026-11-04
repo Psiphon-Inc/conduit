@@ -433,6 +433,7 @@ export function HostedSetupSignInStep({
     return (
         <CloudSetupFrame
             testID="hosted-setup-sign-in"
+            art
             step={step}
             onClose={onClose}
             title={headline}
