@@ -6,7 +6,20 @@
 #   conduit-e2e-real.apk
 #   conduit-e2e-mock.apk
 #   conduit-sim.zip
+#
+# Maestro Cloud credentials: the API key comes from
+# CONDUIT_MAESTRO_CLOUD_API_KEY (preferred) or MAESTRO_CLOUD_API_KEY, the
+# project ID from CONDUIT_MAESTRO_CLOUD_PROJECT_ID or MAESTRO_CLOUD_PROJECT_ID.
+# The Maestro CLI copies every MAESTRO_* environment variable into the flows'
+# env, where Maestro Cloud records it with each run. So the script reads both
+# into unexported shell variables, unsets the MAESTRO_* originals (and any
+# other MAESTRO_* variable that looks like a secret) before running anything,
+# and passes them only as `--api-key` / `--project-id`. Flows receive only
+# the `-e` values passed below (TEST_ALIAS_PREFIX and the tour switches) plus
+# the variables Maestro itself adds. The key is never echoed, and xtrace is
+# switched off so `bash -x` can't print it.
 set -euo pipefail
+{ set +x; } 2>/dev/null
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -17,7 +30,19 @@ APK_MOCK_OUT="$PROJECT_DIR/conduit-e2e-mock.apk"
 IOS_ZIP_OUT="$PROJECT_DIR/conduit-sim.zip"
 MAESTRO_DIR="$PROJECT_DIR/maestro"
 
-[ -n "${MAESTRO_CLOUD_PROJECT_ID:-}" ] || { echo "Missing MAESTRO_CLOUD_PROJECT_ID (set it to your Maestro Cloud project ID)" >&2; exit 1; }
+cloud_api_key="${CONDUIT_MAESTRO_CLOUD_API_KEY:-${MAESTRO_CLOUD_API_KEY:-}}"
+cloud_project_id="${CONDUIT_MAESTRO_CLOUD_PROJECT_ID:-${MAESTRO_CLOUD_PROJECT_ID:-}}"
+unset CONDUIT_MAESTRO_CLOUD_API_KEY MAESTRO_CLOUD_API_KEY \
+  CONDUIT_MAESTRO_CLOUD_PROJECT_ID MAESTRO_CLOUD_PROJECT_ID
+# Any other MAESTRO_* secret would reach the flows the same way.
+for maestro_var in $(compgen -e); do
+  case "$maestro_var" in
+    MAESTRO_*KEY*|MAESTRO_*TOKEN*|MAESTRO_*SECRET*|MAESTRO_*PASSWORD*) unset "$maestro_var" ;;
+  esac
+done
+unset maestro_var
+[ -n "$cloud_project_id" ] || { echo "Missing Maestro Cloud project ID (set CONDUIT_MAESTRO_CLOUD_PROJECT_ID or MAESTRO_CLOUD_PROJECT_ID)" >&2; exit 1; }
+[ -n "$cloud_api_key" ] || { echo "Missing Maestro Cloud API key (set CONDUIT_MAESTRO_CLOUD_API_KEY or MAESTRO_CLOUD_API_KEY)" >&2; exit 1; }
 IOS_DEVICE_MODEL="${IOS_DEVICE_MODEL:-iPhone-16-Pro}"
 IOS_DEVICE_OS="${IOS_DEVICE_OS:-iOS-26-2}"
 
@@ -78,7 +103,8 @@ run_cloud_with_retry() {
     tmp_log="$(mktemp)"
 
     rc=0
-    maestro cloud "$@" >"$tmp_log" 2>&1 || rc=$?
+    # The key goes only to the CLI option; nothing here prints the arguments.
+    maestro cloud --api-key "$cloud_api_key" "$@" >"$tmp_log" 2>&1 || rc=$?
     cat "$tmp_log"
     if [ "$rc" -eq 0 ]; then
       rm -f "$tmp_log"
@@ -189,7 +215,7 @@ cloud_android_real() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace android-real "${ANDROID_REAL_FLOWS[@]}")"
   run_cloud_with_retry "android-real" \
-    --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
+    --project-id "$cloud_project_id" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidreal)" \
     ${TOUR_ENV_ARGS[@]+"${TOUR_ENV_ARGS[@]}"} \
     "$APK_REAL_OUT" "$flows_dir"
@@ -199,7 +225,7 @@ cloud_android_mock() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace android-mock "${ANDROID_MOCK_FLOWS[@]}")"
   run_cloud_with_retry "android-mock" \
-    --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
+    --project-id "$cloud_project_id" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidmock)" \
     ${TOUR_ENV_ARGS[@]+"${TOUR_ENV_ARGS[@]}"} \
     "$APK_MOCK_OUT" "$flows_dir"
@@ -209,7 +235,7 @@ cloud_android_destructive() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace android-destructive "$DESTRUCTIVE_FLOW")"
   run_cloud_with_retry "android-destructive" \
-    --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
+    --project-id "$cloud_project_id" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androiddestructive)" \
     "$APK_REAL_OUT" "$flows_dir"
 }
@@ -218,7 +244,7 @@ cloud_ios() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace ios "${IOS_SAFE_FLOWS[@]}")"
   run_cloud_with_retry "ios" \
-    --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
+    --project-id "$cloud_project_id" \
     --device-model "$IOS_DEVICE_MODEL" \
     --device-os "$IOS_DEVICE_OS" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix ios)" \
@@ -229,7 +255,7 @@ cloud_ios_destructive() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace ios-destructive "$DESTRUCTIVE_FLOW")"
   run_cloud_with_retry "ios-destructive" \
-    --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
+    --project-id "$cloud_project_id" \
     --device-model "$IOS_DEVICE_MODEL" \
     --device-os "$IOS_DEVICE_OS" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix iosdestructive)" \

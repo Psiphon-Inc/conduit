@@ -155,8 +155,18 @@ every step, so it runs much slower than a phone; keep each flow well under
 that (the tour sections aim for about 12 minutes or less). Tour switches
 (`TOUR_SKIP_PURCHASE`, `TOUR_KEEP_ACCOUNT`, `TOUR_SKIN`) set in the
 script's environment are passed on to the Android uploads.
-`scripts/e2e-cloud.sh` requires `MAESTRO_CLOUD_PROJECT_ID` to be set in the
-environment to your Maestro Cloud project ID.
+`scripts/e2e-cloud.sh` needs the Maestro Cloud project ID and API key in its
+environment: `CONDUIT_MAESTRO_CLOUD_PROJECT_ID` and
+`CONDUIT_MAESTRO_CLOUD_API_KEY` (preferred), or `MAESTRO_CLOUD_PROJECT_ID`
+and `MAESTRO_CLOUD_API_KEY`. The Maestro CLI copies every `MAESTRO_*`
+environment variable into the flows' env, and Maestro Cloud records that env
+with each run, so the script moves both into unexported shell variables,
+unsets the `MAESTRO_*` originals (and any other `MAESTRO_*` variable that
+looks like a key, token, secret or password) and passes them only as
+`--project-id` / `--api-key`. Flows therefore receive only the `-e` values
+the script passes (`TEST_ALIAS_PREFIX` and any tour switches) plus what
+Maestro adds itself; never pass a secret with `-e`. The script switches
+xtrace off and never prints the key.
 
 ## Tags
 
