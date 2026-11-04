@@ -31,6 +31,7 @@
     "visual:compare": "node visual/compare.mjs",
     "visual:update-baselines": "node visual/capture.mjs --renderer=native --out=baselines",
     "visual:perf": "node visual/perf.mjs",
+    "web:gate": "node visual/web-gate.mjs",
     "perf:android": "node scripts/perf-android.mjs",
     "perf:reset": "node scripts/perf-android.mjs --reset",
     "perf:report": "node scripts/perf-android.mjs",
