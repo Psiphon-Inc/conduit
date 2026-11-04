@@ -9,6 +9,7 @@ LABEL org.opencontainers.image.revision=${CONDUIT_BUILD_GIT_HASH}
 LABEL org.opencontainers.image.version=${CONDUIT_BUILD_VERSION}
 
 COPY ci/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY ci/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY dist /usr/share/nginx/html
 
 EXPOSE 8080
