@@ -8,7 +8,7 @@
 # The E2E marker `hosted-api-offline` (same offline state) is NOT used: it is
 # drawn 8 dp high at top 32 dp (src/app/(app)/_layout.tsx), inside the
 # Pixel 7 status-bar band, where Maestro reports it not visible although
-# the app is offline (device run at adb581a; same as `local-pairing-ready`
+# the app is offline (same as `local-pairing-ready`
 # at top 40, see wait-for-local-pairing-ready.yaml).
 #
 # Preconditions:

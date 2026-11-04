@@ -1,5 +1,5 @@
-# Performance setup: destructive fresh-state first-launch page (Welcome, the
-# 2.5 chains animation).
+# Performance setup: destructive fresh-state first-launch page (Welcome and
+# its art: the orb rising out of the tunnel; static).
 appId: ${APP_ID}
 ---
 - clearState

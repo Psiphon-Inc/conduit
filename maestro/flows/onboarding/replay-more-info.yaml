@@ -1,7 +1,12 @@
-# Flow: replay the Home tour from Settings › Support › More Info
-# Android e2e-mock only. With the station LIVE, More Info returns to Home and
-# runs the same four steps; the spotlit switch can't be operated, and after
-# Done the station is still LIVE (the tour never starts or stops it).
+# Flow: replay the first launch from Settings › Support › More Info
+# Android e2e-mock only. With the station LIVE, More Info opens the
+# first-launch pages again (no bottom nav); Back on Welcome returns to
+# Settings, Back on Your privacy to Welcome. Through the pages (reset-app
+# grants notifications, so Stay up to date is skipped and Accept and
+# continue ends them) the app returns to Home
+# and runs the same four tour steps; the spotlit switch can't be operated,
+# and after Done the station is still LIVE (neither the pages nor the tour
+# start or stop it).
 appId: ca.psiphon.conduit
 tags:
     - onboarding
@@ -26,6 +31,62 @@ tags:
 - runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
       id: "settings-more-info"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 30000
+- assertVisible:
+      text: "Welcome to Conduit!"
+- assertNotVisible:
+      id: "floating-bottom-nav"
+# Back on Welcome leaves the replay: Settings, not Home, no tour.
+- back
+- extendedWaitUntil:
+      visible:
+          id: "settings-more-info"
+      timeout: 10000
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"
+- tapOn:
+      id: "settings-more-info"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 30000
+- tapOn:
+      id: "onboarding-welcome-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
+- assertVisible:
+      text: "Your privacy"
+# Back on Your privacy returns to Welcome (there is no page between them).
+- back
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 10000
+- tapOn:
+      id: "onboarding-welcome-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
+- tapOn:
+      id: "onboarding-privacy-accept"
+# Stay up to date only if notifications still need a prompt.
+- extendedWaitUntil:
+      visible:
+          id: "(onboarding-notifications-not-now|home-tour-step-orb)"
+      timeout: 30000
+- runFlow:
+      when:
+          visible:
+              id: "onboarding-notifications-not-now"
+      commands:
+          - tapOn:
+                id: "onboarding-notifications-not-now"
 - extendedWaitUntil:
       visible:
           id: "home-tour-step-orb"

@@ -1,8 +1,8 @@
 # Performance workload: scroll the Home feed's glass cards over the live orb
 # scene (card backdrop blur, `src/components/ui/GlassCardBlur.tsx`).
 #
-# For the REAL E2E build (`scripts/e2e-build.sh android-real`, the build the
-# `e2e-real-smoke` device runs use): its orbs animate, while the mock build pins reduced motion
+# For the REAL E2E build (`scripts/e2e-build.sh android-real`): its orbs
+# animate, while the mock build pins reduced motion
 # (`isE2EReducedMotion`). Compare the job's logcat jank (Choreographer
 # “Skipped N frames”, HWUI “Davey! duration=”) between a build with
 # `CARD_BACKDROP_BLUR_ENABLED = true` and one with it `false`, using

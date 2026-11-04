@@ -1,23 +1,19 @@
 # Classic Dark pass only: select Classic Dark, then cold-start the app again
-# (the deep link to the first-launch pages follows startup-shots.yaml in
-# open-onboarding-link.yaml).
+# (the More Info replay of the first-launch pages follows startup-shots.yaml
+# in replay-onboarding.yaml).
 #
 # The appearance is chosen in Settings, which exists only after the first
 # launch. So: complete the first launch without screenshots
 # (onboarding-complete: Accept and continue → Not now → Skip tour), select
 # Classic Dark on Settings › Appearance (select-appearance: radio, back
 # row, row label check), cold-start again (stopApp + launchApp) for the
-# startup captures, then reopen the first-launch pages with the deep link
-# `ca.psiphon.conduit://onboarding` (route `/(app)/onboarding`,
-# open-onboarding-link.yaml).
+# startup captures, then reopen the first-launch pages from Settings ›
+# Support › More Info (replay-onboarding.yaml), the product's native replay.
 # Notifications are still not allowed (Not now never asks the system), so
-# the pages show Welcome, What is Conduit?, Your privacy and then Stay up
-# to date again.
+# the pages show Welcome, Your privacy and then Stay up to date again.
 #
-# The replay is a test path, not a product entry: Accept and continue
-# rewrites the onboarding record (`conduit/onboarding:v1`) and leaves Home;
-# the tour does not start again by itself (it was completed with Skip), so
-# appearance-pass replays it from More Info (replay-home-tour.yaml). The
+# The replay stores nothing (the onboarding record and the tour's Skip
+# stay as they are); its end returns to Home and replays the Home tour. The
 # pages look the same as on a real first launch.
 appId: ca.psiphon.conduit
 ---
@@ -35,7 +31,7 @@ appId: ca.psiphon.conduit
 # Cold start of the now onboarded app in Classic Dark, so startup-shots.yaml
 # (000/005) captures the splash and loader in this pass's appearance. Keep
 # notifications not allowed: a launch without `permissions` grants them all,
-# which would skip Stay up to date on the deep-linked pages.
+# which would skip Stay up to date on the replayed pages.
 - stopApp
 - launchApp:
       stopApp: true

@@ -32,10 +32,6 @@
  *       Smaller tapered mask for connection-light absorption, generated from
  *       one large and one small circle with the same blur+threshold.
  *
- *   assets/images/generated/noise-tile-a.png / noise-tile-b.png
- *       Seeded RGB noise tiles replacing the Skia Turbulence TV-static on
- *       the onboarding phone screen (two tiles crossfade at runtime).
- *
  * All outputs are pure functions of the constants below — `--check` verifies
  * the committed files match (wired into `npm run check`).
  */
@@ -300,32 +296,11 @@ function generateParticleTail() {
     ];
 }
 
-// --- noise tiles ---------------------------------------------------------------
-
-function generateNoiseTile(name, seed) {
-    const size = 128;
-    const png = new PNG({ width: size, height: size });
-    let state = seed;
-    const next = () => {
-        state = (Math.imul(state, 1664525) + 1013904223) | 0;
-        return (state >>> 0) / 4294967296;
-    };
-    for (let index = 0; index < size * size; index++) {
-        png.data[index * 4] = Math.floor(next() * 256);
-        png.data[index * 4 + 1] = Math.floor(next() * 256);
-        png.data[index * 4 + 2] = Math.floor(next() * 256);
-        png.data[index * 4 + 3] = 255;
-    }
-    return { name, buffer: PNG.sync.write(png) };
-}
-
 // --- main ------------------------------------------------------------------------
 
 const outputs = [
     generateBridgeMask(),
     ...generateParticleTail(),
-    generateNoiseTile("noise-tile-a.png", 0x1234abcd),
-    generateNoiseTile("noise-tile-b.png", 0x7654fed9),
 ].flat();
 
 if (process.argv.includes("--check")) {

@@ -79,7 +79,7 @@ sky.
 
 ## Card blur on the E2E build (logcat jank)
 
-When only the E2E variants can be built (the `e2e-real-smoke` device runs),
+When only the E2E variants can be built (real E2E device runs),
 compare the glass-card backdrop blur on and off from the job's logcat:
 
 - `maestro/flows/performance/home-scroll-blur.yaml` (real E2E build; its orbs

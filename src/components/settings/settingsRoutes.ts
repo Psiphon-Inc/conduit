@@ -15,9 +15,9 @@ export const QUIET_HOURS_HREF = "/(app)/quiet-hours" as Href;
 export const QUIET_HOURS_FROM_HOME_HREF =
     "/(app)/quiet-hours?from=home" as Href;
 /**
- * Settings › Support › More Info on native: returns to Home
- * (`router.dismissTo`), which replays the Home tour — see
- * `useReplayHomeTour` (`src/components/onboarding/useReplayHomeTour.ts`).
- * Web keeps opening Learn more (`LEARN_MORE_URL`, `ConduitSettings.web`).
+ * Settings › Support › More Info on native: the first-launch pages in
+ * replay mode, then the Home tour — see `useReplayOnboarding`
+ * (`src/components/onboarding/useReplayOnboarding.ts`). Web keeps opening
+ * Learn more (`LEARN_MORE_URL`, `ConduitSettings.web`).
  */
-export const MORE_INFO_HREF = "/(app)" as Href;
+export const ONBOARDING_REPLAY_HREF = "/(app)/onboarding?replay=1" as Href;

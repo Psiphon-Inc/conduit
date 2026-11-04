@@ -1,7 +1,7 @@
 # Tour subflow: native startup evidence right after a cold `launchApp`
 # (000, 005). Device runs that keep only the screenshot taken after
 # Maestro exits use these with TOUR_STOP_AT on the REAL E2E
-# build (`e2e-real-smoke`), which animates the loader like a release build.
+# build, which animates the loader like a release build.
 #
 #   000-cold-start-splash  taken with no wait at all after the launch: the
 #                          flat purple native splash with the white C, or
@@ -17,7 +17,7 @@
 # Maestro's screenshot and exit take a few hundred ms, so the final device
 # screenshot of a 000 job may already show the loader.
 #
-# Mock build (`e2e-mock-smoke`, EXPO_PUBLIC_E2E_REDUCED_MOTION=1): the loader
+# Mock E2E build (EXPO_PUBLIC_E2E_REDUCED_MOTION=1): the loader
 # is the static final frame with no minimum display and no animation, so
 # `startup-loader-animation` never mounts and 005 is skipped (TOUR_STOP_AT
 # 005 then fails with "stop target never reached"). 000 is still taken there

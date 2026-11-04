@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "Tiếp theo"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Conduit là gì?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit là một ứng dụng mã nguồn mở cho phép người dùng ở những khu vực bị kiểm duyệt trên toàn thế giới nhảy từ máy của bạn vào Mạng Psiphon.\n\nCàng có nhiều Trạm Conduit thì Psiphon càng mạnh và Internet ngày càng cởi mở hơn."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Conduit trên iOS cho phép bạn tạo và quản lý các Trạm Conduit được lưu trữ trên đám mây, giúp người dùng Psiphon truy cập Mạng Psiphon.\n\nThiết bị của bạn được dùng để quản lý trạm, còn chính trạm đó chạy trên đám mây."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Tiếp theo"
-    },
     "ONBOARDING_PERMISSIONS_HEADER_I18N": {
         "string": "Cho phép Thông báo"
     },
@@ -227,7 +215,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "Bảng điều khiển cho thấy trạm của bạn đã chia sẻ những gì theo thời gian. Thiết đặt có tài khoản, giao diện và hướng dẫn này. Luật pháp mỗi nước một khác, hãy tìm hiểu luật nơi bạn sống.",
+        "string": "Bảng điều khiển cho thấy trạm của bạn đã chia sẻ những gì theo thời gian. Thiết đặt có tài khoản, giao diện và thông tin thêm.",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1676,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Nhận phần thưởng OAT trong Ryve",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "Trạm của bạn kiếm được phần thưởng OAT. Ryve là ví Psiphon nơi bạn nhận và giữ phần thưởng. Thao tác này sẽ mở ứng dụng Ryve.",
+        "string": "Trạm của bạn kiếm được phần thưởng OAT. Ryve là một ví nơi bạn nhận và giữ phần thưởng. Thao tác này sẽ mở ứng dụng Ryve.",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1687,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "Trạm của bạn kiếm được phần thưởng OAT. Bạn nhận và giữ chúng trong Ryve, ví của Psiphon. Ryve miễn phí trên Google Play và App Store.",
+        "string": "Trạm của bạn kiếm được phần thưởng OAT. Ryve là một ví nơi bạn nhận và giữ phần thưởng. Ryve miễn phí trên Google Play và App Store.",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

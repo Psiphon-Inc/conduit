@@ -74,14 +74,13 @@ run_cloud_with_retry() {
     local tmp_log
     tmp_log="$(mktemp)"
 
-    if maestro cloud "$@" >"$tmp_log" 2>&1; then
-      cat "$tmp_log"
+    rc=0
+    maestro cloud "$@" >"$tmp_log" 2>&1 || rc=$?
+    cat "$tmp_log"
+    if [ "$rc" -eq 0 ]; then
       rm -f "$tmp_log"
       return 0
     fi
-
-    rc=$?
-    cat "$tmp_log"
 
     if [ "$attempt" -lt "$attempts" ] && grep -q "Failed to fetch the status of an upload" "$tmp_log"; then
       log "Maestro Cloud transient status-fetch failure on $platform (attempt $attempt/$attempts), retrying..."
@@ -254,12 +253,8 @@ if [ "$DO_IOS" = true ]; then
   fi
 fi
 
-TAIL_PID=""
-if [ "${#JOB_LOGS[@]}" -gt 0 ]; then
-  tail -n +1 -f "${JOB_LOGS[@]}" &
-  TAIL_PID=$!
-fi
-
+# Each suite's Maestro output lands in its log only when the run ends, so
+# print every log in full once its job has exited.
 OVERALL_RC=0
 FAILED=""
 for i in "${!JOB_PIDS[@]}"; do
@@ -267,13 +262,9 @@ for i in "${!JOB_PIDS[@]}"; do
     OVERALL_RC=1
     FAILED="$FAILED ${JOB_NAMES[$i]}"
   fi
+  log "${JOB_NAMES[$i]} output"
+  cat "${JOB_LOGS[$i]}"
 done
-
-if [ -n "$TAIL_PID" ]; then
-  sleep 0.5
-  kill "$TAIL_PID" 2>/dev/null || true
-  wait "$TAIL_PID" 2>/dev/null || true
-fi
 
 log "Summary"
 for i in "${!JOB_NAMES[@]}"; do

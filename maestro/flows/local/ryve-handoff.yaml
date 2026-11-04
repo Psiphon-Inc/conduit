@@ -66,7 +66,7 @@ tags:
           - assertVisible:
                 text: "Get Ryve to claim your rewards"
           - assertVisible:
-                text: "Your station earns OAT rewards. You claim and keep them in Ryve, the Psiphon wallet. It’s free on Google Play and the App Store."
+                text: "Your station earns OAT rewards. Ryve is a wallet where you claim and keep them. It’s free on Google Play and the App Store."
           - tapOn:
                 id: "ryve-claim-close"
           - extendedWaitUntil:
@@ -134,7 +134,7 @@ tags:
           - assertVisible:
                 text: "Earn OAT rewards in Ryve"
           - assertVisible:
-                text: "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app."
+                text: "Your station earns OAT rewards. Ryve is a wallet where you claim and keep them. This opens the Ryve app."
           - tapOn:
                 id: "ryve-claim-close"
           - extendedWaitUntil:

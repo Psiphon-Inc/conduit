@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "Seguinte"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "O que é o Conduit?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "O Conduit é uma aplicação de código aberto que permite que pessoas em regiões censuradas em todo o mundo saltem do seu dispositivo para a Psiphon Network.\n\nQuanto mais Conduit stations existirem, mais forte é a Psiphon e mais aberta se torna a Internet."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "No iOS, o Conduit permite-lhe criar e gerir estações Conduit alojadas na nuvem que ajudam os utilizadores do Psiphon a aceder à rede Psiphon.\n\nO seu dispositivo é usado para gerir a sua estação, enquanto a própria estação funciona na nuvem."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Seguinte"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "A sua privacidade",
         "developer_comment": "Title of the first first-launch page (privacy notice)."
@@ -188,7 +176,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "O Painel mostra o que a sua estação partilhou ao longo do tempo. Em Configurações encontra a sua conta, o aspeto e esta visita. As leis variam de país para país, por isso confirme as do seu.",
+        "string": "O Painel mostra o que a sua estação partilhou ao longo do tempo. Em Configurações encontra a sua conta, o aspeto e mais informações.",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1676,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Ganhe recompensas OAT no Ryve",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "A sua estação ganha recompensas OAT. O Ryve é a carteira da Psiphon onde as resgata e guarda. Isto abre a aplicação Ryve.",
+        "string": "A sua estação ganha recompensas OAT. O Ryve é uma carteira onde as resgata e guarda. Isto abre a aplicação Ryve.",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1687,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "A sua estação ganha recompensas OAT. Resgata-as e guarda-as no Ryve, a carteira da Psiphon. É gratuito no Google Play e na App Store.",
+        "string": "A sua estação ganha recompensas OAT. O Ryve é uma carteira onde as resgata e guarda. É gratuito no Google Play e na App Store.",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

@@ -18,19 +18,17 @@
 import { useRouter } from "expo-router";
 import React from "react";
 
-import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourReplay";
-import { MORE_INFO_HREF } from "@/src/components/settings/settingsRoutes";
+import { ONBOARDING_REPLAY_HREF } from "@/src/components/settings/settingsRoutes";
 
 /**
- * Settings › Support › More Info (native): queue a Home tour replay and
- * return to Home (popping Settings). Home starts the same steps once it is
- * focused and ready; the stations are untouched. Web's More Info opens
- * Learn more instead.
+ * Settings › Support › More Info (native): open the first-launch pages
+ * again over Settings (`/(app)/onboarding?replay=1`). Their end returns to
+ * Home and replays the Home tour; the stations and the stored onboarding
+ * state are untouched. Web's More Info opens Learn more instead.
  */
-export function useReplayHomeTour(): () => void {
+export function useReplayOnboarding(): () => void {
     const router = useRouter();
     return React.useCallback(() => {
-        requestHomeTourReplay();
-        router.dismissTo(MORE_INFO_HREF);
+        router.push(ONBOARDING_REPLAY_HREF);
     }, [router]);
 }

@@ -6,13 +6,34 @@ import { BackHandler, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import OnboardingScreen from "@/src/app/(app)/onboarding";
-import { ONBOARDING_STATE_KEY } from "@/src/components/onboarding/onboardingState";
+import {
+    consumeHomeTourReplay,
+    useHomeTourReplayRequested,
+} from "@/src/components/onboarding/homeTourReplay";
+import {
+    FIRST_STATION_ON_TOAST_KEY,
+    HOME_TOUR_COMPLETION_KEY,
+    ONBOARDING_STATE_KEY,
+    claimFirstStationOnToast,
+    claimHomeTourAutoStart,
+    recordEarlierInstallOnboarding,
+    resetOnboardingSessionForTests,
+} from "@/src/components/onboarding/onboardingState";
 import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
 
 const mockReplace = jest.fn();
+const mockDismissTo = jest.fn();
+const mockBack = jest.fn();
+let mockSearchParams: { replay?: string } = {};
 jest.mock("expo-router", () => ({
-    useRouter: () => ({ replace: mockReplace }),
+    useRouter: () => ({
+        replace: mockReplace,
+        dismissTo: mockDismissTo,
+        back: mockBack,
+        canGoBack: () => true,
+    }),
+    useLocalSearchParams: () => mockSearchParams,
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -52,6 +73,11 @@ let renderer: ReactTestRenderer | null = null;
 beforeEach(async () => {
     await AsyncStorage.clear();
     mockReplace.mockClear();
+    mockDismissTo.mockClear();
+    mockBack.mockClear();
+    mockLoadPairingId.mockClear();
+    mockSearchParams = {};
+    consumeHomeTourReplay();
     jest.mocked(Notifications.requestPermissionsAsync).mockClear();
     jest.mocked(Linking.openSettings).mockClear();
     mockPermission = "NOT_GRANTED_CAN_ASK";
@@ -102,10 +128,9 @@ async function press(r: ReactTestRenderer, testID: string): Promise<void> {
     await act(async () => node.props.onPress());
 }
 
-/** Pages 1–2 (the 2.5 animated Welcome and explanation) → Your privacy. */
+/** Welcome → Your privacy. */
 async function toPrivacy(r: ReactTestRenderer): Promise<void> {
     await press(r, "onboarding-welcome-next");
-    await press(r, "onboarding-explanation-next");
 }
 
 const dots = (r: ReactTestRenderer) =>
@@ -115,23 +140,21 @@ const dots = (r: ReactTestRenderer) =>
             node.props.accessibilityLabel !== undefined,
     )[0]?.props.accessibilityLabel;
 
-test("fresh install: Welcome → What is Conduit? → Your privacy → Stay up to date → Not now → Home, without asking the system", async () => {
+test("fresh install: Welcome → Your privacy → Stay up to date → Not now → Home, without asking the system", async () => {
     const r = await mount();
     expect(title(r)).toBe("Welcome to Conduit!");
-    expect(dots(r)).toBe("Page 1 of 4");
-    expect(
-        r.root.findAll((node) => node.props.testID === "onboarding-scene"),
-    ).not.toHaveLength(0);
+    expect(dots(r)).toBe("Page 1 of 3");
+    const art = (testID: string) =>
+        r.root.findAll((node) => node.props.testID === testID);
+    expect(art("onboarding-art-welcome")).not.toHaveLength(0);
+    // The 2.5 animated scene and What is Conduit? are gone.
+    expect(art("onboarding-scene")).toHaveLength(0);
+    expect(art("onboarding-explanation-next")).toHaveLength(0);
     await press(r, "onboarding-welcome-next");
-    expect(title(r)).toBe("What is Conduit?");
-    expect(dots(r)).toBe("Page 2 of 4");
-    // Nothing is stored before Your privacy.
-    expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
-        null,
-    );
-    await press(r, "onboarding-explanation-next");
     expect(title(r)).toBe("Your privacy");
-    expect(dots(r)).toBe("Page 3 of 4");
+    expect(dots(r)).toBe("Page 2 of 3");
+    expect(art("onboarding-art-privacy")).not.toHaveLength(0);
+    // Nothing is stored before Accept and continue.
     expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
         null,
     );
@@ -149,7 +172,8 @@ test("fresh install: Welcome → What is Conduit? → Your privacy → Stay up t
     );
     expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).not.toBeNull();
     expect(title(r)).toBe("Stay up to date");
-    expect(dots(r)).toBe("Page 4 of 4");
+    expect(dots(r)).toBe("Page 3 of 3");
+    expect(art("onboarding-art-notifications")).not.toHaveLength(0);
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 
     await press(r, "onboarding-notifications-not-now");
@@ -177,18 +201,19 @@ test("when the system can't ask again, the button opens the app's settings", asy
     expect(mockReplace).toHaveBeenCalledWith("/(app)");
 });
 
-test("permission already granted (or no runtime prompt): Stay up to date is skipped and the pager shows 3 pages", async () => {
+test("permission already granted (or no runtime prompt): Stay up to date is skipped and the pager shows 2 pages", async () => {
     mockPermission = "GRANTED";
     const r = await mount();
-    expect(dots(r)).toBe("Page 1 of 3");
+    expect(dots(r)).toBe("Page 1 of 2");
     await toPrivacy(r);
-    expect(dots(r)).toBe("Page 3 of 3");
+    expect(dots(r)).toBe("Page 2 of 2");
     await press(r, "onboarding-privacy-accept");
     expect(mockReplace).toHaveBeenCalledWith("/(app)");
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 });
 
-test("Android Back returns to the previous page, and leaves Welcome to the system", async () => {
+/** Records our `hardwareBackPress` handlers; `back()` runs the newest. */
+function captureBackHandlers() {
     const handlers: (() => boolean | null | undefined)[] = [];
     const removed = new Set<() => boolean | null | undefined>();
     const spy = jest
@@ -206,6 +231,26 @@ test("Android Back returns to the previous page, and leaves Welcome to the syste
         });
         return consumed;
     };
+    return { live, back, restore: () => spy.mockRestore() };
+}
+
+/** Whether a Home tour replay is waiting for Home. */
+async function tourReplayRequested(): Promise<boolean> {
+    let requested = false;
+    function Probe() {
+        requested = useHomeTourReplayRequested();
+        return null;
+    }
+    let probe: ReactTestRenderer | null = null;
+    await act(async () => {
+        probe = create(<Probe />);
+    });
+    await act(async () => probe!.unmount());
+    return requested;
+}
+
+test("Android Back returns to the previous page, and leaves Welcome to the system", async () => {
+    const { live, back, restore } = captureBackHandlers();
     try {
         const r = await mount();
         // Welcome: no handler of ours (Back leaves the app as before).
@@ -216,13 +261,153 @@ test("Android Back returns to the previous page, and leaves Welcome to the syste
         expect(await back()).toBe(true);
         expect(title(r)).toBe("Your privacy");
         expect(await back()).toBe(true);
-        expect(title(r)).toBe("What is Conduit?");
-        expect(await back()).toBe(true);
         expect(title(r)).toBe("Welcome to Conduit!");
         expect(live()).toHaveLength(0);
     } finally {
-        spy.mockRestore();
+        restore();
     }
+});
+
+describe("More Info replay (?replay=1)", () => {
+    beforeEach(async () => {
+        mockSearchParams = { replay: "1" };
+        // An install onboarded by an earlier version whose migration wrote
+        // no record (the stricter case: a replay must not create one).
+        await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
+    });
+
+    test("the same pages; the end returns to Home and replays the Home tour, storing nothing", async () => {
+        const r = await mount();
+        expect(title(r)).toBe("Welcome to Conduit!");
+        expect(dots(r)).toBe("Page 1 of 3");
+        await press(r, "onboarding-welcome-next");
+        expect(title(r)).toBe("Your privacy");
+        await press(r, "onboarding-privacy-accept");
+        expect(title(r)).toBe("Stay up to date");
+        expect(mockLoadPairingId).not.toHaveBeenCalled();
+        expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBeNull();
+        expect(await tourReplayRequested()).toBe(false);
+
+        await press(r, "onboarding-notifications-not-now");
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(mockReplace).not.toHaveBeenCalled();
+        expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    });
+
+    test("Turn on notifications asks the system, then returns to Home with the tour", async () => {
+        const r = await mount();
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        await press(r, "onboarding-notifications-enable");
+        expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+    });
+
+    test("notifications need no prompt: Your privacy returns to Home with the tour", async () => {
+        mockPermission = "GRANTED";
+        const r = await mount();
+        expect(dots(r)).toBe("Page 1 of 2");
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    /** Every first-launch key, to compare before and after a replay. */
+    async function firstLaunchKeys(): Promise<(string | null)[]> {
+        return Promise.all(
+            [
+                ASYNCSTORAGE_HAS_ONBOARDED_KEY,
+                ONBOARDING_STATE_KEY,
+                HOME_TOUR_COMPLETION_KEY,
+                FIRST_STATION_ON_TOAST_KEY,
+            ].map((key) => AsyncStorage.getItem(key)),
+        );
+    }
+
+    async function replayToHome(): Promise<void> {
+        const r = await mount();
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        await press(r, "onboarding-notifications-not-now");
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+    }
+
+    test("an install migrated from an earlier version: replays, keeps its record, still no first-on toast", async () => {
+        resetOnboardingSessionForTests();
+        expect(await recordEarlierInstallOnboarding()).toBe(true);
+        const before = await firstLaunchKeys();
+
+        await replayToHome();
+
+        expect(await firstLaunchKeys()).toEqual(before);
+        expect(mockLoadPairingId).not.toHaveBeenCalled();
+        // Its automatic tour is still owed (not used up by the replay), and
+        // the replay's Your privacy did not make it a first-launch install.
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        expect(await claimFirstStationOnToast()).toBe(false);
+    });
+
+    test("an install onboarded by this version, tour done: replays, nothing stored changes", async () => {
+        resetOnboardingSessionForTests();
+        await AsyncStorage.setItem(
+            ONBOARDING_STATE_KEY,
+            JSON.stringify({
+                privacyAcceptedAt: "2026-10-28T10:00:00.000Z",
+                tourAutoStarts: 1,
+            }),
+        );
+        await AsyncStorage.setItem(HOME_TOUR_COMPLETION_KEY, "complete");
+        await AsyncStorage.setItem(FIRST_STATION_ON_TOAST_KEY, "shown");
+        const before = await firstLaunchKeys();
+
+        await replayToHome();
+
+        expect(await firstLaunchKeys()).toEqual(before);
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    test("E2E builds show the earlier-install seed on a first launch only, never on a replay", async () => {
+        const previous = process.env.EXPO_PUBLIC_E2E;
+        process.env.EXPO_PUBLIC_E2E = "1";
+        try {
+            const seed = (r: ReactTestRenderer) =>
+                r.root.findAll(
+                    (node) =>
+                        node.props.testID === "e2e-seed-earlier-install" &&
+                        typeof node.props.onPress === "function",
+                ).length;
+            const replay = await mount();
+            expect(seed(replay)).toBe(0);
+            await act(async () => replay.unmount());
+            mockSearchParams = {};
+            expect(seed(await mount())).toBe(1);
+        } finally {
+            if (previous === undefined) delete process.env.EXPO_PUBLIC_E2E;
+            else process.env.EXPO_PUBLIC_E2E = previous;
+        }
+    });
+
+    test("Android Back steps back through the pages; on Welcome it returns to Settings without the tour", async () => {
+        const { back, restore } = captureBackHandlers();
+        try {
+            const r = await mount();
+            await toPrivacy(r);
+            expect(await back()).toBe(true);
+            expect(title(r)).toBe("Welcome to Conduit!");
+            expect(mockBack).not.toHaveBeenCalled();
+            expect(await back()).toBe(true);
+            expect(mockBack).toHaveBeenCalledTimes(1);
+            expect(mockDismissTo).not.toHaveBeenCalled();
+            expect(await tourReplayRequested()).toBe(false);
+        } finally {
+            restore();
+        }
+    });
 });
 
 test("storage failure never traps the user on Your privacy", async () => {
@@ -235,7 +420,7 @@ test("storage failure never traps the user on Your privacy", async () => {
     expect(title(r)).toBe("Stay up to date");
 });
 
-test("the pager waits for the notification status: no pager while pending, then 3 (granted) or 4 (undetermined) — in the same space", async () => {
+test("the pager waits for the notification status: no pager while pending, then 2 (granted) or 3 (undetermined) — in the same space", async () => {
     mockPermission = undefined;
     const r = await mount();
     const pending = () =>
@@ -248,11 +433,11 @@ test("the pager waits for the notification status: no pager while pending, then 
     expect(pending()).toHaveLength(1);
     const reserved = [pending()[0].props.style].flat();
 
-    // Resolved granted: Stay up to date will be skipped → 3 pages.
+    // Resolved granted: Stay up to date will be skipped → 2 pages.
     mockPermission = "GRANTED";
     await act(async () => renderer!.update(tree()));
     expect(pending()).toHaveLength(0);
-    expect(dots(r)).toBe("Page 1 of 3");
+    expect(dots(r)).toBe("Page 1 of 2");
     const shown = [
         r.root.findAll(
             (node) =>
@@ -269,15 +454,15 @@ test("the pager waits for the notification status: no pager while pending, then 
     expect(height(reserved).marginBottom).toBe(height(shown).marginBottom);
     expect(height(reserved).height).toBe(8);
 
-    // Resolved undetermined → 4 pages.
+    // Resolved undetermined → 3 pages.
     mockPermission = "NOT_GRANTED_CAN_ASK";
     await act(async () => renderer!.update(tree()));
-    expect(dots(r)).toBe("Page 1 of 4");
+    expect(dots(r)).toBe("Page 1 of 3");
 });
 
-test("a failed notification check still shows the pager (4 pages)", async () => {
+test("a failed notification check still shows the pager (3 pages)", async () => {
     mockPermission = undefined;
     mockPermissionError = true;
     const r = await mount();
-    expect(dots(r)).toBe("Page 1 of 4");
+    expect(dots(r)).toBe("Page 1 of 3");
 });

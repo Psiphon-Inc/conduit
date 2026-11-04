@@ -117,12 +117,12 @@ const appPersistence: GuidedFlowPersistence = {
  *
  * `app` mode starts by itself once after the first launch, or on an earlier
  * install's first launch of this version (`onboardingState.ts`, native
- * only), and replays on a native More Info request (`homeTourReplay.ts`). It
- * waits while an app modal is open (an account's pairing-link choice can
- * open on launch), and a modal that opens mid-tour ends this session's run
- * like leaving Home does: the start was counted, so it resumes once on a
- * later launch. `lab` mode (visual lab) runs whenever enabled and persists
- * nothing.
+ * only), and replays at the end of a native More Info onboarding replay
+ * (`homeTourReplay.ts`). It waits while an app modal is open (an account's
+ * pairing-link choice can open on launch), and a modal that opens mid-tour
+ * ends this session's run like leaving Home does: the start was counted, so
+ * it resumes once on a later launch. A pending replay waits for the modal
+ * too. `lab` mode (visual lab) runs whenever enabled and persists nothing.
  */
 export const HomeTour = React.forwardRef<
     GuidedFlowHandle,

@@ -30,8 +30,9 @@ appId: ca.psiphon.conduit
 # shows Stay up to date (reset-app.yaml would grant them and skip it).
 - runFlow: fresh-install.yaml
 # Classic Dark: the appearance can only be chosen after the first launch, so
-# complete it without screenshots, select Classic Dark, and reopen the
-# first-launch pages by deep link (prepare-appearance.yaml). Classic Light
+# complete it without screenshots, select Classic Dark, and replay the
+# first-launch pages from More Info (prepare-appearance.yaml,
+# replay-onboarding.yaml). Classic Light
 # (`current`) is the default appearance: its pass captures the real first
 # launch directly.
 - runFlow:
@@ -49,19 +50,13 @@ appId: ca.psiphon.conduit
 - runFlow:
       when:
           true: ${output.tourStopped != "1" && TOUR_SKIN == "classic-dark"}
-      file: open-onboarding-link.yaml
+      file: replay-onboarding.yaml
 
 # Chapter 0 - first launch: Your privacy, Stay up to date, Home tour (0xx).
 - runFlow:
       when:
           true: ${output.tourStopped != "1"}
       file: first-launch.yaml
-# Classic Dark: the tour already completed in the bootstrap, so replay it
-# from Settings › Support › More Info (the product's native replay).
-- runFlow:
-      when:
-          true: ${output.tourStopped != "1" && TOUR_SKIN == "classic-dark"}
-      file: replay-home-tour.yaml
 - runFlow:
       when:
           true: ${output.tourStopped != "1"}

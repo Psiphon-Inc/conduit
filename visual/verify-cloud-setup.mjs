@@ -20,6 +20,8 @@ import {
 // real step components with fixtures — no auth SDK, store, hosted API or
 // purchase — so every S3 screen is reachable without signing in. The real
 // signed-out `/hosted-setup` route is checked too (no credentials used).
+// Sign in also carries Figma's illustration (`1634:12702`): checked
+// present, behind and inert, clear of the content, at short heights too.
 // Evidence: artifacts/conduit-2.6/cloud-setup/web (CONDUIT_EVIDENCE_ROOT
 // parent), incl. light + dark 390 captures of every screen.
 const output = ensureDir(
@@ -37,7 +39,7 @@ const output = ensureDir(
 );
 const WIDTHS = [320, 390, 1280];
 const SKINS = ["current", "classic-dark"];
-const report = { apca: [], geometry: [], states: [] };
+const report = { apca: [], geometry: [], states: [], art: [] };
 
 /** Exact Figma copy per screen, in reading order (subset that must appear). */
 const SCREENS = {
@@ -185,6 +187,98 @@ async function box(page, testID) {
     return value;
 }
 
+const intersects = (a, b) =>
+    a.x < b.x + b.width - 0.5 &&
+    b.x < a.x + a.width - 0.5 &&
+    a.y < b.y + b.height - 0.5 &&
+    b.y < a.y + a.height - 0.5;
+
+/**
+ * Sign in's illustration (Figma `1634:12702`, sign-in only): present behind
+ * the content, inert and hidden from assistive technology; the hand and orb
+ * (when the room allows them) clear the pill, ×, title, card and every
+ * footer control. Other screens draw none.
+ */
+async function checkSignInArt(page, label, expected) {
+    const art = page.getByTestId("cloud-setup-art");
+    assert.equal(
+        (await art.count()) > 0,
+        expected,
+        `${label}: sign-in illustration ${expected ? "missing" : "drawn"}`,
+    );
+    if (!expected) return { art: false };
+    const layer = await art.first().evaluate((element) => {
+        const frame = document.querySelector(
+            '[data-testid="hosted-setup-sign-in"]',
+        );
+        return {
+            pointerEvents: getComputedStyle(element).pointerEvents,
+            ariaHidden: element.getAttribute("aria-hidden"),
+            // Behind: the layer comes before the content in paint order.
+            before: Boolean(
+                element.compareDocumentPosition(frame) &
+                    Node.DOCUMENT_POSITION_FOLLOWING,
+            ),
+        };
+    });
+    assert.equal(layer.pointerEvents, "none", `${label}: art takes no touches`);
+    assert.equal(layer.ariaHidden, "true", `${label}: art hidden from AT`);
+    assert(layer.before, `${label}: art behind the content`);
+    const figure = [];
+    for (const id of ["cloud-setup-art-hand", "cloud-setup-art-orb"]) {
+        if ((await page.getByTestId(id).count()) > 0)
+            figure.push({ id, rect: await box(page, id) });
+    }
+    const controls = [
+        "cloud-setup-step",
+        "hosted-setup-close",
+        "cloud-setup-close-row",
+        "hosted-setup-explanation",
+        "signin-google",
+        "signin-apple",
+        "hosted-setup-privacy-note",
+    ];
+    for (const id of controls) {
+        const handle = page.getByTestId(id).first();
+        if ((await handle.count()) === 0) continue;
+        const rect = await handle.boundingBox();
+        if (!rect) continue;
+        for (const part of figure)
+            assert(
+                !intersects(part.rect, rect),
+                `${label}: ${part.id} overlaps ${id}`,
+            );
+    }
+    // The card (the explanation's glass) too, not just its text.
+    const card = await page
+        .getByTestId("hosted-setup-explanation")
+        .first()
+        .evaluate((element) => {
+            const r = element.parentElement.getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+        });
+    for (const part of figure)
+        assert(!intersects(part.rect, card), `${label}: ${part.id} meets card`);
+    // A press where the orb is drawn reaches the content, not the art.
+    const orb = figure.find((part) => part.id === "cloud-setup-art-orb");
+    if (orb) {
+        const hit = await page.evaluate(
+            ({ x, y }) =>
+                Boolean(
+                    document
+                        .elementFromPoint(x, y)
+                        ?.closest('[data-testid="cloud-setup-art"]'),
+                ),
+            {
+                x: orb.rect.x + orb.rect.width / 2,
+                y: orb.rect.y + orb.rect.height / 2,
+            },
+        );
+        assert(!hit, `${label}: the art intercepts a press`);
+    }
+    return { art: true, figure: figure.map((part) => part.id) };
+}
+
 await assertServerReachable();
 const browser = await chromium.launch();
 try {
@@ -270,6 +364,14 @@ try {
                         label,
                         closeRow,
                     });
+                    report.art.push({
+                        label,
+                        ...(await checkSignInArt(
+                            page,
+                            label,
+                            screen.root === "hosted-setup-sign-in",
+                        )),
+                    });
                     // APCA of every text (card/backdrop floors).
                     const entries = await measureTextApca(
                         page,
@@ -294,6 +396,42 @@ try {
                 } finally {
                     await context.close();
                 }
+            }
+        }
+    }
+
+    // Short screens: the hand and orb scale into the room left (or drop
+    // out, clouds only), never over the content.
+    for (const skin of SKINS) {
+        for (const [width, height] of [
+            [320, 568],
+            [390, 667],
+        ]) {
+            const label = `sign-in-${width}x${height}-${skin}`;
+            const { page, context, errors } = await labPage(browser, {
+                width,
+                height,
+                skin,
+                step: "sign-in",
+            });
+            try {
+                report.art.push({
+                    label,
+                    ...(await checkSignInArt(page, label, true)),
+                });
+                for (const entry of await measureTextApca(
+                    page,
+                    '[data-testid="hosted-setup-sign-in"]',
+                )) {
+                    report.apca.push({ state: label, ...entry });
+                    assert(
+                        entry.lc >= entry.required,
+                        `${label}: APCA Lc ${entry.lc} < ${entry.required} for “${entry.text}” ${entry.color} on ${entry.background}`,
+                    );
+                }
+                assert.deepEqual(errors, [], `${label}: page errors`);
+            } finally {
+                await context.close();
             }
         }
     }
@@ -357,7 +495,7 @@ try {
         report.apca[0],
     );
     console.log(
-        `Cloud setup (Figma S3) verified: ${Object.keys(SCREENS).length} screens × ${WIDTHS.join("/")} × ${SKINS.join("/")}; copy/order, step pill, close ×, targets ≥ 44, no overflow, close-row geometry, plan radios, signed-out route; ${report.apca.length} APCA samples, lowest Lc ${lowest.lc} (“${lowest.text}”, ${lowest.state}). ${describeApcaExceptions(summary)} Evidence: ${output}`,
+        `Cloud setup (Figma S3) verified: ${Object.keys(SCREENS).length} screens × ${WIDTHS.join("/")} × ${SKINS.join("/")}; copy/order, step pill, close ×, targets ≥ 44, no overflow, close-row geometry, sign-in illustration (behind, inert, clear of the content incl. 320×568/390×667), plan radios, signed-out route; ${report.apca.length} APCA samples, lowest Lc ${lowest.lc} (“${lowest.text}”, ${lowest.state}). ${describeApcaExceptions(summary)} Evidence: ${output}`,
     );
 } finally {
     await browser.close();

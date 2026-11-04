@@ -1,21 +1,18 @@
-# Tour subflow: the first-launch pages (007, 008, 010, 020), then
-# Not now.
+# Tour subflow: the first-launch pages (007, 010, 020), then Not now.
 #
-#   Welcome (`onboarding-welcome`): the 2.5 orb-breaking-its-chains
-#     animation, Next (`onboarding-welcome-next`)
-#   What is Conduit? (`onboarding-explanation`): the 2.5 firewall animation,
-#     Next (`onboarding-explanation-next`)
+#   Welcome (`onboarding-welcome`): the orb rising out of a tunnel, Next
+#     (`onboarding-welcome-next`)
 #   Your privacy (`onboarding-privacy`): Accept and continue
 #     (`onboarding-privacy-accept`), Privacy Policy (never opened)
 #   Stay up to date (`onboarding-notifications`): Turn on notifications
 #     (`onboarding-notifications-enable`, never tapped: it would show the
 #     system prompt) / Not now (`onboarding-notifications-not-now`)
 #
-# All pages are full screen (no bottom nav). The animated scene keeps moving,
-# so the waits before the Welcome/What is Conduit? screenshots are bounded. Classic Light reaches them on
-# the real first launch; Classic Dark through prepare-appearance.yaml's deep
-# link. After Not now the app goes Home: on a real first launch the Home
-# tour starts there by itself (home-tour.yaml).
+# All pages are full screen (no bottom nav); their art is static. Classic
+# Light reaches them on the real first launch; Classic Dark through the More Info replay
+# (replay-onboarding.yaml). After Not now the app goes Home, where the Home
+# tour starts (home-tour.yaml): by itself on a real first launch, as the
+# end of the replay in Classic Dark.
 appId: ca.psiphon.conduit
 ---
 # Welcome.
@@ -38,33 +35,13 @@ appId: ca.psiphon.conduit
                 env:
                     SHOT: 007-first-launch-welcome
 
-# What is Conduit?
-- runFlow:
-      when:
-          true: ${output.tourStopped != "1"}
-      commands:
-          - tapOn:
-                id: "onboarding-welcome-next"
-          - extendedWaitUntil:
-                visible:
-                    id: "onboarding-explanation-next"
-                timeout: 10000
-          - assertVisible:
-                text: "What is Conduit\\?"
-          - waitForAnimationToEnd:
-                timeout: 3000
-          - runFlow:
-                file: shot.yaml
-                env:
-                    SHOT: 008-first-launch-explanation
-
 # Your privacy.
 - runFlow:
       when:
           true: ${output.tourStopped != "1"}
       commands:
           - tapOn:
-                id: "onboarding-explanation-next"
+                id: "onboarding-welcome-next"
           - extendedWaitUntil:
                 visible:
                     id: "onboarding-privacy-accept"

@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "अगला"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "कान्डूइट क्या है?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "कान्डूइट एक ओपन-सोर्स एप्लिकेशन है जो दुनिया भर में सेंसर किए गए क्षेत्रों में लोगों को आपकी डिवाइस से और Psiphon नेटवर्क में बाउंस करने में सक्षम बनाती है।\n\nजितने अधिक कान्डूइट स्टेशन होंगे, Psiphon उतना ही मजबूत होगा और इंटरनेट उतना ही अधिक खुला हो जाएगा।"
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "iOS पर कान्डूइट आपको क्लाउड-होस्टेड कान्डूइट स्टेशनों को बनाने और प्रबंधित करने देता है, जो Psiphon उपयोगकर्ताओं को Psiphon नेटवर्क तक पहुंचने में मदद करते हैं।\n\nआपकी डिवाइस आपके स्टेशन को प्रबंधित करने के लिए उपयोग होती है, जबकि स्टेशन स्वयं क्लाउड में चलता है।"
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "अगला"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "आपकी गोपनीयता",
         "developer_comment": "Title of the first first-launch page (privacy notice)."
@@ -188,7 +176,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "डैशबोर्ड दिखाता है कि आपके स्टेशन ने समय के साथ क्या साझा किया है। सेटिंग्स में आपका खाता, रूप-रंग और यह टूर है। कानून हर देश में अलग होते हैं, इसलिए अपने देश के कानून जांच लें।",
+        "string": "डैशबोर्ड दिखाता है कि आपके स्टेशन ने समय के साथ क्या साझा किया है। सेटिंग्स में आपका खाता, रूप-रंग तथा और जानकारी है।",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -1688,10 +1676,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Ryve में OAT पुरस्कार कमाएं",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। Ryve, Psiphon का वॉलेट है जहां आप उन्हें प्राप्त करते और रखते हैं। इससे Ryve ऐप खुलता है।",
+        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। Ryve एक वॉलेट है जहां आप उन्हें प्राप्त करते और रखते हैं। इससे Ryve ऐप खुलता है।",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1699,7 +1687,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। आप उन्हें Psiphon के वॉलेट Ryve में प्राप्त करते और रखते हैं। यह Google Play और App Store पर मुफ़्त है।",
+        "string": "आपका स्टेशन OAT पुरस्कार कमाता है। Ryve एक वॉलेट है जहां आप उन्हें प्राप्त करते और रखते हैं। यह Google Play और App Store पर मुफ़्त है।",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

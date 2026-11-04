@@ -74,7 +74,8 @@ export function resolveHomeActionCard({
     if (showProvisioning) return "provisioning";
     if (showRenew) return canRenew ? "renew" : null;
     if (mode === "loading" || mode === "preparing") return "loading";
-    if (mode === "restore") return "restore";
+    // Restore shares the Set up Cloud promotion's 60-day dismissal.
+    if (mode === "restore") return promotionVisible ? "restore" : null;
     if (mode === "setup" && hasRecentHostedSignIn) return "sign-in";
     if (mode === "setup" && promotionVisible) return "promotion";
     if (mode === "setup" && platform === "web") return "host";
@@ -86,7 +87,9 @@ export function resolveHomeActionCard({
  * above the Personal Pairing and station cards; never overlaid. Provisioning and
  * renewal take precedence over the hosted call to action. Without a Cloud
  * station: dismissable “Set up Conduit Cloud” promotion (60-day suppression;
- * web keeps a plain hosting action). Signed out after a previous hosted sign-in:
+ * web keeps a plain hosting action). An expired Cloud station: dismissable
+ * “Restore your Cloud station” (Primary), sharing that 60-day suppression and
+ * leaving no card once dismissed. Signed out after a previous hosted sign-in:
  * “Sign in to Conduit Cloud” (Primary, not dismissible) — never a fabricated
  * live Cloud card. Signed out, Cloud ownership is unknown (only the remembered
  * sign-in provider is), so the copy promises the account, not a station.
@@ -159,8 +162,10 @@ export function ActionsArea({
     } else if (card === "restore") {
         content = (
             <HomeCard
+                testID="home-cloud-restore"
                 title={t("RESTORE_YOUR_CONDUIT_I18N.string")}
                 body={t("RESTORE_CONDUIT_DESCRIPTION_I18N.string")}
+                dismissible
             >
                 <Button
                     testID="hosted-cta"
@@ -190,6 +195,7 @@ export function ActionsArea({
                 title={t("HOME_SET_UP_CLOUD_TITLE_I18N.string")}
                 body={t("HOME_SET_UP_CLOUD_BODY_I18N.string")}
                 dismissible
+                gap={6}
             >
                 <HomeCardOutlineButton
                     testID="hosted-cta"
@@ -222,12 +228,14 @@ function HomeCard({
     title,
     body,
     dismissible = false,
+    gap = 8,
     testID,
     children,
 }: {
     readonly title: string;
     readonly body: string;
     readonly dismissible?: boolean;
+    readonly gap?: 6 | 8;
     readonly testID?: string;
     readonly children: React.ReactNode;
 }) {
@@ -243,9 +251,9 @@ function HomeCard({
                 borderWidth: 0.5,
                 borderRadius: 24,
                 padding: 16,
-                // Figma `1458:6589`: Set up Cloud (the dismissible
-                // promotion) stacks at 6, the other Home cards at 8.
-                gap: dismissible ? 6 : 8,
+                // Figma `1458:6589`: Set up Cloud stacks at 6, the other
+                // Home cards at 8.
+                gap,
             }}
         >
             {card.backdrop}

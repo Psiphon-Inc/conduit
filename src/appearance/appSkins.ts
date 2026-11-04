@@ -255,6 +255,12 @@ export interface AppSkinTokens {
         readonly pageVeil: string;
         readonly illustrationSurface: string;
         readonly illustrationBorder: string;
+        /**
+         * Opacity of the white cloud art on Cloud setup's sign-in step: full
+         * on the light backdrop; a faint mist on the dark one, so the light
+         * small print over it keeps its contrast.
+         */
+        readonly cloudArtOpacity: number;
         readonly bodySurface: string;
         readonly bodyBorder: string;
         readonly dotActive: string;
@@ -273,19 +279,6 @@ export interface AppSkinTokens {
         readonly calloutShadow: string;
         readonly calloutCounter: string;
         readonly calloutText: string;
-        /**
-         * The 2.5 Welcome / explanation animations (`components/canvas`):
-         * chain pieces, the gradient bands and the phone frame. Light keeps
-         * the 2.5 paint; dark uses the Classic Dark orb colours.
-         */
-        readonly scene: {
-            readonly chainFill: string;
-            readonly chainDetail: string;
-            readonly bandLeft: readonly [string, string];
-            readonly bandRight: readonly [string, string];
-            /** Phone frame gradient, bottom → top. */
-            readonly phoneFrame: readonly [string, string];
-        };
     };
     readonly miniOrb: {
         readonly cycleColors: readonly [string, string, string, string, string];
@@ -557,6 +550,7 @@ export const APP_SKINS: {
             pageVeil: "rgba(255,255,255,0.4)",
             illustrationSurface: "rgba(255,255,255,0.35)",
             illustrationBorder: "#FFFFFF",
+            cloudArtOpacity: 1,
             bodySurface: "rgba(255,255,255,0.4)",
             bodyBorder: "#FFFFFF",
             dotActive: "#4E3677",
@@ -571,13 +565,6 @@ export const APP_SKINS: {
             calloutShadow: "rgba(0,0,0,0.18)",
             calloutCounter: "#4E3677",
             calloutText: "#1A0F30",
-            scene: {
-                chainFill: palette.white,
-                chainDetail: palette.purple,
-                bandLeft: [palette.white, palette.deepMauve],
-                bandRight: [palette.white, palette.peach],
-                phoneFrame: [palette.purple, palette.mauve],
-            },
         },
         miniOrb: {
             cycleColors: [
@@ -812,6 +799,7 @@ export const APP_SKINS: {
             pageVeil: "rgba(0,0,0,0)",
             illustrationSurface: "rgba(16,22,28,0.6)",
             illustrationBorder: "rgba(196,215,223,0.4)",
+            cloudArtOpacity: 0.16,
             // The Home card glass (`home.cardSurface`), so rim text stays opaque.
             bodySurface: "rgba(16,22,28,0.95)",
             bodyBorder: "rgba(196,215,223,0.24)",
@@ -828,13 +816,6 @@ export const APP_SKINS: {
             calloutShadow: "rgba(0,0,0,0.5)",
             calloutCounter: "#C0E9FF",
             calloutText: "#F1F8FC",
-            scene: {
-                chainFill: classicOrbColors.rim,
-                chainDetail: classicOrbColors.deepBlue,
-                bandLeft: ["rgba(16,22,28,0)", classicOrbColors.deepBlue],
-                bandRight: ["rgba(16,22,28,0)", classicOrbColors.purple],
-                phoneFrame: [classicOrbColors.blue, classicOrbColors.rim],
-            },
         },
         miniOrb: {
             cycleColors: [

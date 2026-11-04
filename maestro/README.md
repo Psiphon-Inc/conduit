@@ -314,10 +314,10 @@ replay, a cut-off word, or the bottom nav before Home.
 `tour/tour.yaml` walks the whole Android app in Classic Light and Classic
 Dark and takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and
 state, starting from a cold start (000 native splash, 005 animated loader:
-real build `e2e-real-smoke` only, best-effort timing) and the first
-launch (Welcome, What is Conduit?, Your privacy, Stay up to date, the four
+real E2E build only, best-effort timing) and the first
+launch (Welcome, Your privacy, Stay up to date, the four
 Home tour steps; Classic
-Dark reopens the pages by deep link and replays the tour from More Info). It
+Dark replays the pages and then the tour from More Info). It
 reuses the subflows above and is in `config.yaml` and the Android Cloud
 upload (`destructive`).
 
@@ -356,7 +356,7 @@ The Ryve claim modal is only closed with X — never Open in Ryve, Get Ryve
 or Reveal QR.
 
 Screenshots by subflow (`tour/subflows/`): `startup-shots` 000, 005;
-`first-launch` 007, 008, 010, 020; `home-tour` 030–060; `home-signed-out`
+`first-launch` 007, 010, 020; `home-tour` 030–060; `home-signed-out`
 100, 105, 107; `dashboard-signed-out` 110, 115; `settings` 130–135, 140;
 `personal-pairing` 150, 160, 165; `local-conduit` 200, 210–212, 220;
 `quiet-hours` 230–233; `dashboard` 240–244 (This Device) and 420–424
@@ -420,7 +420,7 @@ Branch with `when: { platform: Android|iOS }`.
 - **Keep left-margin swipes out of the edge-back zone.** Android's
   gesture navigation treats a swipe that starts near the left screen edge
   as Back. On the Pixel 7 a tour swipe at `x = 7%` was taken as Back and
-  left Settings (seen in a device run); the tour's own swipes use `10%`.
+  left Settings; the tour's own swipes use `10%`.
   On the Pixel 7 (1080 px wide, 412 dp) that is 108 px ≈ 41 dp, inside the
   card content (which starts at about 33 dp), so use it only where no slider is mounted (the tour swipes only
   on Settings with Station settings collapsed, whose hidden content

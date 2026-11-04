@@ -139,18 +139,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "Next"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "What is Conduit?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit is an open-source application that enables Psiphon users worldwide to bounce off your device and into the Psiphon Network.\n\nThe more Conduit Stations there are, the stronger Psiphon is and the more open the internet becomes."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Conduit on iOS lets you create and manage cloud-hosted Conduit Stations that help Psiphon users reach the Psiphon Network.\n\nYour device is used to manage your station, while the station itself runs in the cloud."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Next"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "Your privacy",
         "developer_comment": "Title of the first first-launch page (privacy notice)."
@@ -216,7 +204,7 @@
         "developer_comment": "Home tour step 4 title; points at the bottom navigation."
     },
     "HOME_TOUR_NAV_BODY_I18N": {
-        "string": "Dashboard shows what your station has shared over time. Settings has your account, appearance and this tour. Laws differ by country, so check yours.",
+        "string": "Dashboard shows what your station has shared over time. Settings has your account, appearance, and more information.",
         "developer_comment": "Home tour step 4 body (the bottom navigation)."
     },
     "HOME_TOUR_SKIP_I18N": {
@@ -689,7 +677,7 @@
     },
     "MORE_INFO_I18N": {
         "string": "More Info",
-        "developer_comment": "Settings row label: in the app it replays the short guided tour of the Home screen; on the web it opens the Conduit website."
+        "developer_comment": "Settings row label: in the app it replays the welcome pages and the short guided tour of the Home screen; on the web it opens the Conduit website."
     },
     "ACCOUNT_I18N": {
         "string": "Account",
@@ -1729,10 +1717,10 @@
     },
     "RYVE_EXPLAINER_TITLE_I18N": {
         "string": "Earn OAT rewards in Ryve",
-        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is the Psiphon wallet app."
+        "developer_comment": "Title of the modal shown every time the OAT button or Settings › Rewards is tapped (not only the first time). OAT is the reward token; Ryve is a wallet app."
     },
     "RYVE_EXPLAINER_BODY_I18N": {
-        "string": "Your station earns OAT rewards. Ryve is the Psiphon wallet where you claim and keep them. This opens the Ryve app.",
+        "string": "Your station earns OAT rewards. Ryve is a wallet where you claim and keep them. This opens the Ryve app.",
         "developer_comment": "Body of the Ryve explainer modal, shown every time the OAT button or Settings › Rewards is tapped."
     },
     "RYVE_GET_TITLE_I18N": {
@@ -1740,7 +1728,7 @@
         "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
     },
     "RYVE_GET_BODY_I18N": {
-        "string": "Your station earns OAT rewards. You claim and keep them in Ryve, the Psiphon wallet. It’s free on Google Play and the App Store.",
+        "string": "Your station earns OAT rewards. Ryve is a wallet where you claim and keep them. It’s free on Google Play and the App Store.",
         "developer_comment": "Body of the Get Ryve modal."
     },
     "GET_RYVE_EXTERNAL_I18N": {

@@ -21,6 +21,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import {
+    CloudSetupArt,
+    type CloudSetupArtSlot,
+} from "@/src/components/CloudSetupArt";
 import { SafeAreaView } from "@/src/components/SafeAreaView";
 import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useGlassCardSurface } from "@/src/components/ui/GlassCardBlur";
@@ -50,6 +54,7 @@ export function CloudSetupFrame({
     children,
     footer,
     testID,
+    art = false,
 }: {
     /** 1-based step for the pill; `null` hides it (screens outside the two steps). */
     readonly step?: number | null;
@@ -61,9 +66,29 @@ export function CloudSetupFrame({
     readonly children?: React.ReactNode;
     readonly footer?: React.ReactNode;
     readonly testID?: string;
+    /**
+     * Sign in's illustration (`CloudSetupArt`) behind the content, in the
+     * room the flexible spacer leaves between the content and the footer.
+     */
+    readonly art?: boolean;
 }) {
     const { skin } = useAppAppearance();
-    return (
+    const rootRef = React.useRef<View>(null);
+    const spacerRef = React.useRef<View>(null);
+    const [slot, setSlot] = React.useState<CloudSetupArtSlot | null>(null);
+    const measureSlot = React.useCallback(() => {
+        const root = rootRef.current;
+        const spacer = spacerRef.current;
+        if (!root || !spacer) return;
+        spacer.measureLayout(root, (_x, y, _width, height) =>
+            setSlot((previous) =>
+                previous?.top === y && previous.height === height
+                    ? previous
+                    : { top: y, height },
+            ),
+        );
+    }, []);
+    const frame = (
         <SafeAreaView>
             <ScrollView
                 testID={testID}
@@ -119,10 +144,29 @@ export function CloudSetupFrame({
                     </View>
                 ) : null}
                 {children}
-                <View style={{ flexGrow: 1, minHeight: 16 }} />
-                {footer ? <View style={{ gap: 8 }}>{footer}</View> : null}
+                <View
+                    ref={spacerRef}
+                    collapsable={false}
+                    onLayout={art ? measureSlot : undefined}
+                    style={{ flexGrow: 1, minHeight: 16 }}
+                />
+                {footer ? (
+                    <View
+                        onLayout={art ? measureSlot : undefined}
+                        style={{ gap: 8 }}
+                    >
+                        {footer}
+                    </View>
+                ) : null}
             </ScrollView>
         </SafeAreaView>
+    );
+    if (!art) return frame;
+    return (
+        <View ref={rootRef} collapsable={false} style={{ flex: 1 }}>
+            <CloudSetupArt slot={slot} />
+            {frame}
+        </View>
     );
 }
 
