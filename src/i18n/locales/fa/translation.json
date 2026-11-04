@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "بعدی"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Conduit چیست؟"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit یک برنامه منبع باز است که به مردم در مناطق سانسور شده در سراسر جهان امکان می دهد از دستگاه شما و شبکه سایفون استفاده کنند.\n\nهرچه تعداد ایستگاه‌های Conduit بیشتر باشد، شبکه سایفون قوی‌تر و اینترنت برای همه آزادتر می‌شود."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Conduit در iOS به شما امکان می‌دهد ایستگاه‌های Conduit میزبانی‌شده در ابر را ایجاد و مدیریت کنید که به کاربران سایفون برای دسترسی به شبکه سایفون کمک می‌کنند.\n\nاز دستگاه شما برای مدیریت ایستگاه استفاده می‌شود، در حالی که خود ایستگاه در ابر اجرا می‌شود."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "بعدی"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "حریم خصوصی شما",
         "developer_comment": "Title of the first first-launch page (privacy notice)."

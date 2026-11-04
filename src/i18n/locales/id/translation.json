@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "Berikutnya"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Apa itu Conduit?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit adalah aplikasi open source yang memungkinkan orang-orang di wilayah yang disensor di seluruh dunia untuk keluar dari perangkat dan masuk ke Jaringan Psiphon.\n\nSemakin banyak Conduit Station, semakin kuat Psiphon dan semakin terbuka akses Internetnya."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Di iOS, Conduit memungkinkan Anda membuat dan mengelola Conduit Station yang dihosting di cloud, yang membantu pengguna Psiphon menjangkau Jaringan Psiphon.\n\nPerangkat Anda digunakan untuk mengelola station Anda, sementara station itu sendiri berjalan di cloud."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Berikutnya"
-    },
     "ONBOARDING_PERMISSIONS_HEADER_I18N": {
         "string": "Izinkan Notifikasi"
     },

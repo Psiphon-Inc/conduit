@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "Tiếp theo"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Conduit là gì?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit là một ứng dụng mã nguồn mở cho phép người dùng ở những khu vực bị kiểm duyệt trên toàn thế giới nhảy từ máy của bạn vào Mạng Psiphon.\n\nCàng có nhiều Trạm Conduit thì Psiphon càng mạnh và Internet ngày càng cởi mở hơn."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Conduit trên iOS cho phép bạn tạo và quản lý các Trạm Conduit được lưu trữ trên đám mây, giúp người dùng Psiphon truy cập Mạng Psiphon.\n\nThiết bị của bạn được dùng để quản lý trạm, còn chính trạm đó chạy trên đám mây."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Tiếp theo"
-    },
     "ONBOARDING_PERMISSIONS_HEADER_I18N": {
         "string": "Cho phép Thông báo"
     },

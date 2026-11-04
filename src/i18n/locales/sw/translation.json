@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "Inayofuata"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Conduit ni nini?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit ni programu huria inayowawezesha watu katika maeneo yaliyodhibitiwa duniani kote kuruka kifaa chako na kuingia kwenye Mtandao wa Psiphon.\n\nKadiri Stesheni za Conduit zinavyokuwa nyingi, ndivyo Psiphon inavyokuwa na nguvu zaidi na ndivyo mtandao unavyokuwa wazi zaidi."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Conduit kwenye iOS hukuwezesha kuunda na kusimamia Stesheni za Conduit zinazohifadhiwa kwenye wingu ambazo huwasaidia watumiaji wa Psiphon kufikia Mtandao wa Psiphon.\n\nKifaa chako hutumiwa kusimamia stesheni yako, huku stesheni yenyewe ikiendeshwa kwenye wingu."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Inayofuata"
-    },
     "ONBOARDING_PERMISSIONS_HEADER_I18N": {
         "string": "Ruhusu Arifa"
     },

@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "التالي"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "ما هو تطبيق Conduit؟"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit هو تطبيق مفتوح يسمح للأشخاص في المناطق الخاضعة للرقابة في جميع أنحاء العالم استخدام جهازك كنقطة عبور إلى شبكة Psiphon.\n\nكلما زاد عدد Conduit Stations، كلما كان برنامج Psiphon أقوى وأصبح الوصول للإنترنت متاحًا أكثر دون قيود."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "يتيح لك Conduit على iOS إنشاء وإدارة محطات Conduit مستضافة سحابياً تساعد مستخدمي Psiphon على الوصول إلى شبكة Psiphon.\n\nيُستخدم جهازك لإدارة محطتك، بينما تعمل المحطة نفسها في السحابة."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "التالي"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "خصوصيتك",
         "developer_comment": "Title of the first first-launch page (privacy notice)."

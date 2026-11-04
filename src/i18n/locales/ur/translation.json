@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "اگلا"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Conduit کیا ہے؟"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit ایک اوپن سورس ایپلیکیشن ہے جو دنیا بھر کے سنسر شدہ علاقوں میں لوگوں کو آپ کےڈیوائس کے ذریعے اچھالنے اور Psiphon نیٹ ورک میں جانے کے قابل بناتی ہے۔"
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "iOS پر Conduit آپ کو کلاؤڈ ہوسٹڈ Conduit اسٹیشنز بنانے اور ان کا نظم کرنے کی سہولت دیتا ہے، جو Psiphon صارفین کو Psiphon نیٹ ورک تک پہنچنے میں مدد دیتے ہیں۔\n\nآپ کی ڈیوائس آپ کے اسٹیشن کو منظم کرنے کے لیے استعمال ہوتی ہے، جبکہ خود اسٹیشن کلاؤڈ میں چلتا ہے۔"
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "اگلا"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "آپ کی رازداری",
         "developer_comment": "Title of the first first-launch page (privacy notice)."

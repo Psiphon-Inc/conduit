@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "İleri"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Conduit nedir?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit, dünyada sansür uygulanan bölgelerdeki insanların aygıtınız aracılığıyla Psiphon ağına erişmesini sağlayan açık kaynaklı bir uygulamadır.\n\nDaha fazla Conduit istasyonu, daha güçlü bir Psiphon ve daha açık bir internet sağlar."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Conduit, iOS'ta Psiphon kullanıcılarının Psiphon ağına ulaşmasına yardımcı olan bulutta barındırılan Conduit istasyonları oluşturmanıza ve yönetmenize olanak tanır.\n\nAygıtınız istasyonunuzu yönetmek için kullanılır; istasyonun kendisi ise bulutta çalışır."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "İleri"
-    },
     "ONBOARDING_PERMISSIONS_HEADER_I18N": {
         "string": "Bildirimlere izin ver"
     },

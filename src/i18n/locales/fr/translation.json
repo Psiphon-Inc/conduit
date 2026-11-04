@@ -111,18 +111,6 @@
     "ONBOARDING_WELCOME_BUTTON_I18N": {
         "string": "Suivant"
     },
-    "ONBOARDING_INFO_1_HEADER_I18N": {
-        "string": "Qu'est-ce que Conduit ?"
-    },
-    "ONBOARDING_INFO_1_BODY_I18N": {
-        "string": "Conduit est une application open-source qui permet aux personnes vivant dans des régions censurées du monde entier de rebondir sur votre appareil et de rejoindre le réseau Psiphon.\n\nPlus il y a de Stations Conduit, plus Psiphon est puissant et plus l'Internet est ouvert."
-    },
-    "ONBOARDING_INFO_1_BODY_IOS_I18N": {
-        "string": "Sur iOS, Conduit vous permet de créer et de gérer des Stations Conduit hébergées dans le cloud qui aident les utilisateurs de Psiphon à accéder au réseau Psiphon.\n\nVotre appareil sert à gérer votre station, tandis que la station elle-même fonctionne dans le cloud."
-    },
-    "ONBOARDING_INFO_1_BUTTON_I18N": {
-        "string": "Suivant"
-    },
     "ONBOARDING_PRIVACY_TITLE_I18N": {
         "string": "Votre vie privée",
         "developer_comment": "Title of the first first-launch page (privacy notice)."
