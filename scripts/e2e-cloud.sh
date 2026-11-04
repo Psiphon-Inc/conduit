@@ -37,10 +37,13 @@ Outputs:
 
 Usage: $0 [--android|--android-real|--android-mock|--ios] [--skip-build] [--destructive]
 
-Each Android suite includes maestro/tour/tour.yaml alongside the existing
-flows in the same Cloud upload. It captures current and classic-dark
-appearance, deleting each dev test account at the end of its pass after
-capturing the purchase/account screens (Test Store purchases).
+Each Android suite includes the screenshot tour alongside the existing flows
+in the same Cloud upload, as one flow per skin and section
+(maestro/tour/sections/*.yaml) so that no flow nears Maestro Cloud's
+20-minute limit. The two Cloud sections per skin each sign in with a
+disposable dev test account, buy a Test Store plan and delete the account
+at the end. TOUR_SKIP_PURCHASE, TOUR_KEEP_ACCOUNT and TOUR_SKIN are passed
+on to the tour when set in the environment.
 EOF
 }
 
@@ -103,14 +106,26 @@ test_alias_prefix() {
   printf '%s%s%s' "${TEST_ALIAS_PREFIX:-qa}" "$suffix" "$ci_suffix"
 }
 
+# Tour switches (maestro/tour/tour.yaml) passed on when set, e.g.
+# TOUR_SKIP_PURCHASE=1 for a run that must not buy a plan.
+TOUR_ENV_ARGS=()
+for tour_var in TOUR_SKIP_PURCHASE TOUR_KEEP_ACCOUNT TOUR_SKIN; do
+  if [ -n "${!tour_var:-}" ]; then
+    TOUR_ENV_ARGS+=(-e "$tour_var=${!tour_var}")
+  fi
+done
+
 LOG_DIR="${TMPDIR:-/tmp}/conduit-e2e-cloud"
 mkdir -p "$LOG_DIR"
 
+# The tour runs as independent sections (one flow per skin and section);
+# maestro/tour/tour.yaml runs the same sections in order for device runs.
+TOUR_SECTION_FLOWS=("$MAESTRO_DIR"/tour/sections/*.yaml)
 ANDROID_REAL_FLOWS=(
   "$MAESTRO_DIR/flows/smoke/launch-android.yaml"
   "$MAESTRO_DIR/flows/onboarding/first-run.yaml"
   "$MAESTRO_DIR/flows/hosted/setup.yaml"
-  "$MAESTRO_DIR/tour/tour.yaml"
+  "${TOUR_SECTION_FLOWS[@]}"
 )
 ANDROID_MOCK_FLOWS=(
   "${ANDROID_REAL_FLOWS[@]}"
@@ -152,13 +167,19 @@ stage_maestro_workspace() {
 
   local flow rel
   for flow in "$@"; do
-    rel="${flow#$MAESTRO_DIR/}"
+    rel="${flow#"$MAESTRO_DIR"/}"
     mkdir -p "$root/$(dirname "$rel")"
     cp "$flow" "$root/$rel"
-    # Keep the tour's relative runFlow paths intact within this same suite.
-    if [ "$rel" = "tour/tour.yaml" ]; then
-      cp -R "$MAESTRO_DIR/tour/subflows" "$root/tour/subflows"
-    fi
+    # Keep the tour's relative runFlow paths intact within this same suite:
+    # tour flows (tour.yaml, sections/*) reach tour/subflows/, which reach
+    # the shared subflows/ copied above.
+    case "$rel" in
+      tour/*)
+        if [ ! -d "$root/tour/subflows" ]; then
+          cp -R "$MAESTRO_DIR/tour/subflows" "$root/tour/subflows"
+        fi
+        ;;
+    esac
   done
 
   printf '%s\n' "$root"
@@ -170,6 +191,7 @@ cloud_android_real() {
   run_cloud_with_retry "android-real" \
     --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidreal)" \
+    ${TOUR_ENV_ARGS[@]+"${TOUR_ENV_ARGS[@]}"} \
     "$APK_REAL_OUT" "$flows_dir"
 }
 
@@ -179,6 +201,7 @@ cloud_android_mock() {
   run_cloud_with_retry "android-mock" \
     --project-id "$MAESTRO_CLOUD_PROJECT_ID" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidmock)" \
+    ${TOUR_ENV_ARGS[@]+"${TOUR_ENV_ARGS[@]}"} \
     "$APK_MOCK_OUT" "$flows_dir"
 }
 

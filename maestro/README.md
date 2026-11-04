@@ -23,7 +23,9 @@ maestro/
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
     cross-feature/     # Android cross-feature acceptance (not in config.yaml)
-  tour/                # Android screenshot tour (entry tour/tour.yaml; see below)
+  tour/                # Android screenshot tour (see below): tour.yaml runs
+                       # every section in order; sections/ holds one flow
+                       # per skin and section (what CI uploads)
   subflows/            # reusable building blocks invoked via runFlow
     reset-app, launch, wait-for-ready, onboarding-complete,
     first-launch-to-tour, go-to,
@@ -139,9 +141,20 @@ harness for mock-proxy flows, not as the primary validation target.
 
 Safe Cloud jobs stage exact flow folders instead of relying on broad tag
 selection. Android real currently runs `launch-android`, `first-run`,
-`hosted/setup` and the screenshot tour (`tour/tour.yaml`, see below); iOS
-runs the corresponding safe iOS flows. Passing `--destructive` adds separate purchase-only jobs rather than making the safe jobs
-destructive.
+`hosted/setup` and the screenshot tour as fourteen section flows
+(`tour/sections/*`, see below); iOS runs the corresponding safe iOS flows.
+Passing `--destructive` adds separate purchase-only jobs rather than making
+the safe jobs destructive. The staged workspace keeps the repository layout
+(`config.yaml`, `subflows/`, the selected flows, and `tour/subflows/` for
+any tour flow), so relative `runFlow` paths resolve as they do locally.
+
+The release pipeline runs `scripts/e2e-cloud.sh --android-real
+--destructive` on release tags, and the job fails when any flow fails.
+Maestro Cloud stops a single flow after **20 minutes** and screenshots
+every step, so it runs much slower than a phone; keep each flow well under
+that (the tour sections aim for about 12 minutes or less). Tour switches
+(`TOUR_SKIP_PURCHASE`, `TOUR_KEEP_ACCOUNT`, `TOUR_SKIN`) set in the
+script's environment are passed on to the Android uploads.
 `scripts/e2e-cloud.sh` requires `MAESTRO_CLOUD_PROJECT_ID` to be set in the
 environment to your Maestro Cloud project ID.
 
@@ -311,43 +324,82 @@ replay, a cut-off word, or the bottom nav before Home.
 
 ### Screenshot tour (`tour/`)
 
-`tour/tour.yaml` walks the whole Android app in Classic Light and Classic
-Dark and takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and
-state, starting from a cold start (000 native splash, 005 animated loader:
-real E2E build only, best-effort timing) and the first
-launch (Welcome, Your privacy, Stay up to date, the four
-Home tour steps; Classic
-Dark replays the pages and then the tour from More Info). It
-reuses the subflows above and is in `config.yaml` and the Android Cloud
-upload (`destructive`).
+The tour walks the whole Android app in Classic Light and Classic Dark and
+takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and state,
+starting from a cold start (000 native splash, 005 animated loader: real E2E
+build only, best-effort timing) and the first launch (Welcome, Your privacy,
+Stay up to date, the four Home tour steps; Classic Dark replays the pages and
+then the tour from More Info). It reuses the subflows above.
 
-**Accounts:** each pass signs in with a disposable dev-HCB Clerk test
-account and **deletes it** in the account chapter; `TOUR_KEEP_ACCOUNT=1`
-signs out instead and keeps it. The release Maestro Cloud run (no switches)
-also buys a RevenueCat Test Store plan, which creates a real Cloud host on
-dev HCB (whether deleting the account also removes that host is not yet
-verified). A run that fails between sign-in and deletion leaves its
-disposable account behind.
+It is split into seven sections per skin. Each section starts from a fresh
+install and sets up its own state (`tour/subflows/section-start.yaml`:
+first launch completed silently, Classic Dark selected when needed), so a
+section can run alone and no section depends on another:
+
+| #   | Section            | Screenshots                                        |
+| --- | ------------------ | -------------------------------------------------- |
+| 1   | `first-launch`     | 000–060: startup, first launch, Home tour          |
+| 2   | `signed-out`       | 100–165: Home, Dashboard, Settings, pairing        |
+| 3   | `this-device`      | 200–212: This Device off, on, collapsed, orb focus |
+| 4   | `station-settings` | 220, 230–233, 249, 250                             |
+| 5   | `dashboard-local`  | 240–244: Dashboard › This Device, station running  |
+| 6   | `cloud-account`    | 310–360, 510–540: Cloud setup, purchase, Account   |
+| 7   | `cloud-active`     | 410, 420–424: active Cloud (purchase runs only)    |
+
+`tour/sections/<skin>-<n>-<section>.yaml` (fourteen files) run one section
+each and are what `config.yaml` and the Android Cloud upload select;
+Maestro Cloud runs them as separate, parallel flows. `tour/tour.yaml` runs
+all sections in order (both skins, or one with `TOUR_SKIN`) for a device
+run, with the same screenshot names. Everything is tagged `destructive`.
+
+Screens that move all the time (a live Home: floating orbs, connection
+lights; the Cloud setting-up spinner) never settle, and on an emulator every
+settle check then runs to its timeout: one plain tap on a live Home took one
+to three minutes on Maestro Cloud. Tour taps on such screens (and
+`subflows/go-to.yaml`) use `waitToSettleTimeoutMs: 0` and
+`retryTapIfNoChange: false`, each followed by an explicit wait for the
+result; Station settings are opened while the station is still off.
+Transient toasts on a live Home (“Hold to turn off”, the first-on toast,
+“Conduit Cloud is on”) can be shorter than one hierarchy read there, so
+the tour captures them best effort and asserts the state instead.
+
+**Accounts:** the two Cloud sections each sign in with their own disposable
+dev-HCB Clerk test account (generated addresses include the skin and the
+section, so parallel flows never share one) and **delete it** at the end;
+`TOUR_KEEP_ACCOUNT=1` signs out instead and keeps it. Without
+`TOUR_SKIP_PURCHASE=1` (the release Maestro Cloud run) both buy a
+RevenueCat Test Store plan, which creates a real Cloud host on dev HCB
+(whether deleting the account also removes that host is not yet
+verified), so a full run creates four such hosts, each paired with its
+account's deletion. A run that fails, or that `TOUR_STOP_AT` ends, between
+sign-in and deletion leaves its disposable account behind.
 
 Switches: `TOUR_SKIP_PURCHASE` (`1` never taps `hosted-purchase` /
 `hosted-restore`, required for every other run on dev HCB), `TOUR_KEEP_ACCOUNT`
 (`1` keeps the account), `TOUR_SKIN` (`current` or `classic-dark`; unset runs
-both) and `TOUR_STOP_AT=<screenshot name>` (end on that screen; full or
-skin-less name, and a name the run never reaches fails at the end). The first
+both; a section file of the other skin does nothing) and
+`TOUR_STOP_AT=<screenshot name>` (end on that screen; full or skin-less
+name; `tour.yaml` fails at the end on a name it never reached, a section
+file just ends). The first
 three accept only unset/empty/`0`/`1` (or the two skins) and fail fast on
-anything else. `TEST_EMAIL` / `TEST_EMAIL_DARK` pin each pass's (disposable,
-deleted) account, `TEST_ALIAS_PREFIX` prefixes generated addresses and `PLAN`
+anything else. `TEST_EMAIL` / `TEST_EMAIL_DARK` pin the `cloud-account`
+section's (disposable, deleted) account per skin, `TEST_ALIAS_PREFIX` prefixes generated addresses and `PLAN`
 forces `plan-<PLAN>` before purchasing.
 
 ```sh
 maestro --device <device-id> test maestro/tour -e TOUR_SKIP_PURCHASE=1
+maestro --device <device-id> test \
+  maestro/tour/sections/classic-dark-4-station-settings.yaml \
+  -e TOUR_SKIP_PURCHASE=1
 maestro --device <device-id> test maestro/tour \
   -e TOUR_SKIN=classic-dark -e TOUR_SKIP_PURCHASE=1 \
   -e TOUR_STOP_AT=classic-dark-233-quiet-hours-on
 ```
 
 For a device run, one full pass per skin with `TOUR_SKIP_PURCHASE=1` and
-`TOUR_SKIN=<skin>` takes about 12–13 min; the screenshots land in Maestro's
+`TOUR_SKIN=<skin>` took about 12–13 min before the split into sections
+(each section now repeats a short fresh-install start, so expect a few
+minutes more); the screenshots land in Maestro's
 debug output under `tour/takeScreenshot/` (the tour writes relative names
 only). Where only the final device screenshot is kept, run one job per
 screenshot with `TOUR_STOP_AT`. The startup captures (000, 005) need the
@@ -358,9 +410,9 @@ or Reveal QR.
 Screenshots by subflow (`tour/subflows/`): `startup-shots` 000, 005;
 `first-launch` 007, 010, 020; `home-tour` 030–060; `home-signed-out`
 100, 105, 107; `dashboard-signed-out` 110, 115; `settings` 130–135, 140;
-`personal-pairing` 150, 160, 165; `local-conduit` 200, 210–212, 220;
-`quiet-hours` 230–233; `dashboard` 240–244 (This Device) and 420–424
-(Cloud); `local-stop` 249, 250; `hosted-sign-in` 310, 320, 330;
+`personal-pairing` 150, 160, 165; `local-conduit` 200, 210–212;
+`station-settings` 220; `quiet-hours` 230–233; `dashboard` 240–244 (This
+Device) and 420–424 (Cloud); `local-stop` 249, 250; `hosted-sign-in` 310, 320, 330;
 `hosted-purchase` 340, 341, 345, 350 (purchase runs only);
 `hosted-paywall-leave` 360 (`TOUR_SKIP_PURCHASE=1`); `hosted-conduit` 410
 (purchase runs only); `account` 510–540.
