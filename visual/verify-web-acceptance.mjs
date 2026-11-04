@@ -15,6 +15,11 @@ import {
     parseArgs,
     summarizeApca,
 } from "./lib.mjs";
+import {
+    runNodeScript,
+    runPool,
+    scheduleLongestFirst,
+} from "./verifier-pool.mjs";
 
 // Conduit 2.6 integrated web acceptance. One sweep across the
 // integrated web app — every real route plus the visual-lab states that web
@@ -41,6 +46,9 @@ import {
 //       verify-hosted-auth.web.mjs runs in full against --auth-url (a
 //       `--no-dev` server, default http://localhost:8118) when reachable,
 //       otherwise `--cancellation-only` against CONDUIT_WEB_URL.
+//   --verifier-concurrency=<n>  verifiers run at once (default 4), slowest
+//       first by the last report's timings, alongside the sweep; 1 runs
+//       the sweep and then the verifiers one after another
 //   --only=<screen,...>   limit the per-screen audits to some screen ids
 //   --sections=<list>     subset of screens,hover,motion,modals,resize,history
 //   --from-report         rebuild matrix.md from the saved report.json
@@ -1681,8 +1689,16 @@ async function auditHistory(browser, width) {
     }
 }
 
-function runVerifiers() {
-    const results = [];
+/**
+ * Runs every other `visual/verify-*.mjs` as a child process. The verifiers
+ * are independent (each launches its own browser against CONDUIT_WEB_URL and
+ * writes its own subfolder of the evidence root), so they run in a bounded
+ * pool (`--verifier-concurrency`, default 4; 1 = one after another),
+ * longest-first by the last report's timings or the static hints. Each keeps
+ * its own `verifier-logs/<name>.log`; progress prints whole lines on start
+ * and finish only, and results come back in alphabetical order as before.
+ */
+async function runVerifiers(concurrency) {
     const logs = ensureDir(join(evidenceRoot, "verifier-logs"));
     const authUrl = args["auth-url"] ?? "http://localhost:8118";
     const authFull =
@@ -1697,7 +1713,12 @@ function runVerifiers() {
         .filter((name) => /^verify-.*\.mjs$/.test(name))
         .filter((name) => name !== "verify-web-acceptance.mjs")
         .sort();
-    for (const name of scripts) {
+    const order = scheduleLongestFirst(scripts, previousVerifierSeconds());
+    console.log(
+        `Verifiers: ${scripts.length}, concurrency ${concurrency}${concurrency > 1 ? `, longest first (${order.slice(0, concurrency).join(", ")} …)` : ""}`,
+    );
+    const byName = new Map();
+    await runPool(order, concurrency, async (name) => {
         const auth = name === "verify-hosted-auth.web.mjs";
         const argv = [join("visual", name)];
         const env = { ...process.env, CONDUIT_EVIDENCE_ROOT: evidenceRoot };
@@ -1707,22 +1728,18 @@ function runVerifiers() {
         console.log(
             `--- ${name}${auth ? (authFull ? ` (full, ${authUrl})` : " (--cancellation-only)") : ""}`,
         );
-        const run = spawnSync(process.execPath, argv, {
+        const run = await runNodeScript({
+            argv,
             cwd: PROJECT_ROOT,
             env,
-            encoding: "utf8",
-            maxBuffer: 64 * 1024 * 1024,
+            logPath: join(logs, `${name}.log`),
         });
-        writeFileSync(
-            join(logs, `${name}.log`),
-            `${run.stdout ?? ""}\n${run.stderr ?? ""}`,
-        );
-        const lastLine = `${run.stdout ?? ""}`.trim().split("\n").at(-1) ?? "";
-        results.push({
+        const lastLine = run.stdout.trim().split("\n").at(-1) ?? "";
+        const result = {
             script: name,
             mode: auth
                 ? authFull
-                    ? "full (--no-dev)"
+                    ? "full (production bundle)"
                     : "--cancellation-only"
                 : "standalone",
             exitCode: run.status,
@@ -1730,16 +1747,33 @@ function runVerifiers() {
             summary:
                 run.status === 0
                     ? lastLine.slice(0, 200)
-                    : `${run.stderr ?? ""}`
+                    : run.stderr
                           .trim()
                           .split("\n")
                           .slice(0, 4)
                           .join(" ")
                           .slice(0, 300),
-        });
-        console.log(`    exit ${run.status} (${results.at(-1).seconds}s)`);
+        };
+        byName.set(name, result);
+        console.log(`    ${name}: exit ${run.status} (${result.seconds}s)`);
+    });
+    return scripts.map((name) => byName.get(name));
+}
+
+/** Verifier seconds from the previous report in this evidence folder, if any. */
+function previousVerifierSeconds() {
+    try {
+        const saved = JSON.parse(
+            readFileSync(join(output, "report.json"), "utf8"),
+        );
+        return Object.fromEntries(
+            (saved.verifiers ?? [])
+                .filter((v) => typeof v.seconds === "number")
+                .map((v) => [v.script, v.seconds]),
+        );
+    } catch {
+        return {};
     }
-    return results;
 }
 
 /**
@@ -1899,11 +1933,24 @@ function treeState() {
     return { head, changes, fingerprint: hash.digest("hex") };
 }
 
+// Taken before anything runs, sweep or pooled verifiers, and compared once
+// both have finished.
 const treeAtStart = treeState();
 if (treeAtStart.changes.length)
     console.warn(
         `Working tree has uncommitted changes; this run describes ${treeAtStart.head}+dirty, not ${treeAtStart.head}:\n  ${treeAtStart.changes.join("\n  ")}`,
     );
+const verifierConcurrency = Number(args["verifier-concurrency"] ?? 4);
+if (!Number.isInteger(verifierConcurrency) || verifierConcurrency < 1)
+    throw new Error(
+        `--verifier-concurrency must be a positive integer, got ${args["verifier-concurrency"]}`,
+    );
+// With a pool the verifiers start alongside the sweep (they share nothing
+// with it but the server); `1` keeps the old order, sweep then verifiers.
+const verifierRun =
+    args.verifiers && verifierConcurrency > 1
+        ? runVerifiers(verifierConcurrency)
+        : null;
 const browser = await chromium.launch();
 let commit = `${treeAtStart.head}${treeAtStart.changes.length ? "+dirty" : ""}`;
 try {
@@ -1927,7 +1974,11 @@ try {
     await browser.close();
 }
 
-const verifiers = args.verifiers ? runVerifiers() : [];
+const verifiers = verifierRun
+    ? await verifierRun
+    : args.verifiers
+      ? await runVerifiers(1)
+      : [];
 const treeAtEnd = treeState();
 const treeChanged = treeAtEnd.fingerprint !== treeAtStart.fingerprint;
 if (treeChanged)
