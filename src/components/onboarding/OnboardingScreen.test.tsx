@@ -10,7 +10,15 @@ import {
     consumeHomeTourReplay,
     useHomeTourReplayRequested,
 } from "@/src/components/onboarding/homeTourReplay";
-import { ONBOARDING_STATE_KEY } from "@/src/components/onboarding/onboardingState";
+import {
+    FIRST_STATION_ON_TOAST_KEY,
+    HOME_TOUR_COMPLETION_KEY,
+    ONBOARDING_STATE_KEY,
+    claimFirstStationOnToast,
+    claimHomeTourAutoStart,
+    recordEarlierInstallOnboarding,
+    resetOnboardingSessionForTests,
+} from "@/src/components/onboarding/onboardingState";
 import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
 
@@ -267,7 +275,8 @@ test("Android Back returns to the previous page, and leaves Welcome to the syste
 describe("More Info replay (?replay=1)", () => {
     beforeEach(async () => {
         mockSearchParams = { replay: "1" };
-        // An onboarded install from an older version: no onboarding record.
+        // An install onboarded by an earlier version whose migration wrote
+        // no record (the stricter case: a replay must not create one).
         await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
     });
 
@@ -311,6 +320,82 @@ describe("More Info replay (?replay=1)", () => {
         expect(await tourReplayRequested()).toBe(true);
         expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
         expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    /** Every first-launch key, to compare before and after a replay. */
+    async function firstLaunchKeys(): Promise<(string | null)[]> {
+        return Promise.all(
+            [
+                ASYNCSTORAGE_HAS_ONBOARDED_KEY,
+                ONBOARDING_STATE_KEY,
+                HOME_TOUR_COMPLETION_KEY,
+                FIRST_STATION_ON_TOAST_KEY,
+            ].map((key) => AsyncStorage.getItem(key)),
+        );
+    }
+
+    async function replayToHome(): Promise<void> {
+        const r = await mount();
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        await press(r, "onboarding-notifications-not-now");
+        expect(await tourReplayRequested()).toBe(true);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+    }
+
+    test("an install migrated from an earlier version: replays, keeps its record, still no first-on toast", async () => {
+        resetOnboardingSessionForTests();
+        expect(await recordEarlierInstallOnboarding()).toBe(true);
+        const before = await firstLaunchKeys();
+
+        await replayToHome();
+
+        expect(await firstLaunchKeys()).toEqual(before);
+        expect(mockLoadPairingId).not.toHaveBeenCalled();
+        // Its automatic tour is still owed (not used up by the replay), and
+        // the replay's Your privacy did not make it a first-launch install.
+        expect(await claimHomeTourAutoStart()).toBe(true);
+        expect(await claimFirstStationOnToast()).toBe(false);
+    });
+
+    test("an install onboarded by this version, tour done: replays, nothing stored changes", async () => {
+        resetOnboardingSessionForTests();
+        await AsyncStorage.setItem(
+            ONBOARDING_STATE_KEY,
+            JSON.stringify({
+                privacyAcceptedAt: "2026-10-28T10:00:00.000Z",
+                tourAutoStarts: 1,
+            }),
+        );
+        await AsyncStorage.setItem(HOME_TOUR_COMPLETION_KEY, "complete");
+        await AsyncStorage.setItem(FIRST_STATION_ON_TOAST_KEY, "shown");
+        const before = await firstLaunchKeys();
+
+        await replayToHome();
+
+        expect(await firstLaunchKeys()).toEqual(before);
+        expect(await claimHomeTourAutoStart()).toBe(false);
+    });
+
+    test("E2E builds show the earlier-install seed on a first launch only, never on a replay", async () => {
+        const previous = process.env.EXPO_PUBLIC_E2E;
+        process.env.EXPO_PUBLIC_E2E = "1";
+        try {
+            const seed = (r: ReactTestRenderer) =>
+                r.root.findAll(
+                    (node) =>
+                        node.props.testID === "e2e-seed-earlier-install" &&
+                        typeof node.props.onPress === "function",
+                ).length;
+            const replay = await mount();
+            expect(seed(replay)).toBe(0);
+            await act(async () => replay.unmount());
+            mockSearchParams = {};
+            expect(seed(await mount())).toBe(1);
+        } finally {
+            if (previous === undefined) delete process.env.EXPO_PUBLIC_E2E;
+            else process.env.EXPO_PUBLIC_E2E = previous;
+        }
     });
 
     test("Android Back steps back through the pages; on Welcome it returns to Settings without the tour", async () => {

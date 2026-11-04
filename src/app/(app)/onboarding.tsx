@@ -147,9 +147,11 @@ export default function OnboardingScreen() {
     async function onAccept(): Promise<void> {
         if (busy) return;
         setBusy(true);
-        // A replay comes from an onboarded install: storing the acceptance
-        // again would give an older install the new-onboarding record (and
-        // with it the automatic tour and the first-on toast).
+        // A replay comes from an onboarded install and stores nothing. An
+        // install onboarded by an earlier version has a migrated record
+        // without `privacyAcceptedAt` (or, if that migration failed, none):
+        // storing the acceptance here would give it a first-launch record
+        // and with it the automatic tour and the first-on toast.
         if (!replaying) {
             try {
                 // `hasOnboarded` marks an install that ran before; the local
@@ -422,7 +424,9 @@ export default function OnboardingScreen() {
                     </View>
                 </Animated.View>
             </SafeAreaView>
-            {isE2E() ? <E2EEarlierInstallSeed /> : null}
+            {/* Fresh first launch only: a replay runs on an onboarded
+                install, where rewriting storage mid-session is meaningless. */}
+            {isE2E() && !replaying ? <E2EEarlierInstallSeed /> : null}
         </View>
     );
 }

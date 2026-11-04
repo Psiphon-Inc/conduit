@@ -237,6 +237,55 @@ describe("HomeTour", () => {
         }
     });
 
+    it("an earlier install: a More Info replay after its automatic tour replays without touching the counts", async () => {
+        const platform = Platform.OS;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "android",
+        });
+        try {
+            await AsyncStorage.setItem("hasOnboarded", "true");
+            await recordEarlierInstallOnboarding();
+            let modal: ReturnType<typeof useModal> | null = null;
+            function ModalHandle() {
+                modal = useModal();
+                return null;
+            }
+            await act(async () => {
+                create(
+                    <ModalProvider>
+                        <ModalHandle />
+                        <HomeTour enabled includeLocalStation />
+                    </ModalProvider>,
+                );
+            });
+            // The automatic start, then Skip.
+            expect(await mockFlowProps!.persistence!.isComplete()).toBe(false);
+            await act(async () => mockFlowProps!.onActiveChange!(true));
+            await mockFlowProps!.persistence!.markComplete();
+            await act(async () => mockFlowProps!.onActiveChange!(false));
+            const record = await AsyncStorage.getItem("conduit/onboarding:v1");
+
+            // More Info's replay ends on Home: it waits for an open modal,
+            // then replays the tour without claiming another start.
+            await act(async () => modal!.openModal(<></>));
+            await act(async () => requestHomeTourReplay());
+            expect(mockReplay).not.toHaveBeenCalled();
+            await act(async () => modal!.closeModal());
+            expect(mockReplay).toHaveBeenCalledTimes(1);
+            expect(await AsyncStorage.getItem("conduit/onboarding:v1")).toBe(
+                record,
+            );
+            expect(JSON.parse(record!).tourAutoStarts).toBe(1);
+            expect(await homeTourAutoStartForSession()).toBe(false);
+        } finally {
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: platform,
+            });
+        }
+    });
+
     it("a finished or stood-down run uses up the session's automatic start", async () => {
         const platform = Platform.OS;
         Object.defineProperty(Platform, "OS", {

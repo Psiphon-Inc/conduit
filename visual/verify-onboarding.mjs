@@ -675,10 +675,35 @@ try {
             `${tag}: onboarding record untouched on web`,
         );
         await page.screenshot({ path: join(output, `${tag}.png`) });
+        // Web More Info still opens Learn more for this install (the native
+        // onboarding replay never runs on web) and stores nothing.
+        let learnMore = null;
+        if (record) {
+            await page.goto(new URL("/settings", BASE_URL).toString());
+            const row = page.getByTestId("settings-more-info");
+            await row.waitFor({ timeout: 120000 });
+            await page.route(`${LEARN_MORE}**`, (route) =>
+                route.fulfill({
+                    status: 200,
+                    contentType: "text/html",
+                    body: "<p>Learn more (stub)</p>",
+                }),
+            );
+            await row.click();
+            await page.waitForURL(`${LEARN_MORE}**`, { timeout: 10000 });
+            learnMore = page.url();
+            assert.equal(
+                await page.evaluate(() =>
+                    localStorage.getItem("conduit/onboarding:v1"),
+                ),
+                record,
+                `${tag}: More Info stored nothing`,
+            );
+        }
         assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
         report.earlierInstall = [
             ...(report.earlierInstall ?? []),
-            { tag, record: record !== null },
+            { tag, record: record !== null, learnMore },
         ];
         await context.close();
     }
@@ -912,5 +937,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record); four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + What is Conduit? (2.5 animations drawn, static under Reduce Motion, moving otherwise, pager n of 4) + Your privacy + Stay up to date (copy, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

@@ -2,7 +2,8 @@
 # An install that an earlier version onboarded (hasOnboarded, storage
 # version 3, no onboarding record) launches this version: no first-launch
 # pages, and the Home tour starts. After Skip it never starts again by
-# itself; closed mid-tour it resumes once, then stops.
+# itself, while More Info still replays the first launch and then the tour
+# (storing nothing); closed mid-tour it resumes once, then stops.
 #
 # Simulated without installing the earlier version (seed-earlier-install:
 # its storage keys are reproduced, not its other data). The first-on toast
@@ -41,6 +42,69 @@ tags:
           id: "home-screen"
       timeout: 60000
 # Give a (wrong) tour time to present before asserting it doesn't.
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-(overlay|preparing)"
+      timeout: 8000
+      optional: true
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"
+
+# --- More Info (after Skip): the whole first launch, then the tour, from
+# the replay; storing nothing, so a relaunch still shows no tour.
+- runFlow: ../../subflows/open-settings-root.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- tapOn:
+      id: "settings-more-info"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 30000
+- assertNotVisible:
+      id: "e2e-seed-earlier-install"
+- tapOn:
+      id: "onboarding-welcome-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-explanation-next"
+      timeout: 10000
+- tapOn:
+      id: "onboarding-explanation-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
+- tapOn:
+      id: "onboarding-privacy-accept"
+# Stay up to date only if notifications still need a prompt.
+- extendedWaitUntil:
+      visible:
+          id: "(onboarding-notifications-not-now|home-tour-step-orb)"
+      timeout: 30000
+- runFlow:
+      when:
+          visible:
+              id: "onboarding-notifications-not-now"
+      commands:
+          - tapOn:
+                id: "onboarding-notifications-not-now"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-orb"
+      timeout: 30000
+- tapOn:
+      id: "home-tour-skip"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
+- stopApp
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-screen"
+      timeout: 60000
 - extendedWaitUntil:
       visible:
           id: "home-tour-(overlay|preparing)"
