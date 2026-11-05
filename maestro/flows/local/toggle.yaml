@@ -33,17 +33,22 @@ tags:
           id: "conduit-running"
       timeout: 180000
 # Live Home never settles (floating orbs), so taps on it skip the settle
-# wait and the retry (a retried tap would be a second tap), and the ~3.5 s
-# hint is asserted straight after the tap.
-- tapOn:
-      id: "home-station-switch"
-      waitToSettleTimeoutMs: 0
-      retryTapIfNoChange: false
-- extendedWaitUntil:
-      visible:
-          id: "home-station-switch-hint"
-          text: "Hold to turn off"
-      timeout: 3000
+# wait and Maestro's own tap retry. The hint lasts ~3.5 s, and one hierarchy
+# read of a live Home can take seconds, so a read may miss it (or a tap may
+# not land): tap and look for the hint (by id: its text is localized) up to
+# 3 times, failing only if every attempt misses. A tap on the live switch
+# only hints, so a repeated tap is harmless.
+- retry:
+      maxRetries: 2
+      commands:
+          - tapOn:
+                id: "home-station-switch"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "home-station-switch-hint"
+                timeout: 3000
 - assertVisible:
       id: "conduit-running"
 - longPressOn:
@@ -122,18 +127,24 @@ tags:
       notVisible:
           id: "home-card-this-device-body"
       timeout: 10000
-- tapOn:
-      id: "orb-primary"
-      waitToSettleTimeoutMs: 0
-      retryTapIfNoChange: false
-# The live orb says how to stop it, above the orb (~3.5 s)…
-- extendedWaitUntil:
-      visible:
-          id: "orb-primary-hint"
-          text: "Hold to turn off"
-      timeout: 3000
-# …and focuses its card; it neither stops the station nor opens the retired
-# local modal.
+# The live orb says how to stop it, above the orb (~3.5 s; by id, as for
+# the switch), up to 3 tries. A repeated tap only focuses the card again;
+# each try first returns to the feed's top, since the focused card may have
+# scrolled over the orb (a tap there would hit the card).
+- retry:
+      maxRetries: 2
+      commands:
+          - runFlow: ../../subflows/scroll-home-to-top.yaml
+          - tapOn:
+                id: "orb-primary"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "orb-primary-hint"
+                timeout: 3000
+# The orb tap also focuses its card; it neither stops the station nor opens
+# the retired local modal.
 - extendedWaitUntil:
       visible:
           id: "home-card-this-device-body"
