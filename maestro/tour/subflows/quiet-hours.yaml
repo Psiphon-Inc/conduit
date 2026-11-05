@@ -20,9 +20,18 @@
 # from a fresh install). Leaving with staged changes would ask “Discard changes?”;
 # the tour leaves only after Done, so it never sees that dialog.
 #
-# Scrolling to Done uses the 7% left lane like maestro/flows/local/
-# quiet-hours.yaml: this page has sliders from about 35 dp, so the tour's
-# 10% lane could drag one. On a Pixel 7 Done is normally on screen already.
+# Scrolling on this page never starts at a screen edge: Android's edge-back
+# gesture zone can be wider than a left-margin lane (high back sensitivity,
+# wide screens such as a 1440 px Pixel 4 XL), and a Back with staged changes
+# opens “Discard changes?”. The sliders span the card width, so a swipe
+# from the middle could drag one. Swipes therefore start on the SCHEDULE
+# rows (`quiet-hours-schedule`, finger moving up: a moved press opens no
+# time picker) or on the personal-peers note (`quiet-hours-personal-note`,
+# finger moving down). Both are optional: an anchor scrolled off screen
+# just ends the bounded search. Times are matched in any locale: 24-hour
+# (“09:00”) or 12-hour with “AM”, “am”, “a.m.” or “a. m.”, and any space,
+# no-break space or narrow no-break space before it.
+# On phones Done is normally on screen already.
 appId: ca.psiphon.conduit
 ---
 # Quiet hours page, off.
@@ -30,19 +39,26 @@ appId: ca.psiphon.conduit
       when:
           true: ${output.tourStopped != "1"}
       commands:
-          # Home is LIVE here (station-settings.yaml) and never settles:
-          # swipe to the end of the feed without settle waits, so the Quiet
-          # hours row ends above the floating nav (a row behind the nav
-          # would hand the tap to the nav). The lane (8%) is right of
-          # Android's edge-back zone and left of the slider tracks.
+          # Home is LIVE here (station-settings.yaml) and never settles.
+          # open-home-station-settings already scrolled the feed to its end,
+          # so the Quiet hours row is the last row, above the floating nav
+          # (a row behind the nav would hand the tap to the nav). If a
+          # longer screen still needs it, scroll from the bandwidth helper
+          # text under the sliders (not a screen edge, where Android's
+          # back gesture lives; not a slider), without settle waits.
           - repeat:
-                times: 4
+                times: 2
+                while:
+                    notVisible:
+                        id: "home-quiet-hours"
                 commands:
                     - swipe:
-                          start: 8%, 55%
-                          end: 8%, 30%
+                          from:
+                              id: "home-bandwidth-helper"
+                          direction: UP
                           duration: 800
                           waitToSettleTimeoutMs: 0
+                          optional: true
           - extendedWaitUntil:
                 visible:
                     id: "home-quiet-hours"
@@ -79,11 +95,11 @@ appId: ca.psiphon.conduit
           - extendedWaitUntil:
                 visible:
                     id: "quiet-hours-from"
-                    text: ".*(09:00|9:00.AM).*"
+                    text: '.*(09:00|9:00.?[aA]\.?.?[mM]\.?).*'
                 timeout: 15000
           - assertVisible:
                 id: "quiet-hours-to"
-                text: ".*(17:00|5:00.PM).*"
+                text: '.*(17:00|5:00.?[pP]\.?.?[mM]\.?).*'
           # Staging never releases, so no restart prompt yet.
           - assertNotVisible:
                 id: "runtime-settings-confirm"
@@ -94,11 +110,16 @@ appId: ca.psiphon.conduit
                         id: "quiet-hours-done"
                 commands:
                     - swipe:
-                          start: 7%, 60%
-                          end: 7%, 35%
+                          from:
+                              id: "quiet-hours-schedule"
+                          direction: UP
                           duration: 800
+                          optional: true
           - assertVisible:
                 id: "quiet-hours-done"
+          # Nothing has tried to leave the page with the staged changes.
+          - assertNotVisible:
+                id: "quiet-hours-discard-dialog"
           - waitForAnimationToEnd:
                 timeout: 2000
           - runFlow:
@@ -165,12 +186,14 @@ appId: ca.psiphon.conduit
                         id: "quiet-hours-from"
                 commands:
                     - swipe:
-                          start: 7%, 35%
-                          end: 7%, 60%
+                          from:
+                              id: "quiet-hours-personal-note"
+                          direction: DOWN
                           duration: 800
+                          optional: true
           - assertVisible:
                 id: "quiet-hours-from"
-                text: ".*(09:00|9:00.AM).*"
+                text: '.*(09:00|9:00.?[aA]\.?.?[mM]\.?).*'
           - waitForAnimationToEnd:
                 timeout: 2000
           - runFlow:

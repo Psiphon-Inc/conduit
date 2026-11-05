@@ -9,7 +9,8 @@
 # `output.*`; no `env:` defaults here, see maestro/README.md):
 #   output.pickHour24  – "0".."23" (24-hour devices)
 #   output.pickHour12  – "1".."12" (12-hour devices)
-#   output.pickAmPm    – "AM" | "PM" (12-hour devices; en-US labels)
+#   output.pickAmPm    – "AM" | "PM" (12-hour devices; matched against the
+#                        locale's label, e.g. “a.m.”, “am”, “AM”)
 #   output.pickMinute  – "00".."59"
 # Works whether the dialog opens on the clock face or already in text mode,
 # and with either 12/24-hour device setting.
@@ -61,8 +62,10 @@ appId: ca.psiphon.conduit
       commands:
           - tapOn:
                 id: "android:id/am_pm_spinner"
+          # The spinner's labels follow the device locale: “AM”, “am”,
+          # “a.m.”, “a. m.”… Match any of them for the requested half.
           - tapOn:
-                text: ${output.pickAmPm}
+                text: '${output.pickAmPm == "PM" ? "(?i)p\\.?.?m\\.?" : "(?i)a\\.?.?m\\.?"}'
 - tapOn:
       id: "android:id/button1"
 - extendedWaitUntil:

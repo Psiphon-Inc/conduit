@@ -490,6 +490,14 @@ Branch with `when: { platform: Android|iOS }`.
   `scroll-home-to-top.yaml`, the cross-feature helpers) still swipe at `7%`; before
   `scroll-home-to-top.yaml` the tour taps the active Home tab, which
   scrolls Home to the top, so that helper normally does not swipe.
+  The gesture zone grows with the back-sensitivity setting and on wide
+  screens (a 1440 px Pixel 4 XL), and no margin lane is then safe both from
+  it and from the sliders. Where a Back has a hidden effect — on Quiet
+  hours with staged changes it opens “Discard changes?” — swipe from a
+  non-interactive element instead (`swipe: { from: { id: … }, direction:
+UP/DOWN, optional: true }`): the Quiet hours flows start from
+  `quiet-hours-schedule` (up) or `quiet-hours-personal-note` (down), the
+  tour's Home step from `home-bandwidth-helper`.
 - **Tap Home rows only clear of the bottom Home card.** Maestro ignores
   occlusion, so a row "visible" behind the bottom Home card ("Set up Conduit
   Cloud") or the nav bar takes the tap on the card. Home pads its scroll
@@ -551,9 +559,13 @@ Branch with `when: { platform: Android|iOS }`.
   (`android:id/toggle_mode`) and types into `android:id/input_hour` /
   `input_minute` (AM/PM spinner on 12-hour devices), then OK
   (`android:id/button1`). Callers set `output.pickHour24`, `pickHour12`,
-  `pickAmPm`, `pickMinute` with `evalScript`. Assert times with regexes that
-  accept both clocks and the narrow no-break space, e.g.
-  `.*(21:30|9:30.PM).*`.
+  `pickAmPm`, `pickMinute` with `evalScript`; the AM/PM spinner is matched
+  in any locale (“AM”, “am”, “a.m.”). Assert times with regexes that accept
+  both clocks, any locale's AM/PM spelling and any space before it (plain,
+  no-break or narrow no-break), e.g.
+  `'.*(21:30|9:30.?[pP]\.?.?[mM]\.?).*'` (single-quoted in YAML, so the
+  backslashes reach the regex) — it matches “21:30”, “9:30 PM”, “9:30 pm”,
+  “9:30 p.m.” and “9:30 p. m.”.
 - **Slider values: read, then move until they change.** A
   `swipe: { from: { id: <slider>-track }, direction: RIGHT }` starts at the
   track's centre, so it moves the thumb by about half a track and may stop
