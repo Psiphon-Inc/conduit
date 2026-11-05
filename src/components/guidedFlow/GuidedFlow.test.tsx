@@ -3,11 +3,15 @@ import { BackHandler, Platform } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { GuidedFlow } from "@/src/components/guidedFlow/GuidedFlow";
-import { GUIDED_FLOW_PRESENT_TIMEOUT_MS } from "@/src/components/guidedFlow/GuidedFlow";
+import {
+    GUIDED_FLOW_ACTIVATION_REMEASURE_MS,
+    GUIDED_FLOW_PRESENT_TIMEOUT_MS,
+} from "@/src/components/guidedFlow/GuidedFlow";
 import {
     GuidedFlowPresenceProvider,
     useGuidedFlowPresence,
 } from "@/src/components/guidedFlow/presence";
+import type { HighlightTargetActivationHandler } from "@/src/components/guidedFlow/targetRegistry";
 import type {
     GuidedFlowHandle,
     GuidedFlowPersistence,
@@ -15,6 +19,12 @@ import type {
 } from "@/src/components/guidedFlow/types";
 
 const mockBeginMeasurementSession = jest.fn(() => 1);
+const mockRemeasure = jest.fn();
+let mockActivationHandler: HighlightTargetActivationHandler | null = null;
+/** A target reporting its use, as `useHighlightTargetActivation` does. */
+function activate(id: string) {
+    return mockActivationHandler?.(id) ?? "ignored";
+}
 const mockTargets = new Map<
     string,
     {
@@ -29,6 +39,12 @@ jest.mock("@/src/components/guidedFlow/targetRegistry", () => ({
         beginMeasurementSession: mockBeginMeasurementSession,
         measurementSession: 1,
         targets: mockTargets,
+        remeasure: mockRemeasure,
+        setActivationHandler: (
+            handler: HighlightTargetActivationHandler | null,
+        ) => {
+            mockActivationHandler = handler;
+        },
     }),
 }));
 
@@ -84,6 +100,7 @@ function createPersistence(
 let presence: ReturnType<typeof useGuidedFlowPresence> = {
     flowActive: false,
     activeTargetId: null,
+    interactiveTargetId: null,
 };
 function PresenceProbe() {
     presence = useGuidedFlowPresence();
@@ -95,6 +112,9 @@ async function advance(ms: number): Promise<void> {
         jest.advanceTimersByTime(ms);
     });
 }
+
+/** Unmounted after each test, so no earlier tree publishes presence. */
+const mounted: ReactTestRenderer[] = [];
 
 async function mount(
     props: Partial<React.ComponentProps<typeof GuidedFlow>> & {
@@ -118,6 +138,7 @@ async function mount(
             </GuidedFlowPresenceProvider>,
         );
     });
+    mounted.push(renderer!);
     // Storage resolves; the hole settles (350ms) before the callout shows.
     await advance(400);
     return renderer!;
@@ -146,9 +167,16 @@ describe("GuidedFlow", () => {
         mockBeginMeasurementSession.mockImplementation(() => 1);
         mockTargets.clear();
         registerTargets();
-        presence = { flowActive: false, activeTargetId: null };
+        presence = {
+            flowActive: false,
+            activeTargetId: null,
+            interactiveTargetId: null,
+        };
+        mockRemeasure.mockClear();
     });
-    afterEach(() => {
+    afterEach(async () => {
+        for (const renderer of mounted.splice(0))
+            await act(async () => renderer.unmount());
         jest.useRealTimers();
     });
 
@@ -279,6 +307,7 @@ describe("GuidedFlow", () => {
             expect(consumed).toBe(true);
             expect(onEnd).toHaveBeenCalledWith("skip");
             expect(persistence.markComplete).toHaveBeenCalledTimes(1);
+            await act(async () => {});
             await advance(300);
             expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
         } finally {
@@ -474,5 +503,110 @@ describe("GuidedFlow", () => {
         await act(async () => renderer!.update(tree(true)));
         await advance(400);
         expect(byTestID(renderer!, "test-flow-step-one")).not.toHaveLength(0);
+    });
+    describe("interactive steps", () => {
+        const interactiveSteps = steps.map((step) => ({
+            ...step,
+            interactive: true,
+        }));
+
+        it("opens the hole once settled: slabs around it, no full blocker", async () => {
+            const renderer = await mount({
+                steps: interactiveSteps,
+                persistence: createPersistence(),
+            });
+            expect(byTestID(renderer, "test-flow-blocker")).toHaveLength(0);
+            const slabs = byTestID(renderer, "test-flow-blocker-slab");
+            expect(slabs.length).toBeGreaterThan(0);
+            for (const slab of slabs)
+                expect(slab.props.onStartShouldSetResponder()).toBe(true);
+            expect(presence.interactiveTargetId).toBe("target.one");
+        });
+
+        it("advances once per activation of the spotlit target, and finishes on the last step", async () => {
+            const persistence = createPersistence();
+            const onEnd = jest.fn();
+            const renderer = await mount({
+                steps: interactiveSteps,
+                persistence,
+                onEnd,
+            });
+            // Another target, or the next step's, does nothing.
+            expect(activate("target.two")).toBe("ignored");
+            expect(activate("target.one")).toBe("advanced");
+            // A second report of the same use (or a double tap) is ignored.
+            expect(activate("target.one")).toBe("ignored");
+            // Measured again at once and after what the use started.
+            expect(mockRemeasure).toHaveBeenCalledTimes(1);
+            await advance(GUIDED_FLOW_ACTIVATION_REMEASURE_MS);
+            expect(mockRemeasure).toHaveBeenCalledTimes(2);
+            await advance(400);
+            expect(byTestID(renderer, "test-flow-step-two")).not.toHaveLength(
+                0,
+            );
+
+            expect(activate("target.two")).toBe("finished");
+            expect(activate("target.two")).toBe("ignored");
+            expect(onEnd).toHaveBeenCalledWith("done");
+            expect(persistence.markComplete).toHaveBeenCalledTimes(1);
+            await act(async () => {});
+            await advance(300);
+            expect(byTestID(renderer, "test-flow-overlay")).toHaveLength(0);
+        });
+
+        it("blocks everything while the hole moves to the next target", async () => {
+            const renderer = await mount({
+                steps: interactiveSteps,
+                persistence: createPersistence(),
+            });
+            expect(activate("target.one")).toBe("advanced");
+            await act(async () => {
+                jest.advanceTimersByTime(50);
+            });
+            // Not settled on step two yet: closed hole, activations ignored.
+            expect(byTestID(renderer, "test-flow-blocker")).not.toHaveLength(0);
+            expect(byTestID(renderer, "test-flow-blocker-slab")).toHaveLength(
+                0,
+            );
+            expect(presence.interactiveTargetId).toBeNull();
+            expect(activate("target.two")).toBe("ignored");
+            await advance(400);
+            expect(activate("target.two")).toBe("finished");
+        });
+
+        it("ignores activations after Skip", async () => {
+            const onEnd = jest.fn();
+            const renderer = await mount({
+                steps: interactiveSteps,
+                persistence: createPersistence(),
+                onEnd,
+            });
+            await press(renderer, "test-flow-skip");
+            expect(activate("target.one")).toBe("ignored");
+            expect(onEnd).toHaveBeenCalledTimes(1);
+            expect(onEnd).toHaveBeenCalledWith("skip");
+        });
+
+        it("a replay accepts the first step's activation again", async () => {
+            const ref = React.createRef<GuidedFlowHandle>();
+            await mount({
+                steps: interactiveSteps,
+                persistence: createPersistence(),
+                ref,
+            });
+            expect(activate("target.one")).toBe("advanced");
+            await act(async () => ref.current?.replay());
+            await advance(400);
+            expect(activate("target.one")).toBe("advanced");
+        });
+    });
+
+    it("never opens a hole on a step that only explains", async () => {
+        const renderer = await mount({ persistence: createPersistence() });
+        expect(byTestID(renderer, "test-flow-blocker")).not.toHaveLength(0);
+        expect(byTestID(renderer, "test-flow-blocker-slab")).toHaveLength(0);
+        expect(presence.interactiveTargetId).toBeNull();
+        expect(activate("target.one")).toBe("ignored");
+        expect(byTestID(renderer, "test-flow-step-one")).not.toHaveLength(0);
     });
 });

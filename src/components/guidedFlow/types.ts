@@ -45,7 +45,22 @@ export interface GuidedFlowStep {
     /** Preferred side for the callout; it flips when that side lacks room. */
     placement: GuidedFlowPlacement;
     spotlight: GuidedFlowSpotlight;
+    /**
+     * The spotlit target stays usable by touch and pointer: the hole takes
+     * input (only the scrim around it blocks), and using the target (it
+     * reports itself with `useHighlightTargetActivation`) advances the flow,
+     * or finishes it on the last step. Screen readers keep the step's own
+     * buttons only. Without it, every touch is blocked.
+     */
+    interactive?: boolean;
 }
+
+/**
+ * What a target's activation did to the flow: moved it to the next step,
+ * finished it (last step), or nothing (the target isn't the active,
+ * interactive step's, or the step already moved on).
+ */
+export type GuidedFlowActivation = "advanced" | "finished" | "ignored";
 
 /**
  * Whether the flow should present on its own. Completion is written on Done

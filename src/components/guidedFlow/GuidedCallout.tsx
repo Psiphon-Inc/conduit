@@ -18,7 +18,6 @@
 import React from "react";
 import {
     AccessibilityInfo,
-    type LayoutChangeEvent,
     Platform,
     ScrollView,
     Text,
@@ -45,6 +44,7 @@ import { webViewStyle } from "@/src/components/ui/webStyle";
 /** Callout fade per step (Reduce Motion: 150ms). */
 const CALLOUT_FADE_MS = 200;
 const CALLOUT_REDUCED_FADE_MS = 150;
+const CARD_BORDER_WIDTH = 0.5;
 
 /**
  * Glass coachmark (Figma `1532:9734`): radius 24, padding 20, step counter,
@@ -64,7 +64,7 @@ export function GuidedCallout({
     continueLabel,
     doneLabel,
     reducedMotion,
-    onLayout,
+    onNaturalHeight,
     onSkip,
     onNext,
     onDone,
@@ -79,7 +79,11 @@ export function GuidedCallout({
     continueLabel: string;
     doneLabel: string;
     reducedMotion: boolean;
-    onLayout: (event: LayoutChangeEvent) => void;
+    /**
+     * The callout's natural height (its content and border, before any
+     * `calloutMaxHeight` cap), so placement never feeds back on its own cap.
+     */
+    onNaturalHeight: (height: number) => void;
     onSkip: () => void;
     onNext: () => void;
     onDone: () => void;
@@ -129,7 +133,6 @@ export function GuidedCallout({
     return (
         <FadeView
             testID={`${flowId}-callout`}
-            onLayout={onLayout}
             pointerEvents="box-none"
             style={{
                 position: "absolute",
@@ -187,7 +190,7 @@ export function GuidedCallout({
                         maxHeight: layout.calloutMaxHeight,
                         backgroundColor: surface,
                         borderColor: paint.calloutBorder,
-                        borderWidth: 0.5,
+                        borderWidth: CARD_BORDER_WIDTH,
                         borderRadius: 24,
                         overflow: "hidden",
                         boxShadow: `0px 6px 18px 0px ${paint.calloutShadow}`,
@@ -210,6 +213,9 @@ export function GuidedCallout({
                 <ScrollView
                     bounces={false}
                     showsVerticalScrollIndicator={false}
+                    onContentSizeChange={(_width, height) =>
+                        onNaturalHeight(height + CARD_BORDER_WIDTH * 2)
+                    }
                     contentContainerStyle={{ padding: 20, gap: 8 }}
                 >
                     <Text

@@ -11,6 +11,9 @@ import { ToastLayerContext } from "@/src/components/ui/ToastLayerContext";
  * a pushed one: it stays mounted but traps nothing, and when it is active
  * again it keeps focus that is already inside it. Focus is restored to the
  * opener only when the boundary unmounts (its entry closed).
+ * `pointerEvents="box-none"` lets clicks through the boundary itself (a
+ * guided flow's hole); its children opt back in with their own
+ * `pointerEvents` (CSS `pointer-events` is inherited).
  */
 export function ModalFocusBoundary({
     children,
@@ -18,8 +21,10 @@ export function ModalFocusBoundary({
     initialFocusTestID,
     restoreFocus,
     onRequestClose,
+    pointerEvents,
 }: {
     readonly children: React.ReactNode;
+    readonly pointerEvents?: "box-none";
     readonly active?: boolean;
     readonly initialFocusTestID?: string;
     readonly restoreFocus?: () => void;
@@ -112,6 +117,9 @@ export function ModalFocusBoundary({
                 flex: 1,
                 outline: "none",
                 position: "relative",
+                ...(pointerEvents === "box-none"
+                    ? { pointerEvents: "none" as const }
+                    : null),
             }}
         >
             {children}

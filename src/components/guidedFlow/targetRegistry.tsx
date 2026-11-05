@@ -18,7 +18,15 @@
 import React from "react";
 import { type LayoutChangeEvent, type View } from "react-native";
 
-import type { TargetRectangle } from "@/src/components/guidedFlow/types";
+import type {
+    GuidedFlowActivation,
+    TargetRectangle,
+} from "@/src/components/guidedFlow/types";
+
+/** The running flow's answer to a target's activation. */
+export type HighlightTargetActivationHandler = (
+    id: string,
+) => GuidedFlowActivation;
 
 interface RegisteredTarget {
     owner: symbol;
@@ -44,6 +52,12 @@ interface HighlightTargetRegistryValue {
         measurementSession: number,
     ) => void;
     unregisterTarget: (id: string, owner: symbol) => void;
+    /** A target was used (`useHighlightTargetActivation`). */
+    activateTarget: (id: string) => GuidedFlowActivation;
+    /** The flow that answers activations; null clears it. */
+    setActivationHandler: (
+        handler: HighlightTargetActivationHandler | null,
+    ) => void;
 }
 
 const HighlightTargetRegistryContext =
@@ -73,6 +87,19 @@ export function HighlightTargetProvider({ children }: React.PropsWithChildren) {
     const [measurementSession, setMeasurementSession] = React.useState(0);
     const [measureRequest, setMeasureRequest] = React.useState(0);
     const measurementSessionRef = React.useRef(0);
+    const activationHandler =
+        React.useRef<HighlightTargetActivationHandler | null>(null);
+    const activateTarget = React.useCallback(
+        (id: string): GuidedFlowActivation =>
+            activationHandler.current?.(id) ?? "ignored",
+        [],
+    );
+    const setActivationHandler = React.useCallback(
+        (handler: HighlightTargetActivationHandler | null) => {
+            activationHandler.current = handler;
+        },
+        [],
+    );
 
     const beginMeasurementSession = React.useCallback(() => {
         const nextSession = measurementSessionRef.current + 1;
@@ -145,13 +172,17 @@ export function HighlightTargetProvider({ children }: React.PropsWithChildren) {
             remeasure,
             registerTarget,
             unregisterTarget,
+            activateTarget,
+            setActivationHandler,
         }),
         [
+            activateTarget,
             beginMeasurementSession,
             measureRequest,
             measurementSession,
             registerTarget,
             remeasure,
+            setActivationHandler,
             targets,
             unregisterTarget,
         ],
@@ -249,6 +280,27 @@ export function useHighlightTargetRegistry(): HighlightTargetRegistryValue {
         );
     }
     return registry;
+}
+
+/**
+ * For a control that is (or sits inside) a highlight target: call the
+ * returned function each time the control is used — once per activation,
+ * after (or, to read the outcome, before) doing what it does. While a flow's
+ * interactive step spotlights `id` this advances the flow or finishes it on
+ * the last step; otherwise it does nothing and returns "ignored". A control
+ * that would take the user away (e.g. a navigation tab) can skip that when
+ * the flow only "advanced", so the user stays for the next step.
+ */
+export function useHighlightTargetActivation(
+    id: string | null | undefined,
+): () => GuidedFlowActivation {
+    const activateTarget = React.useContext(
+        HighlightTargetRegistryContext,
+    )?.activateTarget;
+    return React.useCallback(
+        () => (id && activateTarget ? activateTarget(id) : "ignored"),
+        [activateTarget, id],
+    );
 }
 
 /** `remeasure` when a provider is mounted, otherwise a no-op. */

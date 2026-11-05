@@ -27,12 +27,27 @@ export interface GuidedFlowPresence {
     flowActive: boolean;
     /** The active step's target id (null when no flow is active). */
     activeTargetId: string | null;
+    /**
+     * The active step's target id while that target takes touches (an
+     * interactive step, settled): chrome that blocks itself during flows
+     * (the nav) lets input through then. Null otherwise.
+     */
+    interactiveTargetId: string | null;
 }
 
 type PublishPresence = (
     flowId: string,
-    presence: { active: boolean; targetId: string | null },
+    presence: {
+        active: boolean;
+        targetId: string | null;
+        interactive?: boolean;
+    },
 ) => void;
+
+interface FlowPresence {
+    readonly targetId: string | null;
+    readonly interactive: boolean;
+}
 
 interface GuidedFlowPresenceValue extends GuidedFlowPresence {
     publish: PublishPresence;
@@ -44,17 +59,18 @@ const GuidedFlowPresenceContext =
 const INACTIVE: GuidedFlowPresence = {
     flowActive: false,
     activeTargetId: null,
+    interactiveTargetId: null,
 };
 
 export function GuidedFlowPresenceProvider({
     children,
 }: React.PropsWithChildren) {
     const [activeFlows, setActiveFlows] = React.useState<
-        ReadonlyMap<string, string | null>
+        ReadonlyMap<string, FlowPresence>
     >(() => new Map());
 
     const publish = React.useCallback<PublishPresence>(
-        (flowId, { active, targetId }) => {
+        (flowId, { active, targetId, interactive = false }) => {
             setActiveFlows((current) => {
                 if (!active) {
                     if (!current.has(flowId)) {
@@ -64,11 +80,15 @@ export function GuidedFlowPresenceProvider({
                     next.delete(flowId);
                     return next;
                 }
-                if (current.has(flowId) && current.get(flowId) === targetId) {
+                const existing = current.get(flowId);
+                if (
+                    existing?.targetId === targetId &&
+                    existing.interactive === interactive
+                ) {
                     return current;
                 }
                 const next = new Map(current);
-                next.set(flowId, targetId);
+                next.set(flowId, { targetId, interactive });
                 return next;
             });
         },
@@ -78,9 +98,13 @@ export function GuidedFlowPresenceProvider({
     const value = React.useMemo<GuidedFlowPresenceValue>(() => {
         // At most one flow is realistically active; any entry wins.
         const first = activeFlows.values().next();
+        const flow = first.done ? null : first.value;
         return {
             flowActive: activeFlows.size > 0,
-            activeTargetId: first.done ? null : first.value,
+            activeTargetId: flow?.targetId ?? null,
+            interactiveTargetId: flow?.interactive
+                ? (flow.targetId ?? null)
+                : null,
             publish,
         };
     }, [activeFlows, publish]);

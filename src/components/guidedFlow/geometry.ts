@@ -38,6 +38,15 @@ export const GUIDED_FLOW_REDUCED_MOTION_MS = 150;
 export const GUIDED_FLOW_DEFAULT_TARGET_PADDING = 8;
 /** Estimate used until the callout reports its height. */
 export const GUIDED_FLOW_DEFAULT_CALLOUT_HEIGHT = 240;
+/**
+ * Interactive steps, when neither side fits the whole callout: it may cover
+ * a usable target's near edge as long as this much (and half the target)
+ * stays uncovered; else it sits beside the target capped to the space
+ * there (scrolling inside), if that leaves at least
+ * `GUIDED_FLOW_MIN_CLEAR_CALLOUT_HEIGHT`.
+ */
+export const GUIDED_FLOW_MIN_UNCOVERED_TARGET = 44;
+export const GUIDED_FLOW_MIN_CLEAR_CALLOUT_HEIGHT = 160;
 
 export interface GuidedFlowViewport {
     width: number;
@@ -68,6 +77,12 @@ export interface CalculateGuidedFlowLayoutOptions {
     placement: GuidedFlowPlacement;
     calloutHeight: number;
     viewport: GuidedFlowViewport;
+    /**
+     * The target is usable (an interactive step): when neither side has
+     * room for the whole callout, it goes on the roomier side, capped to
+     * that space (it scrolls inside), instead of covering the target.
+     */
+    keepTargetClear?: boolean;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -90,7 +105,9 @@ export function guidedFlowCalloutWidth(viewport: GuidedFlowViewport): number {
  * neither side fits (a tall target on a short screen) stays on the preferred
  * side clamped inside the safe area, overlapping the target's far part and
  * dropping the caret. Its height is capped by the safe area, so it scrolls
- * rather than clips.
+ * rather than clips. With `keepTargetClear` (a usable target), when
+ * neither side fits it keeps most of the target uncovered: see
+ * `GUIDED_FLOW_MIN_UNCOVERED_TARGET`.
  */
 export function calculateGuidedFlowLayout({
     target,
@@ -98,6 +115,7 @@ export function calculateGuidedFlowLayout({
     placement,
     calloutHeight,
     viewport,
+    keepTargetClear = false,
 }: CalculateGuidedFlowLayoutOptions): GuidedFlowLayout {
     const padding = spotlight.padding ?? GUIDED_FLOW_DEFAULT_TARGET_PADDING;
     const edge = GUIDED_FLOW_SCREEN_MARGIN / 2;
@@ -118,30 +136,83 @@ export function calculateGuidedFlowLayout({
     const minTop = viewport.insetTop + GUIDED_FLOW_SCREEN_MARGIN;
     const maxBottom =
         viewport.height - viewport.insetBottom - GUIDED_FLOW_SCREEN_MARGIN;
-    const calloutMaxHeight = Math.max(0, maxBottom - minTop);
-    const height = Math.min(calloutHeight, calloutMaxHeight);
     const spaceAbove = hole.y - GUIDED_FLOW_CALLOUT_GAP - minTop;
     const spaceBelow =
         maxBottom - (hole.y + hole.height + GUIDED_FLOW_CALLOUT_GAP);
-    const fits = (side: GuidedFlowPlacement) =>
-        (side === "above" ? spaceAbove : spaceBelow) >= height;
     const other: GuidedFlowPlacement =
         placement === "above" ? "below" : "above";
-    // Neither side fits: keep the requested side. Steps request the side
-    // that keeps their target's key part clear (e.g. "below" a card scrolled
-    // to the top keeps its header visible while the callout covers the rest).
-    const side: GuidedFlowPlacement = fits(placement)
-        ? placement
-        : fits(other)
-          ? other
-          : placement;
-    const overlapping = !fits(side);
-    const preferredTop =
-        side === "above"
-            ? hole.y - GUIDED_FLOW_CALLOUT_GAP - height
-            : hole.y + hole.height + GUIDED_FLOW_CALLOUT_GAP;
-    const calloutTop = clamp(
-        preferredTop,
+    const safeHeight = Math.max(0, maxBottom - minTop);
+    const fullHeight = Math.min(calloutHeight, safeHeight);
+    const fitsFull = (side: GuidedFlowPlacement) =>
+        (side === "above" ? spaceAbove : spaceBelow) >= fullHeight;
+    const holeBottom = hole.y + hole.height;
+
+    let side: GuidedFlowPlacement;
+    let height = fullHeight;
+    let calloutMaxHeight = safeHeight;
+    let calloutTop: number;
+    let overlapping: boolean;
+    if (fitsFull(placement) || fitsFull(other)) {
+        side = fitsFull(placement) ? placement : other;
+        calloutTop =
+            side === "above"
+                ? hole.y - GUIDED_FLOW_CALLOUT_GAP - height
+                : holeBottom + GUIDED_FLOW_CALLOUT_GAP;
+        overlapping = false;
+    } else {
+        // Neither side fits the whole callout.
+        const roomier: GuidedFlowPlacement =
+            spaceAbove > spaceBelow ? "above" : "below";
+        const roomierSpace = Math.max(spaceAbove, spaceBelow);
+        // The whole callout on the roomier side, as close as the safe area
+        // allows, covering the target's near edge.
+        const pinnedTop =
+            roomier === "above"
+                ? minTop
+                : Math.max(minTop, maxBottom - fullHeight);
+        const covered =
+            roomier === "above"
+                ? clamp(pinnedTop + fullHeight - hole.y, 0, hole.height)
+                : clamp(holeBottom - pinnedTop, 0, hole.height);
+        const uncovered = hole.height - covered;
+        if (
+            keepTargetClear &&
+            uncovered >=
+                Math.max(GUIDED_FLOW_MIN_UNCOVERED_TARGET, hole.height / 2)
+        ) {
+            // A usable target stays mostly uncovered (its centre included):
+            // better than a callout that hides its buttons in a scroll.
+            side = roomier;
+            calloutTop = pinnedTop;
+            overlapping = covered > 0;
+        } else if (
+            keepTargetClear &&
+            roomierSpace >= GUIDED_FLOW_MIN_CLEAR_CALLOUT_HEIGHT
+        ) {
+            // Beside the target, capped to the space there (it scrolls).
+            side = roomier;
+            calloutMaxHeight = roomierSpace;
+            height = Math.min(fullHeight, roomierSpace);
+            calloutTop =
+                side === "above"
+                    ? hole.y - GUIDED_FLOW_CALLOUT_GAP - height
+                    : holeBottom + GUIDED_FLOW_CALLOUT_GAP;
+            overlapping = false;
+        } else {
+            // Keep the requested side. Steps request the side that keeps
+            // their target's key part clear (e.g. "below" a card scrolled
+            // to the top keeps its header visible while the callout covers
+            // the rest).
+            side = placement;
+            calloutTop =
+                side === "above"
+                    ? hole.y - GUIDED_FLOW_CALLOUT_GAP - height
+                    : holeBottom + GUIDED_FLOW_CALLOUT_GAP;
+            overlapping = true;
+        }
+    }
+    calloutTop = clamp(
+        calloutTop,
         minTop,
         Math.max(minTop, maxBottom - height),
     );
@@ -167,4 +238,38 @@ export function calculateGuidedFlowLayout({
         calloutMaxHeight,
         caretX,
     };
+}
+
+/**
+ * The touch blockers of an interactive step: four rectangles tiling the
+ * viewport around the hole (top and bottom full width, left and right
+ * beside the hole), so the hole itself is empty and touches there reach the
+ * view underneath. The hole is the padded rectangle: its rounded corners
+ * leave a few pixels of scrim that also pass touches. Rectangles with no
+ * area are dropped.
+ */
+export function guidedFlowBlockerSlabs(
+    hole: TargetRectangle,
+    viewport: { readonly width: number; readonly height: number },
+): TargetRectangle[] {
+    const left = clamp(hole.x, 0, viewport.width);
+    const right = clamp(hole.x + hole.width, left, viewport.width);
+    const top = clamp(hole.y, 0, viewport.height);
+    const bottom = clamp(hole.y + hole.height, top, viewport.height);
+    return [
+        { x: 0, y: 0, width: viewport.width, height: top },
+        {
+            x: 0,
+            y: bottom,
+            width: viewport.width,
+            height: viewport.height - bottom,
+        },
+        { x: 0, y: top, width: left, height: bottom - top },
+        {
+            x: right,
+            y: top,
+            width: viewport.width - right,
+            height: bottom - top,
+        },
+    ].filter((slab) => slab.width > 0 && slab.height > 0);
 }

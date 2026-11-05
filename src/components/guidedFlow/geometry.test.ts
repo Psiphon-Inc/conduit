@@ -2,6 +2,7 @@ import {
     GUIDED_FLOW_CALLOUT_GAP,
     GUIDED_FLOW_SCREEN_MARGIN,
     calculateGuidedFlowLayout,
+    guidedFlowBlockerSlabs,
     guidedFlowCalloutWidth,
 } from "@/src/components/guidedFlow/geometry";
 
@@ -124,5 +125,152 @@ describe("guided-flow geometry", () => {
     it("fits 320-wide screens and caps the width on wide ones", () => {
         expect(guidedFlowCalloutWidth(small)).toBe(288);
         expect(guidedFlowCalloutWidth({ ...phone, width: 1440 })).toBe(400);
+    });
+});
+
+describe("guidedFlowBlockerSlabs", () => {
+    const viewport = { width: 390, height: 844 };
+
+    it("tiles the viewport around the hole and leaves the hole empty", () => {
+        const hole = { x: 100, y: 200, width: 120, height: 50 };
+        const slabs = guidedFlowBlockerSlabs(hole, viewport);
+        expect(slabs).toEqual([
+            { x: 0, y: 0, width: 390, height: 200 },
+            { x: 0, y: 250, width: 390, height: 594 },
+            { x: 0, y: 200, width: 100, height: 50 },
+            { x: 220, y: 200, width: 170, height: 50 },
+        ]);
+        const area = slabs.reduce(
+            (sum, slab) => sum + slab.width * slab.height,
+            0,
+        );
+        expect(area).toBe(390 * 844 - 120 * 50);
+        const inside = (x: number, y: number) =>
+            slabs.some(
+                (slab) =>
+                    x >= slab.x &&
+                    x < slab.x + slab.width &&
+                    y >= slab.y &&
+                    y < slab.y + slab.height,
+            );
+        // Every point of the hole is free; points just outside are blocked.
+        expect(inside(100, 200)).toBe(false);
+        expect(inside(219, 249)).toBe(false);
+        expect(inside(160, 225)).toBe(false);
+        expect(inside(99, 225)).toBe(true);
+        expect(inside(220, 225)).toBe(true);
+        expect(inside(160, 199)).toBe(true);
+        expect(inside(160, 250)).toBe(true);
+    });
+
+    it("drops empty slabs where the hole touches the viewport's edges", () => {
+        // A full-width nav hole at the very bottom.
+        const slabs = guidedFlowBlockerSlabs(
+            { x: 0, y: 760, width: 390, height: 84 },
+            viewport,
+        );
+        expect(slabs).toEqual([{ x: 0, y: 0, width: 390, height: 760 }]);
+    });
+
+    it("clamps a hole that extends past the viewport", () => {
+        const slabs = guidedFlowBlockerSlabs(
+            { x: -10, y: 800, width: 420, height: 100 },
+            viewport,
+        );
+        expect(slabs).toEqual([{ x: 0, y: 0, width: 390, height: 800 }]);
+    });
+});
+
+describe("keepTargetClear (interactive steps)", () => {
+    // A 74px header low on a 320×568 screen: neither side fits a 260px
+    // callout (above: 293 - 20 - 36 = 237; below: 552 - 387 = 165).
+    const header = { x: 16, y: 297, width: 288, height: 66 };
+    const spotlight = {
+        shape: "rounded-rectangle" as const,
+        cornerRadius: 24,
+        padding: 4,
+    };
+    const uncovered = (
+        layout: ReturnType<typeof calculateGuidedFlowLayout>,
+    ) => {
+        const { target, callout } = layout;
+        const top = Math.max(target.y, callout.y);
+        const bottom = Math.min(
+            target.y + target.height,
+            callout.y + callout.height,
+        );
+        return target.height - Math.max(0, bottom - top);
+    };
+
+    it("otherwise overlaps most of the target on the preferred side", () => {
+        const layout = calculateGuidedFlowLayout({
+            target: header,
+            spotlight,
+            placement: "below",
+            calloutHeight: 260,
+            viewport: small,
+        });
+        expect(layout.caretX).toBeNull();
+        expect(uncovered(layout)).toBeLessThan(layout.target.height / 2);
+    });
+
+    it("keeps the whole callout on the roomier side, covering only the target's near edge", () => {
+        const layout = calculateGuidedFlowLayout({
+            target: header,
+            spotlight,
+            placement: "below",
+            calloutHeight: 260,
+            viewport: small,
+            keepTargetClear: true,
+        });
+        expect(layout.placement).toBe("above");
+        expect(layout.callout.height).toBe(260);
+        expect(layout.callout.y).toBe(
+            small.insetTop + GUIDED_FLOW_SCREEN_MARGIN,
+        );
+        // 3px of the 74px hole under the callout; the centre is free.
+        expect(uncovered(layout)).toBe(71);
+        expect(layout.calloutMaxHeight).toBe(568 - 20 - 16 - 16);
+    });
+
+    it("sits beside the target capped to the space there when covering would take too much", () => {
+        // A 100px hole mid-screen and a 300px callout: pinned below it would
+        // cover 78px; beside it below there are 202px.
+        const layout = calculateGuidedFlowLayout({
+            target: { x: 16, y: 230, width: 288, height: 100 },
+            spotlight: { ...spotlight, padding: 0 },
+            placement: "below",
+            calloutHeight: 300,
+            viewport: small,
+            keepTargetClear: true,
+        });
+        expect(layout.placement).toBe("below");
+        expect(layout.calloutMaxHeight).toBe(202);
+        expect(layout.callout).toMatchObject({ y: 350, height: 202 });
+        expect(layout.caretX).not.toBeNull();
+        expect(uncovered(layout)).toBe(100);
+    });
+
+    it("changes nothing when a side fits, and overlaps when no side leaves a usable callout", () => {
+        const fits = calculateGuidedFlowLayout({
+            target: { ...header, y: 60 },
+            spotlight,
+            placement: "below",
+            calloutHeight: 260,
+            viewport: small,
+            keepTargetClear: true,
+        });
+        expect(fits.placement).toBe("below");
+        expect(fits.caretX).not.toBeNull();
+        const tall = calculateGuidedFlowLayout({
+            target: { x: 16, y: 120, width: 288, height: 330 },
+            spotlight,
+            placement: "below",
+            calloutHeight: 260,
+            viewport: small,
+            keepTargetClear: true,
+        });
+        expect(tall.caretX).toBeNull();
+        expect(tall.calloutMaxHeight).toBe(568 - 20 - 16 - 16);
     });
 });
