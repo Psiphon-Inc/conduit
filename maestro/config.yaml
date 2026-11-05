@@ -21,7 +21,9 @@ flows:
     - flows/onboarding/*
     - flows/local/*
     - flows/hosted/*
-    - tour/tour.yaml
+    # The screenshot tour as independent sections (one per skin and section;
+    # the same screenshots as tour/tour.yaml, which runs them in order).
+    - tour/sections/*
 
 # Non-secret defaults available to every flow (override per-run with `-e`).
 env:

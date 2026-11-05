@@ -1,10 +1,17 @@
 # Flow: hosted/purchase
+# Signs in with a disposable test account, buys a Test Store plan (on the dev
+# backend that creates a Cloud host) and deletes the account. If the flow
+# fails before the deletion, its onFlowComplete hook tries to delete the
+# account (maestro/subflows/cleanup-account-on-failure.yaml).
 appId: ca.psiphon.conduit
 tags:
     - hosted
     - destructive
     - android
     - ios
+onFlowComplete:
+    - runFlow:
+          file: ../../subflows/cleanup-account-on-failure.yaml
 ---
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
@@ -15,6 +22,8 @@ tags:
       visible:
           id: "hosted-setup-ready"
       timeout: 60000
+# From here the account may exist (see onFlowComplete above).
+- evalScript: '${output.accountCleanupNeeded = "1"; output.accountCleanupDone = ""}'
 - runFlow: ../../subflows/sign-in-e2e.yaml
 - extendedWaitUntil:
       visible:
@@ -46,3 +55,4 @@ tags:
       id: "dash-metric-data"
 # delete-account.yaml handles its own navigation (settings -> account).
 - runFlow: ../../subflows/delete-account.yaml
+- evalScript: '${output.accountCleanupDone = "1"}'

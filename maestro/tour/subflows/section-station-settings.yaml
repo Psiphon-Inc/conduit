@@ -1,0 +1,19 @@
+# Tour section 4 (220, 230–233, 249, 250): Station settings with the
+# station LIVE, the Quiet hours page (off, staged, restart consent when
+# asked, applied), then the hint for a tap on the LIVE switch and
+# press-and-hold to stop. Requires TOUR_SKIN.
+appId: ca.psiphon.conduit
+---
+- runFlow: section-start.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: station-settings.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: quiet-hours.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: local-stop.yaml

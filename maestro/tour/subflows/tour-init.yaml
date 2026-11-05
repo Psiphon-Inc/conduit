@@ -1,0 +1,38 @@
+# Tour subflow: read and check the tour switches once, into `output.*`
+# (shared by every subflow): TOUR_STOP_AT, TOUR_SKIP_PURCHASE, TOUR_SKIN,
+# TOUR_KEEP_ACCOUNT. Run first by tour.yaml and by every section flow in
+# maestro/tour/sections/. Unknown values fail here, before anything runs.
+appId: ca.psiphon.conduit
+---
+# A runFlow `env:` would shadow the CLI value of TOUR_SKIN, which the
+# passes set, so the values are copied here instead.
+- evalScript: >-
+      ${output.tourStopAt = typeof TOUR_STOP_AT == "undefined" ? "" : String(TOUR_STOP_AT).trim();
+      output.tourSkipPurchaseRaw = typeof TOUR_SKIP_PURCHASE == "undefined" ? "" : String(TOUR_SKIP_PURCHASE).trim();
+      output.tourSkin = typeof TOUR_SKIN == "undefined" ? "" : String(TOUR_SKIN).trim();
+      output.tourKeepAccountRaw = typeof TOUR_KEEP_ACCOUNT == "undefined" ? "" : String(TOUR_KEEP_ACCOUNT).trim();
+      output.tourStopped = ""}
+# Fail fast on any other value (e.g. `true`, `yes`), so a typo can never
+# silently run the purchase chapter. Guards run subflows/fail.yaml, whose
+# failure text Maestro prints verbatim (assertTrue labels and thrown errors
+# are not shown; see fail.yaml). Values are sanitised: MESSAGE is a regex.
+- runFlow:
+      when:
+          true: ${!(output.tourSkipPurchaseRaw == "" || output.tourSkipPurchaseRaw == "0" || output.tourSkipPurchaseRaw == "1")}
+      file: fail.yaml
+      env:
+          MESSAGE: 'TOUR_SKIP_PURCHASE must be 1 or 0, got ${output.tourSkipPurchaseRaw.replace(/[^A-Za-z0-9_-]/g, "_")}'
+- evalScript: '${output.tourSkipPurchase = output.tourSkipPurchaseRaw == "1" ? "1" : ""}'
+- runFlow:
+      when:
+          true: ${!(output.tourKeepAccountRaw == "" || output.tourKeepAccountRaw == "0" || output.tourKeepAccountRaw == "1")}
+      file: fail.yaml
+      env:
+          MESSAGE: 'TOUR_KEEP_ACCOUNT must be 1 or 0, got ${output.tourKeepAccountRaw.replace(/[^A-Za-z0-9_-]/g, "_")}'
+- evalScript: '${output.tourKeepAccount = output.tourKeepAccountRaw == "1" ? "1" : ""}'
+- runFlow:
+      when:
+          true: ${!(output.tourSkin == "" || output.tourSkin == "current" || output.tourSkin == "classic-dark")}
+      file: fail.yaml
+      env:
+          MESSAGE: 'TOUR_SKIN must be current or classic-dark, got ${output.tourSkin.replace(/[^A-Za-z0-9_-]/g, "_")}'

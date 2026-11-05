@@ -8,7 +8,16 @@
 #
 # Do NOT declare an `env:` default for DEST: a subflow-local default overrides
 # the caller's value in Maestro (it would always navigate to the default).
+#
+# The tap does not wait for the screen to settle and does not retry when the
+# hierarchy looks unchanged. A live Home (floating orbs, connection lights)
+# never settles, and on an emulator each settle check then runs until its own
+# timeout: one plain tap from a live Home took well over a minute on Maestro
+# Cloud. The nav bar never moves, so aiming without a settled hierarchy is
+# safe, and every caller waits for its destination screen afterwards.
 appId: ca.psiphon.conduit
 ---
 - tapOn:
       id: "nav-${DEST}"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false

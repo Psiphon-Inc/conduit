@@ -32,6 +32,18 @@
 # `.*[^0-9]N` so 1 never matches 12.
 # The picks stay in the half of the day of the dialog's initial value, so the
 # AM/PM spinner keeps its setting on 12-hour devices.
+#
+# Scrolling on this page never starts at a screen edge: Android's edge-back
+# gesture zone can be wider than a left-margin lane (high back sensitivity,
+# wide screens such as a 1440 px Pixel 4 XL), and a Back with staged changes
+# opens “Discard changes?”. The sliders span the card width, so a swipe
+# from the middle could drag one. Swipes therefore start on the SCHEDULE
+# rows (`quiet-hours-schedule`, finger moving up: a moved press opens no
+# time picker) or on the personal-peers note (`quiet-hours-personal-note`,
+# finger moving down). Both are optional: an anchor scrolled off screen
+# just ends the bounded search. Times are matched in any locale: 24-hour
+# (“09:00”) or 12-hour with “AM”, “am”, “a.m.” or “a. m.”, and any space,
+# no-break space or narrow no-break space before it.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -100,10 +112,10 @@ tags:
       timeout: 15000
 - assertVisible:
       id: "quiet-hours-from"
-      text: ".*(09:00|9:00.AM).*"
+      text: '.*(09:00|9:00.?[aA]\.?.?[mM]\.?).*'
 - assertVisible:
       id: "quiet-hours-to"
-      text: ".*(17:00|5:00.PM).*"
+      text: '.*(17:00|5:00.?[pP]\.?.?[mM]\.?).*'
 - assertNotVisible:
       text: "Days"
 # --- 3. From/To through the system time picker -------------------------------
@@ -114,7 +126,7 @@ tags:
 - extendedWaitUntil:
       visible:
           id: "quiet-hours-from"
-          text: ".*(08:30|8:30.AM).*"
+          text: '.*(08:30|8:30.?[aA]\.?.?[mM]\.?).*'
       timeout: 15000
 - evalScript: ${output.pickHour24 = "18"; output.pickHour12 = "6"; output.pickAmPm = "PM"; output.pickMinute = "45"}
 - tapOn:
@@ -123,10 +135,11 @@ tags:
 - extendedWaitUntil:
       visible:
           id: "quiet-hours-to"
-          text: ".*(18:45|6:45.PM).*"
+          text: '.*(18:45|6:45.?[pP]\.?.?[mM]\.?).*'
       timeout: 15000
 # --- 4. Reduced Public peers slider ------------------------------------------
-# Left-margin swipes only: a swipe starting on a slider drags it instead.
+# Scroll from the SCHEDULE rows only (see the header): a swipe starting on a
+# slider would drag it.
 - repeat:
       times: 3
       while:
@@ -134,14 +147,16 @@ tags:
               id: "quiet-hours-peers-value"
       commands:
           - swipe:
-                start: 7%, 60%
-                end: 7%, 35%
+                from:
+                    id: "quiet-hours-schedule"
+                direction: UP
                 duration: 800
+                optional: true
 - copyTextFrom:
       id: "quiet-hours-peers-value"
 - evalScript: ${output.peersStart = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
 - assertTrue: ${output.peersStart.length > 0}
-# Swipes start on the track (never on the left margin used for scrolling).
+# These swipes start on the slider track on purpose: they move the thumb.
 - repeat:
       times: 4
       while:
@@ -168,9 +183,11 @@ tags:
               id: "quiet-hours-done"
       commands:
           - swipe:
-                start: 7%, 60%
-                end: 7%, 35%
+                from:
+                    id: "quiet-hours-schedule"
+                direction: UP
                 duration: 800
+                optional: true
 - tapOn:
       id: "quiet-hours-done"
 # Stopped station: applied without a restart prompt; confirm one if shown.
@@ -193,9 +210,11 @@ tags:
               id: "quiet-hours-back"
       commands:
           - swipe:
-                start: 7%, 35%
-                end: 7%, 60%
+                from:
+                    id: "quiet-hours-personal-note"
+                direction: DOWN
                 duration: 800
+                optional: true
 - tapOn:
       id: "quiet-hours-back"
 - extendedWaitUntil:
@@ -205,7 +224,7 @@ tags:
 - runFlow: ../../subflows/swipe-to-end.yaml
 - assertVisible:
       id: "home-quiet-hours"
-      text: ".*(08:30–18:45|8:30.AM–6:45.PM).*"
+      text: '.*(08:30.?–.?18:45|8:30.?[aA]\.?.?[mM]\.?.?–.?6:45.?[pP]\.?.?[mM]\.?).*'
 # --- 6. Staged change, then leave: Keep editing / Discard -------------------
 - tapOn:
       id: "home-quiet-hours"
@@ -221,9 +240,11 @@ tags:
               id: "quiet-hours-peers-value"
       commands:
           - swipe:
-                start: 7%, 60%
-                end: 7%, 35%
+                from:
+                    id: "quiet-hours-schedule"
+                direction: UP
                 duration: 800
+                optional: true
 - assertVisible:
       id: "quiet-hours-peers-value"
       text: ".*[^0-9]${output.peersAfter}"
@@ -237,9 +258,11 @@ tags:
               id: "quiet-hours-switch"
       commands:
           - swipe:
-                start: 7%, 35%
-                end: 7%, 60%
+                from:
+                    id: "quiet-hours-personal-note"
+                direction: DOWN
                 duration: 800
+                optional: true
 - tapOn:
       id: "quiet-hours-switch"
 - extendedWaitUntil:
@@ -280,7 +303,7 @@ tags:
 - runFlow: ../../subflows/swipe-to-end.yaml
 - assertVisible:
       id: "home-quiet-hours"
-      text: ".*(08:30–18:45|8:30.AM–6:45.PM).*"
+      text: '.*(08:30.?–.?18:45|8:30.?[aA]\.?.?[mM]\.?.?–.?6:45.?[pP]\.?.?[mM]\.?).*'
 # --- 7. Turn off with Done ------------------------------------------------------
 - tapOn:
       id: "home-quiet-hours"

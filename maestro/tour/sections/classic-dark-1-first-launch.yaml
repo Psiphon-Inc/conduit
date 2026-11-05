@@ -1,0 +1,36 @@
+# Tour section 1, Classic Dark: cold start, first launch and the Home tour (screenshots 000–060).
+# Maestro Cloud runs every tour section as its own flow (each well under the
+# 20-minute flow limit, in parallel); maestro/tour/tour.yaml runs all of
+# them in order. The section starts from a fresh install and sets up its own
+# state. Switches as in tour.yaml: TOUR_SKIN skips the sections of the other
+# skin; TOUR_STOP_AT stops after that screenshot when this section reaches it
+# (only tour.yaml reports a target it never reached).
+appId: ca.psiphon.conduit
+name: tour-classic-dark-1-first-launch
+tags:
+    - tour
+    - android
+    # The tour as a whole creates and deletes accounts; every section keeps
+    # the tag so `e2e:safe` keeps skipping it.
+    - destructive
+# Defaults belong to the entry flow, not workspace config.yaml. Preserve
+# values supplied by Studio or CLI.
+env:
+    TEST_ALIAS_PREFIX: '${typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX}'
+    TEST_EMAIL: '${typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL}'
+    TEST_EMAIL_DARK: '${typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK}'
+    PLAN: '${typeof PLAN == "undefined" ? "" : PLAN}'
+---
+- runFlow: ../subflows/tour-init.yaml
+- runFlow:
+      when:
+          true: ${output.tourSkin == "" || output.tourSkin == "classic-dark"}
+      file: ../subflows/section-first-launch.yaml
+      env:
+          TOUR_SKIN: classic-dark
+# Make an empty pass visible in the log when TOUR_SKIN selects the other skin.
+- runFlow:
+      when:
+          true: ${output.tourSkin != "" && output.tourSkin != "classic-dark"}
+      commands:
+          - evalScript: '${console.log("tour section skipped: tour-classic-dark-1-first-launch (TOUR_SKIN=" + output.tourSkin + ")")}'

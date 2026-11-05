@@ -1,0 +1,18 @@
+# Tour section 5 (240–244): Dashboard › This Device with the station
+# running, in the Live, 48h, 7d and 30d windows and the Connected metric.
+# Requires TOUR_SKIN.
+appId: ca.psiphon.conduit
+---
+- runFlow: section-start.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: start-station.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: dashboard.yaml
+      env:
+          STATION: local
+          SHOT_PREFIX: "24"
+          SHOT_NAME: dashboard-local

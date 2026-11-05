@@ -1,0 +1,53 @@
+# Tour subflow: Home › This Device › Station settings expanded with the
+# station LIVE (220).
+#
+# Opening the disclosure and scrolling are done while the station is still
+# OFF, when Home settles and swipes are cheap (open-home-station-settings,
+# scroll-to-public-peers). Then the header LIVE/OFF switch, which stays put
+# above the scrolling feed, starts the station with one tap that skips the
+# settle wait (a live Home never settles; see local-conduit.yaml).
+#
+# A fresh install's first observed start shows the one-time toast “Your
+# station is on…” for 4 s; the flow waits for it to go (optional: on a live
+# Home a hierarchy read can take longer than the toast) so 220 shows the
+# settings as in a continuous pass.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow:
+                file: ../../subflows/go-to.yaml
+                env:
+                    DEST: home
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - assertNotVisible:
+                id: "conduit-running"
+          - runFlow: ../../subflows/open-home-station-settings.yaml
+          - runFlow: ../../subflows/scroll-to-public-peers.yaml
+          - tapOn:
+                id: "home-station-switch"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "conduit-running"
+                timeout: 180000
+          - extendedWaitUntil:
+                notVisible:
+                    text: "Your station is on.*"
+                timeout: 20000
+                optional: true
+                label: "Let the one-time first-on toast go"
+          - assertVisible:
+                id: "home-station-settings"
+          - waitForAnimationToEnd:
+                timeout: 2000
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 220-home-station-settings

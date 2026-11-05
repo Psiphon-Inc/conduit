@@ -5,10 +5,10 @@
 # (`hosted-cta`, disabled while the hosted status loads), which leads the
 # Home feed (top slot), so Home is scrolled to its top first. Hosted setup hides the bottom navigation. Sign-in
 # follows the established E2E pattern (sign-in-e2e.yaml), split here so the
-# filled form can be captured before submitting: appearance-pass prepared a
+# filled form can be captured before submitting: section-cloud-account prepared a
 # distinct `+clerk_test@example.com` address in output.email, verified with
 # the fixed OTP 424242 against the dev Clerk instance. The account chapter
-# deletes that same account at the end of the pass.
+# deletes that same account at the end of the section.
 #
 # Signed in without a subscription, setup moves to the plan step
 # “Choose a plan” (step 2 of 2; `hosted-plan-title`, glass plan radios
@@ -36,6 +36,8 @@ appId: ca.psiphon.conduit
                 timeout: 30000
           - tapOn:
                 id: "nav-home"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - runFlow: ../../subflows/scroll-home-to-top.yaml
           - extendedWaitUntil:
                 visible:

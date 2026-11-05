@@ -24,6 +24,8 @@ appId: ca.psiphon.conduit
                 timeout: 30000
           - tapOn:
                 id: "nav-home"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - extendedWaitUntil:
                 visible:
                     id: "hosted-active"
@@ -34,12 +36,15 @@ appId: ca.psiphon.conduit
                 timeout: 180000
           - waitForAnimationToEnd:
                 timeout: 3000
+          # A live Cloud orb floats, so Home never settles: no settle wait.
           - tapOn:
                 id: "home-orb-left"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
           - extendedWaitUntil:
                 visible:
                     id: "home-card-cloud-body"
-                timeout: 15000
+                timeout: 30000
           - assertNotVisible:
                 id: "home-card-this-device-body"
           - waitForAnimationToEnd:

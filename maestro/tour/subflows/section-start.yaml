@@ -1,0 +1,22 @@
+# Tour subflow: the common start of every section after the first: a fresh
+# install (notifications not allowed, as in the first-launch section),
+# the first launch completed without screenshots (Welcome → Accept and
+# continue → Not now → Skip tour), and, for Classic Dark, the appearance
+# selected on Settings › Appearance. Ends signed out with the station OFF,
+# on Settings (Classic Dark) or Home (Classic Light); each section's first
+# chapter navigates itself.
+#
+# Requires TOUR_SKIN (passed by the section). No screenshots.
+appId: ca.psiphon.conduit
+---
+- runFlow: skin-guard.yaml
+- runFlow: fresh-install.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- runFlow:
+      when:
+          true: ${TOUR_SKIN == "classic-dark"}
+      commands:
+          - runFlow: ../../subflows/open-settings-root.yaml
+          - evalScript: '${output.appearanceId = TOUR_SKIN; output.appearanceLabel = "Classic Dark"}'
+          - runFlow: ../../subflows/select-appearance.yaml

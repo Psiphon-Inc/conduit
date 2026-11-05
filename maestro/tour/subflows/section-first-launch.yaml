@@ -1,0 +1,34 @@
+# Tour section 1 (000–060): cold start, first launch and the Home tour.
+# Classic Light captures the real first launch of a fresh install. Classic
+# Dark can only pick its appearance after the first launch, so it completes
+# it silently, selects Classic Dark, cold-starts again for the startup
+# captures and replays the pages and the tour from Settings › More Info
+# (prepare-appearance.yaml, replay-onboarding.yaml). Requires TOUR_SKIN.
+appId: ca.psiphon.conduit
+---
+- runFlow: skin-guard.yaml
+# Fresh install with notifications not yet allowed, so the first launch
+# shows Stay up to date.
+- runFlow: fresh-install.yaml
+- runFlow:
+      when:
+          true: ${TOUR_SKIN == "classic-dark"}
+      file: prepare-appearance.yaml
+# Startup (000, 005): right after the cold launch above. Meaningful on the
+# real E2E build only; see startup-shots.yaml.
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: startup-shots.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && TOUR_SKIN == "classic-dark"}
+      file: replay-onboarding.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: first-launch.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      file: home-tour.yaml

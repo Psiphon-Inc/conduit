@@ -6,7 +6,7 @@
 # through the pages, so the tour cannot reuse it for screenshots). On Android
 # `clearState` runs `pm clear`, which also wipes expo-secure-store (Clerk
 # session, local keys). The pass answers Stay up to date with Not now, so
-# notifications stay off for the rest of the pass: the station still runs
+# notifications stay off for the rest of the section: the station still runs
 # (an Android foreground service needs no notification permission; its
 # notification is just not shown).
 appId: ca.psiphon.conduit

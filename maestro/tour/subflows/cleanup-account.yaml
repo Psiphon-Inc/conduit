@@ -1,0 +1,58 @@
+# Tour subflow (no screenshots): end a section that signed in, as the
+# account chapter would. Deletes the section's test account (and with it
+# the purchase it made), or with TOUR_KEEP_ACCOUNT=1 signs out and keeps it.
+# Used by section-cloud-active.yaml, whose account screens are captured by
+# section-cloud-account.yaml instead.
+appId: ca.psiphon.conduit
+---
+- runFlow: ../../subflows/open-settings-root.yaml
+- tapOn:
+      id: "settings-account"
+- extendedWaitUntil:
+      visible:
+          id: "account-signout"
+          enabled: true
+      timeout: 30000
+- runFlow:
+      when:
+          true: ${output.tourKeepAccount == "1"}
+      commands:
+          - tapOn:
+                id: "account-signout"
+          - extendedWaitUntil:
+                visible:
+                    id: "account-signout-confirm"
+                timeout: 10000
+          - tapOn:
+                id: "account-signout-confirm"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "account-signout-dialog"
+                timeout: 60000
+- runFlow:
+      when:
+          true: ${output.tourKeepAccount != "1"}
+      commands:
+          - scrollUntilVisible:
+                element:
+                    id: "account-delete"
+                direction: DOWN
+          - tapOn:
+                id: "account-delete"
+          - extendedWaitUntil:
+                visible:
+                    id: "account-delete-confirm"
+                timeout: 30000
+          - tapOn:
+                id: "account-delete-confirm"
+          - extendedWaitUntil:
+                notVisible:
+                    id: "account-delete-confirm"
+                timeout: 120000
+- extendedWaitUntil:
+      visible:
+          id: "account-signed-out"
+      timeout: 30000
+# Deleted (or signed out with TOUR_KEEP_ACCOUNT=1): nothing left for the
+# onFlowComplete hook to clean up.
+- evalScript: '${output.accountCleanupDone = "1"}'
