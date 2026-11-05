@@ -11,8 +11,12 @@ import {
 } from "@/src/components/ui/segmentedControlProps";
 
 const SEGMENTED_CONTROL_STYLE_ID = "conduit-segmented-control-style";
+// The ring is for keyboard focus only: the second rule removes it again
+// when the focused radio was clicked or tapped (not `:focus-visible`). A
+// browser without `:has()` drops that rule and keeps the ring.
 const SEGMENTED_CONTROL_CSS = `
 .conduit-segment:focus-within { outline: 2px solid var(--conduit-segment-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--conduit-segment-focus-gap); }
+.conduit-segment:focus-within:not(:has(:focus-visible)) { outline: none; box-shadow: none; }
 @media (hover: hover) { .conduit-segment[data-blocked="false"][data-checked="false"]:hover { background-color: var(--conduit-segment-hover); } }
 `;
 

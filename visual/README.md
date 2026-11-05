@@ -187,8 +187,12 @@ opacity; primary text token `#1A0F30` light / `#F1F8FC` dark), nav labels
 APCA at every scroll position, keyboard Tab order, a 2px focus ring that
 focus actually paints (compared with a pre-focus snapshot) in the skin
 accent, focused controls not under the nav (2.4.12-level: any overlap fails,
-with the obscured % and a `focus-obscured-*.png` capture), hover paint and
-the OAT tooltip, Escape on dismissible vs
+with the obscured % and a `focus-obscured-*.png` capture), pointer focus (a
+mouse click and a touch tap on a menu button, Home cards, a Button, a row, a
+switch, a segmented control, a Ryve modal button (mouse pressed and released
+off it) and an Appearance radio leave no focus ring or pressed paint; the next Tab paints the accent ring;
+`pointer-focus-*.png`),
+hover paint and the OAT tooltip, Escape on dismissible vs
 nondismissible modals with focus restore and trap, toast clearance, Reduce
 Motion, resize and tab/back/forward/reload/deep-link history.
 
@@ -197,7 +201,7 @@ CONDUIT_WEB_URL=http://localhost:8117 node visual/verify-web-acceptance.mjs
 # also run every other verify-*.mjs standalone as a child process (exit
 # codes recorded); hosted-auth runs in full against a --no-dev server:
 node visual/verify-web-acceptance.mjs --verifiers --auth-url=http://localhost:8118
-# subsets: --only=home,settings  --sections=screens,hover,motion,modals,resize,history
+# subsets: --only=home,settings  --sections=screens,hover,pointer-focus,motion,modals,resize,history
 # --verifier-concurrency=<n>: verifiers at once (default 4; 1 = one by one)
 ```
 

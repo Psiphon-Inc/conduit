@@ -105,7 +105,17 @@ try {
                 );
             }
             await action.hover();
+            // Keyboard focus: the ring is for :focus-visible only, and script
+            // focus right after pointer input does not match it.
             await action.focus();
+            await page.keyboard.press("Shift+Tab");
+            await page.keyboard.press("Tab");
+            assert.equal(
+                await action.evaluate(
+                    (element) => element === document.activeElement,
+                ),
+                true,
+            );
             assert.equal(
                 await action.evaluate(
                     (element) => getComputedStyle(element).outlineWidth,
