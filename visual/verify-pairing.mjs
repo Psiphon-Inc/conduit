@@ -46,9 +46,12 @@ const report = {
     sharingFrom: [],
 };
 // “Sharing from” row screenshots (both skins; unnamed at 320/390 and
-// en-XA 320, named and editing at 390) for design review.
+// en-XA 320, named and editing at 390) for design review. Under a gate
+// (CONDUIT_EVIDENCE_ROOT) they stay inside this verifier's own folder.
 const sharingFromOutput = ensureDir(
-    join(PROJECT_ROOT, "artifacts", "conduit-2.6", "sharing-from", "web"),
+    process.env.CONDUIT_EVIDENCE_ROOT
+        ? join(output, "sharing-from")
+        : join(PROJECT_ROOT, "artifacts", "conduit-2.6", "sharing-from", "web"),
 );
 /** Primary button fill / label per skin: the unnamed row's chip. */
 const CHIP = {
