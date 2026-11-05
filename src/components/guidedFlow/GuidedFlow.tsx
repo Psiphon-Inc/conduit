@@ -593,6 +593,7 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                         guidedFlowBlockerSlabs(
                             displayLayout.target,
                             window,
+                            displayLayout.targetCornerRadius,
                         ).map((slab, index) => (
                             <View
                                 key={index}

@@ -5,6 +5,7 @@ import {
     guidedFlowBlockerSlabs,
     guidedFlowCalloutWidth,
 } from "@/src/components/guidedFlow/geometry";
+import type { TargetRectangle } from "@/src/components/guidedFlow/types";
 
 const phone = { width: 390, height: 844, insetTop: 47, insetBottom: 34 };
 const small = { width: 320, height: 568, insetTop: 20, insetBottom: 0 };
@@ -272,5 +273,83 @@ describe("keepTargetClear (interactive steps)", () => {
         });
         expect(tall.caretX).toBeNull();
         expect(tall.calloutMaxHeight).toBe(568 - 20 - 16 - 16);
+    });
+});
+
+describe("guidedFlowBlockerSlabs with a rounded or circular hole", () => {
+    const viewport = { width: 390, height: 844 };
+    const covered = (slabs: TargetRectangle[], x: number, y: number) =>
+        slabs.some(
+            (slab) =>
+                x >= slab.x &&
+                x < slab.x + slab.width &&
+                y >= slab.y &&
+                y < slab.y + slab.height,
+        );
+    /** Inside the drawn hole: a rectangle with rounded corners. */
+    const visible = (
+        hole: TargetRectangle,
+        radius: number,
+        x: number,
+        y: number,
+    ) => {
+        if (
+            x < hole.x ||
+            x >= hole.x + hole.width ||
+            y < hole.y ||
+            y >= hole.y + hole.height
+        )
+            return false;
+        const cx = clamp(x, hole.x + radius, hole.x + hole.width - radius);
+        const cy = clamp(y, hole.y + radius, hole.y + hole.height - radius);
+        return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
+    };
+    function clamp(value: number, min: number, max: number) {
+        return Math.min(Math.max(value, min), max);
+    }
+    /** Every point outside the drawn hole is blocked; most inside is free. */
+    function expectAperture(hole: TargetRectangle, radius: number) {
+        const slabs = guidedFlowBlockerSlabs(hole, viewport, radius);
+        let inside = 0;
+        let free = 0;
+        for (let x = hole.x - 4; x < hole.x + hole.width + 4; x += 0.5)
+            for (let y = hole.y - 4; y < hole.y + hole.height + 4; y += 0.5) {
+                if (visible(hole, radius, x, y)) {
+                    inside++;
+                    if (!covered(slabs, x, y)) free++;
+                } else
+                    expect({ x, y, covered: covered(slabs, x, y) }).toEqual({
+                        x,
+                        y,
+                        covered: true,
+                    });
+            }
+        expect(free / inside).toBeGreaterThan(0.9);
+        expect(
+            covered(slabs, hole.x + hole.width / 2, hole.y + hole.height / 2),
+        ).toBe(false);
+        return slabs;
+    }
+
+    it("a circle (the orb): no touch outside the circle, its centre and most of it free", () => {
+        expectAperture({ x: 79, y: 128, width: 220, height: 220 }, 110);
+    });
+
+    it("a pill (the switch) and a rounded header", () => {
+        expectAperture({ x: 260, y: 40, width: 112, height: 48 }, 24);
+        expectAperture({ x: 12, y: 480, width: 366, height: 70 }, 28);
+    });
+
+    it("a neighbouring control in the box's corner, outside the circle, is blocked", () => {
+        const hole = { x: 79, y: 128, width: 220, height: 220 };
+        const slabs = guidedFlowBlockerSlabs(hole, viewport, 110);
+        // A 44px orb button tucked into the box's top-right corner.
+        const neighbour = { x: 262, y: 128, width: 44, height: 44 };
+        for (let x = neighbour.x; x < neighbour.x + neighbour.width; x++)
+            for (let y = neighbour.y; y < neighbour.y + neighbour.height; y++)
+                if (!visible(hole, 110, x, y))
+                    expect(covered(slabs, x, y)).toBe(true);
+        // Its centre, outside the circle, can't be tapped through the hole.
+        expect(covered(slabs, 284, 150)).toBe(true);
     });
 });

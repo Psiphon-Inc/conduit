@@ -240,23 +240,31 @@ export function calculateGuidedFlowLayout({
     };
 }
 
+/** Corner strips are at most this tall, so the staircase hugs the arc. */
+const CORNER_STRIP_MAX_HEIGHT = 6;
+const CORNER_STRIPS_MAX = 12;
+
 /**
- * The touch blockers of an interactive step: four rectangles tiling the
- * viewport around the hole (top and bottom full width, left and right
- * beside the hole), so the hole itself is empty and touches there reach the
- * view underneath. The hole is the padded rectangle: its rounded corners
- * leave a few pixels of scrim that also pass touches. Rectangles with no
- * area are dropped.
+ * The touch blockers of an interactive step. Four rectangles tile the
+ * viewport around the hole's bounding box (top and bottom full width, left
+ * and right beside it); in each rounded corner (a circle is a square hole
+ * whose corner radius is half its side) a staircase of strips covers the
+ * scrim between the box and the arc. Each strip is as wide as the scrim at
+ * its edge nearest the box's corner, so the touchable aperture never extends
+ * past the visible hole, while the hole's centre and most of its area stay
+ * free. Touches in the aperture reach the view underneath. Rectangles with
+ * no area are dropped.
  */
 export function guidedFlowBlockerSlabs(
     hole: TargetRectangle,
     viewport: { readonly width: number; readonly height: number },
+    cornerRadius = 0,
 ): TargetRectangle[] {
     const left = clamp(hole.x, 0, viewport.width);
     const right = clamp(hole.x + hole.width, left, viewport.width);
     const top = clamp(hole.y, 0, viewport.height);
     const bottom = clamp(hole.y + hole.height, top, viewport.height);
-    return [
+    const slabs: TargetRectangle[] = [
         { x: 0, y: 0, width: viewport.width, height: top },
         {
             x: 0,
@@ -271,5 +279,30 @@ export function guidedFlowBlockerSlabs(
             width: viewport.width - right,
             height: bottom - top,
         },
-    ].filter((slab) => slab.width > 0 && slab.height > 0);
+    ];
+    const radius = Math.max(
+        0,
+        Math.min(cornerRadius, (right - left) / 2, (bottom - top) / 2),
+    );
+    const strips = Math.min(
+        CORNER_STRIPS_MAX,
+        Math.ceil(radius / CORNER_STRIP_MAX_HEIGHT),
+    );
+    for (let index = 0; index < strips; index++) {
+        // Distance from the box's top (or bottom) edge to the strip's near
+        // and far sides; the scrim is widest at the near side.
+        const near = (index * radius) / strips;
+        const far = ((index + 1) * radius) / strips;
+        const scrim = Math.ceil(
+            radius - Math.sqrt(radius * radius - (radius - near) ** 2),
+        );
+        const stripHeight = far - near;
+        for (const y of [top + near, bottom - far]) {
+            slabs.push(
+                { x: left, y, width: scrim, height: stripHeight },
+                { x: right - scrim, y, width: scrim, height: stripHeight },
+            );
+        }
+    }
+    return slabs.filter((slab) => slab.width > 0 && slab.height > 0);
 }
