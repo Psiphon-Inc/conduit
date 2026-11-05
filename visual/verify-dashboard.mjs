@@ -60,8 +60,8 @@ function parseCssColor(value) {
 }
 
 // Dashboard v1. The real web route is verified directly (truthful
-// browser states: no Cloud, This Device unsupported, 600 clamp, hidden
-// country/impact sections). Station × window × metric, empty/loading/error/stale states,
+// browser states: no Cloud, This Device unsupported, 600 clamp, no map,
+// hidden countries page / impact sharing). Station × window × metric, empty/loading/error/stale states,
 // gaps/dots/partial history and 320px label collisions render the real
 // Dashboard content and data pipeline in `/orb-lab?scenario=dashboard-states`
 // against deterministic fixture reports (render fixtures, not live data).
@@ -118,11 +118,7 @@ const SKELETON_ROWS = [
 ];
 /** Geometry tolerance (px) between a placeholder and its content. */
 const SKELETON_TOLERANCE = 1;
-const GATED_TEXT = [
-    /who you.?re helping/i,
-    /see all countries/i,
-    /share your impact/i,
-];
+const GATED_TEXT = [/see all countries/i, /share your impact/i];
 
 function medianColor(png) {
     const channels = [[], [], []];
@@ -285,9 +281,74 @@ async function assertGatedSectionsHidden(page, label) {
     for (const pattern of GATED_TEXT) {
         assert(
             !pattern.test(body),
-            `${label}: country/impact section must stay hidden (${pattern})`,
+            `${label}: countries page / impact sharing must stay hidden (${pattern})`,
         );
     }
+}
+
+/**
+ * The “Who are you helping?” map fixture (`dashRegions=on`): the regions
+ * the map can draw, largest first (the lab's undrawable `XZ` is left out).
+ * Live shows the 48h breakdown.
+ */
+const REGIONAL_EXPECTED = {
+    "this-device": ["CA", "AU", "IS"],
+    cloud: ["GL", "AU", "NZ"],
+};
+
+/** Region codes and texts listed in the open breakdown modal. */
+async function regionalModalRows(page) {
+    await page.getByTestId("dash-regional-list").waitFor();
+    return page
+        .getByTestId("dash-regional-list")
+        .locator('[data-testid^="dash-regional-row-"]')
+        .evaluateAll((rows) =>
+            rows.map((row) => ({
+                region: row.dataset.testid.replace("dash-regional-row-", ""),
+                text: row.innerText.replace(/\s+/g, " ").trim(),
+            })),
+        );
+}
+
+/** The map card is drawn between Data shared and YOUR CONDUITS. */
+async function assertRegionalCard(page, label) {
+    const card = page.getByTestId("dash-regional");
+    await card.waitFor({ timeout: 10_000 });
+    const [data, map, conduits] = await Promise.all(
+        ["dash-data-card", "dash-regional", "dash-your-conduits"].map((id) =>
+            page.getByTestId(id).boundingBox(),
+        ),
+    );
+    assert(
+        data.y + data.height <= map.y + 0.5,
+        `${label}: map below Data shared`,
+    );
+    assert(
+        map.y + map.height <= conduits.y + 0.5,
+        `${label}: map above YOUR CONDUITS`,
+    );
+    assert.equal(
+        await card.getAttribute("data-glass-card"),
+        await page
+            .getByTestId("dash-data-card")
+            .getAttribute("data-glass-card"),
+        `${label}: map in the same glass card as Data shared`,
+    );
+    const textContent = (await card.innerText()).replace(/\s+/g, " ");
+    assert.match(textContent, /Who are you helping\?/, `${label}: title`);
+    assert.match(
+        textContent,
+        /Tap the map for country details/,
+        `${label}: hint`,
+    );
+    const map0 = page.getByTestId("dash-regional-map");
+    assert.equal(
+        await map0.getAttribute("aria-label"),
+        "Open regional breakdown",
+        `${label}: map button label`,
+    );
+    const paths = await map0.locator("path").count();
+    assert(paths > 100, `${label}: world map drawn (${paths} paths)`);
 }
 
 /**
@@ -1225,6 +1286,156 @@ try {
         }
     }
 
+    // --- “Who are you helping?” map: placement, modal, Live → 48h ----------
+    report.regional = [];
+    for (const skin of SKINS) {
+        for (const station of ["cloud", "this-device"]) {
+            const tag = `regional-${skin}-${station}`;
+            const { page, context, errors } = await open(browser, {
+                skin,
+                height: 1300,
+                params: {
+                    dashStation: station,
+                    dashWindow: "48h",
+                    dashRegions: "on",
+                },
+            });
+            await assertRegionalCard(page, tag);
+            await measureApca(page, '[data-testid="dashboard-content"]', tag);
+            await page.screenshot({ path: join(output, `${tag}-48h.png`) });
+
+            // Open from the map; the list follows the spinner.
+            await page.getByTestId("dash-regional-map").click();
+            await page.getByTestId("dash-regional-modal").waitFor();
+            const rows48h = await regionalModalRows(page);
+            assert.deepEqual(
+                rows48h.map((row) => row.region),
+                REGIONAL_EXPECTED[station],
+                `${tag}: drawable regions by data shared`,
+            );
+            for (const row of rows48h) {
+                assert.match(
+                    row.text,
+                    /^\S.* \d+(\.\d+)? (B|KB|MB|GB)$/,
+                    `${tag}: name and amount (${row.text})`,
+                );
+            }
+            const close = await page
+                .getByTestId("dash-regional-close")
+                .boundingBox();
+            assert(
+                close.width >= 44 && close.height >= 44,
+                `${tag}: close target ≥44`,
+            );
+            // After the fade-in (opaque text only).
+            await page.waitForFunction(() => {
+                let opacity = 1;
+                for (
+                    let node = document.querySelector(
+                        '[data-testid="dash-regional-modal"]',
+                    );
+                    node;
+                    node = node.parentElement
+                )
+                    opacity *= Number(getComputedStyle(node).opacity);
+                return opacity === 1;
+            });
+            await measureApca(
+                page,
+                '[data-testid="dash-regional-modal"]',
+                `${tag}-modal`,
+            );
+            await page.screenshot({ path: join(output, `${tag}-modal.png`) });
+            // × closes it.
+            await page.getByTestId("dash-regional-close").click();
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            // Escape (web Back) closes it.
+            await page.getByTestId("dash-regional-map").click();
+            await page.getByTestId("dash-regional-list").waitFor();
+            await page.keyboard.press("Escape");
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            // A tap on the backdrop closes it; a tap on the card does not.
+            await page.getByTestId("dash-regional-map").click();
+            await page.getByTestId("dash-regional-list").waitFor();
+            await page.getByTestId("dash-regional-list").click();
+            assert.equal(
+                await page.getByTestId("dash-regional-modal").count(),
+                1,
+                `${tag}: a tap inside keeps it open`,
+            );
+            await page.mouse.click(4, 4);
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+
+            // Day windows have their own breakdown; Live shows the 48h one.
+            await page.getByTestId("dash-window-7d").click();
+            await page.getByTestId("dash-regional-map").click();
+            const rows7d = await regionalModalRows(page);
+            assert.notDeepEqual(
+                rows7d.map((row) => row.text),
+                rows48h.map((row) => row.text),
+                `${tag}: 7d shows its own amounts`,
+            );
+            await page.keyboard.press("Escape");
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            await page.getByTestId("dash-window-5m").click();
+            await assertRegionalCard(page, `${tag}-live`);
+            await page.screenshot({ path: join(output, `${tag}-live.png`) });
+            await page.getByTestId("dash-regional-map").click();
+            assert.deepEqual(
+                (await regionalModalRows(page)).map((row) => row.text),
+                rows48h.map((row) => row.text),
+                `${tag}: Live shows the 48h breakdown`,
+            );
+            await page.keyboard.press("Escape");
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            assert.deepEqual(errors, [], `${tag}: no page errors`);
+            report.regional.push({ tag, rows48h, rows7d });
+            await context.close();
+        }
+    }
+    // No rows (the default fixture), This Device unsupported, the empty
+    // Cloud states and the loading skeleton: no map and no placeholder.
+    for (const [id, params] of [
+        ["no-rows", { dashStation: "cloud" }],
+        [
+            "device-unsupported",
+            {
+                dashStation: "this-device",
+                dashDevice: "unsupported",
+                dashRegions: "on",
+            },
+        ],
+        [
+            "no-cloud",
+            { dashStation: "cloud", dashCloud: "none", dashRegions: "on" },
+        ],
+        [
+            "loading",
+            { dashStation: "cloud", dashCloud: "loading", dashRegions: "on" },
+        ],
+    ]) {
+        const { page, context } = await open(browser, { params });
+        // Past the heavy-content fallback, so a map would have appeared.
+        await page.waitForTimeout(1500);
+        assert.equal(
+            await page.getByTestId("dash-regional").count(),
+            0,
+            `regional-${id}: no map`,
+        );
+        report.regional.push({ tag: `regional-${id}`, map: false });
+        await context.close();
+    }
+
     // --- YOUR CONDUITS at 320px: rows fit, split readable ------------------
     for (const station of ["this-device", "cloud"]) {
         const narrow = await open(browser, {
@@ -1826,6 +2037,11 @@ try {
                 `${tag}: centred`,
             );
             await assertGatedSectionsHidden(page, tag);
+            assert.equal(
+                await page.getByTestId("dash-regional").count(),
+                0,
+                `${tag}: no map without a station`,
+            );
             await measureApca(page, '[data-testid="dashboard-content"]', tag);
             await page.screenshot({
                 path: join(output, `${tag}-no-cloud.png`),
@@ -1834,6 +2050,11 @@ try {
             await page.getByTestId("dash-station-local").click();
             await page.getByTestId("dash-empty-device-unsupported").waitFor();
             assert.equal(await page.getByTestId("dash-chart").count(), 0);
+            assert.equal(
+                await page.getByTestId("dash-regional").count(),
+                0,
+                `${tag}: no This Device map in a browser`,
+            );
             await page.screenshot({
                 path: join(output, `${tag}-unsupported.png`),
             });
@@ -1858,5 +2079,5 @@ try {
     );
 }
 console.log(
-    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, ${report.skeleton.length} skeleton checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,
+    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, ${report.regional.length} map checks, ${report.skeleton.length} skeleton checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,
 );

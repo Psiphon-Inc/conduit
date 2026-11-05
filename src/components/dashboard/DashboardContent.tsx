@@ -33,6 +33,7 @@ import {
     DashboardLegendItem,
     DashboardSectionHeading,
 } from "@/src/components/dashboard/DashboardParts";
+import { RegionalBreakdownPanel } from "@/src/components/dashboard/DashboardRegionalBreakdown";
 import {
     DashboardChartSkeleton,
     DashboardLegendSkeleton,
@@ -60,6 +61,7 @@ import {
     SKELETON_HIDDEN_PROPS,
     SkeletonPulse,
 } from "@/src/components/ui/Skeleton";
+import type { RecentWindow } from "@/src/hosted/contracts";
 import {
     DASHBOARD_WINDOWS,
     type DashboardMetric,
@@ -82,6 +84,15 @@ import {
     type DashboardViewState,
     shortConduitId,
 } from "@/src/hosted/dashboard/dashboardViewState";
+import type { RegionalImpactRow } from "@/src/hosted/dashboard/regional";
+
+/** “Who are you helping?” map input for the selected station and window. */
+export interface DashboardRegionalInput {
+    /** Regions by data shared (`selectDashboardRegionalRows`). */
+    readonly rows: readonly RegionalImpactRow[];
+    /** Window the rows cover (`dashboardRegionalWindow`: Live → 48h). */
+    readonly window: RecentWindow;
+}
 
 export interface DashboardContentProps {
     readonly station: DashboardStation;
@@ -101,6 +112,13 @@ export interface DashboardContentProps {
      * Independent of the selected station's load state.
      */
     readonly conduitsSkeleton: readonly DashboardStation[] | null;
+    /**
+     * The world map card between Data shared and YOUR CONDUITS; hidden
+     * when absent or without rows, and while the Data card is a skeleton
+     * or not shown. The route passes rows only once its heavy content gate
+     * has opened.
+     */
+    readonly regional?: DashboardRegionalInput | null;
     readonly nowMs: number;
     readonly calendar: LocalCalendar;
     readonly locale: string;
@@ -154,6 +172,10 @@ export function DashboardContent(props: DashboardContentProps) {
     const showConduits = conduitsSkeleton
         ? conduitsSkeleton.length > 0
         : props.conduits.length > 0;
+    const regional =
+        view.showDataCard && !skeleton && props.regional?.rows.length
+            ? props.regional
+            : null;
     return (
         <SkeletonPulse active={skeleton || conduitsSkeleton !== null}>
             <View
@@ -201,6 +223,12 @@ export function DashboardContent(props: DashboardContentProps) {
                         empty={view.body.empty}
                         onSetUpCloud={props.onSetUpCloud}
                         onSignIn={props.onSignIn}
+                    />
+                ) : null}
+                {regional ? (
+                    <RegionalBreakdownPanel
+                        rows={regional.rows}
+                        window={regional.window}
                     />
                 ) : null}
                 {showConduits ? (

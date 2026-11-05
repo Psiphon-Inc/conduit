@@ -25,6 +25,7 @@ import { type AppSkinId } from "@/src/appearance/appSkins";
 import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
+import type { RecentWindow } from "@/src/hosted/contracts";
 import {
     DASHBOARD_HOUR_MS,
     DASHBOARD_WINDOWS,
@@ -42,6 +43,10 @@ import {
     skeletonConduitRowKinds,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import { DASHBOARD_SKELETON_TIMEOUT_MS } from "@/src/hosted/dashboard/dashboardLoadState";
+import {
+    dashboardRegionalWindow,
+    selectDashboardRegionalRows,
+} from "@/src/hosted/dashboard/dashboardRegionalRows";
 import {
     type DashboardStationSeries,
     hostedStationSeries,
@@ -63,6 +68,11 @@ import {
 } from "@/src/hosted/dashboard/transforms";
 import { useConduitRowsSkeleton } from "@/src/hosted/dashboard/useConduitRowsSkeleton";
 import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
+import {
+    DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
+    useInteractionGate,
+} from "@/src/hosted/dashboard/useInteractionGate";
+import type { InproxyRegionalBreakdownByWindow } from "@/src/inproxy/types";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 /** Lab route id: `/orb-lab?scenario=dashboard-states`. */
@@ -82,7 +92,9 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * This Device ID not yet known, no Cloud live response yet; see
  * `labCloudConduits` for the Cloud attribution fixtures),
  * `dashNow=YYYY-MM-DDTHH` (local wall clock), `dashTz=<IANA zone>`,
- * `dashLocale=<BCP 47>`.
+ * `dashLocale=<BCP 47>`, `dashRegions=on` (the “Who are you helping?” map
+ * with the synthetic regions of `labLocalRegions` / `labCloudRegions`;
+ * absent = no regional rows, the map is hidden).
  *
  * Loading: `dashDevice=loading` / `dashCloud=loading` show the
  * skeleton until the verifier calls `window.__dashboardLabResolve()`, which
@@ -126,6 +138,7 @@ interface LabParams {
     readonly locale: string | null;
     readonly manualWindowLoad: boolean;
     readonly skeletonTimeoutMs: number;
+    readonly regions: boolean;
 }
 
 function readParams(): LabParams {
@@ -149,6 +162,7 @@ function readParams(): LabParams {
         skeletonTimeoutMs:
             Number(search.get("dashSkeletonTimeout")) ||
             DASHBOARD_SKELETON_TIMEOUT_MS,
+        regions: search.get("dashRegions") === "on",
     };
 }
 
@@ -240,6 +254,71 @@ function labCloudLiveById(rows: string, nowMs: number) {
     return rows === "per-proxy"
         ? liveDataByProxyId([labLive(LAB_PROXY_IDS.personal, 30, 5, nowMs)])
         : liveDataByProxyId([]);
+}
+
+/**
+ * Regional fixture. Lab-only, invented numbers: a handful of large,
+ * easy-to-see shapes chosen only so the map has something to draw (they
+ * mean nothing else), plus `XZ`, a user-assigned code the map cannot place
+ * (left out of the map and the list). Each window and station has its own
+ * amounts, so a check can tell which breakdown is shown.
+ */
+const LAB_REGION_WINDOW_SCALE: Record<RecentWindow, number> = {
+    "5m": 0,
+    "48h": 1,
+    "7d": 4,
+    "30d": 15,
+};
+
+function labLocalRegions(): InproxyRegionalBreakdownByWindow {
+    const region = (code: string, bytes: number) => ({
+        region: code,
+        connectingClients: 0,
+        connectedClients: 1,
+        bytesUp: Math.round(bytes / 3),
+        bytesDown: bytes - Math.round(bytes / 3),
+    });
+    const window = (scale: number) => ({
+        personal: [region("IS", 2_400_000 * scale), region("CA", 900_000)],
+        common: [
+            region("CA", 31_000_000 * scale),
+            region("AU", 7_500_000 * scale),
+            region("XZ", 5_000_000 * scale),
+        ],
+    });
+    return {
+        "48h": window(LAB_REGION_WINDOW_SCALE["48h"]),
+        "7d": window(LAB_REGION_WINDOW_SCALE["7d"]),
+        "30d": window(LAB_REGION_WINDOW_SCALE["30d"]),
+    };
+}
+
+/** The hosted recent response's regional fields for `window`. */
+function labCloudRegions(window: RecentWindow, nowMs: number) {
+    const scale = LAB_REGION_WINDOW_SCALE[window];
+    const region = (code: string, bytes: number) => ({
+        region: code,
+        connected_users: 1,
+        connecting_users: 0,
+        bytes_up_total: Math.round(bytes / 2),
+        bytes_down_total: bytes - Math.round(bytes / 2),
+    });
+    return toDashboardRecentData({
+        window,
+        bucket_seconds: LAB_CLOUD_BUCKET_SECONDS[window],
+        generated_at: new Date(nowMs).toISOString(),
+        proxy_id: LAB_PROXY_IDS.personal,
+        series: [],
+        personal_region_activity: [
+            region("GL", 64_000_000 * scale),
+            region("NZ", 3_200_000 * scale),
+        ],
+        public_region_activity: [
+            region("GL", 6_000_000 * scale),
+            region("AU", 18_000_000 * scale),
+            region("XZ", 9_000_000 * scale),
+        ],
+    });
 }
 
 const LAB_CLOUD_BUCKET_SECONDS: Record<DashboardWindow, number> = {
@@ -589,6 +668,38 @@ export function DashboardStatesPreview() {
         }),
         params.skeletonTimeoutMs,
     );
+    // The map, as the route builds it: rows only once the heavy content
+    // gate opens; Live shows the 48h breakdown (Cloud: its own 48h
+    // response).
+    const heavyContentReady = useInteractionGate(
+        true,
+        DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
+    );
+    const regionalWindow = dashboardRegionalWindow(window);
+    const regional = React.useMemo(
+        () => ({
+            window: regionalWindow,
+            rows:
+                params.regions && heavyContentReady
+                    ? selectDashboardRegionalRows({
+                          station,
+                          window,
+                          thisDeviceSupported: params.device !== "unsupported",
+                          localBreakdown: labLocalRegions(),
+                          cloudRecent: labCloudRegions(regionalWindow, nowMs),
+                      })
+                    : [],
+        }),
+        [
+            heavyContentReady,
+            nowMs,
+            params.device,
+            params.regions,
+            regionalWindow,
+            station,
+            window,
+        ],
+    );
     const onRetry = React.useCallback(() => setLastAction("retry"), []);
     const load = useDashboardLoad({
         station,
@@ -619,6 +730,7 @@ export function DashboardStatesPreview() {
                     load={load.state}
                     previousChart={load.previousChart}
                     conduits={conduits}
+                    regional={regional}
                     conduitsSkeleton={
                         conduitsSkeleton
                             ? skeletonConduitRowKinds({

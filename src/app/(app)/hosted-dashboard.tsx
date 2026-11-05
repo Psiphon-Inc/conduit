@@ -45,6 +45,10 @@ import {
     skeletonConduitRowKinds,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
+    dashboardRegionalWindow,
+    selectDashboardRegionalRows,
+} from "@/src/hosted/dashboard/dashboardRegionalRows";
+import {
     type DashboardStationSeries,
     localLiveBuckets,
     localLiveStationSeries,
@@ -62,6 +66,10 @@ import { useDashboardClock } from "@/src/hosted/dashboard/useDashboardClock";
 import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
 import { useDashboardPreferences } from "@/src/hosted/dashboard/useDashboardPreferences";
 import {
+    DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
+    useInteractionGate,
+} from "@/src/hosted/dashboard/useInteractionGate";
+import {
     useHostedExperienceInitialSessionResolved,
     useHostedExperienceLastAuthProvider,
     useHostedExperienceState,
@@ -73,6 +81,7 @@ import {
     useInproxyActivitySegments,
     useInproxyCurrentCommonConnectedClients,
     useInproxyCurrentPersonalConnectedClients,
+    useInproxyRegionalBreakdownByWindow,
     useInproxyStatus,
 } from "@/src/inproxy/hooks";
 import { getProxyId } from "@/src/inproxy/utils";
@@ -115,6 +124,7 @@ export default function HostedDashboardScreen() {
     const localSegments = useInproxyActivitySegments();
     const localPersonalConnected = useInproxyCurrentPersonalConnectedClients();
     const localCommonConnected = useInproxyCurrentCommonConnectedClients();
+    const localRegionalBreakdown = useInproxyRegionalBreakdownByWindow();
     const conduitKeyPair = useConduitKeyPair();
     const localProxyId = React.useMemo(
         () =>
@@ -197,6 +207,7 @@ export default function HostedDashboardScreen() {
         statsEnabled,
         statsSessionQuery,
         recentQuery,
+        regionalRecent,
         liveByProxyId,
         accountLive,
         refetchLive,
@@ -322,6 +333,40 @@ export default function HostedDashboardScreen() {
                       : DASHBOARD_STALE_AFTER_MS,
               );
 
+    // “Who are you helping?” map for the selected station and window. The
+    // map is a large SVG: it mounts only once the page's interactions have
+    // settled (or after a short fallback), never in the first paint, and
+    // the skeleton has no placeholder for it.
+    const heavyContentReady = useInteractionGate(
+        preferences !== null && isFocused,
+        DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
+    );
+    const regionalWindow = dashboardRegionalWindow(window);
+    const regionalRows = React.useMemo(
+        () =>
+            heavyContentReady
+                ? selectDashboardRegionalRows({
+                      station,
+                      window,
+                      thisDeviceSupported,
+                      localBreakdown: localRegionalBreakdown.data,
+                      cloudRecent: regionalRecent,
+                  })
+                : [],
+        [
+            heavyContentReady,
+            localRegionalBreakdown.data,
+            regionalRecent,
+            station,
+            thisDeviceSupported,
+            window,
+        ],
+    );
+    const regional = React.useMemo(
+        () => ({ rows: regionalRows, window: regionalWindow }),
+        [regionalRows, regionalWindow],
+    );
+
     // YOUR CONDUITS: every conduit whatever the selector — LOCAL (where this device runs a station), then each
     // Cloud ID (with a hosted session); one row per Conduit ID.
     const localRunning = localStatus.data === "RUNNING";
@@ -394,6 +439,7 @@ export default function HostedDashboardScreen() {
                             load={load.state}
                             previousChart={load.previousChart}
                             conduits={conduitRows}
+                            regional={regional}
                             conduitsSkeleton={
                                 conduitsSkeleton
                                     ? skeletonConduitRowKinds({
