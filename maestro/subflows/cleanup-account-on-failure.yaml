@@ -35,9 +35,22 @@ appId: ca.psiphon.conduit
                     id: "app-ready"
                 timeout: 60000
                 optional: true
-          # Cloud setup, the store dialog or onboarding hide the bottom nav:
-          # Back out of them (bounded; Home shows the nav, so this never
-          # presses Back on Home).
+          # Cloud setup hides the bottom nav; its close × (all platforms,
+          # iOS has no Back key) returns Home or to Account.
+          - runFlow:
+                when:
+                    visible:
+                        id: "hosted-setup-close"
+                commands:
+                    - tapOn:
+                          id: "hosted-setup-close"
+                          optional: true
+                    - waitForAnimationToEnd:
+                          timeout: 2000
+                          optional: true
+          # The store dialog or onboarding hide it too: Back out of them on
+          # Android (bounded; Home shows the nav, so this never presses Back
+          # on Home).
           - repeat:
                 times: 3
                 while:

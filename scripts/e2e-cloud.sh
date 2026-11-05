@@ -97,6 +97,11 @@ cloud_wait_minutes="${CONDUIT_CLOUD_WAIT_MINUTES:-180}"
 case "$cloud_wait_minutes" in
   ''|*[!0-9]*|0) echo "CONDUIT_CLOUD_WAIT_MINUTES must be a positive number of minutes, got '$cloud_wait_minutes'" >&2; exit 2 ;;
 esac
+# A day at most: anything longer is a typo, not a run.
+if [ "${#cloud_wait_minutes}" -gt 4 ] || [ "$cloud_wait_minutes" -gt 1440 ]; then
+  echo "CONDUIT_CLOUD_WAIT_MINUTES must be at most 1440 (one day), got '$cloud_wait_minutes'" >&2
+  exit 2
+fi
 
 # Checked after the arguments, so `--help` works without credentials.
 [ -n "$cloud_project_id" ] || { echo "Missing Maestro Cloud project ID (set CONDUIT_MAESTRO_CLOUD_PROJECT_ID or MAESTRO_CLOUD_PROJECT_ID)" >&2; exit 1; }

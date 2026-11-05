@@ -10,8 +10,18 @@ const repository = path.join(__dirname, "..");
 const TEST_KEY = "test-cloud-key-not-a-secret";
 const TEST_PROJECT = "proj_test";
 
+// Every fixture directory, removed after each test.
+const fixtureDirectories = [];
+
+afterEach(() => {
+    for (const directory of fixtureDirectories.splice(0)) {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+});
+
 function createProject() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-cloud-test-"));
+    fixtureDirectories.push(directory);
     const project = path.join(directory, "project");
     const bin = path.join(directory, "bin");
     const tmp = path.join(directory, "tmp");
@@ -50,6 +60,14 @@ fs.writeFileSync(
 );
 if (process.env.E2E_CLOUD_TEST_FAIL_WITH) {
     console.log(process.env.E2E_CLOUD_TEST_FAIL_WITH);
+    process.exit(1);
+}
+// Fail only the first call (the retry then succeeds).
+if (
+    process.env.E2E_CLOUD_TEST_FAIL_FIRST_WITH &&
+    fs.readdirSync(dir).length === 1
+) {
+    console.log(process.env.E2E_CLOUD_TEST_FAIL_FIRST_WITH);
     process.exit(1);
 }
 console.log("stub maestro: upload finished");
@@ -243,5 +261,36 @@ describe("e2e-cloud.sh", () => {
         expect(result.status).toBe(1);
         expect(result.calls).toHaveLength(1);
         expect(result.output).toContain("FAILED");
+    });
+
+    test("retries a transient status-fetch failure once", () => {
+        const fixture = createProject();
+        const result = run(fixture, ["--android-real", "--skip-build"], {
+            MAESTRO_CLOUD_API_KEY: TEST_KEY,
+            MAESTRO_CLOUD_PROJECT_ID: TEST_PROJECT,
+            E2E_CLOUD_TEST_FAIL_FIRST_WITH:
+                "Failed to fetch the status of an upload x. Status code = 502",
+        });
+        expect(result.status).toBe(0);
+        expect(result.calls).toHaveLength(2);
+        expect(result.output).toContain("retrying");
+        for (const call of result.calls) {
+            expect(call.argv[call.argv.indexOf("--api-key") + 1]).toBe(
+                TEST_KEY,
+            );
+            expect(call.argv[call.argv.indexOf("--timeout") + 1]).toBe("180");
+        }
+    }, 30000);
+
+    test("caps the Cloud wait", () => {
+        const fixture = createProject();
+        const result = run(fixture, ["--android-real", "--skip-build"], {
+            MAESTRO_CLOUD_API_KEY: TEST_KEY,
+            MAESTRO_CLOUD_PROJECT_ID: TEST_PROJECT,
+            CONDUIT_CLOUD_WAIT_MINUTES: "100000",
+        });
+        expect(result.status).toBe(2);
+        expect(result.stderr).toContain("at most 1440");
+        expect(result.calls).toHaveLength(0);
     });
 });
