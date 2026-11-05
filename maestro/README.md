@@ -608,6 +608,14 @@ UP/DOWN, optional: true }`): the Quiet hours flows start from
   `launchApp: { appId: ca.psiphon.conduit, stopApp: false }`, which brings
   Conduit's existing task back without restarting it
   (`local/ryve-handoff.yaml`).
+- **Ryve claim status (Android).** Ryve reports which stations it has
+  claimed over IPC; flows inject that report instead through the E2E-only
+  targets on Settings › Rewards: `e2e-ryve-claim-status-claimed`,
+  `-partial` (all stations but the last), `-unclaimed` and `-unknown`
+  (nothing checked). Each goes through the native validation path, shows
+  `e2e-ryve-claim-status-injected-<kind>` once accepted, and stands in for
+  Ryve being installed until the app restarts (`local/ryve-claimed.yaml`,
+  `hosted/ryve-claim-partial.yaml`).
 - **Reset isolation:** destructive/account flows start from `reset-app`
   (`clearState` + iOS `clearKeychain`).
 
