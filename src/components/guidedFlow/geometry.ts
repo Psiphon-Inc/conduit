@@ -240,9 +240,21 @@ export function calculateGuidedFlowLayout({
     };
 }
 
-/** Corner strips are at most this tall, so the staircase hugs the arc. */
-const CORNER_STRIP_MAX_HEIGHT = 6;
+/**
+ * Corner strips aim for this height, so the staircase hugs the arc. A corner
+ * gets at most `CORNER_STRIPS_MAX` strips, so a large radius (the orb's
+ * circle) gets taller ones.
+ */
+const CORNER_STRIP_TARGET_HEIGHT = 6;
 const CORNER_STRIPS_MAX = 12;
+/**
+ * Every blocker reaches this far past its nominal edge (into the hole, its
+ * neighbouring blockers and the box edge). Native layout snaps each edge to
+ * the nearest physical pixel, moving it by at most half a pixel (half a dp
+ * at 1x, less above), so an overlap of a whole dp leaves no touchable sliver
+ * outside the drawn hole at any density.
+ */
+const BLOCKER_OVERLAP = 1;
 
 /**
  * The touch blockers of an interactive step. Four rectangles tile the
@@ -252,8 +264,9 @@ const CORNER_STRIPS_MAX = 12;
  * scrim between the box and the arc. Each strip is as wide as the scrim at
  * its edge nearest the box's corner, so the touchable aperture never extends
  * past the visible hole, while the hole's centre and most of its area stay
- * free. Touches in the aperture reach the view underneath. Rectangles with
- * no area are dropped.
+ * free. All blockers overlap by `BLOCKER_OVERLAP`, so pixel snapping can't
+ * open a gap. Touches in the aperture reach the view underneath. Rectangles
+ * with no area are dropped.
  */
 export function guidedFlowBlockerSlabs(
     hole: TargetRectangle,
@@ -264,19 +277,20 @@ export function guidedFlowBlockerSlabs(
     const right = clamp(hole.x + hole.width, left, viewport.width);
     const top = clamp(hole.y, 0, viewport.height);
     const bottom = clamp(hole.y + hole.height, top, viewport.height);
+    const overlap = BLOCKER_OVERLAP;
     const slabs: TargetRectangle[] = [
-        { x: 0, y: 0, width: viewport.width, height: top },
+        { x: 0, y: 0, width: viewport.width, height: top + overlap },
         {
             x: 0,
-            y: bottom,
+            y: bottom - overlap,
             width: viewport.width,
-            height: viewport.height - bottom,
+            height: viewport.height - bottom + overlap,
         },
-        { x: 0, y: top, width: left, height: bottom - top },
+        { x: 0, y: top, width: left + overlap, height: bottom - top },
         {
-            x: right,
+            x: right - overlap,
             y: top,
-            width: viewport.width - right,
+            width: viewport.width - right + overlap,
             height: bottom - top,
         },
     ];
@@ -286,21 +300,28 @@ export function guidedFlowBlockerSlabs(
     );
     const strips = Math.min(
         CORNER_STRIPS_MAX,
-        Math.ceil(radius / CORNER_STRIP_MAX_HEIGHT),
+        Math.ceil(radius / CORNER_STRIP_TARGET_HEIGHT),
     );
+    // The scrim's width at `distance` from the box's top (or bottom) edge:
+    // widest at the edge, none from `radius` on.
+    const scrimAt = (distance: number) => {
+        const fromCentre = radius - Math.max(0, distance);
+        return fromCentre <= 0
+            ? 0
+            : radius - Math.sqrt(radius * radius - fromCentre * fromCentre);
+    };
     for (let index = 0; index < strips; index++) {
-        // Distance from the box's top (or bottom) edge to the strip's near
-        // and far sides; the scrim is widest at the near side.
-        const near = (index * radius) / strips;
-        const far = ((index + 1) * radius) / strips;
-        const scrim = Math.ceil(
-            radius - Math.sqrt(radius * radius - (radius - near) ** 2),
-        );
-        const stripHeight = far - near;
+        // The strip's near and far sides, from the box's top (or bottom)
+        // edge, each pushed out by the overlap; its width is the scrim's at
+        // its (pushed-out) near side, plus the overlap on both sides.
+        const near = (index * radius) / strips - overlap;
+        const far = ((index + 1) * radius) / strips + overlap;
+        const width = scrimAt(near) + 2 * overlap;
+        const height = far - near;
         for (const y of [top + near, bottom - far]) {
             slabs.push(
-                { x: left, y, width: scrim, height: stripHeight },
-                { x: right - scrim, y, width: scrim, height: stripHeight },
+                { x: left - overlap, y, width, height },
+                { x: right + overlap - width, y, width, height },
             );
         }
     }

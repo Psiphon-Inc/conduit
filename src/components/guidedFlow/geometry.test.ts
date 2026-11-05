@@ -131,46 +131,48 @@ describe("guided-flow geometry", () => {
 
 describe("guidedFlowBlockerSlabs", () => {
     const viewport = { width: 390, height: 844 };
+    const blocked = (slabs: TargetRectangle[], x: number, y: number) =>
+        slabs.some(
+            (slab) =>
+                x >= slab.x &&
+                x < slab.x + slab.width &&
+                y >= slab.y &&
+                y < slab.y + slab.height,
+        );
 
-    it("tiles the viewport around the hole and leaves the hole empty", () => {
+    it("tiles the viewport around the hole, overlapping 1dp into it, and leaves the rest of the hole empty", () => {
         const hole = { x: 100, y: 200, width: 120, height: 50 };
         const slabs = guidedFlowBlockerSlabs(hole, viewport);
         expect(slabs).toEqual([
-            { x: 0, y: 0, width: 390, height: 200 },
-            { x: 0, y: 250, width: 390, height: 594 },
-            { x: 0, y: 200, width: 100, height: 50 },
-            { x: 220, y: 200, width: 170, height: 50 },
+            { x: 0, y: 0, width: 390, height: 201 },
+            { x: 0, y: 249, width: 390, height: 595 },
+            { x: 0, y: 200, width: 101, height: 50 },
+            { x: 219, y: 200, width: 171, height: 50 },
         ]);
-        const area = slabs.reduce(
-            (sum, slab) => sum + slab.width * slab.height,
-            0,
-        );
-        expect(area).toBe(390 * 844 - 120 * 50);
-        const inside = (x: number, y: number) =>
-            slabs.some(
-                (slab) =>
-                    x >= slab.x &&
-                    x < slab.x + slab.width &&
-                    y >= slab.y &&
-                    y < slab.y + slab.height,
-            );
-        // Every point of the hole is free; points just outside are blocked.
-        expect(inside(100, 200)).toBe(false);
-        expect(inside(219, 249)).toBe(false);
-        expect(inside(160, 225)).toBe(false);
-        expect(inside(99, 225)).toBe(true);
-        expect(inside(220, 225)).toBe(true);
-        expect(inside(160, 199)).toBe(true);
-        expect(inside(160, 250)).toBe(true);
+        // Free from 1dp inside the hole's edges; blocked just outside.
+        expect(blocked(slabs, 101, 201)).toBe(false);
+        expect(blocked(slabs, 218.9, 248.9)).toBe(false);
+        expect(blocked(slabs, 160, 225)).toBe(false);
+        expect(blocked(slabs, 100.5, 225)).toBe(true);
+        expect(blocked(slabs, 99.9, 225)).toBe(true);
+        expect(blocked(slabs, 220, 225)).toBe(true);
+        expect(blocked(slabs, 160, 199.9)).toBe(true);
+        expect(blocked(slabs, 160, 250)).toBe(true);
     });
 
-    it("drops empty slabs where the hole touches the viewport's edges", () => {
+    it("leaves only 1dp edge blockers where the hole touches the viewport's edges", () => {
         // A full-width nav hole at the very bottom.
         const slabs = guidedFlowBlockerSlabs(
             { x: 0, y: 760, width: 390, height: 84 },
             viewport,
         );
-        expect(slabs).toEqual([{ x: 0, y: 0, width: 390, height: 760 }]);
+        expect(slabs).toEqual([
+            { x: 0, y: 0, width: 390, height: 761 },
+            { x: 0, y: 843, width: 390, height: 1 },
+            { x: 0, y: 760, width: 1, height: 84 },
+            { x: 389, y: 760, width: 1, height: 84 },
+        ]);
+        expect(blocked(slabs, 195, 800)).toBe(false);
     });
 
     it("clamps a hole that extends past the viewport", () => {
@@ -178,7 +180,9 @@ describe("guidedFlowBlockerSlabs", () => {
             { x: -10, y: 800, width: 420, height: 100 },
             viewport,
         );
-        expect(slabs).toEqual([{ x: 0, y: 0, width: 390, height: 800 }]);
+        expect(slabs[0]).toEqual({ x: 0, y: 0, width: 390, height: 801 });
+        expect(blocked(slabs, 195, 799.9)).toBe(true);
+        expect(blocked(slabs, 195, 820)).toBe(false);
     });
 });
 
@@ -308,7 +312,11 @@ describe("guidedFlowBlockerSlabs with a rounded or circular hole", () => {
         return Math.min(Math.max(value, min), max);
     }
     /** Every point outside the drawn hole is blocked; most inside is free. */
-    function expectAperture(hole: TargetRectangle, radius: number) {
+    function expectAperture(
+        hole: TargetRectangle,
+        radius: number,
+        minFree: number,
+    ) {
         const slabs = guidedFlowBlockerSlabs(hole, viewport, radius);
         let inside = 0;
         let free = 0;
@@ -324,7 +332,7 @@ describe("guidedFlowBlockerSlabs with a rounded or circular hole", () => {
                         covered: true,
                     });
             }
-        expect(free / inside).toBeGreaterThan(0.9);
+        expect(free / inside).toBeGreaterThan(minFree);
         expect(
             covered(slabs, hole.x + hole.width / 2, hole.y + hole.height / 2),
         ).toBe(false);
@@ -332,12 +340,13 @@ describe("guidedFlowBlockerSlabs with a rounded or circular hole", () => {
     }
 
     it("a circle (the orb): no touch outside the circle, its centre and most of it free", () => {
-        expectAperture({ x: 79, y: 128, width: 220, height: 220 }, 110);
+        expectAperture({ x: 79, y: 128, width: 220, height: 220 }, 110, 0.9);
     });
 
     it("a pill (the switch) and a rounded header", () => {
-        expectAperture({ x: 260, y: 40, width: 112, height: 48 }, 24);
-        expectAperture({ x: 12, y: 480, width: 366, height: 70 }, 28);
+        // Small shapes lose relatively more to the 1dp overlap.
+        expectAperture({ x: 260, y: 40, width: 112, height: 48 }, 24, 0.8);
+        expectAperture({ x: 12, y: 480, width: 366, height: 70 }, 28, 0.9);
     });
 
     it("a neighbouring control in the box's corner, outside the circle, is blocked", () => {
@@ -351,5 +360,103 @@ describe("guidedFlowBlockerSlabs with a rounded or circular hole", () => {
                     expect(covered(slabs, x, y)).toBe(true);
         // Its centre, outside the circle, can't be tapped through the hole.
         expect(covered(slabs, 284, 150)).toBe(true);
+    });
+});
+
+describe("guidedFlowBlockerSlabs under native pixel snapping", () => {
+    const viewport = { width: 411.43, height: 891.43 };
+    /** Native layout: each edge snapped to the nearest physical pixel. */
+    const snap = (slab: TargetRectangle, density: number) => {
+        const round = (value: number) => Math.round(value * density) / density;
+        const left = round(slab.x);
+        const top = round(slab.y);
+        return {
+            x: left,
+            y: top,
+            width: round(slab.x + slab.width) - left,
+            height: round(slab.y + slab.height) - top,
+        };
+    };
+    const blocked = (slabs: TargetRectangle[], x: number, y: number) =>
+        slabs.some(
+            (slab) =>
+                x >= slab.x &&
+                x < slab.x + slab.width &&
+                y >= slab.y &&
+                y < slab.y + slab.height,
+        );
+
+    // Fractional holes as measured on devices: the orb's circle and a pill.
+    const holes = [
+        { hole: { x: 95.71, y: 129.15, width: 220.03, height: 220.03 } },
+        { hole: { x: 263.37, y: 41.81, width: 111.62, height: 48.29 } },
+    ].map(({ hole }) => ({
+        hole,
+        radius: Math.min(hole.width, hole.height) / 2,
+    }));
+
+    for (const density of [2, 2.625, 3])
+        it(`blocks every point just outside the arc at ${density}x`, () => {
+            for (const { hole, radius } of holes) {
+                const slabs = guidedFlowBlockerSlabs(
+                    hole,
+                    viewport,
+                    radius,
+                ).map((slab) => snap(slab, density));
+                const corners = [
+                    [hole.x + radius, hole.y + radius, -1, -1],
+                    [hole.x + hole.width - radius, hole.y + radius, 1, -1],
+                    [hole.x + radius, hole.y + hole.height - radius, -1, 1],
+                    [
+                        hole.x + hole.width - radius,
+                        hole.y + hole.height - radius,
+                        1,
+                        1,
+                    ],
+                ];
+                const touchable: [number, number][] = [];
+                for (const [cx, cy, sx, sy] of corners)
+                    for (let step = 0; step <= 720; step++) {
+                        const angle = (step / 720) * (Math.PI / 2);
+                        // 0.01dp outside the arc.
+                        const distance = radius + 0.01;
+                        const x = cx + sx * Math.cos(angle) * distance;
+                        const y = cy + sy * Math.sin(angle) * distance;
+                        if (!blocked(slabs, x, y)) touchable.push([x, y]);
+                    }
+                expect(touchable).toEqual([]);
+                // Just outside the box's straight edges too.
+                const midX = hole.x + hole.width / 2;
+                const midY = hole.y + hole.height / 2;
+                for (const [x, y] of [
+                    [midX, hole.y - 0.01],
+                    [midX, hole.y + hole.height + 0.01],
+                    [hole.x - 0.01, midY],
+                    [hole.x + hole.width + 0.01, midY],
+                ])
+                    expect(blocked(slabs, x, y)).toBe(true);
+                // The centre stays usable.
+                expect(blocked(slabs, midX, midY)).toBe(false);
+            }
+        });
+
+    it("the reported sliver at 3x: just outside the arc, above a strip's snapped top, is blocked", () => {
+        const { hole, radius } = holes[0];
+        const slabs = guidedFlowBlockerSlabs(hole, viewport, radius).map(
+            (slab) => snap(slab, 3),
+        );
+        // Sample a fine grid over the top-left corner square: every point
+        // outside the circle is blocked.
+        const cx = hole.x + radius;
+        const cy = hole.y + radius;
+        const touchable: [number, number][] = [];
+        for (let x = hole.x - 0.5; x < cx; x += 0.05)
+            for (let y = hole.y - 0.5; y < hole.y + 30; y += 0.05)
+                if (
+                    Math.hypot(x - cx, y - cy) > radius &&
+                    !blocked(slabs, x, y)
+                )
+                    touchable.push([x, y]);
+        expect(touchable).toEqual([]);
     });
 });
