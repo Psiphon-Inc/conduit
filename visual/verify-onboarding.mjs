@@ -53,7 +53,9 @@ import {
 // in the hole works as usual and moves the tour on once (orb turns the
 // station on, switch turns it on, This Device's header closes the card, a
 // nav tab on the last step finishes the tour), a click on the scrim still
-// does nothing, and a double click advances once. Evidence:
+// does nothing, and a double click advances once; the touchable hole never
+// reaches past the drawn one (the orb box's corners and a neighbouring orb
+// there are blocked; a drag from a corner doesn't scroll Home). Evidence:
 // artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
 // under the web acceptance sweep).
 const evidenceRoot = packageEvidenceRoot("onboarding");
@@ -1615,6 +1617,144 @@ try {
         report.usable.push({ tag, header: spot.ring });
         await context.close();
     }
+
+    // --- 6. The touchable hole never reaches past the visible one: on the
+    //        orb's circle, the box's corners (where a neighbouring orb can
+    //        sit) are blocked, and a drag from a corner doesn't scroll Home,
+    //        while one from the orb's centre does (a drag is not a tap: the
+    //        tour stays put and the station off).
+    report.aperture = [];
+    {
+        const width = 320;
+        const height = 568;
+        const tag = `aperture-${width}`;
+        const context = await browser.newContext({
+            viewport: { width, height },
+            reducedMotion: "reduce",
+            hasTouch: true,
+            serviceWorkers: "block",
+        });
+        await context.addInitScript(() =>
+            localStorage.setItem("appSkin", "current"),
+        );
+        const page = await context.newPage();
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await openTour(page, { width, height, skin: "current" });
+        const ring = await page
+            .getByTestId("guided-flow-spotlight-ring")
+            .boundingBox();
+        const cx = ring.x + ring.width / 2;
+        const cy = ring.y + ring.height / 2;
+        const radius = ring.width / 2;
+        const ownerAt = (x, y) =>
+            page.evaluate(
+                ({ x, y }) => {
+                    const element = document.elementFromPoint(x, y);
+                    // A blocker, or the callout over it: either way Home
+                    // doesn't get the touch.
+                    if (element?.closest('[data-testid="home-tour-overlay"]'))
+                        return "tour";
+                    return (
+                        element
+                            ?.closest("[data-testid]")
+                            ?.getAttribute("data-testid") ?? null
+                    );
+                },
+                { x, y },
+            );
+        const diagonal = (radius + 3) / Math.SQRT2;
+        const corners = [
+            [ring.x + 3, ring.y + 3],
+            [ring.x + ring.width - 3, ring.y + 3],
+            [ring.x + 3, ring.y + ring.height - 3],
+            [ring.x + ring.width - 3, ring.y + ring.height - 3],
+            [cx + diagonal, cy - diagonal],
+            [cx - diagonal, cy + diagonal],
+        ];
+        // A neighbouring orb inside the box but outside the circle.
+        for (const neighbour of ["home-orb-pool", "home-orb-left"]) {
+            if ((await page.getByTestId(neighbour).count()) === 0) continue;
+            const box = await page.getByTestId(neighbour).first().boundingBox();
+            if (!box) continue;
+            for (let x = box.x + 2; x < box.x + box.width - 2; x += 4)
+                for (let y = box.y + 2; y < box.y + box.height - 2; y += 4)
+                    if (
+                        x > ring.x &&
+                        x < ring.x + ring.width &&
+                        y > ring.y &&
+                        y < ring.y + ring.height &&
+                        Math.hypot(x - cx, y - cy) > radius + 2
+                    )
+                        corners.push([x, y]);
+        }
+        for (const [x, y] of corners)
+            assert.equal(
+                await ownerAt(x, y),
+                "tour",
+                `${tag}: (${Math.round(x)}, ${Math.round(y)}) outside the circle is blocked`,
+            );
+        assert.equal(
+            await ownerAt(cx, cy),
+            "orb-primary",
+            `${tag}: the orb's centre is usable`,
+        );
+        const homeScroll = () =>
+            page.evaluate(() => {
+                let element = document.querySelector(
+                    '[data-testid="orb-primary"]',
+                );
+                while (element && element !== document.body) {
+                    const style = getComputedStyle(element);
+                    if (
+                        /(auto|scroll)/.test(style.overflowY) &&
+                        element.scrollHeight > element.clientHeight
+                    )
+                        return element.scrollTop;
+                    element = element.parentElement;
+                }
+                return null;
+            });
+        const cdp = await context.newCDPSession(page);
+        const drag = (x, y) =>
+            cdp.send("Input.synthesizeScrollGesture", {
+                x: Math.round(x),
+                y: Math.round(y),
+                yDistance: -160,
+                speed: 600,
+                gestureSourceType: "touch",
+            });
+        const start = await homeScroll();
+        assert.notEqual(start, null, `${tag}: Home scrolls at this size`);
+        assert.equal(
+            await ownerAt(ring.x + 3, ring.y + 3),
+            "tour",
+            `${tag}: the drag's corner is blocked`,
+        );
+        await drag(ring.x + 3, ring.y + 3);
+        await page.waitForTimeout(500);
+        assert.equal(
+            await homeScroll(),
+            start,
+            `${tag}: a drag from the corner doesn't scroll Home`,
+        );
+        await drag(cx, cy);
+        await page.waitForTimeout(500);
+        const moved = await homeScroll();
+        assert(
+            moved > start,
+            `${tag}: a drag from the orb's centre scrolls Home (${start} → ${moved})`,
+        );
+        await stepIs(page, "orb", `${tag}: a drag is not a tap`);
+        assert.equal(await switchChecked(page), "false", `${tag}: still OFF`);
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        report.aperture.push({
+            tag,
+            blocked: corners.length,
+            scroll: [start, moved],
+        });
+        await context.close();
+    }
 } catch (error) {
     failures.push(error.message);
 } finally {
@@ -1635,5 +1775,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlit orb, switch, This Device header and nav usable (each moves the tour on once; scrim and other controls blocked); a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlit orb, switch, This Device header and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, no corner drag scrolls Home); a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

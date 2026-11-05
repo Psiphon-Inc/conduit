@@ -120,9 +120,12 @@ export interface GuidedFlowProps {
  * replaces the iris with a 150ms crossfade; persistence failures never keep
  * the overlay up; presence reports the flow only while it is visible.
  *
- * Interactive steps (`GuidedFlowStep.interactive`): once the hole has
- * settled and the callout shows, four blocking slabs replace the full-screen
- * blocker, so the hole is empty and touches and clicks reach the target. A
+ * Interactive steps (`GuidedFlowStep.interactive`): once the spotlight's
+ * animation has ended (SpotlightOverlay reports it per generation; any
+ * re-measure starts a new one) and the callout shows, blockers shaped to the
+ * drawn hole replace the full-screen blocker (`guidedFlowBlockerSlabs`:
+ * around the box, and stepped into its rounded corners), so touches and
+ * clicks reach the target but never anything outside the visible hole. A
  * target reports its use (`useHighlightTargetActivation`); the first
  * activation per step advances the flow, or finishes it ("done") on the
  * last step, and later ones are ignored. While the hole moves or the flow
@@ -402,10 +405,38 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
         const displayLayout = active ? (layout ?? lastLayoutRef.current) : null;
         const visible = displayLayout !== null;
 
-        // The hole takes input once it has settled on this step's own target
-        // and the callout shows; never while it moves or the flow closes.
+        // Every change of the drawn hole (exact geometry, or the overlay
+        // appearing) is a new spotlight animation: counted here, during
+        // render, so the hole closes for input in the same render that
+        // starts the animation. SpotlightOverlay reports when the animation
+        // of a generation has finished.
+        const holeKey = displayLayout
+            ? [
+                  displayLayout.target.x,
+                  displayLayout.target.y,
+                  displayLayout.target.width,
+                  displayLayout.target.height,
+                  displayLayout.targetCornerRadius,
+              ].join(",")
+            : "hidden";
+        const holeGeneration = React.useRef({ key: holeKey, value: 0 });
+        if (holeGeneration.current.key !== holeKey)
+            holeGeneration.current = {
+                key: holeKey,
+                value: holeGeneration.current.value + 1,
+            };
+        const spotlightGeneration = holeGeneration.current.value;
+        const [settledGeneration, setSettledGeneration] = React.useState<
+            number | null
+        >(null);
+        const spotlightSettled = settledGeneration === spotlightGeneration;
+
+        // The hole takes input once the spotlight has stopped moving on
+        // this step's own target and the callout shows; never while it
+        // moves (any re-measure restarts that) or the flow closes.
         const holeOpen =
             layout !== null &&
+            spotlightSettled &&
             irisSettled &&
             !closing &&
             step?.interactive === true;
@@ -628,6 +659,8 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                     )}
                     <SpotlightOverlay
                         layout={displayLayout}
+                        generation={spotlightGeneration}
+                        onSettled={setSettledGeneration}
                         width={window.width}
                         height={window.height}
                         reducedMotion={reducedMotion}

@@ -48,9 +48,28 @@ jest.mock("@/src/components/guidedFlow/targetRegistry", () => ({
     }),
 }));
 
-jest.mock("@/src/components/guidedFlow/SpotlightOverlay", () => ({
-    SpotlightOverlay: () => null,
-}));
+/** The spotlight's animations: each generation settles after 350ms. */
+let mockSpotlightGenerations: number[] = [];
+jest.mock("@/src/components/guidedFlow/SpotlightOverlay", () => {
+    const ReactModule = jest.requireActual("react") as typeof React;
+    return {
+        SpotlightOverlay: ({
+            generation,
+            onSettled,
+        }: {
+            generation: number;
+            onSettled?: (generation: number) => void;
+        }) => {
+            ReactModule.useEffect(() => {
+                mockSpotlightGenerations.push(generation);
+                const timer = setTimeout(() => onSettled?.(generation), 350);
+                return () => clearTimeout(timer);
+                // eslint-disable-next-line react-hooks/exhaustive-deps
+            }, [generation]);
+            return null;
+        },
+    };
+});
 
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 40, right: 0, bottom: 20, left: 0 }),
@@ -173,6 +192,7 @@ describe("GuidedFlow", () => {
             interactiveTargetId: null,
         };
         mockRemeasure.mockClear();
+        mockSpotlightGenerations = [];
     });
     afterEach(async () => {
         for (const renderer of mounted.splice(0))
@@ -572,6 +592,90 @@ describe("GuidedFlow", () => {
             expect(activate("target.two")).toBe("ignored");
             await advance(400);
             expect(activate("target.two")).toBe("finished");
+        });
+
+        it("shapes the aperture to the spotlight: a circle gets corner blockers", async () => {
+            const renderer = await mount({
+                steps: interactiveSteps,
+                persistence: createPersistence(),
+            });
+            // Step one's circle: four slabs plus the corner staircase.
+            const slabs = byTestID(renderer, "test-flow-blocker-slab");
+            expect(slabs.length).toBeGreaterThan(4);
+        });
+
+        it("closes the hole while the spotlight re-animates after a small re-measure, then opens it on the new geometry", async () => {
+            const persistence = createPersistence();
+            // A fresh element each time, so an update re-renders.
+            const tree = () => (
+                <GuidedFlowPresenceProvider>
+                    <GuidedFlow
+                        flowId="test-flow"
+                        steps={interactiveSteps}
+                        persistence={persistence}
+                        skipLabel="Skip tour"
+                        continueLabel="Next"
+                        doneLabel="Done"
+                        counterLabel={(current, total) =>
+                            `${current} of ${total}`
+                        }
+                    />
+                    <PresenceProbe />
+                </GuidedFlowPresenceProvider>
+            );
+            let renderer: ReactTestRenderer | null = null;
+            await act(async () => {
+                renderer = create(tree());
+            });
+            mounted.push(renderer!);
+            await advance(400);
+            const slabTops = () =>
+                byTestID(renderer!, "test-flow-blocker-slab").map(
+                    (slab) => slab.props.style.top as number,
+                );
+            const before = slabTops();
+            expect(before.length).toBeGreaterThan(0);
+
+            // 3px lower: within the callout's 8px settling grid, so the
+            // callout stays, but the spotlight animates again.
+            mockTargets.set("target.one", {
+                owner: Symbol("one"),
+                rectangle: { x: 100, y: 103, width: 80, height: 80 },
+                measurementSession: 1,
+            });
+            await act(async () => renderer!.update(tree()));
+            expect(byTestID(renderer!, "test-flow-callout")).not.toHaveLength(
+                0,
+            );
+            expect(byTestID(renderer!, "test-flow-blocker-slab")).toHaveLength(
+                0,
+            );
+            expect(byTestID(renderer!, "test-flow-blocker")).not.toHaveLength(
+                0,
+            );
+            expect(presence.interactiveTargetId).toBeNull();
+            expect(activate("target.one")).toBe("ignored");
+
+            // Mid-animation, another re-measure back to the first place
+            // starts yet another animation: still closed.
+            await advance(200);
+            mockTargets.set("target.one", {
+                owner: Symbol("one"),
+                rectangle: { x: 100, y: 100, width: 80, height: 80 },
+                measurementSession: 1,
+            });
+            await act(async () => renderer!.update(tree()));
+            await advance(200);
+            expect(byTestID(renderer!, "test-flow-blocker-slab")).toHaveLength(
+                0,
+            );
+            expect(activate("target.one")).toBe("ignored");
+
+            // That animation ends: open again, on its geometry.
+            await advance(200);
+            expect(slabTops()).toEqual(before);
+            expect(presence.interactiveTargetId).toBe("target.one");
+            expect(activate("target.one")).toBe("advanced");
         });
 
         it("ignores activations after Skip", async () => {
