@@ -35,6 +35,7 @@ import {
 } from "@/src/components/home/ThisDeviceSection";
 import { resolveThisDeviceCapacity } from "@/src/components/home/homeStationModel";
 import { useOptimisticStationSwitch } from "@/src/components/home/useOptimisticStationSwitch";
+import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
@@ -43,6 +44,7 @@ import {
 import i18nService from "@/src/i18n/i18n";
 import translation from "@/src/i18n/locales/en/translation.json";
 import { InproxyProvider, useInproxyContext } from "@/src/inproxy/context";
+import { useInproxyCurrentAnnouncingWorkers } from "@/src/inproxy/hooks";
 import type { ConduitModuleAPI } from "@/src/inproxy/module";
 import { useInproxyLastFailure } from "@/src/inproxy/proxyFailures";
 import type { RuntimeSettingsSnapshot } from "@/src/inproxy/runtimeSettings";
@@ -60,6 +62,29 @@ function texts(renderer: ReactTestRenderer): string[] {
         .findAllByType(Text)
         .map((node) => [node.props.children].flat().join(""));
 }
+
+/**
+ * “Hold to turn off” hints shown so far: the anchored hint host announces
+ * each one to screen readers on iOS/Android.
+ */
+function spyHoldHints(): { count: () => number; restore: () => void } {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    return {
+        count: () =>
+            announce.mock.calls.filter(
+                ([message]) =>
+                    message === translation.HOME_HOLD_TO_TURN_OFF_I18N.string,
+            ).length,
+        restore: () => announce.mockRestore(),
+    };
+}
+
+const hintBubbles = (renderer: ReactTestRenderer) =>
+    renderer.root.findAll(
+        (node) =>
+            node.props.testID === "home-station-switch-hint" &&
+            typeof node.type === "string",
+    );
 
 const pressable = (renderer: ReactTestRenderer, testID: string) =>
     renderer.root.findAll(
@@ -97,16 +122,17 @@ test("the LIVE/OFF switch exposes switch semantics and requests the opposite val
     await act(async () => renderer?.unmount());
 });
 
-test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release and re-entry restart the hold", async () => {
+test("LIVE switch: tap while on only hints beside it, a 1 s hold turns off, early release and re-entry restart the hold", async () => {
     jest.useFakeTimers();
     const requests: boolean[] = [];
-    const hints = jest.fn();
+    const hints = spyHoldHints();
     const view = (value: boolean) => (
-        <StationSwitch
-            value={value}
-            onValueChange={(next) => requests.push(next)}
-            onHoldHint={hints}
-        />
+        <AnchoredHintProvider>
+            <StationSwitch
+                value={value}
+                onValueChange={(next) => requests.push(next)}
+            />
+        </AnchoredHintProvider>
     );
     let renderer: ReactTestRenderer | undefined;
     try {
@@ -126,26 +152,28 @@ test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release 
         expect(control().props.accessibilityHint).toBe(
             translation.HOME_HOLD_TO_TURN_OFF_I18N.string,
         );
-        // Quick tap while on: the hint, nothing else.
+        // Quick tap while on: the anchored hint, nothing else.
         await act(async () => {
             control().props.onPressIn();
             control().props.onPressOut();
             control().props.onPress();
         });
-        expect(hints).toHaveBeenCalledTimes(1);
+        expect(hints.count()).toBe(1);
+        expect(hintBubbles(renderer).length).toBeGreaterThan(0);
         expect(requests).toEqual([]);
-        // Early release: the bar shows while held, then cancels.
+        // Early release: the fill shows while held, then cancels.
         await act(async () => control().props.onPressIn());
         expect(holdBar().length).toBeGreaterThan(0);
-        // Just above the pill, symmetric insets (RTL).
+        // Fills the whole pill, behind its label and track.
         expect(holdBar()[0].props.style).toMatchObject({
             position: "absolute",
-            top: -7,
-            left: 14,
-            right: 14,
-            height: 3,
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+            borderRadius: 999,
+            overflow: "hidden",
         });
-        expect(holdBar()[0].props.style.bottom).toBeUndefined();
         await advance(STATION_SWITCH_HOLD_MS - 100);
         await act(async () => control().props.onPressOut());
         expect(holdBar()).toHaveLength(0);
@@ -175,9 +203,11 @@ test("LIVE switch: tap while on only hints, a 1 s hold turns off, early release 
         });
         expect(holdBar()).toHaveLength(0);
         expect(requests).toEqual([false, true]);
-        expect(hints).toHaveBeenCalledTimes(1);
+        // Nothing hinted while off.
+        expect(hints.count()).toBe(1);
     } finally {
         await act(async () => renderer?.unmount());
+        hints.restore();
         jest.useRealTimers();
     }
 });
@@ -189,7 +219,6 @@ test("LIVE switch: a completed hold is never bounced back ON by Pressable's own 
         <StationSwitch
             value={value}
             onValueChange={(next) => requests.push(next)}
-            onHoldHint={() => {}}
         />
     );
     let renderer: ReactTestRenderer | undefined;
@@ -245,7 +274,6 @@ test("LIVE switch: a hold completed after re-entering the press area is not reve
         <StationSwitch
             value={value}
             onValueChange={(next) => requests.push(next)}
-            onHoldHint={() => {}}
         />
     );
     let renderer: ReactTestRenderer | undefined;
@@ -303,7 +331,6 @@ test("LIVE switch: after a hold settled by Pressable's long press, the next tap 
         <StationSwitch
             value={value}
             onValueChange={(next) => requests.push(next)}
-            onHoldHint={() => {}}
         />
     );
     let renderer: ReactTestRenderer | undefined;
@@ -341,7 +368,6 @@ test("LIVE switch: a completed hold released outside the press area never swallo
         <StationSwitch
             value={value}
             onValueChange={(next) => requests.push(next)}
-            onHoldHint={() => {}}
         />
     );
     const touchEnd = (remaining: number) => ({
@@ -407,7 +433,6 @@ test("LIVE switch on web: every press-in is a new gesture; the click after a com
         <StationSwitch
             value={value}
             onValueChange={(next) => requests.push(next)}
-            onHoldHint={() => {}}
         />
     );
     let renderer: ReactTestRenderer | undefined;
@@ -468,7 +493,6 @@ test("LIVE switch with Reduce Motion: the bar is full at once, off only after th
                 <StationSwitch
                     value
                     onValueChange={(next) => requests.push(next)}
-                    onHoldHint={() => {}}
                 />,
             );
         });
@@ -511,21 +535,22 @@ test("LIVE switch with Reduce Motion: the bar is full at once, off only after th
     }
 });
 
-test("LIVE switch with a screen reader: hint says double-tap, activate turns off once, no hint toast", async () => {
+test("LIVE switch with a screen reader: hint says double-tap, activate turns off once, no hold hint", async () => {
     const screenReader = jest
         .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
         .mockResolvedValue(true);
     const requests: boolean[] = [];
-    const hints = jest.fn();
+    const hints = spyHoldHints();
     let renderer: ReactTestRenderer | undefined;
     try {
         await act(async () => {
             renderer = create(
-                <StationSwitch
-                    value
-                    onValueChange={(next) => requests.push(next)}
-                    onHoldHint={hints}
-                />,
+                <AnchoredHintProvider>
+                    <StationSwitch
+                        value
+                        onValueChange={(next) => requests.push(next)}
+                    />
+                </AnchoredHintProvider>,
             );
         });
         if (!renderer) throw new Error("switch did not mount");
@@ -543,7 +568,8 @@ test("LIVE switch with a screen reader: hint says double-tap, activate turns off
             control().props.onPress();
         });
         expect(requests).toEqual([false]);
-        expect(hints).not.toHaveBeenCalled();
+        expect(hints.count()).toBe(0);
+        expect(hintBubbles(renderer)).toHaveLength(0);
         expect(
             renderer.root.findAll(
                 (node) => node.props.testID === "home-station-switch-hold",
@@ -551,6 +577,7 @@ test("LIVE switch with a screen reader: hint says double-tap, activate turns off
         ).toHaveLength(0);
     } finally {
         await act(async () => renderer?.unmount());
+        hints.restore();
         screenReader.mockRestore();
     }
 });
@@ -562,16 +589,16 @@ test("LIVE switch on web ignores react-native-web's always-true screen reader re
     const os = Platform.OS;
     Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
     const requests: boolean[] = [];
-    const hints = jest.fn();
     let renderer: ReactTestRenderer | undefined;
     try {
         await act(async () => {
             renderer = create(
-                <StationSwitch
-                    value
-                    onValueChange={(next) => requests.push(next)}
-                    onHoldHint={hints}
-                />,
+                <AnchoredHintProvider>
+                    <StationSwitch
+                        value
+                        onValueChange={(next) => requests.push(next)}
+                    />
+                </AnchoredHintProvider>,
             );
         });
         const control = pressable(renderer!, "home-station-switch");
@@ -580,7 +607,15 @@ test("LIVE switch on web ignores react-native-web's always-true screen reader re
         );
         await act(async () => control.props.onPress());
         expect(requests).toEqual([]);
-        expect(hints).toHaveBeenCalledTimes(1);
+        // Web: the bubble sits in the host's polite status region.
+        expect(hintBubbles(renderer!).length).toBeGreaterThan(0);
+        expect(
+            renderer!.root.find(
+                (node) =>
+                    node.props.testID === "anchored-hint-region" &&
+                    typeof node.type === "string",
+            ).props.role,
+        ).toBe("status");
     } finally {
         await act(async () => renderer?.unmount());
         Object.defineProperty(Platform, "OS", {
@@ -596,25 +631,27 @@ test("LIVE switch with a screen reader: a click-path activation turns off instea
         .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
         .mockResolvedValue(true);
     const requests: boolean[] = [];
-    const hints = jest.fn();
+    const hints = spyHoldHints();
     let renderer: ReactTestRenderer | undefined;
     try {
         await act(async () => {
             renderer = create(
-                <StationSwitch
-                    value
-                    onValueChange={(next) => requests.push(next)}
-                    onHoldHint={hints}
-                />,
+                <AnchoredHintProvider>
+                    <StationSwitch
+                        value
+                        onValueChange={(next) => requests.push(next)}
+                    />
+                </AnchoredHintProvider>,
             );
         });
         await act(async () =>
             pressable(renderer!, "home-station-switch").props.onPress(),
         );
         expect(requests).toEqual([false]);
-        expect(hints).not.toHaveBeenCalled();
+        expect(hints.count()).toBe(0);
     } finally {
         await act(async () => renderer?.unmount());
+        hints.restore();
         screenReader.mockRestore();
     }
 });
@@ -905,14 +942,18 @@ function recordingNative() {
             listeners.forEach((listener) =>
                 listener({ type: "proxyError", data: { action } }),
             ),
-        /** Live connected-peer gauges (all Public) for the restart-prompt rule. */
-        peers: (connected: number) => {
+        /**
+         * Live connected-peer gauges (all Public) for the restart-prompt
+         * rule, and how many workers are announcing.
+         */
+        peers: (connected: number, announcing = 0) => {
             const zeroed = getZeroedInproxyActivityStats();
             listeners.forEach((listener) =>
                 listener({
                     type: "inProxyActivityStats",
                     data: {
                         ...zeroed,
+                        currentAnnouncingWorkers: announcing,
                         currentConnectedClients: connected,
                         segments: {
                             ...zeroed.segments,
@@ -1141,6 +1182,57 @@ function ThisDeviceProbe({
         />
     );
 }
+
+test("This Device says it is waiting for people while running and announcing with nobody connected", async () => {
+    await AsyncStorage.clear();
+    let announcing: number | undefined;
+    function AnnouncingProbe() {
+        announcing = useInproxyCurrentAnnouncingWorkers().data;
+        return null;
+    }
+    const h = await mountAndroidHome(
+        <>
+            <AnnouncingProbe />
+            <ThisDeviceProbe onRuntime={() => {}} />
+        </>,
+    );
+    const waiting = () =>
+        h.renderer.root.findAll(
+            (node) =>
+                node.props.testID === "home-this-device-waiting" &&
+                typeof node.type === "string",
+        ).length > 0;
+    // Each report, then TanStack Query's batched notification.
+    const report = (send: () => void) =>
+        act(async () => {
+            send();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+    try {
+        await report(() => h.native.status("RUNNING"));
+        // Live counts not in yet: no claim either way.
+        expect(waiting()).toBe(false);
+        await report(() => h.native.peers(0, 2));
+        expect(announcing).toBe(2);
+        expect(waiting()).toBe(true);
+        expect(texts(h.renderer)).toContain(
+            translation.HOME_THIS_DEVICE_WAITING_I18N.string,
+        );
+        // The first connection ends the wait.
+        await report(() => h.native.peers(1, 1));
+        expect(waiting()).toBe(false);
+        // Not announcing (e.g. at capacity or between polls): no line.
+        await report(() => h.native.peers(0, 0));
+        expect(announcing).toBe(0);
+        expect(waiting()).toBe(false);
+        await report(() => h.native.peers(0, 2));
+        expect(waiting()).toBe(true);
+        await report(() => h.native.status("STOPPED"));
+        expect(waiting()).toBe(false);
+    } finally {
+        await h.dispose();
+    }
+});
 
 test("confirming a running release with connected peers through Home dispatches exactly once and closes the consent modal", async () => {
     await AsyncStorage.clear();

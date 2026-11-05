@@ -4,6 +4,7 @@ import {
     capacityFraction,
     clampPeerLimit,
     clampReducedToNormal,
+    isThisDeviceWaitingForPeers,
     resolveCloudCapacity,
     resolveCloudPersonalCapacity,
     resolveFullUseBandwidth,
@@ -354,4 +355,32 @@ describe("global Personal Pairing card", () => {
             ).toBeNull();
         });
     });
+});
+
+test("This Device waits for people only while running, measured, unconnected and announcing", () => {
+    const waiting = {
+        running: true,
+        statsReady: true,
+        connected: 0,
+        announcing: 2,
+    };
+    expect(isThisDeviceWaitingForPeers(waiting)).toBe(true);
+    expect(isThisDeviceWaitingForPeers({ ...waiting, running: false })).toBe(
+        false,
+    );
+    expect(isThisDeviceWaitingForPeers({ ...waiting, statsReady: false })).toBe(
+        false,
+    );
+    expect(isThisDeviceWaitingForPeers({ ...waiting, connected: 1 })).toBe(
+        false,
+    );
+    expect(isThisDeviceWaitingForPeers({ ...waiting, announcing: 0 })).toBe(
+        false,
+    );
+    expect(
+        isThisDeviceWaitingForPeers({ ...waiting, announcing: undefined }),
+    ).toBe(false);
+    expect(
+        isThisDeviceWaitingForPeers({ ...waiting, announcing: Number.NaN }),
+    ).toBe(false);
 });

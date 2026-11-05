@@ -21,6 +21,7 @@ import { DefinedUseQueryResult, useQuery } from "@tanstack/react-query";
 import {
     QUERYKEY_INPROXY_ACTIVITY_SEGMENTS,
     QUERYKEY_INPROXY_ACTIVITY_STATS_READY,
+    QUERYKEY_INPROXY_CURRENT_ANNOUNCING_WORKERS,
     QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS,
     QUERYKEY_INPROXY_CURRENT_CONNECTED_CLIENTS,
     QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS,
@@ -55,6 +56,21 @@ export const useInproxyActivityStatsReady =
             queryKey: [QUERYKEY_INPROXY_ACTIVITY_STATS_READY],
             queryFn: async () => false,
             initialData: false,
+            enabled: false,
+        });
+
+/**
+ * How many of the station's workers are announcing to the broker right now:
+ * long-polling for a peer to match with. Above zero while running with spare
+ * capacity, so with nobody connected it means the station is waiting for
+ * people to connect.
+ */
+export const useInproxyCurrentAnnouncingWorkers =
+    (): DefinedUseQueryResult<number> =>
+        useQuery({
+            queryKey: [QUERYKEY_INPROXY_CURRENT_ANNOUNCING_WORKERS],
+            queryFn: async () => 0,
+            initialData: 0,
             enabled: false,
         });
 

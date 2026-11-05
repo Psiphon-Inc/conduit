@@ -69,6 +69,7 @@ import { HomeTour } from "@/src/components/onboarding/HomeTour";
 import { useFirstStationOnToast } from "@/src/components/onboarding/useFirstStationOnToast";
 import { PERSONAL_PAIRING_FROM_HOME_HREF } from "@/src/components/pairing/pairingRoutes";
 import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
+import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import {
@@ -121,6 +122,15 @@ function useLocalPersonalCap(): number | null {
 }
 
 export default function HomeScreen() {
+    // “Hold to turn off” hints beside the switch and above the orb.
+    return (
+        <AnchoredHintProvider>
+            <HomeScreenContent />
+        </AnchoredHintProvider>
+    );
+}
+
+function HomeScreenContent() {
     const router = useRouter();
     const isFocused = useIsFocused();
     const win = useWindowDimensions();
@@ -316,6 +326,7 @@ export default function HomeScreen() {
         thisDevice: showLocalExperience
             ? {
                   live: localPowered,
+                  waiting: localRunning,
                   publicConnected: localRunning
                       ? (localPublicConnected ?? 0)
                       : 0,
@@ -335,6 +346,8 @@ export default function HomeScreen() {
 
     // “Tap to turn on” and the off main orb use the header switch's owner.
     const turnStationOn = () => stationSwitch.setOn(true);
+    // Holding the live main orb turns it off, like holding the switch.
+    const turnStationOff = () => stationSwitch.setOn(false);
 
     function openPairingModal(): void {
         // The PP button stays mounted so the modal can morph out of (and back into) it.
@@ -433,13 +446,6 @@ export default function HomeScreen() {
                                             value={stationSwitch.displayedOn}
                                             busy={stationSwitch.pending}
                                             onValueChange={stationSwitch.setOn}
-                                            onHoldHint={() =>
-                                                showToast(
-                                                    t(
-                                                        "HOME_HOLD_TO_TURN_OFF_I18N.string",
-                                                    ),
-                                                )
-                                            }
                                         />
                                     ) : null
                                 }
@@ -462,6 +468,9 @@ export default function HomeScreen() {
                         onFocusStation={cardFocus.focus}
                         onTurnOn={
                             showLocalExperience ? turnStationOn : undefined
+                        }
+                        onTurnOff={
+                            showLocalExperience ? turnStationOff : undefined
                         }
                         scrollRef={scrollRef}
                         scrollProps={navigationScroll}

@@ -50,11 +50,13 @@ import {
 import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { HomeTour } from "@/src/components/onboarding/HomeTour";
+import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { ToastProvider, useToast } from "@/src/components/ui/Toast";
 import {
     QUERYKEY_CONDUIT_NAME,
     QUERYKEY_INPROXY_ACTIVITY_STATS_READY,
+    QUERYKEY_INPROXY_CURRENT_ANNOUNCING_WORKERS,
     QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS,
     QUERYKEY_INPROXY_CURRENT_CONNECTED_CLIENTS,
     QUERYKEY_INPROXY_CURRENT_PERSONAL_CONNECTED_CLIENTS,
@@ -94,7 +96,8 @@ import {
  * `homeExpanded=this-device|cloud|none`,
  * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`,
  * `homeLoadFailed=1`, `homePeers=<n>` (running fixture's connected peers,
- * default 22 = 18 Public + 4 Personal; `0` releases restart without a prompt).
+ * default 22 = 18 Public + 4 Personal; `0` releases restart without a prompt,
+ * and shows the waiting state: the running fixture always announces).
  * The orbs use the real `HomeOrbs`/`resolveHomeOrbs` with the fixture
  * counts (Cloud owned: 52 Public + 35 Personal); orb taps focus the cards.
  * Each connected peer is a connection light at its orbs (clamped to 12 per
@@ -133,6 +136,10 @@ export function HomeStatesPreview({
             running ? "RUNNING" : "STOPPED",
         );
         created.setQueryData([QUERYKEY_INPROXY_ACTIVITY_STATS_READY], running);
+        created.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_ANNOUNCING_WORKERS],
+            running ? LAB_ANNOUNCING_WORKERS : 0,
+        );
         const personal = running ? Math.min(4, params.peers) : 0;
         created.setQueryData(
             [QUERYKEY_INPROXY_CURRENT_COMMON_CONNECTED_CLIENTS],
@@ -217,11 +224,13 @@ export function HomeStatesPreview({
                                         >
                                             <HighlightTargetProvider>
                                                 <GuidedFlowPresenceProvider>
-                                                    <HomeStatesContent
-                                                        params={params}
-                                                        owner={owner}
-                                                        frozen={frozen}
-                                                    />
+                                                    <AnchoredHintProvider>
+                                                        <HomeStatesContent
+                                                            params={params}
+                                                            owner={owner}
+                                                            frozen={frozen}
+                                                        />
+                                                    </AnchoredHintProvider>
                                                 </GuidedFlowPresenceProvider>
                                             </HighlightTargetProvider>
                                         </GestureHandlerRootView>
@@ -297,6 +306,9 @@ function readParams(): HomeLabParams {
     };
 }
 
+/** Workers the running fixture announces with (spare capacity). */
+const LAB_ANNOUNCING_WORKERS = 2;
+
 const FAILURE_MESSAGES: Record<StationSwitchFailure, string> = {
     "start-failed": "HOME_STATION_START_FAILED_I18N.string",
     "stop-failed": "HOME_STATION_STOP_FAILED_I18N.string",
@@ -334,6 +346,10 @@ function HomeStatesContent({
         const running = next === "RUNNING";
         client.setQueryData([QUERYKEY_INPROXY_STATUS], next);
         client.setQueryData([QUERYKEY_INPROXY_ACTIVITY_STATS_READY], running);
+        client.setQueryData(
+            [QUERYKEY_INPROXY_CURRENT_ANNOUNCING_WORKERS],
+            running ? LAB_ANNOUNCING_WORKERS : 0,
+        );
         // The fixture's live counts follow the reported state, so the
         // This Device tiles, the orbs and the Personal Pairing card agree.
         const personal = running ? Math.min(4, params.peers) : 0;
@@ -415,6 +431,7 @@ function HomeStatesContent({
     const orbs = resolveHomeOrbs({
         thisDevice: {
             live: powered,
+            waiting: running,
             publicConnected: running ? params.peers - personalPeers : 0,
             personalConnected: personalPeers,
         },
@@ -463,13 +480,6 @@ function HomeStatesContent({
                                     value={station.displayedOn}
                                     busy={station.pending}
                                     onValueChange={station.setOn}
-                                    onHoldHint={() =>
-                                        showToast(
-                                            t(
-                                                "HOME_HOLD_TO_TURN_OFF_I18N.string",
-                                            ),
-                                        )
-                                    }
                                 />
                             }
                             pairingButton={
@@ -497,6 +507,7 @@ function HomeStatesContent({
                     frozen={frozen}
                     onFocusStation={cardFocus.focus}
                     onTurnOn={() => station.setOn(true)}
+                    onTurnOff={() => station.setOn(false)}
                     scrollRef={scrollRef}
                     onScroll={(event) => {
                         cardFocus.onScroll(event);

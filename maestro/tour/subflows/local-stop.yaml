@@ -3,14 +3,15 @@
 # Home restores its last scroll offset when re-selected
 # (src/layout/NavigationScroll.tsx); tapping the active Home tab again
 # scrolls it to the top, so the screenshot shows the orbs and the Home
-# card. The header switch is the only stop control: while LIVE a tap only
-# shows the toast “Hold to turn off” (249) and a 1 s press-and-hold turns
+# card. The header switch stops it (so does holding the live main orb;
+# maestro/flows/local/toggle.yaml): while LIVE a tap only shows
+# “Hold to turn off” beside the switch (249) and a 1 s press-and-hold turns
 # the station off (no confirmation); the This Device card then offers “Tap
 # to turn on” again (250). The Quiet hours schedule set in
 # quiet-hours.yaml stays on the This Device card.
 #
 # Home is LIVE throughout, so every tap skips the settle wait (see
-# local-conduit.yaml). The “Hold to turn off” toast lasts about 4 s, less
+# local-conduit.yaml). The “Hold to turn off” hint lasts about 3.5 s, less
 # than one hierarchy read on a live Home on an emulator, so 249 is taken
 # straight after the tap (best effort) and the hard check is that the tap
 # did not stop the station; maestro/flows/local/toggle.yaml asserts the
@@ -37,7 +38,7 @@ appId: ca.psiphon.conduit
                 visible:
                     id: "home-station-switch"
                 timeout: 30000
-          # A tap while LIVE only hints (toast “Hold to turn off”).
+          # A tap while LIVE only hints (“Hold to turn off”, left of it).
           - tapOn:
                 id: "home-station-switch"
                 waitToSettleTimeoutMs: 0

@@ -399,8 +399,9 @@ to three minutes on Maestro Cloud. Tour taps on such screens (and
 `subflows/go-to.yaml`) use `waitToSettleTimeoutMs: 0` and
 `retryTapIfNoChange: false`, each followed by an explicit wait for the
 result; Station settings are opened while the station is still off.
-Transient toasts on a live Home (“Hold to turn off”, the first-on toast,
-“Conduit Cloud is on”) can be shorter than one hierarchy read there, so
+Transient messages on a live Home (the “Hold to turn off” hint beside the
+switch or above the orb, the first-on toast, “Conduit Cloud is on”) can be
+shorter than one hierarchy read there, so
 the tour captures them best effort and asserts the state instead.
 
 **Accounts:** the two Cloud sections each sign in with their own disposable

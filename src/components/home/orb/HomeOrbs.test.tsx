@@ -1,13 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
+import { AccessibilityInfo, Platform } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppAppearanceProvider } from "@/src/appearance/AppAppearance";
-import { HomeOrbs } from "@/src/components/home/orb/HomeOrbs";
+import {
+    HOME_ORB_HOLD_MAX_DISTANCE,
+    HomeOrbs,
+} from "@/src/components/home/orb/HomeOrbs";
 import {
     type HomeOrbFocusTarget,
     resolveHomeOrbs,
 } from "@/src/components/home/orb/homeOrbSemantics";
+import { STATION_HOLD_MS } from "@/src/components/home/stationHold";
+import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import i18nService from "@/src/i18n/i18n";
+import translation from "@/src/i18n/locales/en/translation.json";
 
 beforeAll(() => i18nService.initI18n());
 
@@ -21,6 +30,7 @@ async function mount(
     onFocusStation: (target: HomeOrbFocusTarget) => void,
     layer?: "both" | "scene" | "targets",
     onTurnOn?: () => void,
+    onTurnOff?: () => void,
 ) {
     const client = new QueryClient();
     let renderer: ReactTestRenderer | undefined;
@@ -28,14 +38,17 @@ async function mount(
         renderer = create(
             <QueryClientProvider client={client}>
                 <AppAppearanceProvider storage={storage}>
-                    <HomeOrbs
-                        orbs={orbs}
-                        width={360}
-                        frozen
-                        layer={layer}
-                        onFocusStation={onFocusStation}
-                        onTurnOn={onTurnOn}
-                    />
+                    <AnchoredHintProvider>
+                        <HomeOrbs
+                            orbs={orbs}
+                            width={360}
+                            frozen
+                            layer={layer}
+                            onFocusStation={onFocusStation}
+                            onTurnOn={onTurnOn}
+                            onTurnOff={onTurnOff}
+                        />
+                    </AnchoredHintProvider>
                 </AppAppearanceProvider>
             </QueryClientProvider>,
         );
@@ -274,4 +287,326 @@ test("while This Device is off the main orb turns the station on; live it focuse
     expect(turnOn).toHaveBeenCalledTimes(1);
     expect(focused.at(-1)).toEqual({ card: "this-device", emphasis: null });
     await act(async () => live.unmount());
+});
+
+const liveThisDevice = (publicConnected = 1) =>
+    resolveHomeOrbs({
+        thisDevice: { live: true, publicConnected, personalConnected: 0 },
+        cloud: null,
+    });
+
+/** The main orb's hold gesture (an RNGH long press around its button). */
+function holdGesture(renderer: ReactTestRenderer) {
+    const detector = renderer.root
+        .findAllByType(GestureDetector)
+        .find((node) =>
+            node.findAll((child) => child.props.testID === "orb-primary"),
+        );
+    if (!detector) throw new Error("no hold gesture on the main orb");
+    return detector.props.gesture;
+}
+
+const primaryButton = (renderer: ReactTestRenderer) =>
+    renderer.root.findAll(
+        (node) =>
+            node.props.testID === "orb-primary" &&
+            typeof node.props.onPress === "function",
+    )[0];
+
+const hintShown = (renderer: ReactTestRenderer) =>
+    renderer.root.findAll(
+        (node) =>
+            node.props.testID === "orb-primary-hint" &&
+            typeof node.type === "string",
+    ).length > 0;
+
+test("live This Device orb: a held long press turns the station off with the switch's haptic; the press that follows is not a tap", async () => {
+    const focused: HomeOrbFocusTarget[] = [];
+    const turnOff = jest.fn();
+    const haptic = jest.spyOn(Haptics, "impactAsync");
+    const renderer = await mount(
+        liveThisDevice(),
+        (target) => focused.push(target),
+        "targets",
+        jest.fn(),
+        turnOff,
+    );
+    try {
+        const gesture = holdGesture(renderer);
+        expect(gesture.handlerName).toBe("LongPressGestureHandler");
+        expect(gesture.config).toMatchObject({
+            enabled: true,
+            minDurationMs: STATION_HOLD_MS,
+            maxDist: HOME_ORB_HOLD_MAX_DISTANCE,
+            shouldCancelWhenOutside: true,
+        });
+        // Begin shows the ring; completion (RNGH activates the long press
+        // after minDuration) turns off once.
+        await act(async () => gesture.handlers.onBegin({}));
+        expect(turnOff).not.toHaveBeenCalled();
+        await act(async () => gesture.handlers.onStart({}));
+        expect(turnOff).toHaveBeenCalledTimes(1);
+        expect(haptic).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+        await act(async () => gesture.handlers.onFinalize({}, true));
+        // A release that still reaches the button (web) neither focuses
+        // nor hints.
+        await act(async () => primaryButton(renderer).props.onPress());
+        expect(focused).toEqual([]);
+        expect(hintShown(renderer)).toBe(false);
+        // The next tap is a tap again.
+        await act(async () => gesture.handlers.onBegin({}));
+        await act(async () => gesture.handlers.onFinalize({}, false));
+        await act(async () => primaryButton(renderer).props.onPress());
+        expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
+        expect(turnOff).toHaveBeenCalledTimes(1);
+    } finally {
+        await act(async () => renderer.unmount());
+        haptic.mockRestore();
+    }
+});
+
+test("live This Device orb: a tap (or a hold let go early) shows “Hold to turn off” above it and focuses the card", async () => {
+    const focused: HomeOrbFocusTarget[] = [];
+    const turnOff = jest.fn();
+    const renderer = await mount(
+        liveThisDevice(),
+        (target) => focused.push(target),
+        "targets",
+        jest.fn(),
+        turnOff,
+    );
+    try {
+        const button = primaryButton(renderer);
+        expect(button.props.accessibilityHint).toBe(
+            translation.HOME_HOLD_TO_TURN_OFF_I18N.string,
+        );
+        const gesture = holdGesture(renderer);
+        await act(async () => gesture.handlers.onBegin({}));
+        // Let go early: RNGH fails the long press; the button gets its press.
+        await act(async () => gesture.handlers.onFinalize({}, false));
+        await act(async () => primaryButton(renderer).props.onPress());
+        expect(hintShown(renderer)).toBe(true);
+        expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
+        expect(turnOff).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => renderer.unmount());
+    }
+});
+
+test("hold is only on the live This Device orb: off it turns on, other orbs only focus", async () => {
+    const turnOn = jest.fn();
+    const turnOff = jest.fn();
+    const off = await mount(
+        resolveHomeOrbs({
+            thisDevice: {
+                live: false,
+                publicConnected: 0,
+                personalConnected: 0,
+            },
+            cloud: { live: true, publicConnected: 1, personalConnected: 1 },
+        }),
+        () => {},
+        "targets",
+        turnOn,
+        turnOff,
+    );
+    try {
+        expect(holdGesture(off).config.enabled).toBe(false);
+        expect(
+            off.root.findAll(
+                (node) => node.props.testID === "orb-primary-hold-ring",
+            ),
+        ).toHaveLength(0);
+        await act(async () => primaryButton(off).props.onPress());
+        expect(turnOn).toHaveBeenCalledTimes(1);
+        expect(hintShown(off)).toBe(false);
+        // The Cloud and pool orbs carry no hold ring and no actions.
+        for (const testID of ["home-orb-left", "home-orb-pool"]) {
+            const button = off.root.findAll(
+                (node) =>
+                    node.props.testID === testID &&
+                    typeof node.props.onPress === "function",
+            )[0];
+            expect(button.props.accessibilityActions).toBeUndefined();
+            expect(
+                off.root.findAll(
+                    (node) => node.props.testID === `${testID}-hold-ring`,
+                ),
+            ).toHaveLength(0);
+        }
+        expect(turnOff).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => off.unmount());
+    }
+    // Without an `onTurnOff` owner (e.g. no local station) there's no hold.
+    const noOwner = await mount(liveThisDevice(), () => {}, "targets");
+    try {
+        expect(holdGesture(noOwner).config.enabled).toBe(false);
+        expect(primaryButton(noOwner).props.accessibilityHint).toBeUndefined();
+    } finally {
+        await act(async () => noOwner.unmount());
+    }
+});
+
+test("the hold ring sits just outside the live orb and starts at 12 o’clock", async () => {
+    const renderer = await mount(
+        liveThisDevice(),
+        () => {},
+        "targets",
+        jest.fn(),
+        jest.fn(),
+    );
+    try {
+        const ring = renderer.root.findAll(
+            (node) =>
+                node.props.testID === "orb-primary-hold-ring" &&
+                typeof node.type === "string",
+        );
+        expect(ring.length).toBeGreaterThan(0);
+        expect(ring[0].props.pointerEvents).toBe("none");
+        const progress = renderer.root.findAll(
+            (node) => node.props.testID === "orb-primary-hold-progress",
+        )[0];
+        expect(progress.props.strokeDasharray).toMatch(/^[\d.]+ [\d.]+$/);
+        expect(progress.props.transform).toMatch(/^rotate\(-90 /);
+    } finally {
+        await act(async () => renderer.unmount());
+    }
+});
+
+test("screen readers: activate focuses the card, a “Turn off” action (and Android's long press) turns off; no touch hold", async () => {
+    const screenReader = jest
+        .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+        .mockResolvedValue(true);
+    const focused: HomeOrbFocusTarget[] = [];
+    const turnOff = jest.fn();
+    const renderer = await mount(
+        liveThisDevice(),
+        (target) => focused.push(target),
+        "targets",
+        jest.fn(),
+        turnOff,
+    );
+    try {
+        const button = () => primaryButton(renderer);
+        expect(button().props.accessibilityHint).toBe(
+            translation.HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N.string,
+        );
+        expect(button().props.accessibilityActions).toEqual([
+            { name: "activate" },
+            { name: "longpress" },
+            {
+                name: "turnOff",
+                label: translation.HOME_ORB_TURN_OFF_ACTION_I18N.string,
+            },
+        ]);
+        expect(holdGesture(renderer).config.enabled).toBe(false);
+        const act11y = (actionName: string) =>
+            act(async () =>
+                button().props.onAccessibilityAction({
+                    nativeEvent: { actionName },
+                }),
+            );
+        await act11y("activate");
+        // A press the platform may add right after activate is ignored.
+        await act(async () => button().props.onPress());
+        expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
+        expect(hintShown(renderer)).toBe(false);
+        await act11y("turnOff");
+        await act11y("longpress");
+        expect(turnOff).toHaveBeenCalledTimes(2);
+    } finally {
+        await act(async () => renderer.unmount());
+        screenReader.mockRestore();
+    }
+});
+
+test("web keyboard: holding Enter on the live orb turns off; a quick press hints and focuses", async () => {
+    jest.useFakeTimers();
+    const os = Platform.OS;
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    const listeners = new Map<string, (event: { key: string }) => void>();
+    const documentMock = {
+        addEventListener: (type: string, listener: never) =>
+            listeners.set(type, listener),
+        removeEventListener: (type: string) => listeners.delete(type),
+    };
+    const previousDocument = (globalThis as { document?: unknown }).document;
+    (globalThis as { document?: unknown }).document = documentMock;
+    const focused: HomeOrbFocusTarget[] = [];
+    const turnOff = jest.fn();
+    const renderer = await mount(
+        liveThisDevice(),
+        (target) => focused.push(target),
+        "targets",
+        jest.fn(),
+        turnOff,
+    );
+    try {
+        const keyDown = (key: string) =>
+            act(async () =>
+                primaryButton(renderer).props.onKeyDown({
+                    key,
+                    preventDefault: () => {},
+                }),
+            );
+        const keyUp = (key: string) =>
+            act(async () => listeners.get("keyup")?.({ key }));
+        await keyDown("Enter");
+        await keyUp("Enter");
+        expect(focused).toHaveLength(1);
+        expect(hintShown(renderer)).toBe(true);
+        expect(turnOff).not.toHaveBeenCalled();
+        await act(async () => {
+            jest.advanceTimersByTime(10);
+        });
+        await keyDown("Enter");
+        await act(async () => {
+            jest.advanceTimersByTime(STATION_HOLD_MS);
+        });
+        expect(turnOff).toHaveBeenCalledTimes(1);
+        await keyUp("Enter");
+        expect(focused).toHaveLength(1);
+    } finally {
+        await act(async () => renderer.unmount());
+        (globalThis as { document?: unknown }).document = previousDocument;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: os,
+        });
+        jest.useRealTimers();
+    }
+});
+
+test("a live station waiting for its first peer ripples; Reduce Motion shows a still halo; the first peer stops it", async () => {
+    const waiting = (publicConnected: number) =>
+        resolveHomeOrbs({
+            thisDevice: {
+                live: true,
+                publicConnected,
+                personalConnected: 0,
+                waiting: true,
+            },
+            cloud: null,
+        });
+    const ripple = (renderer: ReactTestRenderer) =>
+        testIds(renderer, /-ripple$/);
+    const idle = await mount(waiting(0), () => {}, "scene");
+    expect(ripple(idle)).toEqual(["orb-primary-ripple"]);
+    await act(async () => idle.unmount());
+    const connected = await mount(waiting(1), () => {}, "scene");
+    expect(ripple(connected)).toEqual([]);
+    await act(async () => connected.unmount());
+
+    const reduce = jest
+        .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+        .mockResolvedValue(true);
+    try {
+        const still = await mount(waiting(0), () => {}, "scene");
+        expect(ripple(still)).toEqual(["orb-primary-ripple"]);
+        await act(async () => still.unmount());
+    } finally {
+        // Not mockRestore: the jest-expo mock would lose its promise.
+        reduce.mockResolvedValue(false);
+    }
 });

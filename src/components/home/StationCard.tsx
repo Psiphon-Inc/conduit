@@ -183,12 +183,15 @@ export function StationCard({
     onToggle,
     accessibilityLabel,
     highlightTargetId,
+    status,
     children,
 }: {
     readonly id: string;
     readonly title: string;
     readonly value: React.ReactNode;
     readonly action?: React.ReactNode;
+    /** A short line under the header row, shown collapsed and expanded. */
+    readonly status?: React.ReactNode;
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly accessibilityLabel: string;
@@ -302,6 +305,7 @@ export function StationCard({
                     </View>
                 </Pressable>
             )}
+            {status}
             <Disclosure expanded={expanded} testID={`home-card-${id}-body`}>
                 {children}
             </Disclosure>
@@ -382,6 +386,55 @@ export function StationCardAction({
                 {label}
             </Text>
         </Pressable>
+    );
+}
+
+/**
+ * A station's status line under its card header (e.g. “Waiting for people
+ * to connect…”), with a small dot in the capacity colour.
+ */
+export function StationCardStatus({
+    children,
+    testID,
+}: {
+    readonly children: string;
+    readonly testID?: string;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <View
+            testID={testID}
+            style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingBottom: 8,
+                marginTop: -4,
+            }}
+        >
+            <View
+                accessible={false}
+                importantForAccessibility="no-hide-descendants"
+                style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: skin.home.capacityFill,
+                }}
+            />
+            <Text
+                style={{
+                    flexShrink: 1,
+                    fontFamily: "JuraMedium",
+                    fontSize: 13,
+                    lineHeight: 18,
+                    letterSpacing: 0.26,
+                    color: skin.home.secondaryText,
+                }}
+            >
+                {children}
+            </Text>
+        </View>
     );
 }
 

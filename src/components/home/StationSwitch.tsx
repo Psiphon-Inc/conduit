@@ -1,10 +1,9 @@
-import * as Haptics from "expo-haptics";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
-    AccessibilityInfo,
     Animated,
     type GestureResponderEvent,
+    I18nManager,
     Platform,
     Pressable,
     Text,
@@ -17,16 +16,24 @@ import {
     HOME_HEADER_WEB_HIT_INSET,
     homeHeaderFocusRing,
 } from "@/src/components/home/HomeHeader";
+import {
+    STATION_HOLD_MS,
+    playStationHoldCompleteHaptic,
+} from "@/src/components/home/stationHold";
+import { useScreenReaderEnabled } from "@/src/components/home/useScreenReaderEnabled";
 import { useStationSwitchKeyHold } from "@/src/components/home/useStationSwitchKeyHold";
 import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
+import { useAnchoredHint } from "@/src/components/ui/AnchoredHint";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 
 /** Thumb travel for the 46×28 track with a 22px thumb and 3px inset. */
 const THUMB_TRAVEL = 18;
 export const STATION_SWITCH_THUMB_MS = 150;
-/** Press-and-hold needed to turn a LIVE station off. */
-export const STATION_SWITCH_HOLD_MS = 1000;
+/** Press-and-hold needed to turn a LIVE station off (shared with the orb). */
+export const STATION_SWITCH_HOLD_MS = STATION_HOLD_MS;
+/** Opacity of the hold fill over the pill (the track colour). */
+const HOLD_FILL_OPACITY = 0.5;
 
 /**
  * LIVE/OFF labelled switch (Figma `1342:8507`, Home header). Presentation only:
@@ -34,45 +41,18 @@ export const STATION_SWITCH_HOLD_MS = 1000;
  * Discrete component so a later guided tour can attach a highlight target.
  *
  * Hold to turn off: turning ON is a single tap;
- * while ON, only a ~1 s press-and-hold turns the station off, with a filling
- * progress bar just above the control (Reduce Motion: shown full at once, no
+ * while ON, only a ~1 s press-and-hold turns the station off, with the pill
+ * filling from its leading edge (Reduce Motion: shown full at once, no
  * animation) and a haptic on completion. Releasing early cancels; a tap
- * while ON calls `onHoldHint` (“Hold to turn off”) and does nothing else.
- * The hold is timed here from press-in, in step with the bar: leaving the
+ * while ON shows “Hold to turn off” in an anchored hint beside the switch
+ * (`useAnchoredHint`) and does nothing else.
+ * The hold is timed here from press-in, in step with the fill: leaving the
  * press area cancels it and re-entering starts over, so off never fires
- * before the bar is full. Keyboard: holding Space/Enter works the same way
+ * before the fill is full. Keyboard: holding Space/Enter works the same way
  * (`useStationSwitchKeyHold`). Screen readers: the activate action (a
  * deliberate double-tap) toggles directly, and the hint says so (“Double-tap
  * to turn off”) while a screen reader runs; otherwise “Hold to turn off”.
  */
-/**
- * Live screen-reader state (`AccessibilityInfo`), false until known. Web is
- * always false: browsers don't expose screen readers (react-native-web
- * resolves `true` unconditionally), and web screen-reader users get the
- * keyboard hold plus the switch semantics.
- */
-function useScreenReaderEnabled(): boolean {
-    const [enabled, setEnabled] = React.useState(false);
-    React.useEffect(() => {
-        if (Platform.OS === "web") return;
-        let current = true;
-        void Promise.resolve(AccessibilityInfo.isScreenReaderEnabled?.())
-            .then((value) => {
-                if (current) setEnabled(value === true);
-            })
-            .catch(() => {});
-        const subscription = AccessibilityInfo.addEventListener?.(
-            "screenReaderChanged",
-            setEnabled,
-        );
-        return () => {
-            current = false;
-            subscription?.remove();
-        };
-    }, []);
-    return enabled;
-}
-
 interface StationSwitchPress {
     /** The switch value when the gesture began. */
     readonly startedOn: boolean;
@@ -108,15 +88,12 @@ function settleStationSwitchPress(
 export function StationSwitch({
     value,
     onValueChange,
-    onHoldHint,
     disabled = false,
     busy = false,
     testID = "home-station-switch",
 }: {
     readonly value: boolean;
     readonly onValueChange: (next: boolean) => void;
-    /** A tap (or early release) while ON: explain that it needs a hold. */
-    readonly onHoldHint?: () => void;
     readonly disabled?: boolean;
     readonly busy?: boolean;
     readonly testID?: string;
@@ -135,6 +112,17 @@ export function StationSwitch({
     );
     const holdTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const screenReader = useScreenReaderEnabled();
+    // Home tour step 2 spotlights the visible pill; the hold hint points at it.
+    const tourTarget = useHighlightTarget(HOME_TOUR_TARGET_IDS.stationSwitch);
+    const { showHint } = useAnchoredHint();
+    /** A tap (or early release) while ON: explain that it needs a hold. */
+    const showHoldHint = () =>
+        showHint({
+            anchor: tourTarget.ref.current,
+            message: t("HOME_HOLD_TO_TURN_OFF_I18N.string"),
+            placement: "left",
+            testID: `${testID}-hint`,
+        });
     // Presses the platform may also send right after a screen-reader
     // activate are not a second toggle (or a hint).
     const activatedAt = React.useRef(0);
@@ -173,7 +161,7 @@ export function StationSwitch({
     const press = React.useRef<StationSwitchPress>(SETTLED_PRESS);
     const turnOff = () => {
         stopHold();
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        playStationHoldCompleteHaptic();
         latest.current.onValueChange(false);
     };
     const showHold = () => {
@@ -232,7 +220,7 @@ export function StationSwitch({
         onStart: showHold,
         onCancel: stopHold,
         onComplete: turnOff,
-        onHint: onHoldHint,
+        onHint: showHoldHint,
         onTurnOn: () => onValueChange(true),
     });
 
@@ -255,8 +243,6 @@ export function StationSwitch({
     const label = value
         ? t("HOME_STATION_LIVE_I18N.string")
         : t("HOME_STATION_OFF_I18N.string");
-    // Home tour step 2 spotlights the visible pill.
-    const tourTarget = useHighlightTarget(HOME_TOUR_TARGET_IDS.stationSwitch);
 
     return (
         <Pressable
@@ -309,7 +295,7 @@ export function StationSwitch({
                 else if (!value) return;
                 // With a screen reader a press is its activation: toggle.
                 else if (screenReader) turnOff();
-                else onHoldHint?.();
+                else showHoldHint();
             }}
             {...(Platform.OS === "web"
                 ? { onKeyDown: keyHold.onKeyDown }
@@ -346,6 +332,36 @@ export function StationSwitch({
                     paddingRight: 5,
                 }}
             >
+                {holding ? (
+                    <View
+                        testID={`${testID}-hold`}
+                        pointerEvents="none"
+                        style={{
+                            // Fills the pill behind its label and track,
+                            // from the leading edge (RTL: from the right).
+                            position: "absolute",
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            borderRadius: 999,
+                            overflow: "hidden",
+                        }}
+                    >
+                        <Animated.View
+                            style={{
+                                width: "100%",
+                                height: "100%",
+                                backgroundColor: skin.home.switchTrackOn,
+                                opacity: HOLD_FILL_OPACITY,
+                                transformOrigin: I18nManager.isRTL
+                                    ? "right"
+                                    : "left",
+                                transform: [{ scaleX: hold }],
+                            }}
+                        />
+                    </View>
+                ) : null}
                 <Text
                     // The visible label repeats state already exposed by the switch role.
                     accessible={false}
@@ -391,36 +407,6 @@ export function StationSwitch({
                         }}
                     />
                 </View>
-                {holding ? (
-                    <View
-                        testID={`${testID}-hold`}
-                        pointerEvents="none"
-                        style={{
-                            // Just above the pill, clear of
-                            // label and track; inside the header row (the pill
-                            // sits 10 below its top), symmetric insets (RTL).
-                            position: "absolute",
-                            left: 14,
-                            right: 14,
-                            top: -7,
-                            height: 3,
-                            borderRadius: 2,
-                            backgroundColor: skin.home.switchSurface,
-                            overflow: "hidden",
-                        }}
-                    >
-                        <Animated.View
-                            style={{
-                                width: "100%",
-                                height: "100%",
-                                borderRadius: 2,
-                                backgroundColor: skin.home.switchTrackOn,
-                                transformOrigin: "left",
-                                transform: [{ scaleX: hold }],
-                            }}
-                        />
-                    </View>
-                ) : null}
             </View>
         </Pressable>
     );

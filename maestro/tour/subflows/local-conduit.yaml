@@ -4,9 +4,10 @@
 # 2.6 Home (This Device decision): while off, the This
 # Device card shows “Tap to turn on” (`home-this-device-turn-on`) in place
 # of its count; that text, the off main orb and the header LIVE/OFF switch
-# each start the station (no confirmation); the switch is the only stop
-# control (press and hold; local-stop.yaml). The tour starts it with “Tap to turn on”. Live, tapping the main
-# orb shines (≈500 ms, not captured) and focuses its card: the card expands
+# each start the station (no confirmation); holding the switch or the live
+# main orb stops it (local-stop.yaml). The tour starts it with “Tap to turn on”. Live, tapping the main
+# orb shines (≈500 ms, not captured), shows “Hold to turn off” above it for
+# about 3.5 s (may be in 212) and focuses its card: the card expands
 # and Home scrolls to it (`home-card-this-device-body`); no modal. The This
 # Device card starts expanded, so the flow collapses it first.
 #

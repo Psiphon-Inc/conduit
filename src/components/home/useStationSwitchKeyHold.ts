@@ -8,7 +8,8 @@ export interface KeyHoldEvent {
 }
 
 /**
- * Web keyboard press-and-hold for the Home LIVE switch. react-native-web
+ * Web keyboard press-and-hold for the Home LIVE switch and the live This
+ * Device orb. react-native-web
  * never long-presses from keys (and only Enter presses a `switch`), so a held
  * Space/Enter is timed here: held `holdMs` → `onComplete`; released earlier →
  * `onCancel` + `onHint`. Key repeats are ignored. Space while off turns on.

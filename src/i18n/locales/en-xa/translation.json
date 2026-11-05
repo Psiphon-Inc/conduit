@@ -1433,6 +1433,15 @@
     "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
         "string": "Ḓǿǿŭŭƀŀḗḗ-ŧȧȧƥ ŧǿǿ ŧŭŭřƞ ǿǿƒƒ"
     },
+    "HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N": {
+        "string": "Ḓǿǿŭŭƀŀḗḗ-ŧȧȧƥ ȧȧƞḓ ħǿǿŀḓ ŧǿǿ ŧŭŭřƞ ǿǿƒƒ"
+    },
+    "HOME_ORB_TURN_OFF_ACTION_I18N": {
+        "string": "Ŧŭŭřƞ ǿǿƒƒ"
+    },
+    "HOME_THIS_DEVICE_WAITING_I18N": {
+        "string": "Ẇȧȧīīŧīīƞɠ ƒǿǿř ƥḗḗǿǿƥŀḗḗ ŧǿǿ ƈǿǿƞƞḗḗƈŧ…"
+    },
     "DASHBOARD_CONDUIT_LOCAL_I18N": {
         "string": "Ŀǿǿƈȧȧŀ"
     },

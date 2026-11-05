@@ -8,6 +8,7 @@ import {
     SectionLabel,
     StationCard,
     StationCardAction,
+    StationCardStatus,
 } from "@/src/components/home/StationCard";
 import {
     type QuietHoursSummary,
@@ -35,6 +36,7 @@ export function ThisDeviceCard({
     onToggle,
     capacity,
     metricsPending,
+    waitingForPeers = false,
     controls,
     quietHours,
     onOpenQuietHours,
@@ -49,6 +51,11 @@ export function ThisDeviceCard({
     readonly onToggle: () => void;
     readonly capacity: StationCapacity;
     readonly metricsPending: boolean;
+    /**
+     * Running and announcing with nobody connected: “Waiting for people to
+     * connect…” under the header, collapsed or expanded.
+     */
+    readonly waitingForPeers?: boolean;
     readonly controls: ThisDeviceSettingsControls | null;
     readonly quietHours: QuietHoursSummary;
     readonly onOpenQuietHours: () => void;
@@ -108,6 +115,13 @@ export function ThisDeviceCard({
                             : `/ ${total.cap}`
                     }
                 />
+            }
+            status={
+                waitingForPeers && !onTurnOn ? (
+                    <StationCardStatus testID="home-this-device-waiting">
+                        {t("HOME_THIS_DEVICE_WAITING_I18N.string")}
+                    </StationCardStatus>
+                ) : undefined
             }
         >
             <CardDivider />

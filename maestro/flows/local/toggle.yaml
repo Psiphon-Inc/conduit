@@ -3,12 +3,14 @@
 # Home start control (This Device decision) — the header
 # LIVE/OFF switch (optimistic, no confirmation), the This Device card's “Tap
 # to turn on” (in place of the count while off) and the off main orb — and
-# stops it with the switch, the only stop control: a tap while LIVE only
-# shows “Hold to turn off”; a long press (Maestro's ~3 s, the app needs
+# stops it with the two stop controls, the switch and the live main orb: a
+# tap on the live switch only shows “Hold to turn off” beside it
+# (`home-station-switch-hint`); a long press (Maestro's ~3 s, the app needs
 # ~1 s) turns it off. Then, live, checks that
 # tapping the main orb focuses its card (collapsed card expands) without
-# stopping the station or opening a modal. Does not require hosted
-# personal-pairing setup.
+# stopping the station or opening a modal, showing the same hint above the
+# orb (`orb-primary-hint`), and that a long press on the orb turns the
+# station off. Does not require hosted personal-pairing setup.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -34,6 +36,7 @@ tags:
       id: "home-station-switch"
 - extendedWaitUntil:
       visible:
+          id: "home-station-switch-hint"
           text: "Hold to turn off"
       timeout: 5000
 - assertVisible:
@@ -114,8 +117,29 @@ tags:
       visible:
           id: "home-card-this-device-body"
       timeout: 10000
-# The live orb neither stops the station nor opens the retired local modal.
+# The live orb neither stops the station nor opens the retired local modal;
+# it says how to stop it instead (best effort: the hint lasts ~3.5 s).
 - assertVisible:
       id: "conduit-running"
 - assertNotVisible:
       id: "local-modal-turnoff"
+- runFlow:
+      when:
+          visible:
+              id: "orb-primary-hint"
+      commands:
+          - assertVisible:
+                text: "Hold to turn off"
+# --- 5. Live: holding the main orb turns the station off -------------------------
+# Back to the feed's top so no card covers the orb, then a long press on it.
+- runFlow: ../../subflows/scroll-home-to-top.yaml
+- longPressOn:
+      id: "orb-primary"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
+- extendedWaitUntil:
+      visible:
+          id: "home-this-device-turn-on"
+      timeout: 30000

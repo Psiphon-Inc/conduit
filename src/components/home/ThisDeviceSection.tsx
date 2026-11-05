@@ -3,9 +3,13 @@ import React from "react";
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
 import { useStationSettingsModel } from "@/src/components/home/StationSettings";
 import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
-import { resolveThisDeviceCapacity } from "@/src/components/home/homeStationModel";
+import {
+    isThisDeviceWaitingForPeers,
+    resolveThisDeviceCapacity,
+} from "@/src/components/home/homeStationModel";
 import {
     useInproxyActivityStatsReady,
+    useInproxyCurrentAnnouncingWorkers,
     useInproxyCurrentCommonConnectedClients,
     useInproxyCurrentPersonalConnectedClients,
     useInproxyStatus,
@@ -46,20 +50,28 @@ export function ThisDeviceSection({
     const { data: publicConnected } = useInproxyCurrentCommonConnectedClients();
     const { data: personalConnected } =
         useInproxyCurrentPersonalConnectedClients();
+    const { data: announcing } = useInproxyCurrentAnnouncingWorkers();
     const running = status === "RUNNING";
     useRestartConsentPrompt(focused);
+    const capacity = resolveThisDeviceCapacity({
+        running,
+        publicConnected,
+        personalConnected,
+        configured: model.controls.baseline,
+    });
 
     return (
         <ThisDeviceCard
             expanded={expanded}
             onToggle={onToggle}
-            capacity={resolveThisDeviceCapacity({
-                running,
-                publicConnected,
-                personalConnected,
-                configured: model.controls.baseline,
-            })}
+            capacity={capacity}
             metricsPending={running && !statsReady}
+            waitingForPeers={isThisDeviceWaitingForPeers({
+                running,
+                statsReady,
+                connected: capacity.total.connected,
+                announcing,
+            })}
             controls={model.controls}
             quietHours={model.quietHours}
             onOpenQuietHours={onOpenQuietHours}

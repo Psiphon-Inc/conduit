@@ -58,6 +58,28 @@ export function resolveThisDeviceCapacity({
     };
 }
 
+/**
+ * This Device's “Waiting for people to connect…” line: the station is
+ * running, its live counts are in, nobody is connected and it is announcing
+ * itself to the broker (so peers can find it). Announcing is long-polling,
+ * so announcing workers with no connections is exactly the waiting state.
+ */
+export function isThisDeviceWaitingForPeers({
+    running,
+    statsReady,
+    connected,
+    announcing,
+}: {
+    readonly running: boolean;
+    readonly statsReady: boolean;
+    readonly connected: number;
+    readonly announcing: number | undefined;
+}): boolean {
+    return (
+        running && statsReady && connected === 0 && wholeCount(announcing) > 0
+    );
+}
+
 /** Cloud: fixed 99 Public / 99 Personal (198 total), with reported hosted counts. */
 export function resolveCloudCapacity({
     publicConnected,
