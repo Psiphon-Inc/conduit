@@ -15,6 +15,7 @@ import {
     quietHoursSpeedAdjustable,
     quietHoursSpeedPatch,
     quietHoursSpeedRange,
+    quietHoursSpeedSteps,
     quietHoursSwitchOnDraft,
     quietHoursTimePatch,
     quietHoursTimesEqual,
@@ -247,20 +248,21 @@ describe("speed", () => {
                 limitDownstreamBytesPerSecond: 4_500_000,
             }),
         ).toEqual({ min: 1, max: 4.5 });
+        // A normal speed between steps is itself the ceiling.
         expect(
             quietHoursSpeedRange({
                 ...base,
                 limitUpstreamBytesPerSecond: 5_700_000,
                 limitDownstreamBytesPerSecond: 5_700_000,
             }),
-        ).toEqual({ min: 1, max: 5 });
+        ).toEqual({ min: 1, max: 5.7 });
         expect(
             quietHoursSpeedRange({
                 ...base,
                 limitUpstreamBytesPerSecond: 3_200_000,
                 limitDownstreamBytesPerSecond: 3_200_000,
             }),
-        ).toEqual({ min: 1, max: 3 });
+        ).toEqual({ min: 1, max: 3.2 });
         // A legacy normal rate above the track's 40 MB/s stops at 40.
         expect(
             quietHoursSpeedRange({
@@ -269,6 +271,51 @@ describe("speed", () => {
                 limitDownstreamBytesPerSecond: 60_000_000,
             }),
         ).toEqual({ min: 1, max: 40 });
+    });
+
+    test("an off-step normal speed is inserted as a step; choosing it saves exactly the normal rate", () => {
+        const values = {
+            ...base,
+            limitUpstreamBytesPerSecond: 2_300_000,
+            limitDownstreamBytesPerSecond: 2_300_000,
+        };
+        const steps = quietHoursSpeedSteps(values);
+        expect(steps.slice(0, 5)).toEqual([1, 1.5, 2, 2.3, 2.5]);
+        expect(steps).toHaveLength(QUIET_HOURS_SPEED_STEPS_MBPS.length + 1);
+        expect(quietHoursSpeedRange(values)).toEqual({ min: 1, max: 2.3 });
+        expect(quietHoursSpeedPatch(values, 2.3)).toEqual({
+            reducedLimitUpstreamBytesPerSecond: 2_300_000,
+            reducedLimitDownstreamBytesPerSecond: 2_300_000,
+        });
+        expect(
+            quietHoursSpeedPatch(values, 40).reducedLimitUpstreamBytesPerSecond,
+        ).toBe(2_300_000);
+        expect(
+            quietHoursSpeedPatch(values, 2.1)
+                .reducedLimitUpstreamBytesPerSecond,
+        ).toBe(2_000_000);
+        // On-step and above-track normals add nothing.
+        expect(
+            quietHoursSpeedSteps({
+                ...base,
+                limitUpstreamBytesPerSecond: 3_000_000,
+                limitDownstreamBytesPerSecond: 3_000_000,
+            }),
+        ).toBe(QUIET_HOURS_SPEED_STEPS_MBPS);
+        expect(
+            quietHoursSpeedSteps({
+                ...base,
+                limitUpstreamBytesPerSecond: 60_000_000,
+                limitDownstreamBytesPerSecond: 60_000_000,
+            }),
+        ).toBe(QUIET_HOURS_SPEED_STEPS_MBPS);
+    });
+
+    test("Public peers are whole numbers, so the ceiling is always exactly the normal cap", () => {
+        for (let maxClients = 1; maxClients <= 25; maxClients++)
+            expect(quietHoursPeersRange({ ...base, maxClients }).max).toBe(
+                maxClients,
+            );
     });
 
     test("the marker is the lower normal rate in MB/s", () => {
@@ -322,7 +369,9 @@ describe("speed", () => {
             limitUpstreamBytesPerSecond: 500_000,
             limitDownstreamBytesPerSecond: 750_000,
         };
-        expect(quietHoursSpeedRange(slow)).toEqual({ min: 1, max: 1 });
+        // The normal rate itself is the only step offered.
+        expect(quietHoursSpeedRange(slow)).toEqual({ min: 0.5, max: 0.5 });
+        expect(quietHoursSpeedSteps(slow)[0]).toBe(0.5);
         expect(quietHoursSpeedAdjustable(slow)).toBe(false);
         for (const mbps of [0, 1, 5]) {
             const patch = quietHoursSpeedPatch(slow, mbps);

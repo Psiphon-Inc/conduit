@@ -160,8 +160,10 @@ Reduced clients/rates cannot exceed their corresponding normal values (tunnel-co
 rejects reduced clients above normal; the schema also forbids reduced rates above
 normal), so the Quiet hours sliders span the full normal ranges (Public peers
 1–25, speed 1–40 MB/s) and stop at a “Normal: N” marker. Reduced speeds move in
-0.5 MB/s steps below 5 MB/s (`QUIET_HOURS_SPEED_STEPS_MBPS`); every step is a
-whole number of bytes/s, which is what storage, the native parameters (`Int`)
+0.5 MB/s steps below 5 MB/s (`QUIET_HOURS_SPEED_STEPS_MBPS`), plus the exact
+normal speed when it falls between steps (`quietHoursSpeedSteps`, e.g. a stored
+2.3 MB/s), so the marker, the ceiling, the accessibility value and actions and
+the saved value agree; every step is a whole number of bytes/s, which is what storage, the native parameters (`Int`)
 and tunnel-core's `InproxyReducedLimit*BytesPerSecond` carry. There is
 no weekday model. Decimal `MBToBytes` and `bytesToMB` multiply/divide by 1,000,000,
 not 1,048,576.

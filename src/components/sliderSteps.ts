@@ -121,8 +121,10 @@ export function sliderDragStep(
 
 /**
  * One step up or down from `value` (screen reader adjust actions): the next
- * step within 0 … ceiling. `blocked` when an increment is refused at the
- * ceiling.
+ * step above (or below) it within 0 … ceiling, so a value between steps
+ * moves to its neighbour and an increment never lowers the value. `blocked`
+ * when an increment is refused at (or above) the ceiling; the value then
+ * stays as it is.
  */
 export function sliderAdjacentStep(
     value: number,
@@ -130,11 +132,16 @@ export function sliderAdjacentStep(
     steps: readonly number[],
     ceilingIndex: number,
 ): { value: number; blocked: boolean } {
-    const current = Math.min(sliderNearestIndex(value, steps), ceilingIndex);
-    const next = current + direction;
-    if (next > ceilingIndex)
-        return { value: steps[ceilingIndex], blocked: true };
-    return { value: steps[Math.max(0, next)], blocked: false };
+    if (direction === 1) {
+        for (let index = 0; index <= ceilingIndex; index++)
+            if (steps[index] > value)
+                return { value: steps[index], blocked: false };
+        return { value, blocked: true };
+    }
+    let below: number | null = null;
+    for (let index = 0; index <= ceilingIndex; index++)
+        if (steps[index] < value) below = steps[index];
+    return { value: below ?? value, blocked: false };
 }
 
 /** Closest two step dots may sit (px); denser dots are thinned. */

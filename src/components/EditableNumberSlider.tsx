@@ -418,15 +418,15 @@ export function EditableNumberSlider({
             );
             const step = sliderDragStep(finger / 100, stepCount, ceilingIndex);
             circleCxPct.value = step.position * 100;
-            value.value = stepValues[step.index];
-            if (step.index !== lastIndex.value) {
-                lastIndex.value = step.index;
-                runOnJS(stepTick)();
-            }
             if (step.pushing !== pushing.value) {
                 pushing.value = step.pushing;
                 if (ceilingHint) runOnJS(showCeilingHint)(step.pushing);
             }
+            // Only a step change is news: the tick and the live preview.
+            if (step.index === lastIndex.value) return;
+            lastIndex.value = step.index;
+            value.value = stepValues[step.index];
+            runOnJS(stepTick)();
             runOnJS(onChange)(value.value);
         })
         .onEnd((_event, success) => {
@@ -443,39 +443,65 @@ export function EditableNumberSlider({
             }
         });
 
-    // Step dots fade in while the thumb is held.
-    const dotsStyle = useAnimatedStyle(
+    // Step dots fade in while the thumb is held (one style per dot layer:
+    // an animated style drives one view).
+    const trackDotsStyle = useAnimatedStyle(
+        () => ({
+            opacity: withTiming(dragging.value ? 1 : 0, { duration: 120 }),
+        }),
+        [dragging],
+    );
+    const fillDotsStyle = useAnimatedStyle(
         () => ({
             opacity: withTiming(dragging.value ? 1 : 0, { duration: 120 }),
         }),
         [dragging],
     );
     const usable = Math.max(0, trackWidth - STACKED_THUMB_RADIUS * 2);
-    const dots = stacked ? sliderStepDots(stepValues, usable) : [];
     const centerOf = (position: number) =>
         STACKED_THUMB_RADIUS + position * usable;
     const markerPosition = marker
         ? sliderPositionOf(marker.value, stepValues)
         : null;
-    const stepDot = (
-        dot: { index: number; position: number },
-        color: string,
-    ) => (
-        <View
-            key={dot.index}
-            style={{
-                position: "absolute",
-                left: centerOf(dot.position) - STEP_DOT_SIZE / 2,
-                top: (STACKED_TRACK_HEIGHT - STEP_DOT_SIZE) / 2,
-                width: STEP_DOT_SIZE,
-                height: STEP_DOT_SIZE,
-                borderRadius: STEP_DOT_SIZE / 2,
-                backgroundColor: color,
-                // Steps past the ceiling cannot be chosen.
-                opacity: dot.index > ceilingIndex ? 0.35 : 0.8,
-            }}
-        />
+    // Dot geometry and elements change only with the steps, the track width,
+    // the ceiling or the skin, never while dragging.
+    const dots = React.useMemo(
+        () => (stacked ? sliderStepDots(stepValues, usable) : []),
+        [stacked, stepValues, usable],
     );
+    const dotLayers = React.useMemo(() => {
+        const layer = (color: string) =>
+            dots.map((dot) => (
+                <View
+                    key={dot.index}
+                    style={{
+                        position: "absolute",
+                        left:
+                            STACKED_THUMB_RADIUS +
+                            dot.position * usable -
+                            STEP_DOT_SIZE / 2,
+                        top: (STACKED_TRACK_HEIGHT - STEP_DOT_SIZE) / 2,
+                        width: STEP_DOT_SIZE,
+                        height: STEP_DOT_SIZE,
+                        borderRadius: STEP_DOT_SIZE / 2,
+                        backgroundColor: color,
+                        // Steps past the ceiling cannot be chosen.
+                        opacity: dot.index > ceilingIndex ? 0.35 : 0.8,
+                    }}
+                />
+            ));
+        return {
+            // On the empty track, and on the fill (clipped to it).
+            track: layer(skin.home.sliderThumb),
+            fill: layer(skin.home.sliderTrack),
+        };
+    }, [
+        dots,
+        usable,
+        ceilingIndex,
+        skin.home.sliderThumb,
+        skin.home.sliderTrack,
+    ]);
 
     const track = (
         <View
@@ -498,9 +524,9 @@ export function EditableNumberSlider({
                     <Animated.View
                         testID={testID ? `${testID}-dots` : undefined}
                         pointerEvents="none"
-                        style={[StyleSheet.absoluteFill, dotsStyle]}
+                        style={[StyleSheet.absoluteFill, trackDotsStyle]}
                     >
-                        {dots.map((dot) => stepDot(dot, skin.home.sliderThumb))}
+                        {dotLayers.track}
                     </Animated.View>
                 ) : null}
                 <Animated.View
@@ -525,12 +551,10 @@ export function EditableNumberSlider({
                                         pointerEvents="none"
                                         style={[
                                             StyleSheet.absoluteFill,
-                                            dotsStyle,
+                                            fillDotsStyle,
                                         ]}
                                     >
-                                        {dots.map((dot) =>
-                                            stepDot(dot, skin.home.sliderTrack),
-                                        )}
+                                        {dotLayers.fill}
                                     </Animated.View>
                                 ) : null}
                             </View>

@@ -10,8 +10,8 @@
 #   3. From → system time picker → 08:30 (8:30 AM); To → 18:45 (6:45 PM), via
 #      the dialog's keyboard mode (`pick-system-time.yaml`);
 #   4. reads the Public peers value the page shows and the normal value on
-#      the slider's marker, drags the slider right until it shows a higher
-#      value, checks it stopped at or below the normal value, and records it;
+#      the slider's marker, drags the slider right far past the marker,
+#      checks it stopped exactly at the normal value, and records it;
 #   5. Done (stopped: no prompt; a prompt, if ever shown, is confirmed) →
 #      Done disappears; back to Home: the Quiet hours row shows the local
 #      schedule (“08:30–18:45” or “8:30 AM–6:45 PM”, device 12/24-hour clock);
@@ -183,8 +183,9 @@ tags:
       id: "quiet-hours-peers-value"
 - evalScript: ${output.peersAfter = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
 - assertTrue: ${output.peersAfter.length > 0 && Number(output.peersAfter) > Number(output.peersStart)}
-# The thumb stopped at the marker: never above the normal value.
-- assertTrue: ${Number(output.peersAfter) <= Number(output.peersNormal)}
+# The swipe deliberately overshoots the marker: the thumb stopped exactly
+# at the normal value.
+- assertTrue: ${Number(output.peersAfter) === Number(output.peersNormal)}
 # --- 5. Done applies the staged changes; Home row shows the schedule ---------
 - repeat:
       times: 3

@@ -129,15 +129,40 @@ describe("sliderAdjacentStep (screen reader adjust)", () => {
         });
     });
 
-    test("an increment at the ceiling is refused", () => {
+    test("a value between steps moves to its neighbours, never past them", () => {
+        expect(sliderAdjacentStep(2.3, 1, SPEED, SPEED.length - 1)).toEqual({
+            value: 2.5,
+            blocked: false,
+        });
+        expect(sliderAdjacentStep(2.3, -1, SPEED, SPEED.length - 1)).toEqual({
+            value: 2,
+            blocked: false,
+        });
+    });
+
+    test("an increment at the ceiling is refused and keeps the value", () => {
         expect(sliderAdjacentStep(2, 1, PEERS, 1)).toEqual({
             value: 2,
             blocked: true,
         });
-        // A value above the ceiling (stale) comes back to it.
+        // Never lowers a value, even one above the ceiling.
         expect(sliderAdjacentStep(9, 1, PEERS, 1)).toEqual({
-            value: 2,
+            value: 9,
             blocked: true,
+        });
+        // An off-step ceiling that is itself a step (2.3 inserted).
+        const withNormal = [1, 1.5, 2, 2.3, 2.5, 3];
+        expect(sliderAdjacentStep(2.3, 1, withNormal, 3)).toEqual({
+            value: 2.3,
+            blocked: true,
+        });
+        expect(sliderAdjacentStep(2, 1, withNormal, 3)).toEqual({
+            value: 2.3,
+            blocked: false,
+        });
+        expect(sliderAdjacentStep(2.3, -1, withNormal, 3)).toEqual({
+            value: 2,
+            blocked: false,
         });
     });
 

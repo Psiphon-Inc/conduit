@@ -116,35 +116,48 @@ export function quietHoursNormalSpeedMbps(
     return bytesToMB(normalSpeedCeiling(values));
 }
 
-/** The highest speed step at or below `mbps`, or the first step. */
-function speedStepAtOrBelow(mbps: number): number {
-    let step = QUIET_HOURS_SPEED_STEPS_MBPS[0];
-    for (const candidate of QUIET_HOURS_SPEED_STEPS_MBPS)
-        if (candidate <= mbps) step = candidate;
+/** The highest of `steps` at or below `mbps`, or the first step. */
+function speedStepAtOrBelow(
+    mbps: number,
+    steps: readonly number[] = QUIET_HOURS_SPEED_STEPS_MBPS,
+): number {
+    let step = steps[0];
+    for (const candidate of steps) if (candidate <= mbps) step = candidate;
     return step;
 }
 
-/** The speed step nearest to `mbps` (the lower one on a tie). */
-function nearestSpeedStep(mbps: number): number {
-    let nearest = QUIET_HOURS_SPEED_STEPS_MBPS[0];
-    for (const candidate of QUIET_HOURS_SPEED_STEPS_MBPS)
-        if (Math.abs(candidate - mbps) < Math.abs(nearest - mbps))
-            nearest = candidate;
-    return nearest;
+/**
+ * The reduced speeds this station offers (MB/s): `QUIET_HOURS_SPEED_STEPS_MBPS`
+ * plus the exact normal speed when it falls between steps (e.g. a stored
+ * 2.3 MB/s) or below them (a legacy rate under 1 MB/s), so the marker, the
+ * ceiling and a reduced speed equal to normal are always a step: the slider,
+ * its accessibility value and actions, and what is saved agree.
+ */
+export function quietHoursSpeedSteps(
+    values: RuntimeSettingsValues,
+): readonly number[] {
+    const normal = quietHoursNormalSpeedMbps(values);
+    if (
+        normal > QUIET_HOURS_SPEED_TRACK.max ||
+        QUIET_HOURS_SPEED_STEPS_MBPS.includes(normal)
+    )
+        return QUIET_HOURS_SPEED_STEPS_MBPS;
+    return [...QUIET_HOURS_SPEED_STEPS_MBPS, normal].sort((a, b) => a - b);
 }
 
 /**
- * Selectable reduced speed (MB/s, `QUIET_HOURS_SPEED_STEPS_MBPS`): 1 … the
- * highest step at or below the lower of the normal up/down rates (one slider
- * sets both reduced directions; each must stay at or below its normal rate).
- * A legacy normal rate below 1 MB/s yields `1 … 1`; the patch then uses the
- * normal rate itself (`quietHoursSpeedPatch`), and the page disables the
- * slider (`quietHoursSpeedAdjustable`).
+ * Selectable reduced speed (MB/s, `quietHoursSpeedSteps`): the first step …
+ * the lower of the normal up/down rates (one slider sets both reduced
+ * directions; each must stay at or below its normal rate), or 40 MB/s when
+ * normal is above the track. A legacy normal rate below 1 MB/s yields
+ * `normal … normal`, and the page disables the slider
+ * (`quietHoursSpeedAdjustable`).
  */
 export function quietHoursSpeedRange(values: RuntimeSettingsValues) {
+    const steps = quietHoursSpeedSteps(values);
     return {
-        min: QUIET_HOURS_SPEED_MIN_MBPS,
-        max: speedStepAtOrBelow(quietHoursNormalSpeedMbps(values)),
+        min: steps[0],
+        max: speedStepAtOrBelow(quietHoursNormalSpeedMbps(values), steps),
     };
 }
 
@@ -159,18 +172,23 @@ export function quietHoursSpeedAdjustable(values: RuntimeSettingsValues) {
 
 /**
  * Reduced speed patch: one MB/s value for both directions, snapped to the
- * nearest step, clamped to the range and never above the normal rate (legacy
- * normal < 1 MB/s → the normal rate), so the patch is always schema-valid.
+ * nearest offered step within the range (`quietHoursSpeedSteps`), and never
+ * above the normal rate, so the patch is always schema-valid. Choosing the
+ * normal speed saves exactly the normal rate.
  */
 export function quietHoursSpeedPatch(
     values: RuntimeSettingsValues,
     mbps: number,
 ): Partial<RuntimeSettingsValues> {
     const range = quietHoursSpeedRange(values);
-    const step = Math.max(
-        range.min,
-        Math.min(range.max, nearestSpeedStep(mbps)),
-    );
+    // The nearest offered step within the range (the lower one on a tie).
+    let step = range.min;
+    for (const candidate of quietHoursSpeedSteps(values))
+        if (
+            candidate <= range.max &&
+            Math.abs(candidate - mbps) < Math.abs(step - mbps)
+        )
+            step = candidate;
     const bytes = Math.min(
         Math.round(MBToBytes(step)),
         normalSpeedCeiling(values),
@@ -209,7 +227,10 @@ export function quietHoursOnPatch(
         ...quietHoursPeersPatch(values, Math.ceil(values.maxClients / 2)),
         ...quietHoursSpeedPatch(
             values,
-            speedStepAtOrBelow(quietHoursSpeedRange(values).max / 2),
+            speedStepAtOrBelow(
+                quietHoursSpeedRange(values).max / 2,
+                quietHoursSpeedSteps(values),
+            ),
         ),
     };
 }

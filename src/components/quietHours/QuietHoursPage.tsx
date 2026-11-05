@@ -17,7 +17,6 @@ import {
     QUIET_HOURS_DEFAULT_LOCAL,
     QUIET_HOURS_OFF,
     QUIET_HOURS_PEERS_TRACK,
-    QUIET_HOURS_SPEED_STEPS_MBPS,
     QUIET_HOURS_SPEED_TRACK,
     type QuietHoursDraft,
     type QuietHoursOrigin,
@@ -32,6 +31,7 @@ import {
     quietHoursSpeedAdjustable,
     quietHoursSpeedPatch,
     quietHoursSpeedRange,
+    quietHoursSpeedSteps,
     quietHoursSwitchOnDraft,
     quietHoursTimePatch,
     quietHoursTimesEqual,
@@ -259,6 +259,9 @@ export function QuietHoursPage({
     );
     const normalPeers = values.maxClients;
     const normalSpeedMbps = quietHoursNormalSpeedMbps(values);
+    // The offered steps include the exact normal speed (e.g. a stored
+    // 2.3 MB/s), so the marker, ceiling and saved value agree.
+    const speedSteps = quietHoursSpeedSteps(values);
     const normalSpeed = formatMegabytesPerSecond(
         Math.min(
             values.limitUpstreamBytesPerSecond,
@@ -437,9 +440,9 @@ export function QuietHoursPage({
                                         0,
                                 )}
                                 stagedValue={reducedSpeed}
-                                min={QUIET_HOURS_SPEED_TRACK.min}
+                                min={speedSteps[0]}
                                 max={QUIET_HOURS_SPEED_TRACK.max}
-                                steps={QUIET_HOURS_SPEED_STEPS_MBPS}
+                                steps={speedSteps}
                                 ceiling={speedRange.max}
                                 marker={{
                                     value: normalSpeedMbps,
