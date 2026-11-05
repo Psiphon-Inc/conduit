@@ -7,6 +7,7 @@ import {
     type AppearanceRadioRowProps,
 } from "@/src/components/settings/AppearanceRadioMark";
 import { SettingsDivider } from "@/src/components/settings/SettingsRows";
+import { useFocusVisible } from "@/src/components/ui/focusVisible";
 
 /**
  * Web radio row: a real HTML radio (same `name`) supplies Space/arrow-key
@@ -23,7 +24,7 @@ export function AppearanceRadioRow({
     onSelect,
 }: AppearanceRadioRowProps) {
     const { skin } = useAppAppearance();
-    const [focused, setFocused] = React.useState(false);
+    const { focusVisible, onFocus, onBlur } = useFocusVisible();
     const [hovered, setHovered] = React.useState(false);
     return (
         <>
@@ -47,7 +48,7 @@ export function AppearanceRadioRow({
                         ? `0.5px solid ${skin.home.divider}`
                         : "none",
                     background: hovered ? skin.bottomNav.hover : "transparent",
-                    outline: focused ? `2px solid ${skin.accent}` : "none",
+                    outline: focusVisible ? `2px solid ${skin.accent}` : "none",
                     outlineOffset: 2,
                 }}
             >
@@ -61,8 +62,8 @@ export function AppearanceRadioRow({
                     onClick={() => {
                         if (checked) onSelect(id);
                     }}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
+                    onFocus={onFocus}
+                    onBlur={onBlur}
                     style={{
                         position: "absolute",
                         inset: 0,

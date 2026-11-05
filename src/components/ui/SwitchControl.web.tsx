@@ -1,6 +1,7 @@
 import React from "react";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
+import { useFocusVisible } from "@/src/components/ui/focusVisible";
 import {
     SWITCH_CONTROL_WEB_TARGET,
     type SwitchControlProps,
@@ -13,7 +14,7 @@ const VISUAL = { width: 40, height: 20, track: 14 } as const;
  * outline; this keeps the same 40×20 paint but a real `role="switch"`
  * checkbox (Space toggles natively) covers a 48×44 target whose negative
  * margins leave the row layout unchanged. Hover 8% and the shared 2px
- * accent ring paint the target.
+ * accent ring (keyboard focus only) paint the target.
  */
 export function SwitchControl({
     accessibilityLabel,
@@ -24,7 +25,7 @@ export function SwitchControl({
     testID,
 }: SwitchControlProps) {
     const { skin } = useAppAppearance();
-    const [focused, setFocused] = React.useState(false);
+    const { focusVisible, onFocus, onBlur } = useFocusVisible();
     const [hovered, setHovered] = React.useState(false);
     const { width, height } = SWITCH_CONTROL_WEB_TARGET;
     return (
@@ -44,7 +45,7 @@ export function SwitchControl({
                 justifyContent: "center",
                 cursor: "pointer",
                 background: hovered ? skin.bottomNav.hover : "transparent",
-                outline: focused ? `2px solid ${skin.accent}` : "none",
+                outline: focusVisible ? `2px solid ${skin.accent}` : "none",
                 outlineOffset: 2,
             }}
         >
@@ -55,8 +56,8 @@ export function SwitchControl({
                 aria-label={accessibilityLabel}
                 checked={value}
                 onChange={(event) => onValueChange(event.target.checked)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
+                onFocus={onFocus}
+                onBlur={onBlur}
                 style={{
                     position: "absolute",
                     inset: 0,

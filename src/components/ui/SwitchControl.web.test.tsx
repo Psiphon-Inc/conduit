@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { type ReactNode, act } from "react";
+import { Platform } from "react-native";
 
 import { APP_SKINS } from "@/src/appearance/appSkins";
 import { SwitchControl } from "@/src/components/ui/SwitchControl.web";
@@ -102,4 +103,53 @@ test("Space keeps the native checkbox activation: nothing prevents it and the ac
     await act(async () => input.click());
     expect(changes).toEqual([true]);
     await act(async () => root.unmount());
+});
+
+test("a click or tap focuses the switch without the keyboard focus ring", async () => {
+    const platform = Platform.OS;
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+        await act(async () =>
+            root.render(
+                <SwitchControl
+                    testID="sound"
+                    accessibilityLabel="Sound effects"
+                    value={false}
+                    onValueChange={() => {}}
+                    activeTrackColor="#7E5CB8"
+                    thumbColor="#FFFFFF"
+                />,
+            ),
+        );
+        const input = container.querySelector<HTMLInputElement>(
+            '[data-testid="sound"]',
+        );
+        const target = input?.closest("label");
+        if (!input || !target) throw new Error("switch missing");
+        // Browsers do not match :focus-visible after a pointer press.
+        const matches = jest
+            .spyOn(input, "matches")
+            .mockImplementation((selector) => selector !== ":focus-visible");
+        await act(async () => input.focus());
+        expect(document.activeElement).toBe(input);
+        expect(target.style.outline).toBe("none");
+        await act(async () => input.blur());
+        matches.mockRestore();
+        // Keyboard focus (jsdom matches :focus-visible on any focus) shows it.
+        await act(async () => input.focus());
+        expect(target.style.outline).toBe(
+            `2px solid ${APP_SKINS.current.accent}`,
+        );
+        await act(async () => input.blur());
+        expect(target.style.outline).toBe("none");
+    } finally {
+        await act(async () => root.unmount());
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: platform,
+        });
+    }
 });
