@@ -21,6 +21,7 @@ import { RuntimeSettingsNotice } from "@/src/components/settings/RuntimeSettings
 import {
     AccountRow,
     AppearanceRow,
+    ConduitCloudRow,
     PersonalPairingRow,
     RewardsRow,
     StationNameRow,
@@ -29,8 +30,11 @@ import { StationNamePage } from "@/src/components/settings/StationNamePage";
 import {
     ACCOUNT_HREF,
     APPEARANCE_HREF,
+    DASHBOARD_CLOUD_HREF,
+    HOSTED_SETUP_HREF,
     PERSONAL_PAIRING_HREF,
     STATION_NAME_HREF,
+    conduitCloudSettingsHref,
 } from "@/src/components/settings/settingsRoutes";
 import {
     ASYNCSTORAGE_APP_SKIN_KEY,
@@ -65,10 +69,16 @@ jest.mock("@/src/components/nav/useRyveAction", () => ({
 }));
 const mockHosted = {
     authPhase: "signed-out" as string,
+    session: null as { accountId: string } | null,
+    entitlementSnapshot: "inactive" as string,
     updateAccountAlias: jest.fn(async (alias: string) => ({ alias })),
 };
 jest.mock("@/src/hosted/experience/hooks", () => ({
-    useHostedExperienceState: () => ({ authPhase: mockHosted.authPhase }),
+    useHostedExperienceState: () => ({
+        authPhase: mockHosted.authPhase,
+        session: mockHosted.session,
+        entitlementSnapshot: mockHosted.entitlementSnapshot,
+    }),
     useHostedExperienceActions: () => ({
         updateAccountAlias: mockHosted.updateAccountAlias,
     }),
@@ -102,6 +112,8 @@ beforeEach(() => {
     mockClaimAgain.mockClear();
     mockClaimSummary.current = undefined;
     mockHosted.authPhase = "signed-out";
+    mockHosted.session = null;
+    mockHosted.entitlementSnapshot = "inactive";
     mockHosted.updateAccountAlias.mockClear();
     (
         SecureStore as typeof SecureStore & { __resetStore: () => void }
@@ -168,6 +180,7 @@ describe("Settings rows", () => {
         const { renderer } = await mount(
             <>
                 <StationNameRow />
+                <ConduitCloudRow />
                 <AccountRow />
                 <AppearanceRow />
                 <PersonalPairingRow preparing={false} />
@@ -178,6 +191,7 @@ describe("Settings rows", () => {
             expect.arrayContaining([
                 "Station name",
                 "Kitchen radio",
+                "Conduit Cloud",
                 "Account",
                 "Appearance",
                 "Match system",
@@ -188,6 +202,7 @@ describe("Settings rows", () => {
         );
         for (const [testID, href] of [
             ["settings-station-name", STATION_NAME_HREF],
+            ["settings-conduit-cloud", HOSTED_SETUP_HREF],
             ["settings-account", ACCOUNT_HREF],
             ["skin-picker", APPEARANCE_HREF],
             ["settings-personal-pairing", PERSONAL_PAIRING_HREF],
@@ -240,6 +255,79 @@ describe("Settings rows", () => {
                 "Claim again",
             ]),
         );
+    });
+
+    it.each([
+        ["signed out", "signed-out", false, "inactive", HOSTED_SETUP_HREF],
+        [
+            "signed in, no plan",
+            "authenticated",
+            true,
+            "inactive",
+            HOSTED_SETUP_HREF,
+        ],
+        [
+            "signed in, expired plan",
+            "authenticated",
+            true,
+            "expired",
+            HOSTED_SETUP_HREF,
+        ],
+        [
+            "signed in, active plan",
+            "authenticated",
+            true,
+            "active",
+            DASHBOARD_CLOUD_HREF,
+        ],
+        [
+            "signed in, grace period",
+            "authenticated",
+            true,
+            "grace",
+            DASHBOARD_CLOUD_HREF,
+        ],
+        [
+            "signed in, plan not renewing",
+            "authenticated",
+            true,
+            "canceled_not_expired",
+            DASHBOARD_CLOUD_HREF,
+        ],
+        // A remembered plan without a session is not usable.
+        [
+            "session missing",
+            "authenticated",
+            false,
+            "active",
+            HOSTED_SETUP_HREF,
+        ],
+    ])(
+        "Conduit Cloud (%s) opens %s",
+        async (_name, authPhase, hasSession, entitlement, href) => {
+            mockHosted.authPhase = authPhase;
+            mockHosted.session = hasSession ? { accountId: "acct" } : null;
+            mockHosted.entitlementSnapshot = entitlement;
+            const { renderer } = await mount(<ConduitCloudRow />);
+            await act(async () =>
+                pressable(renderer, "settings-conduit-cloud").props.onPress(),
+            );
+            expect(mockPush).toHaveBeenLastCalledWith(href);
+        },
+    );
+
+    it("Conduit Cloud's Dashboard link selects the Cloud view; setup is the Cloud setup route", () => {
+        expect(DASHBOARD_CLOUD_HREF).toBe(
+            "/(app)/hosted-dashboard?station=cloud",
+        );
+        expect(HOSTED_SETUP_HREF).toBe("/(app)/hosted-setup");
+        expect(
+            conduitCloudSettingsHref({
+                authPhase: "authenticated",
+                session: null,
+                entitlementSnapshot: "active",
+            }),
+        ).toBe(HOSTED_SETUP_HREF);
     });
 
     it("Rewards shows the nav's OAT seed (not the gift) in the row icon colour", async () => {

@@ -27,10 +27,19 @@ export interface DashboardPreferences {
  * Loads the stored station/window/metric and remembers explicit choices.
  * Window: the stored choice (a stored `5m` restores Live); with none, or an
  * invalid value, Live (`DEFAULT_DASHBOARD_WINDOW`).
+ *
+ * `requestedStation` (a link such as Settings › Conduit Cloud) selects that
+ * station as an explicit choice: it wins over the stored one from the first
+ * loaded frame, and is remembered.
  */
-export function useDashboardPreferences(thisDeviceSupported: boolean) {
+export function useDashboardPreferences(
+    thisDeviceSupported: boolean,
+    requestedStation: DashboardStation | null = null,
+) {
     const [preferences, setPreferences] =
         React.useState<DashboardPreferences | null>(null);
+    const requested = React.useRef(requestedStation);
+    requested.current = requestedStation;
     React.useEffect(() => {
         let cancelled = false;
         const read = (key: string) =>
@@ -43,6 +52,7 @@ export function useDashboardPreferences(thisDeviceSupported: boolean) {
             if (cancelled) return;
             setPreferences({
                 station:
+                    requested.current ??
                     parseStoredDashboardStation(station) ??
                     defaultDashboardStation(thisDeviceSupported),
                 window: resolveStoredDashboardWindow(window),
@@ -77,5 +87,8 @@ export function useDashboardPreferences(thisDeviceSupported: boolean) {
             );
         }
     }, []);
+    React.useEffect(() => {
+        if (requestedStation) update({ station: requestedStation });
+    }, [requestedStation, update]);
     return { preferences, update };
 }

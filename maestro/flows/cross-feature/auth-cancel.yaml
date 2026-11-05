@@ -14,7 +14,10 @@
 #      there → the card's X (60-day suppression, `src/hosted-promotion/hostedPromotionPreference.ts`) →
 #      Home without the promotion card and without a Cloud entry on Home
 #      (native may omit it), the This Device card intact; Settings › Account
-#      still offers Sign in.
+#      still offers Sign in;
+#   4. Settings › General › Conduit Cloud (signed out) → the same setup
+#      sign-in, never hidden by the promotion's dismissal → its close × →
+#      back on the Settings root.
 # Setup has no promotional hero, so the promotion X
 # (`dismiss-hosted-promotion`, HostedPromotionCloseButton) exists only on
 # Home's Cloud cards (“Set up Conduit Cloud”, the only one on a device that
@@ -193,3 +196,25 @@ tags:
       timeout: 30000
 - assertVisible:
       id: "account-signed-out"
+# --- 4. Settings › Conduit Cloud, signed out: setup, then × back --------------
+- runFlow: ../../subflows/open-settings-root.yaml
+- tapOn:
+      id: "settings-conduit-cloud"
+- extendedWaitUntil:
+      visible:
+          id: "hosted-setup-ready"
+      timeout: 60000
+- assertVisible:
+      text: "Step 1 of 2"
+- assertNotVisible:
+      id: "nav-settings"
+- tapOn:
+      id: "hosted-setup-close"
+- extendedWaitUntil:
+      visible:
+          id: "settings-conduit-cloud"
+      timeout: 30000
+- assertVisible:
+      id: "settings-title"
+- assertVisible:
+      id: "nav-settings"

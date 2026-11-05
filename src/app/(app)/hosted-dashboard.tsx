@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -57,6 +57,7 @@ import {
 import {
     DASHBOARD_LIVE_STALE_AFTER_MS,
     DASHBOARD_STALE_AFTER_MS,
+    parseStoredDashboardStation,
     resolveCloudView,
     resolveThisDeviceView,
 } from "@/src/hosted/dashboard/dashboardViewState";
@@ -102,8 +103,16 @@ export default function HostedDashboardScreen() {
     const router = useRouter();
     const isFocused = useIsFocused();
     const thisDeviceSupported = supportsLocalConduitExperience();
-    const { preferences, update } =
-        useDashboardPreferences(thisDeviceSupported);
+    // `?station=cloud` (Settings › Conduit Cloud) opens on that station.
+    const stationParam = parseStoredDashboardStation(
+        useLocalSearchParams<{ station?: string }>().station,
+    );
+    const { preferences, update } = useDashboardPreferences(
+        thisDeviceSupported,
+        stationParam === "this-device" && !thisDeviceSupported
+            ? null
+            : stationParam,
+    );
     const window = preferences?.window ?? DEFAULT_DASHBOARD_WINDOW;
     const live = isDashboardLiveWindow(window);
     const station = preferences?.station ?? "this-device";

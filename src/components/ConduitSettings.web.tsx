@@ -19,6 +19,7 @@ import {
 import {
     AccountRow,
     AppearanceRow,
+    ConduitCloudRow,
     LegalRows,
     PersonalPairingRow,
     RewardsRow,
@@ -73,6 +74,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                 testID="settings-general"
             >
                 <StationNameRow />
+                <ConduitCloudRow />
                 <AccountRow />
                 <AppearanceRow />
                 <SoundEffectsRow />

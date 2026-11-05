@@ -16,10 +16,12 @@ import {
     APPEARANCE_HREF,
     PERSONAL_PAIRING_HREF,
     STATION_NAME_HREF,
+    conduitCloudSettingsHref,
 } from "@/src/components/settings/settingsRoutes";
 import { SwitchControl } from "@/src/components/ui/SwitchControl";
 import { PRIVACY_POLICY_URL } from "@/src/constants";
 import { useConduitName } from "@/src/hooks";
+import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
 import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
 
 /** General › Station name: shows the saved name or the “Conduit Station” fallback. */
@@ -39,6 +41,26 @@ export function StationNameRow() {
             value={value}
             chevron
             onPress={() => router.push(STATION_NAME_HREF)}
+        />
+    );
+}
+
+/**
+ * General › Conduit Cloud: an active plan opens the Dashboard's Cloud view;
+ * signed out or without a plan, Cloud setup (`conduitCloudSettingsHref`).
+ */
+export function ConduitCloudRow() {
+    const { t } = useTranslation();
+    const router = useRouter();
+    const hostedState = useHostedExperienceState();
+    return (
+        <SettingsRow
+            testID="settings-conduit-cloud"
+            icon="cloud"
+            label={t("ACCOUNT_CONDUIT_CLOUD_I18N.string")}
+            chevron
+            divider
+            onPress={() => router.push(conduitCloudSettingsHref(hostedState))}
         />
     );
 }

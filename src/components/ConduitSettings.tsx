@@ -39,6 +39,7 @@ import {
 import {
     AccountRow,
     AppearanceRow,
+    ConduitCloudRow,
     LegalRows,
     PersonalPairingRow,
     RewardsRow,
@@ -64,8 +65,9 @@ function SettingsRestartConsent() {
 // ---------------------------------------------------------------------------
 
 /**
- * Settings tab root (native): General (Station name, Account, Appearance,
- * Sound effects), Network (Personal Pairing page, Rewards → shared
+ * Settings tab root (native): General (Station name, Conduit Cloud → the
+ * Dashboard's Cloud view or Cloud setup, Account, Appearance, Sound
+ * effects), Network (Personal Pairing page, Rewards → shared
  * Ryve action), This Device (Android; Home's Station settings, Quiet hours
  * row → `/quiet-hours`), Support (More Info, Send Diagnostic action), Legal,
  * version. Rows are 56/72 glass-card rows in opaque Home tokens.
@@ -116,6 +118,7 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                         testID="settings-general"
                     >
                         <StationNameRow />
+                        <ConduitCloudRow />
                         <AccountRow />
                         <AppearanceRow />
                         <SoundEffectsRow />

@@ -1,8 +1,8 @@
 # Tour subflow: signed-out Settings (13x screenshots) and the signed-out
 # Account page (140).
 #
-# 2.6 Settings: title, General (Station name, Account, Appearance,
-# Sound effects), Network (Personal Pairing, Rewards), This Device (Home's
+# 2.6 Settings: title, General (Station name, Conduit Cloud, Account,
+# Appearance, Sound effects), Network (Personal Pairing, Rewards), This Device (Home's
 # Station settings component, collapsed), Support (More Info, Send
 # Diagnostic), Legal, version. Sub-pages are pushed (Appearance, Account);
 # the confirm and the Ryve claim modal are ModalStore overlays.

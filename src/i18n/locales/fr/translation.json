@@ -708,7 +708,7 @@
     },
     "ACCOUNT_CONDUIT_CLOUD_I18N": {
         "string": "Conduit Cloud",
-        "developer_comment": "Subscription row title on the Account page; Conduit Cloud is the product name."
+        "developer_comment": "Subscription row title on the Account page, and the Settings › General row that opens Conduit Cloud (its Dashboard view, or setup). Conduit Cloud is the product name."
     },
     "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
         "string": "Non renouvelé",
