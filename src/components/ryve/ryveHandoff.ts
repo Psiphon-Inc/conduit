@@ -369,20 +369,26 @@ export function planRyveClaim({
     if (stations.length > RYVE_CLAIM_BUNDLE_MAX_STATIONS)
         return { kind: "too-many", count: stations.length };
     try {
-        if (stations.length === 1)
+        if (stations.length === 1) {
+            const only = stations[0];
+            // Android: a lone Cloud station (the rest already claimed) keeps
+            // its own name, never this phone's alias. Web/iOS keep the v1
+            // naming (alias, then the hosted default name).
+            const name =
+                only.source === "hosted" && platform === "android"
+                    ? resolvePreferredRyveName(only.claim.default_name)
+                    : resolvePreferredRyveName(
+                          stationName,
+                          only.claim.default_name,
+                      );
             return {
                 kind: "link",
-                link: buildRyveClaimDeepLink(
-                    stations[0].claim,
-                    resolvePreferredRyveName(
-                        stationName,
-                        stations[0].claim.default_name,
-                    ),
-                ),
+                link: buildRyveClaimDeepLink(only.claim, name),
                 version: 1,
                 stationCount: 1,
                 ...omitted,
             };
+        }
         return {
             kind: "link",
             link: buildRyveClaimBundleLink(

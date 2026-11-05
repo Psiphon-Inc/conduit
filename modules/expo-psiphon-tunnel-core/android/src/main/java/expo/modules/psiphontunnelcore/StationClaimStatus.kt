@@ -18,7 +18,6 @@
 package expo.modules.psiphontunnelcore
 
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -167,6 +166,12 @@ object ClaimStatusReports {
     /** Most keys accepted in `checked` (and so in `claimed`). */
     const val MAX_KEYS = 64
 
+    /**
+     * Deepest object/array nesting accepted anywhere in a report, unknown
+     * fields included (a report itself needs 2).
+     */
+    const val MAX_NESTING = 8
+
     sealed class Result {
         data class Accepted(val report: ClaimStatusReport) : Result()
 
@@ -183,13 +188,24 @@ object ClaimStatusReports {
      * `claimed` must be a subset of `checked`, and each list holds at most
      * [MAX_KEYS] keys. Duplicates are dropped.
      */
-    fun parse(json: String?, receivedAt: Long): Result {
+    fun parse(json: String?, receivedAt: Long): Result =
+        parse(json, receivedAt, ::JSONObject)
+
+    /** [parse] with the JSON object parser supplied (tests). */
+    internal fun parse(
+        json: String?,
+        receivedAt: Long,
+        parseObject: (String) -> JSONObject,
+    ): Result {
         if (json == null) return Result.Rejected("missing report")
         if (json.length > MAX_REPORT_CHARS) return Result.Rejected("report too long")
+        if (nestingDepth(json) > MAX_NESTING) return Result.Rejected("report nested too deeply")
         val root = try {
-            JSONObject(json)
-        } catch (_: JSONException) {
+            parseObject(json)
+        } catch (_: Exception) {
             return Result.Rejected("report is not a JSON object")
+        } catch (_: StackOverflowError) {
+            return Result.Rejected("report nested too deeply")
         }
         val schema = root.opt("schema")
         if (schema !is Int || schema != SCHEMA) {
@@ -207,6 +223,37 @@ object ClaimStatusReports {
             return Result.Rejected("claimed key not in checked")
         }
         return Result.Accepted(ClaimStatusReport(checked, claimed, receivedAt))
+    }
+
+    /**
+     * The deepest `{`/`[` nesting in [json], ignoring brackets inside string
+     * literals. Counts every opening bracket, so it is an upper bound for
+     * malformed input too.
+     */
+    fun nestingDepth(json: String): Int {
+        var depth = 0
+        var deepest = 0
+        var inString = false
+        var escaped = false
+        for (char in json) {
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    char == '\\' -> escaped = true
+                    char == '"' -> inString = false
+                }
+                continue
+            }
+            when (char) {
+                '"' -> inString = true
+                '{', '[' -> {
+                    depth++
+                    if (depth > deepest) deepest = depth
+                }
+                '}', ']' -> if (depth > 0) depth--
+            }
+        }
+        return deepest
     }
 
     /** A stored report (`ClaimStatusReport.toJson`), or null when unreadable. */
@@ -273,8 +320,16 @@ class ClaimStatusStore(
     private fun readJson(file: File): JSONObject? {
         if (!file.exists()) return null
         return try {
-            JSONObject(file.readText(Charsets.UTF_8))
+            val text = file.readText(Charsets.UTF_8)
+            if (text.length > ClaimStatusReports.MAX_REPORT_CHARS ||
+                ClaimStatusReports.nestingDepth(text) > ClaimStatusReports.MAX_NESTING
+            ) {
+                return null
+            }
+            JSONObject(text)
         } catch (_: Exception) {
+            null
+        } catch (_: StackOverflowError) {
             null
         }
     }

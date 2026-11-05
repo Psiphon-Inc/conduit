@@ -168,6 +168,71 @@ test("reads the stored report on start, follows new reports and re-reads on fore
     }
 });
 
+test("a stored-status read that resolves after a newer report is dropped", async () => {
+    // Every read waits until released, in any order.
+    const pending: ((json: string | null) => void)[] = [];
+    const native = {
+        ...fakeNative(stored([A, B], [A])),
+        readStatus: jest.fn(
+            () =>
+                new Promise<string | null>((resolve) => {
+                    pending.push(resolve);
+                }),
+        ),
+    };
+    const h = await mount({
+        hosted: SIGNED_OUT,
+        platform: "android",
+        native,
+        canOpenRyve: async () => true,
+    });
+    try {
+        // The start-up read is outstanding when Ryve reports.
+        expect(pending).toHaveLength(1);
+        await act(async () => native.send(stored([A, B], [A, B])));
+        expect(h.store.getSnapshot().report?.claimed).toEqual(new Set([A, B]));
+        await act(async () => pending[0](stored([A, B], [A])));
+        expect(h.store.getSnapshot().report?.claimed).toEqual(new Set([A, B]));
+
+        // Two foreground reads: the older one resolving last is dropped too.
+        await act(async () => {
+            for (const listener of appStateListeners) listener("active");
+            for (const listener of appStateListeners) listener("active");
+        });
+        expect(pending).toHaveLength(3);
+        await act(async () => pending[2](stored([A, B], [])));
+        expect(h.store.getSnapshot().report?.claimed).toEqual(new Set());
+        await act(async () => pending[1](stored([A, B], [B])));
+        expect(h.store.getSnapshot().report?.claimed).toEqual(new Set());
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("an older install check resolving last does not overwrite a newer one", async () => {
+    const checks: ((installed: boolean) => void)[] = [];
+    const h = await mount({
+        hosted: SIGNED_OUT,
+        platform: "android",
+        native: fakeNative(),
+        canOpenRyve: () =>
+            new Promise<boolean>((resolve) => {
+                checks.push(resolve);
+            }),
+    });
+    try {
+        await act(async () => {
+            for (const listener of appStateListeners) listener("active");
+        });
+        expect(checks).toHaveLength(2);
+        await act(async () => checks[1](false));
+        await act(async () => checks[0](true));
+        expect(h.store.getSnapshot().ryveInstalled).toBe(false);
+    } finally {
+        await h.dispose();
+    }
+});
+
 test("web and iOS: no channel to Ryve, nothing native is called", async () => {
     expect(getRyveClaimStatusNative("web")).toBeNull();
     expect(getRyveClaimStatusNative("ios")).toBeNull();

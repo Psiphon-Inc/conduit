@@ -80,21 +80,29 @@ export function useRyveClaimStatusOwner({
     React.useEffect(() => {
         if (!native) return;
         let active = true;
+        // Reads, events and install checks resolve out of order. Each takes
+        // a ticket when it starts; a result is applied only if no newer one
+        // has been applied, so a read that began before the latest event
+        // (or an older check) never restores an older state.
+        let issued = 0;
+        let appliedReport = 0;
+        let appliedInstalled = 0;
         const refreshInstalled = () => {
-            void latest.current().then(
-                (installed) => {
-                    if (active) store.publish({ ryveInstalled: installed });
-                },
-                () => {
-                    if (active) store.publish({ ryveInstalled: false });
-                },
-            );
+            const ticket = ++issued;
+            const apply = (installed: boolean) => {
+                if (!active || ticket < appliedInstalled) return;
+                appliedInstalled = ticket;
+                store.publish({ ryveInstalled: installed });
+            };
+            void latest.current().then(apply, () => apply(false));
         };
         const read = () => {
+            const ticket = ++issued;
             void native.readStatus().then(
                 (json) => {
-                    if (active)
-                        store.publish({ report: parseRyveClaimReport(json) });
+                    if (!active || ticket < appliedReport) return;
+                    appliedReport = ticket;
+                    store.publish({ report: parseRyveClaimReport(json) });
                 },
                 (error: unknown) =>
                     timedLog(
@@ -103,6 +111,7 @@ export function useRyveClaimStatusOwner({
             );
         };
         const subscription = native.addStatusListener((json) => {
+            appliedReport = ++issued;
             store.publish({ report: parseRyveClaimReport(json) });
             refreshInstalled();
         });

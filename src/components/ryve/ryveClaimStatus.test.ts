@@ -35,6 +35,7 @@ import {
     ryveStationIdentity,
 } from "@/src/components/ryve/ryveHandoff";
 import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
+import { RYVE_CLAIM_DEEP_LINK } from "@/src/constants";
 
 // Synthetic keys from fixed byte patterns; not real station keys.
 const key = (fill: number) => base64nopad.encode(new Uint8Array(32).fill(fill));
@@ -276,6 +277,47 @@ describe("planRyveClaim with claim status", () => {
             stationCount: 1,
             alreadyClaimed: 2,
         });
+    });
+
+    test("a lone Cloud station left keeps its own name, not this phone's alias", () => {
+        const decode = (link: string) =>
+            JSON.parse(
+                new TextDecoder().decode(
+                    base64url.decode(link.slice(RYVE_CLAIM_DEEP_LINK.length)),
+                ),
+            ) as { version: number; data: { key: string; name?: string } };
+        const named = { ...hosted[0], default_name: "Cloud One" };
+        const planned = (claimed: ReadonlySet<string>, platform = "android") =>
+            planRyveClaim({
+                platform,
+                localClaim: local,
+                hostedClaims: [named],
+                stationName: "Kitchen phone",
+                bundles: true,
+                claimed,
+            });
+        const cloudOnly = planned(new Set([L]));
+        expect(cloudOnly).toMatchObject({ kind: "link", version: 1 });
+        if (cloudOnly.kind !== "link") throw new Error("no link");
+        expect(decode(cloudOnly.link).data).toEqual({
+            key: named.key,
+            name: "Cloud One",
+        });
+        // Without a default name, no name rather than the alias.
+        const unnamed = planRyveClaim({
+            platform: "android",
+            localClaim: local,
+            hostedClaims: [hosted[0]],
+            stationName: "Kitchen phone",
+            bundles: true,
+            claimed: new Set([L]),
+        });
+        if (unnamed.kind !== "link") throw new Error("no link");
+        expect(decode(unnamed.link).data.name).toBeUndefined();
+        // This phone left alone keeps its alias.
+        const localOnly = planned(new Set([H1]));
+        if (localOnly.kind !== "link") throw new Error("no link");
+        expect(decode(localOnly.link).data.name).toBe("Kitchen phone");
     });
 
     test("no claim status (or none matching): today's plan, unchanged", () => {

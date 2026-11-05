@@ -220,9 +220,10 @@ const FAILURE_BODY = {
  * it so nothing is left behind on return. Failures render here too; Try
  * again (`retry`) re-plans in place (too many stations: Close only).
  *
- * With `subscribeClaimStatus`, a claim or claimed state re-plans whenever
- * Ryve's claim status changes (for example the user claimed in Ryve and
- * came back), switching to the claimed state or to the stations left.
+ * With `subscribeClaimStatus`, the modal re-plans whenever Ryve's claim
+ * status changes (for example the user claimed in Ryve and came back) and
+ * shows the new plan: the claimed state, the stations left, or a failure
+ * such as too many stations. The Claim again warning is never replaced.
  */
 export function RyveClaimModal({
     source,
@@ -291,19 +292,23 @@ export function RyveClaimModal({
         };
     }, [loading, replan, subscribe]);
 
-    // Claim status: follow new reports while a claim or the claimed state
-    // shows (never the Claim again warning, loading or a failure).
-    const followsClaimStatus =
-        state.kind === "claim" || state.kind === "claimed";
+    // Claim status: every new report re-plans this tap and the latest plan
+    // replaces whatever shows (a claim, the claimed state, loading or a
+    // failure such as too many stations), except the Claim again warning.
+    // Plans can resolve out of order; only the newest one is applied.
     React.useEffect(() => {
-        if (!followsClaimStatus || !subscribeClaimStatus) return;
+        if (!subscribeClaimStatus) return;
         let active = true;
+        let issued = 0;
         const unsubscribe = subscribeClaimStatus(() => {
+            const ticket = ++issued;
             void replan().then((next) => {
-                if (!active) return;
-                if (next.kind !== "claim" && next.kind !== "claimed") return;
+                if (!active || ticket !== issued) return;
                 setState((current) =>
-                    sameRyveModalState(current, next) ? current : next,
+                    current.kind === "claim-again" ||
+                    sameRyveModalState(current, next)
+                        ? current
+                        : next,
                 );
             });
         });
@@ -311,7 +316,7 @@ export function RyveClaimModal({
             active = false;
             unsubscribe();
         };
-    }, [followsClaimStatus, replan, subscribeClaimStatus]);
+    }, [replan, subscribeClaimStatus]);
 
     const qrFits =
         state.kind === "claim" &&
@@ -620,13 +625,20 @@ export function RyveClaimModal({
 
 /** Whether two plans show the same thing (a re-plan keeps the current one). */
 function sameRyveModalState(a: RyveModalState, b: RyveModalState): boolean {
-    if (a.kind !== b.kind) return false;
-    if (a.kind !== "claim" || b.kind !== "claim") return true;
-    return (
-        a.link === b.link &&
-        a.installed === b.installed &&
-        (a.alreadyClaimed ?? 0) === (b.alreadyClaimed ?? 0)
-    );
+    if (a.kind === "claim" && b.kind === "claim")
+        return (
+            a.link === b.link &&
+            a.installed === b.installed &&
+            (a.alreadyClaimed ?? 0) === (b.alreadyClaimed ?? 0)
+        );
+    if (a.kind === "failure" && b.kind === "failure")
+        return (
+            a.reason.kind === b.reason.kind &&
+            (a.reason.kind !== "too-many" ||
+                b.reason.kind !== "too-many" ||
+                a.reason.count === b.reason.count)
+        );
+    return a.kind === b.kind;
 }
 
 /** 44px X used by the Ryve modal (hover 8% / press 12%, shared focus ring). */

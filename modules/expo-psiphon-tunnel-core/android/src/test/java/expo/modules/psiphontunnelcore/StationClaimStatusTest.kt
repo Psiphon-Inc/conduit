@@ -175,6 +175,59 @@ class StationClaimStatusTest {
         assertTrue(ipc.acceptReport(report(atCap, atCap)))
     }
 
+    @Test fun rejectsDeepNestingBeforeParsing() {
+        val valid = JSONObject(report(listOf(localA), listOf(localA)))
+        fun withUnknown(depth: Int) = valid.toString().dropLast(1) +
+            ""","future":""" + "[".repeat(depth) + "]".repeat(depth) + "}"
+        // The report itself is depth 2; an unknown field may nest up to the limit.
+        assertTrue(ClaimStatusReports.parse(withUnknown(ClaimStatusReports.MAX_NESTING - 1), 0L) is ClaimStatusReports.Result.Accepted)
+        assertEquals(
+            ClaimStatusReports.Result.Rejected("report nested too deeply"),
+            ClaimStatusReports.parse(withUnknown(ClaimStatusReports.MAX_NESTING), 0L),
+        )
+        // Nesting up to the size cap, unbalanced, or as objects: rejected
+        // without reaching the parser.
+        var parsed = false
+        val noParser: (String) -> JSONObject = { parsed = true; JSONObject(it) }
+        val deep = listOf(
+            "{\"schema\":1,\"x\":" + "[".repeat(8000) + "]".repeat(8000) + "}",
+            "[".repeat(ClaimStatusReports.MAX_REPORT_CHARS),
+            "{\"a\":".repeat(2000) + "1" + "}".repeat(2000),
+        )
+        deep.forEach { json ->
+            assertTrue(json.length <= ClaimStatusReports.MAX_REPORT_CHARS)
+            assertEquals(
+                ClaimStatusReports.Result.Rejected("report nested too deeply"),
+                ClaimStatusReports.parse(json, 0L, noParser),
+            )
+        }
+        assertFalse(parsed)
+        // Brackets inside strings (escaped quotes included) do not count.
+        assertEquals(2, ClaimStatusReports.nestingDepth("""{"a":"[[[[\"{{{{[[[[","b":[1]}"""))
+        val ipc = ipc()
+        assertFalse(ipc.acceptReport(deep[0]))
+        assertNull(store().readReport())
+    }
+
+    @Test fun parserFailuresAreRejectedNotThrown() {
+        val json = report(listOf(localA), listOf(localA))
+        assertEquals(
+            ClaimStatusReports.Result.Rejected("report nested too deeply"),
+            ClaimStatusReports.parse(json, 0L) { throw StackOverflowError() },
+        )
+        assertEquals(
+            ClaimStatusReports.Result.Rejected("report is not a JSON object"),
+            ClaimStatusReports.parse(json, 0L) { throw IllegalStateException("parser") },
+        )
+        try {
+            ClaimStatusReports.parse(json, 0L) { throw OutOfMemoryError() }
+            fail("Other errors propagate")
+        } catch (_: OutOfMemoryError) { }
+        // A deeply nested stored file reads as no report.
+        File(directory, "ryve_claim_status.json").writeText("[".repeat(5000) + "]".repeat(5000))
+        assertNull(store().readReport())
+    }
+
     @Test fun persistsTheLastAcceptedReport() {
         clock = 5_000L
         ipc().reportClaimStatus(report(listOf(localA, hostedA), listOf(localA)))

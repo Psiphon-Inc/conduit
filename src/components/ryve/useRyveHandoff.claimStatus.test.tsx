@@ -521,6 +521,99 @@ describe("live updates", () => {
     });
 });
 
+describe("live updates across the 16-station limit", () => {
+    // This phone plus 16 Cloud stations: 17 eligible, one over the limit.
+    const SIXTEEN = Array.from({ length: 16 }, (_, i) => fixtureClaim(40 + i));
+    const ALL = [LOCAL, ...SIXTEEN.map((c) => ryveStationIdentity(c.key)!)];
+
+    test("a report that frees a station turns an offered claim into too many; claimed again, the claim comes back", async () => {
+        const linking = fakeLinking();
+        const h = await mount(
+            { platform: "android", linking, hostedClaims: SIXTEEN },
+            { report: report(ALL, [LOCAL]) },
+        );
+        try {
+            await h.press("trigger");
+            expect(h.exists("ryve-claim-open")).toBe(true);
+            expect(h.exists("ryve-claim-already-claimed")).toBe(true);
+            // Unclaimed in Ryve: all 17 are now eligible.
+            await h.publish({ report: report(ALL, []) });
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            expect(h.texts()).toContain(
+                en.RYVE_TOO_MANY_BODY_I18N.string.replace("{{count}}", "17"),
+            );
+            // The stale 16-station link is gone.
+            expect(h.exists("ryve-claim-open")).toBe(false);
+            expect(h.exists("ryve-claim-qr-reveal")).toBe(false);
+            // Claimed again: back to the 16 left.
+            await h.publish({ report: report(ALL, [LOCAL]) });
+            expect(h.exists("ryve-claim-failure")).toBe(false);
+            expect(h.exists("ryve-claim-already-claimed")).toBe(true);
+            await h.press("ryve-claim-open");
+            expect(linkIdentities(linking.opened[0])).toEqual(ALL.slice(1));
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a too-many failure recovers to a claim when a report arrives", async () => {
+        const linking = fakeLinking();
+        const h = await mount(
+            {
+                platform: "android",
+                linking,
+                hostedClaims: SIXTEEN,
+            },
+            { report: null },
+        );
+        try {
+            await h.press("trigger");
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            await h.publish({ report: report(ALL, [ALL[16]]) });
+            expect(h.exists("ryve-claim-failure")).toBe(false);
+            await h.press("ryve-claim-open");
+            expect(linkIdentities(linking.opened[0])).toEqual(ALL.slice(0, 16));
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("only the newest re-plan is applied when re-plans resolve out of order", async () => {
+        // Install checks on claim links wait until released, so the re-plan
+        // for the first report (a claim) resolves after the second (claimed).
+        const held: (() => void)[] = [];
+        let hold = false;
+        const linking: RyveLinking = {
+            canOpenURL: (url) =>
+                hold && url.startsWith(RYVE_CLAIM_DEEP_LINK)
+                    ? new Promise<boolean>((resolve) =>
+                          held.push(() => resolve(true)),
+                      )
+                    : Promise.resolve(true),
+            openURL: async () => {},
+        };
+        const h = await mount(
+            { platform: "android", linking, hostedClaims: [HOSTED_1] },
+            { report: report([LOCAL, H1], [LOCAL]) },
+        );
+        try {
+            await h.press("trigger");
+            expect(h.exists("ryve-claim-already-claimed")).toBe(true);
+            hold = true;
+            await h.publish({ report: report([LOCAL, H1], []) });
+            await h.publish({ report: report([LOCAL, H1], [LOCAL, H1]) });
+            expect(h.exists("ryve-claim-claimed")).toBe(true);
+            expect(held).toHaveLength(1);
+            await act(async () => held[0]());
+            await settle();
+            // The older plan (a claim of both) does not replace the newer one.
+            expect(h.exists("ryve-claim-claimed")).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    });
+});
+
 describe("Claim again (Settings › Rewards)", () => {
     test("warns first, then claims every station regardless of status", async () => {
         const linking = fakeLinking();
