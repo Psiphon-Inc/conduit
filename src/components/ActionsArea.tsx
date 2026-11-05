@@ -74,9 +74,12 @@ export function resolveHomeActionCard({
     if (showProvisioning) return "provisioning";
     if (showRenew) return canRenew ? "renew" : null;
     if (mode === "loading" || mode === "preparing") return "loading";
-    // Restore shares the Set up Cloud promotion's 60-day dismissal.
+    // Restore and Sign in share the Set up Cloud promotion's 60-day
+    // dismissal. Once dismissed, Sign in falls through like the promotion
+    // (web keeps its plain hosting action).
     if (mode === "restore") return promotionVisible ? "restore" : null;
-    if (mode === "setup" && hasRecentHostedSignIn) return "sign-in";
+    if (mode === "setup" && hasRecentHostedSignIn && promotionVisible)
+        return "sign-in";
     if (mode === "setup" && promotionVisible) return "promotion";
     if (mode === "setup" && platform === "web") return "host";
     return null;
@@ -90,8 +93,9 @@ export function resolveHomeActionCard({
  * web keeps a plain hosting action). An expired Cloud station: dismissable
  * “Restore your Cloud station” (Primary), sharing that 60-day suppression and
  * leaving no card once dismissed. Signed out after a previous hosted sign-in:
- * “Sign in to Conduit Cloud” (Primary, not dismissible) — never a fabricated
- * live Cloud card. Signed out, Cloud ownership is unknown (only the remembered
+ * dismissable “Sign in to Conduit Cloud” (Primary), sharing that 60-day
+ * suppression, with a note saying why it appears — never a fabricated live
+ * Cloud card. Signed out, Cloud ownership is unknown (only the remembered
  * sign-in provider is), so the copy promises the account, not a station.
  * Pairing (`share` mode) lives on the header PP button, so it adds no card here.
  */
@@ -180,6 +184,8 @@ export function ActionsArea({
                 testID="home-cloud-sign-in"
                 title={t("HOME_SIGN_IN_CLOUD_TITLE_I18N.string")}
                 body={t("HOME_SIGN_IN_CLOUD_BODY_I18N.string")}
+                note={t("HOME_SIGN_IN_CLOUD_REASON_I18N.string")}
+                dismissible
             >
                 <Button
                     testID="hosted-cta"
@@ -223,10 +229,11 @@ export function ActionsArea({
     );
 }
 
-/** Glass Home card with title, body and full-width action; optional promotional X. */
+/** Glass Home card with title, body, optional note and full-width action; optional promotional X. */
 function HomeCard({
     title,
     body,
+    note,
     dismissible = false,
     gap = 8,
     testID,
@@ -234,6 +241,8 @@ function HomeCard({
 }: {
     readonly title: string;
     readonly body: string;
+    /** A second paragraph under the body, e.g. why the card appears. */
+    readonly note?: string;
     readonly dismissible?: boolean;
     readonly gap?: 6 | 8;
     readonly testID?: string;
@@ -280,6 +289,19 @@ function HomeCard({
             >
                 {body}
             </Text>
+            {note ? (
+                <Text
+                    testID={testID ? `${testID}-note` : undefined}
+                    style={{
+                        fontFamily: "JuraMedium",
+                        fontSize: 14,
+                        lineHeight: 20,
+                        color: skin.home.text,
+                    }}
+                >
+                    {note}
+                </Text>
+            ) : null}
             {children}
             {dismissible ? <HostedPromotionCloseButton /> : null}
         </View>

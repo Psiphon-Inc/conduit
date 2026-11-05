@@ -1390,6 +1390,10 @@
         "string": "आप साइन आउट हैं। अपना खाता और कोई भी क्लाउड स्टेशन देखने के लिए फिर से साइन इन करें।",
         "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
     },
+    "HOME_SIGN_IN_CLOUD_REASON_I18N": {
+        "string": "आप पहले इस डिवाइस पर साइन इन थे।",
+        "developer_comment": "Note on the Home card “Sign in to Conduit Cloud”, under its body, explaining why the card appears: this phone (or, on the web, this browser) remembers an earlier Conduit Cloud sign-in. The card can be dismissed."
+    },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {
         "string": "अपना स्टेशन 24/7 चालू रखें",
         "developer_comment": "Title of the dismissable Home card that offers Conduit Cloud to people without a Cloud station."

@@ -180,11 +180,6 @@ test.each([
         label: translation.PREPARING_PERSONAL_PAIRING_I18N.string,
         disabled: true,
     },
-    {
-        mode: "setup",
-        label: translation.SIGN_IN_I18N.string,
-        disabled: false,
-    },
 ] as const)(
     "dismissal leaves $mode behavior intact",
     async ({ mode, label, disabled }) => {
@@ -212,23 +207,97 @@ test.each([
     },
 );
 
-test("signed out after a hosted sign-in shows a non-dismissible Sign in card, never a Cloud card", async () => {
+test("signed out after a hosted sign-in shows a Sign in card that says why, never a Cloud card", async () => {
+    const actions: string[] = [];
     const renderer = await mountActions(
         { getItem: async () => null, setItem: async () => {} },
-        { hostedCallToActionMode: "setup", hasRecentHostedSignIn: true },
+        {
+            hostedCallToActionMode: "setup",
+            hasRecentHostedSignIn: true,
+            onHostedCallToActionPress: () => actions.push("sign-in"),
+        },
     );
-    expect(
-        renderer.root.findAllByProps({ testID: "home-cloud-sign-in" }),
-    ).not.toHaveLength(0);
-    expect(
-        renderer.root.findAllByProps({ testID: "dismiss-hosted-promotion" }),
-    ).toHaveLength(0);
+    const card = renderer.root.findAllByProps({
+        testID: "home-cloud-sign-in",
+    })[0];
+    expect(card).toBeDefined();
     expect(
         renderer.root.findAllByProps({ testID: "home-card-cloud" }),
     ).toHaveLength(0);
     expect(
-        renderer.root.findAllByType(Text).map((node) => node.props.children),
-    ).toContain(translation.HOME_SIGN_IN_CLOUD_TITLE_I18N.string);
+        card?.findAllByType(Text).map((node) => node.props.children),
+    ).toEqual([
+        translation.HOME_SIGN_IN_CLOUD_TITLE_I18N.string,
+        translation.HOME_SIGN_IN_CLOUD_BODY_I18N.string,
+        translation.HOME_SIGN_IN_CLOUD_REASON_I18N.string,
+        translation.SIGN_IN_I18N.string,
+    ]);
+    expect(
+        card?.findAllByProps({ testID: "home-cloud-sign-in-note" }),
+    ).not.toHaveLength(0);
+    await act(async () => hostedAction(renderer)?.props.onPress());
+    expect(actions).toEqual(["sign-in"]);
+});
+
+test.each(["web", "ios", "android"] as const)(
+    "%s Sign in card has the X, shares the 60-day dismissal and stays dismissed on remount",
+    async (platform) => {
+        Platform.OS = platform;
+        const { values, storage } = memoryStorage();
+        const props = {
+            hostedCallToActionMode: "setup",
+            hasRecentHostedSignIn: true,
+        } as const;
+        const renderer = await mountActions(storage, props);
+        const card = renderer.root.findAllByProps({
+            testID: "home-cloud-sign-in",
+        })[0];
+        const close = card?.findAll(
+            (node) =>
+                node.props.testID === "dismiss-hosted-promotion" &&
+                node.props.accessibilityRole === "button",
+        )[0];
+        expect(close?.props.accessibilityLabel).toBe(
+            translation.DISMISS_HOSTED_PROMOTION_I18N.string,
+        );
+        await act(async () => {
+            close?.props.onPress();
+            await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(values.get(ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY)).toBe(
+            String(START),
+        );
+        const remounted = await mountActions(storage, props);
+        for (const view of [renderer, remounted]) {
+            expect(
+                view.root.findAllByProps({ testID: "home-cloud-sign-in" }),
+            ).toHaveLength(0);
+            // Web keeps its plain hosting action; native shows no card.
+            if (platform === "web") expectPlainHostingAction(view);
+            else expect(view.toJSON()).toBeNull();
+        }
+        // The same dismissal hides the Set up Cloud promotion.
+        expect(
+            (await mountActions(storage)).root.findAllByProps({
+                testID: "home-hosted-promotion",
+            }),
+        ).toHaveLength(0);
+    },
+);
+
+test("the Sign in card returns once the 60-day dismissal expires", async () => {
+    Platform.OS = "android";
+    const storage = {
+        getItem: async () => String(START - 61 * 24 * 60 * 60 * 1000),
+        setItem: async () => {},
+    };
+    const renderer = await mountActions(storage, {
+        hostedCallToActionMode: "setup",
+        hasRecentHostedSignIn: true,
+    });
+    expect(
+        renderer.root.findAllByProps({ testID: "home-cloud-sign-in" }),
+    ).not.toHaveLength(0);
 });
 
 test("the Set up Conduit Cloud promotion is outline with an X and opens setup", async () => {
@@ -326,7 +395,7 @@ test.each(["web", "ios", "android"] as const)(
     },
 );
 
-test("restore keeps the 8 stack and reserves the X beside its title; Set up Cloud stacks at 6", async () => {
+test("restore and Sign in keep the 8 stack and reserve the X beside their titles; Set up Cloud stacks at 6", async () => {
     const storage = { getItem: async () => null, setItem: async () => {} };
     const restore = cardStyle(
         await mountActions(storage, { hostedCallToActionMode: "restore" }),
@@ -345,7 +414,7 @@ test("restore keeps the 8 stack and reserves the X beside its title; Set up Clou
         "home-cloud-sign-in",
     );
     expect(signIn.gap).toBe(8);
-    expect(signIn.titlePadding).toMatchObject({ paddingRight: 0 });
+    expect(signIn.titlePadding).toMatchObject({ paddingRight: 32 });
 });
 
 test("restore and Set up Cloud share one dismissal", async () => {
@@ -432,6 +501,9 @@ test.each([
     [{ mode: "restore" as const, showRenew: true, canRenew: true }, "renew"],
     [{ mode: "restore" as const, showProvisioning: true }, "provisioning"],
     [{ hasRecentHostedSignIn: true, promotionVisible: true }, "sign-in"],
+    [{ hasRecentHostedSignIn: true }, null],
+    [{ hasRecentHostedSignIn: true, platform: "web" }, "host"],
+    [{ hasRecentHostedSignIn: true, showRenew: true, canRenew: true }, "renew"],
     [{ promotionVisible: true }, "promotion"],
     [{ platform: "web" }, "host"],
     [{ platform: "android" }, null],

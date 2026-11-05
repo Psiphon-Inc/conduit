@@ -1002,7 +1002,8 @@ try {
                 await collapsed.context.close();
             }
 
-            // Signed out with Cloud history: Primary Sign in card, no X, no Cloud card.
+            // Signed out with Cloud history: Primary Sign in card that says
+            // why it appears, with the promotion's X; no Cloud card.
             const signedOut = await labPage(browser, {
                 width,
                 skin,
@@ -1012,11 +1013,18 @@ try {
             await signedOut.page
                 .getByText("Sign in to Conduit Cloud")
                 .waitFor();
+            await signedOut.page
+                .getByText("You were signed in on this device before.", {
+                    exact: true,
+                })
+                .waitFor();
             assert.equal(
                 await signedOut.page
+                    .getByTestId("home-cloud-sign-in")
                     .getByTestId("dismiss-hosted-promotion")
                     .count(),
-                0,
+                1,
+                `signed-out-${tag}: the Sign in card has the X`,
             );
             assert.equal(
                 await signedOut.page.getByTestId("home-card-cloud").count(),
@@ -1035,6 +1043,16 @@ try {
             await signedOut.page.screenshot({
                 path: join(output, `lab-signed-out-${tag}.png`),
             });
+            // The X dismisses it like the promotion: web keeps the plain
+            // hosting action.
+            await signedOut.page
+                .getByTestId("home-cloud-sign-in")
+                .getByTestId("dismiss-hosted-promotion")
+                .click();
+            await signedOut.page
+                .getByTestId("home-cloud-sign-in")
+                .waitFor({ state: "detached" });
+            await signedOut.page.getByText("Set up Conduit Cloud").waitFor();
             await signedOut.context.close();
 
             // Promotion dismissed: web keeps the plain hosting action, no X.

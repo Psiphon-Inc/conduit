@@ -1390,6 +1390,10 @@
         "string": "لقد سجّلت الخروج. سجّل الدخول مجددًا لرؤية حسابك وأي محطة سحابة.",
         "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
     },
+    "HOME_SIGN_IN_CLOUD_REASON_I18N": {
+        "string": "سبق أن سجّلت الدخول على هذا الجهاز.",
+        "developer_comment": "Note on the Home card “Sign in to Conduit Cloud”, under its body, explaining why the card appears: this phone (or, on the web, this browser) remembers an earlier Conduit Cloud sign-in. The card can be dismissed."
+    },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {
         "string": "أبقِ محطتك تعمل على مدار الساعة",
         "developer_comment": "Title of the dismissable Home card that offers Conduit Cloud to people without a Cloud station."

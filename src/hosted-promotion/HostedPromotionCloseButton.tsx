@@ -7,8 +7,8 @@ import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useHostedPromotion } from "@/src/hosted-promotion/HostedPromotion";
 
 /**
- * Accessible 44px close target on Home's Cloud cards (Set up Cloud and
- * Restore), which share one 60-day dismissal; rendered as a sibling of their
+ * Accessible 44px close target on Home's Cloud cards (Set up Cloud, Restore
+ * and Sign in), which share one 60-day dismissal; rendered as a sibling of their
  * navigation controls. Hover 8% / press 12% and the shared 2px accent focus
  * ring, like every other 2.6 control. The × glyph uses the primary
  * text token, as in the setup design (Figma `1453:6029`).

@@ -1390,6 +1390,10 @@
         "string": "Sie sind abgemeldet. Melden Sie sich erneut an, um Ihr Konto und eine eventuelle Cloud-Station zu sehen.",
         "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
     },
+    "HOME_SIGN_IN_CLOUD_REASON_I18N": {
+        "string": "Sie waren auf diesem Gerät schon einmal angemeldet.",
+        "developer_comment": "Note on the Home card “Sign in to Conduit Cloud”, under its body, explaining why the card appears: this phone (or, on the web, this browser) remembers an earlier Conduit Cloud sign-in. The card can be dismissed."
+    },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {
         "string": "Station rund um die Uhr betreiben",
         "developer_comment": "Title of the dismissable Home card that offers Conduit Cloud to people without a Cloud station."

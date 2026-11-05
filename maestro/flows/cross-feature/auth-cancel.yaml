@@ -17,7 +17,8 @@
 #      still offers Sign in.
 # Setup has no promotional hero, so the promotion X
 # (`dismiss-hosted-promotion`, HostedPromotionCloseButton) exists only on
-# Home's Cloud cards (“Set up Conduit Cloud”, the only one signed out, and
+# Home's Cloud cards (“Set up Conduit Cloud”, the only one on a device that
+# never signed in; “Sign in to Conduit Cloud” after an earlier sign-in; and
 # “Restore your Cloud station”), which share its 60-day suppression.
 # Never taps Sign in with Google (`signin-google`) or Account › Sign in
 # (`account-signin`): both open the system Google chooser, whose cancel path

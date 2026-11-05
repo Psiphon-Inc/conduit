@@ -1109,6 +1109,9 @@
     "HOME_SIGN_IN_CLOUD_BODY_I18N": {
         "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬. ‮Sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬ ‮ɐup‬ ‮ɐuʎ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬."
     },
+    "HOME_SIGN_IN_CLOUD_REASON_I18N": {
+        "string": "‮ʎon‬ ‮ʍǝɹǝ‬ ‮sıƃuǝp‬ ‮ıu‬ ‮ou‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬ ‮qǝɟoɹǝ‬."
+    },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {
         "string": "‮Ӽǝǝd‬ ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ou‬ 24/7"
     },
