@@ -154,7 +154,20 @@ Maestro Cloud stops a single flow after **20 minutes** and screenshots
 every step, so it runs much slower than a phone; keep each flow well under
 that (the tour sections aim for about 12 minutes or less). Tour switches
 (`TOUR_SKIP_PURCHASE`, `TOUR_KEEP_ACCOUNT`, `TOUR_SKIN`) set in the
-script's environment are passed on to the Android uploads.
+script's environment are passed on to the Android uploads, and the script
+leaves out the sections they would make empty (the other skin's with
+`TOUR_SKIN`; the active-Cloud sections with `TOUR_SKIP_PURCHASE=1`),
+logging how many of the fourteen it uploads. A section that still runs
+empty logs `tour section skipped: …`.
+
+Flows that sign in on the dev backend and may purchase (`hosted/purchase`,
+tour sections 6 and 7) carry an `onFlowComplete` hook
+(`subflows/cleanup-account-on-failure.yaml`): if the flow ended before its
+own account deletion, it relaunches without clearing state and deletes the
+account from Settings › Account when it can. It runs nothing after a pass,
+with `TOUR_KEEP_ACCOUNT=1` or after a deliberate `TOUR_STOP_AT` stop, and
+every step is optional, so it never changes the flow's result. It cannot
+run when Maestro Cloud stops a flow at its time limit.
 `scripts/e2e-cloud.sh` needs the Maestro Cloud project ID and API key in its
 environment: `CONDUIT_MAESTRO_CLOUD_PROJECT_ID` and
 `CONDUIT_MAESTRO_CLOUD_API_KEY` (preferred), or `MAESTRO_CLOUD_PROJECT_ID`
@@ -164,9 +177,12 @@ with each run, so the script moves both into unexported shell variables,
 unsets the `MAESTRO_*` originals (and any other `MAESTRO_*` variable that
 looks like a key, token, secret or password) and passes them only as
 `--project-id` / `--api-key`. Flows therefore receive only the `-e` values
-the script passes (`TEST_ALIAS_PREFIX` and any tour switches) plus what
-Maestro adds itself; never pass a secret with `-e`. The script switches
-xtrace off and never prints the key.
+the script passes (`TEST_ALIAS_PREFIX` and any tour switches), the `env:`
+defaults in `config.yaml` (and in each flow's own header), and what Maestro
+adds itself; never pass a secret with `-e` or put one in an `env:` block.
+The script switches xtrace off and never prints the key; `--help` works
+without credentials. `scripts/e2e-cloud.test.js` (part of `jest`) runs the
+script against a stub `maestro` and checks all of this.
 
 ## Tags
 

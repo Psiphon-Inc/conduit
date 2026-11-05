@@ -15,8 +15,10 @@
 # into unexported shell variables, unsets the MAESTRO_* originals (and any
 # other MAESTRO_* variable that looks like a secret) before running anything,
 # and passes them only as `--api-key` / `--project-id`. Flows receive only
-# the `-e` values passed below (TEST_ALIAS_PREFIX and the tour switches) plus
-# the variables Maestro itself adds. The key is never echoed, and xtrace is
+# the `-e` values passed below (TEST_ALIAS_PREFIX and the tour switches),
+# the `env:` defaults in maestro/config.yaml and the flows' own headers, and
+# the variables Maestro itself adds. scripts/e2e-cloud.test.js checks this
+# with a stub `maestro`. The key is never echoed, and xtrace is
 # switched off so `bash -x` can't print it.
 set -euo pipefail
 { set +x; } 2>/dev/null
@@ -41,8 +43,6 @@ for maestro_var in $(compgen -e); do
   esac
 done
 unset maestro_var
-[ -n "$cloud_project_id" ] || { echo "Missing Maestro Cloud project ID (set CONDUIT_MAESTRO_CLOUD_PROJECT_ID or MAESTRO_CLOUD_PROJECT_ID)" >&2; exit 1; }
-[ -n "$cloud_api_key" ] || { echo "Missing Maestro Cloud API key (set CONDUIT_MAESTRO_CLOUD_API_KEY or MAESTRO_CLOUD_API_KEY)" >&2; exit 1; }
 IOS_DEVICE_MODEL="${IOS_DEVICE_MODEL:-iPhone-16-Pro}"
 IOS_DEVICE_OS="${IOS_DEVICE_OS:-iOS-26-2}"
 
@@ -87,6 +87,10 @@ for arg in "$@"; do
     *) echo "Unknown arg: $arg" >&2; exit 2 ;;
   esac
 done
+
+# Checked after the arguments, so `--help` works without credentials.
+[ -n "$cloud_project_id" ] || { echo "Missing Maestro Cloud project ID (set CONDUIT_MAESTRO_CLOUD_PROJECT_ID or MAESTRO_CLOUD_PROJECT_ID)" >&2; exit 1; }
+[ -n "$cloud_api_key" ] || { echo "Missing Maestro Cloud API key (set CONDUIT_MAESTRO_CLOUD_API_KEY or MAESTRO_CLOUD_API_KEY)" >&2; exit 1; }
 
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$1"; }
 
@@ -146,12 +150,32 @@ mkdir -p "$LOG_DIR"
 
 # The tour runs as independent sections (one flow per skin and section);
 # maestro/tour/tour.yaml runs the same sections in order for device runs.
-TOUR_SECTION_FLOWS=("$MAESTRO_DIR"/tour/sections/*.yaml)
+# Sections the tour switches turn into no-ops are not uploaded: those of the
+# other skin with TOUR_SKIN, and the active-Cloud sections (they need a
+# purchase) with TOUR_SKIP_PURCHASE=1. Other values are left to the flows,
+# which reject them with a clear message.
+tour_skin="$(printf '%s' "${TOUR_SKIN:-}" | tr -d '[:space:]')"
+tour_skip_purchase="$(printf '%s' "${TOUR_SKIP_PURCHASE:-}" | tr -d '[:space:]')"
+TOUR_SECTION_FLOWS=()
+tour_sections_total=0
+for tour_flow in "$MAESTRO_DIR"/tour/sections/*.yaml; do
+  tour_sections_total=$((tour_sections_total + 1))
+  tour_name="$(basename "$tour_flow" .yaml)"
+  case "$tour_skin" in
+    current) case "$tour_name" in current-*) ;; *) continue ;; esac ;;
+    classic-dark) case "$tour_name" in classic-dark-*) ;; *) continue ;; esac ;;
+  esac
+  if [ "$tour_skip_purchase" = "1" ]; then
+    case "$tour_name" in *-cloud-active) continue ;; esac
+  fi
+  TOUR_SECTION_FLOWS+=("$tour_flow")
+done
+unset tour_flow tour_name
 ANDROID_REAL_FLOWS=(
   "$MAESTRO_DIR/flows/smoke/launch-android.yaml"
   "$MAESTRO_DIR/flows/onboarding/first-run.yaml"
   "$MAESTRO_DIR/flows/hosted/setup.yaml"
-  "${TOUR_SECTION_FLOWS[@]}"
+  ${TOUR_SECTION_FLOWS[@]+"${TOUR_SECTION_FLOWS[@]}"}
 )
 ANDROID_MOCK_FLOWS=(
   "${ANDROID_REAL_FLOWS[@]}"
@@ -164,6 +188,10 @@ IOS_SAFE_FLOWS=(
   "$MAESTRO_DIR/flows/hosted/setup.yaml"
 )
 DESTRUCTIVE_FLOW="$MAESTRO_DIR/flows/hosted/purchase.yaml"
+
+if [ "$DO_ANDROID" = true ]; then
+  log "Tour: uploading ${#TOUR_SECTION_FLOWS[@]} of $tour_sections_total section flows (TOUR_SKIN='$tour_skin', TOUR_SKIP_PURCHASE='$tour_skip_purchase')"
+fi
 
 if [ "$SKIP_BUILD" = false ]; then
   if [ "$DO_ANDROID" = true ] && [ "$DO_IOS" = true ]; then
