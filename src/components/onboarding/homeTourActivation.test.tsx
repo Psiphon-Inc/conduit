@@ -354,6 +354,22 @@ describe("the bottom nav", () => {
         expect(onOpenRyve).not.toHaveBeenCalled();
     });
 
+    test("while a tour shows, an ignored activation opens nothing", async () => {
+        outcome = "ignored";
+        const onSelectTab = jest.fn();
+        const onOpenRyve = jest.fn();
+        const renderer = await mount(
+            nav(onSelectTab, onOpenRyve),
+            HOME_TOUR_TARGET_IDS.nav,
+        );
+        await act(async () =>
+            pressable(renderer, "nav-settings").props.onPress(),
+        );
+        await act(async () => pressable(renderer, "nav-ryve").props.onPress());
+        expect(onSelectTab).not.toHaveBeenCalled();
+        expect(onOpenRyve).not.toHaveBeenCalled();
+    });
+
     test("outside its step the nav blocks itself during a tour, and works without one", async () => {
         outcome = "ignored";
         const onSelectTab = jest.fn();

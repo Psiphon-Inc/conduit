@@ -180,8 +180,12 @@ export function FloatingBottomNav({
         presence.interactiveTargetId !== HOME_TOUR_TARGET_IDS.nav;
     // Using the nav during its tour step: on the tour's last step the tour
     // finishes and the tab or Ryve opens; on an earlier step the tour only
-    // moves on and the user stays on Home for the rest of it.
-    const leavesTour = () => tourActivated() !== "advanced";
+    // moves on and the user stays on Home for the rest of it. While a tour
+    // shows, nothing opens unless the tour finished (fail closed).
+    const leavesTour = () => {
+        const outcome = tourActivated();
+        return presence.flowActive ? outcome === "finished" : true;
+    };
     const tourHides =
         presence.flowActive &&
         presence.activeTargetId !== HOME_TOUR_TARGET_IDS.nav;
