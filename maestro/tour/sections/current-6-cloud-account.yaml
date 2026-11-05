@@ -16,6 +16,11 @@ tags:
     # The tour as a whole creates and deletes accounts; every section keeps
     # the tag so `e2e:safe` keeps skipping it.
     - destructive
+# Best-effort deletion of the test account if the flow fails before its
+# own deletion (maestro/subflows/cleanup-account-on-failure.yaml).
+onFlowComplete:
+    - runFlow:
+          file: ../../subflows/cleanup-account-on-failure.yaml
 # Defaults belong to the entry flow, not workspace config.yaml. Preserve
 # values supplied by Studio or CLI.
 env:
@@ -31,3 +36,9 @@ env:
       file: ../subflows/section-cloud-account.yaml
       env:
           TOUR_SKIN: current
+# Make an empty pass visible in the log when TOUR_SKIN selects the other skin.
+- runFlow:
+      when:
+          true: ${output.tourSkin != "" && output.tourSkin != "current"}
+      commands:
+          - evalScript: '${console.log("tour section skipped: tour-current-6-cloud-account (TOUR_SKIN=" + output.tourSkin + ")")}'

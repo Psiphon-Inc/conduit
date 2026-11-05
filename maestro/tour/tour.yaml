@@ -58,6 +58,11 @@ tags:
     - tour
     - android
     - destructive
+# Best-effort deletion of the test account if the flow fails before its
+# own deletion (maestro/subflows/cleanup-account-on-failure.yaml).
+onFlowComplete:
+    - runFlow:
+          file: ../subflows/cleanup-account-on-failure.yaml
 # Defaults belong to the entry flow, not workspace config.yaml. Preserve
 # values supplied by Studio or CLI.
 env:

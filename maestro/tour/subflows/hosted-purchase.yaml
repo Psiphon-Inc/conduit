@@ -119,10 +119,13 @@ appId: ca.psiphon.conduit
                     visible:
                         id: "hosted-setup-setting-up"
                 commands:
+                    # Setup can finish between the check and these steps:
+                    # nothing here may fail after the purchase (the account
+                    # deletion would never run). The copy check is optional
+                    # and 345 is best effort; `hosted-active` is the check.
                     - assertVisible:
                           text: "Setting up your Cloud station.*"
-                    - assertVisible:
-                          id: "hosted-setup-go-home"
+                          optional: true
                     - runFlow:
                           file: shot.yaml
                           env:

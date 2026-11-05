@@ -38,8 +38,9 @@ appId: ca.psiphon.conduit
           visible:
               id: "hosted-setup-setting-up"
       commands:
-          - assertVisible:
-                text: "Setting up your Cloud station.*"
+          # Setup can finish between the visibility check and the tap, so
+          # nothing here may fail the flow after the purchase (that would
+          # skip the account deletion): `hosted-active` below is the check.
           - tapOn:
                 id: "hosted-setup-go-home"
                 optional: true

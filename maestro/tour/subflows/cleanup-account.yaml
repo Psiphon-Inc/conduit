@@ -53,3 +53,6 @@ appId: ca.psiphon.conduit
       visible:
           id: "account-signed-out"
       timeout: 30000
+# Deleted (or signed out with TOUR_KEEP_ACCOUNT=1): nothing left for the
+# onFlowComplete hook to clean up.
+- evalScript: '${output.accountCleanupDone = "1"}'

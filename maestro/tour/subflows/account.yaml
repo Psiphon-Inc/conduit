@@ -134,6 +134,8 @@ appId: ca.psiphon.conduit
                 visible:
                     id: "account-signed-out"
                 timeout: 30000
+          # Deleted: nothing left for the onFlowComplete hook to clean up.
+          - evalScript: '${output.accountCleanupDone = "1"}'
           - extendedWaitUntil:
                 visible:
                     text: "Account deleted"

@@ -1,0 +1,118 @@
+# Reusable onFlowComplete subflow: best-effort deletion of the test account
+# a flow signed in with, when the flow did not get to delete it itself.
+#
+# Flows that sign in (and may purchase, which creates a Cloud host on the
+# dev backend) set `output.accountCleanupNeeded = "1"` before the sign-in
+# and `output.accountCleanupDone = "1"` once their own deletion succeeded.
+# Maestro runs `onFlowComplete` after the flow's commands whether they
+# passed or failed, in the same JavaScript context, so these flags are
+# visible here. It does not run when the run itself is stopped (e.g. Maestro
+# Cloud's 20-minute limit cancels the flow).
+#
+# Runs only when the deletion is still owed: a flow that passed has set
+# `accountCleanupDone`, flows that keep their account (TOUR_KEEP_ACCOUNT=1)
+# never set `accountCleanupNeeded`, and a tour run that TOUR_STOP_AT ended
+# on purpose (`output.tourStopped`) keeps its screen. Every command is
+# optional and bounded, so the hook can neither fail a passing flow nor
+# turn a failed flow into a pass: the flow's result is decided before it.
+# It relaunches without clearing state, leaves Cloud setup if it is showing,
+# opens Settings › Account and confirms Delete account when reachable.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.accountCleanupNeeded == "1" && output.accountCleanupDone != "1" && output.tourStopped != "1"}
+      commands:
+          - evalScript:
+                script: '${console.log("account clean-up: the flow ended before deleting its test account; trying now")}'
+                optional: true
+          - launchApp:
+                appId: ca.psiphon.conduit
+                stopApp: false
+                optional: true
+          - extendedWaitUntil:
+                visible:
+                    id: "app-ready"
+                timeout: 60000
+                optional: true
+          # Cloud setup, the store dialog or onboarding hide the bottom nav:
+          # Back out of them (bounded; Home shows the nav, so this never
+          # presses Back on Home).
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "nav-settings"
+                commands:
+                    - pressKey:
+                          key: back
+                          optional: true
+                    - waitForAnimationToEnd:
+                          timeout: 2000
+                          optional: true
+          # A tap on the active Settings tab pops a sub-page to the root.
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "settings-account"
+                commands:
+                    - tapOn:
+                          id: "nav-settings"
+                          waitToSettleTimeoutMs: 0
+                          retryTapIfNoChange: false
+                          optional: true
+                    - waitForAnimationToEnd:
+                          timeout: 2000
+                          optional: true
+          - tapOn:
+                id: "settings-account"
+                optional: true
+          - extendedWaitUntil:
+                visible:
+                    id: "(account-delete|account-signed-out)"
+                timeout: 30000
+                optional: true
+          - runFlow:
+                when:
+                    notVisible:
+                        id: "account-signed-out"
+                commands:
+                    - scrollUntilVisible:
+                          element:
+                              id: "account-delete"
+                          direction: DOWN
+                          timeout: 10000
+                          optional: true
+                    - tapOn:
+                          id: "account-delete"
+                          optional: true
+                    - extendedWaitUntil:
+                          visible:
+                              id: "account-delete-confirm"
+                          timeout: 15000
+                          optional: true
+                    - tapOn:
+                          id: "account-delete-confirm"
+                          optional: true
+                    - extendedWaitUntil:
+                          visible:
+                              id: "account-signed-out"
+                          timeout: 120000
+                          optional: true
+          - runFlow:
+                when:
+                    visible:
+                        id: "account-signed-out"
+                commands:
+                    - evalScript:
+                          script: '${output.accountCleanupDone = "1"; console.log("account clean-up: signed out (deleted, or no account was signed in)")}'
+                          optional: true
+          - runFlow:
+                when:
+                    notVisible:
+                        id: "account-signed-out"
+                commands:
+                    - evalScript:
+                          script: '${console.log("account clean-up: could not reach Delete account; the test account may remain")}'
+                          optional: true

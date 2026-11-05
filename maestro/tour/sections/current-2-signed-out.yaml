@@ -28,3 +28,9 @@ env:
       file: ../subflows/section-signed-out.yaml
       env:
           TOUR_SKIN: current
+# Make an empty pass visible in the log when TOUR_SKIN selects the other skin.
+- runFlow:
+      when:
+          true: ${output.tourSkin != "" && output.tourSkin != "current"}
+      commands:
+          - evalScript: '${console.log("tour section skipped: tour-current-2-signed-out (TOUR_SKIN=" + output.tourSkin + ")")}'

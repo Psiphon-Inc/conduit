@@ -23,6 +23,10 @@ appId: ca.psiphon.conduit
       + TOUR_SKIN.replace(/-/g, "") + "acct" + Date.now()
       + Math.floor(Math.random() * 1000000) + "+clerk_test@example.com"}
 - runFlow: section-start.yaml
+# From the sign-in on the account may exist: the flow's onFlowComplete hook
+# deletes it if the run fails before account.yaml does (not with
+# TOUR_KEEP_ACCOUNT=1, and not when TOUR_STOP_AT ended the run on purpose).
+- evalScript: '${output.accountCleanupNeeded = output.tourKeepAccount == "1" ? "" : "1"; output.accountCleanupDone = ""}'
 - runFlow:
       when:
           true: ${output.tourStopped != "1"}
