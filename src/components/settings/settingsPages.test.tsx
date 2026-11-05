@@ -180,7 +180,7 @@ describe("Settings rows", () => {
                 "Kitchen radio",
                 "Account",
                 "Appearance",
-                "Classic Light",
+                "Match system",
                 "Personal Pairing",
                 "Rewards",
                 "Claim rewards in Ryve",
@@ -647,7 +647,7 @@ describe("Appearance page", () => {
             ["current", "classic-dark", "match-system"].map(
                 (id) => radio(renderer, id).props.accessibilityState.checked,
             ),
-        ).toEqual([true, false, false]);
+        ).toEqual([false, false, true]);
         expect(texts(renderer)).toEqual(
             expect.arrayContaining([
                 "Classic Light",

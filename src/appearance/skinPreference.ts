@@ -6,6 +6,7 @@ import {
 } from "@/src/appearance/appearanceErrors";
 import {
     type AppAppearancePreference,
+    DEFAULT_APP_APPEARANCE_PREFERENCE,
     parseAppAppearancePreference,
 } from "@/src/appearance/appearancePreference";
 import { ASYNCSTORAGE_APP_SKIN_KEY } from "@/src/constants";
@@ -20,7 +21,7 @@ export type SkinPreferenceReadResult =
     | { readonly status: "loaded"; readonly skinId: AppAppearancePreference }
     | {
           readonly status: "unavailable";
-          readonly skinId: "current";
+          readonly skinId: AppAppearancePreference;
           readonly error: AppAppearanceError;
       };
 
@@ -44,7 +45,7 @@ export async function loadAppSkinPreference(
     } catch (cause) {
         return {
             status: "unavailable",
-            skinId: "current",
+            skinId: DEFAULT_APP_APPEARANCE_PREFERENCE,
             error: reportAppearanceFailure("read-preference", cause),
         };
     }

@@ -366,12 +366,14 @@ The tour walks the whole Android app in Classic Light and Classic Dark and
 takes a named screenshot (`<skin>-<nnn>-<name>`) at every screen and state,
 starting from a cold start (000 native splash, 005 animated loader: real E2E
 build only, best-effort timing) and the first launch (Welcome, Your privacy,
-Stay up to date, the four Home tour steps; Classic Dark replays the pages and
-then the tour from More Info). It reuses the subflows above.
+Stay up to date, the four Home tour steps; a fresh install follows the
+system appearance, so Classic Dark, and Classic Light on a phone in dark
+theme, select their appearance first and replay the pages and then the tour
+from More Info). It reuses the subflows above.
 
 It is split into seven sections per skin. Each section starts from a fresh
 install and sets up its own state (`tour/subflows/section-start.yaml`:
-first launch completed silently, Classic Dark selected when needed), so a
+first launch completed silently, the pass's appearance selected), so a
 section can run alone and no section depends on another:
 
 | #   | Section            | Screenshots                                        |
