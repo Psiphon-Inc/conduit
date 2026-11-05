@@ -355,6 +355,7 @@ export function useRyveHandoff({
             mode: RyveHandoffMode,
         ): Promise<void> => {
             const again = mode === "claim-again";
+            const statusAtPlan = latest.current.claimStatus.getSnapshot();
             const initial: RyveModalState = again
                 ? { kind: "claim-again" }
                 : await plan();
@@ -374,6 +375,10 @@ export function useRyveHandoff({
                     subscribe={subscribe}
                     subscribeClaimStatus={
                         again ? undefined : subscribeClaimStatus
+                    }
+                    claimStatusChangedSinceInitial={() =>
+                        latest.current.claimStatus.getSnapshot() !==
+                        statusAtPlan
                     }
                     openLink={async (url) => {
                         await latest.current.linking.openURL(url);

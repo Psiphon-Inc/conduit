@@ -232,6 +232,7 @@ export function RyveClaimModal({
     retry = replan,
     subscribe,
     subscribeClaimStatus,
+    claimStatusChangedSinceInitial,
     openLink,
     openStore,
     openSettings,
@@ -247,6 +248,8 @@ export function RyveClaimModal({
     readonly subscribe?: (listener: () => void) => () => void;
     /** Calls `listener` whenever Ryve's claim status changes. */
     readonly subscribeClaimStatus?: (listener: () => void) => () => void;
+    /** Whether the claim status changed after `initial` was planned. */
+    readonly claimStatusChangedSinceInitial?: () => boolean;
     /** Switches to Settings › Rewards (claimed state); omitted there. */
     readonly openSettings?: () => void;
     /** Opens a Ryve link; rejects when the platform refuses it. */
@@ -274,49 +277,70 @@ export function RyveClaimModal({
         color: textColor,
     } as const;
 
+    // Every asynchronous plan (hosted claims loading, claim status
+    // changes, Try again, Continue) takes a ticket when it starts; only the
+    // newest one is applied, so a slow plan never overwrites a newer state.
+    const planTicket = React.useRef(0);
+    const mounted = React.useRef(true);
+    React.useEffect(
+        () => () => {
+            mounted.current = false;
+        },
+        [],
+    );
+    const applyPlan = React.useCallback(
+        async (
+            work: () => Promise<RyveModalState>,
+            accept: (
+                current: RyveModalState,
+                next: RyveModalState,
+            ) => RyveModalState = (_current, next) => next,
+        ): Promise<void> => {
+            const ticket = ++planTicket.current;
+            const next = await work();
+            if (!mounted.current || ticket !== planTicket.current) return;
+            setState((current) => {
+                const chosen = accept(current, next);
+                return sameRyveModalState(current, chosen) ? current : chosen;
+            });
+        },
+        [],
+    );
+
     // Loading: follow the snapshot until the claim can be planned.
     const loading = state.kind === "loading";
     React.useEffect(() => {
         if (!loading || !subscribe) return;
-        let active = true;
         const update = () => {
-            void replan().then((next) => {
-                if (active && next.kind !== "loading") setState(next);
-            });
+            void applyPlan(replan, (current, next) =>
+                next.kind === "loading" ? current : next,
+            );
         };
         const unsubscribe = subscribe(update);
         update();
-        return () => {
-            active = false;
-            unsubscribe();
-        };
-    }, [loading, replan, subscribe]);
+        return unsubscribe;
+    }, [applyPlan, loading, replan, subscribe]);
 
-    // Claim status: every new report re-plans this tap and the latest plan
+    // Claim status: every new report re-plans this tap and the plan
     // replaces whatever shows (a claim, the claimed state, loading or a
     // failure such as too many stations), except the Claim again warning.
-    // Plans can resolve out of order; only the newest one is applied.
+    // A change between the initial plan and this subscription re-plans too.
     React.useEffect(() => {
         if (!subscribeClaimStatus) return;
-        let active = true;
-        let issued = 0;
-        const unsubscribe = subscribeClaimStatus(() => {
-            const ticket = ++issued;
-            void replan().then((next) => {
-                if (!active || ticket !== issued) return;
-                setState((current) =>
-                    current.kind === "claim-again" ||
-                    sameRyveModalState(current, next)
-                        ? current
-                        : next,
-                );
-            });
-        });
-        return () => {
-            active = false;
-            unsubscribe();
+        const update = () => {
+            void applyPlan(replan, (current, next) =>
+                current.kind === "claim-again" ? current : next,
+            );
         };
-    }, [replan, subscribeClaimStatus]);
+        const unsubscribe = subscribeClaimStatus(update);
+        if (claimStatusChangedSinceInitial?.()) update();
+        return unsubscribe;
+    }, [
+        applyPlan,
+        claimStatusChangedSinceInitial,
+        replan,
+        subscribeClaimStatus,
+    ]);
 
     const qrFits =
         state.kind === "claim" &&
@@ -465,11 +489,7 @@ export function RyveClaimModal({
                         testID="ryve-claim-again-continue"
                         label={t("CONTINUE_I18N.string")}
                         loading={pending === "retry"}
-                        onPress={() =>
-                            run("retry", async () => {
-                                setState(await replan());
-                            })
-                        }
+                        onPress={() => run("retry", () => applyPlan(replan))}
                     />
                     <Button
                         testID="ryve-claim-again-cancel"
@@ -487,11 +507,7 @@ export function RyveClaimModal({
                             testID="ryve-claim-retry"
                             label={t("TRY_AGAIN_I18N.string")}
                             loading={pending === "retry"}
-                            onPress={() =>
-                                run("retry", async () => {
-                                    setState(await retry());
-                                })
-                            }
+                            onPress={() => run("retry", () => applyPlan(retry))}
                         />
                     )}
                     <Button
@@ -607,6 +623,8 @@ export function RyveClaimModal({
                     ) : null}
                     {state.kind === "claim" && layout?.qr ? (
                         <RyveClaimQR
+                            // A different claim starts hidden again.
+                            key={state.link}
                             link={state.link}
                             openInRyveOffered={layout.open === "claim"}
                             initiallyRevealed={layout.qr === "shown"}

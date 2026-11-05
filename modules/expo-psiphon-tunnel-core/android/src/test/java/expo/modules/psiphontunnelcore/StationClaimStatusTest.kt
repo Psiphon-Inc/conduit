@@ -175,57 +175,97 @@ class StationClaimStatusTest {
         assertTrue(ipc.acceptReport(report(atCap, atCap)))
     }
 
-    @Test fun rejectsDeepNestingBeforeParsing() {
+    private val deep = "report nested too deeply"
+    private val notStrict = "report is not strict JSON"
+
+    @Test fun rejectsDeepNestingAnywhere() {
         val valid = JSONObject(report(listOf(localA), listOf(localA)))
         fun withUnknown(depth: Int) = valid.toString().dropLast(1) +
             ""","future":""" + "[".repeat(depth) + "]".repeat(depth) + "}"
         // The report itself is depth 2; an unknown field may nest up to the limit.
         assertTrue(ClaimStatusReports.parse(withUnknown(ClaimStatusReports.MAX_NESTING - 1), 0L) is ClaimStatusReports.Result.Accepted)
         assertEquals(
-            ClaimStatusReports.Result.Rejected("report nested too deeply"),
+            ClaimStatusReports.Result.Rejected(deep),
             ClaimStatusReports.parse(withUnknown(ClaimStatusReports.MAX_NESTING), 0L),
         )
-        // Nesting up to the size cap, unbalanced, or as objects: rejected
-        // without reaching the parser.
-        var parsed = false
-        val noParser: (String) -> JSONObject = { parsed = true; JSONObject(it) }
-        val deep = listOf(
+        // Nesting up to the size cap, unbalanced, or as objects.
+        listOf(
             "{\"schema\":1,\"x\":" + "[".repeat(8000) + "]".repeat(8000) + "}",
             "[".repeat(ClaimStatusReports.MAX_REPORT_CHARS),
             "{\"a\":".repeat(2000) + "1" + "}".repeat(2000),
-        )
-        deep.forEach { json ->
+        ).forEach { json ->
             assertTrue(json.length <= ClaimStatusReports.MAX_REPORT_CHARS)
-            assertEquals(
-                ClaimStatusReports.Result.Rejected("report nested too deeply"),
-                ClaimStatusReports.parse(json, 0L, noParser),
-            )
+            assertEquals(ClaimStatusReports.Result.Rejected(deep), ClaimStatusReports.parse(json, 0L))
         }
-        assertFalse(parsed)
-        // Brackets inside strings (escaped quotes included) do not count.
-        assertEquals(2, ClaimStatusReports.nestingDepth("""{"a":"[[[[\"{{{{[[[[","b":[1]}"""))
-        val ipc = ipc()
-        assertFalse(ipc.acceptReport(deep[0]))
-        assertNull(store().readReport())
+        // Brackets inside strings (escaped quotes included) do not nest.
+        val inStrings = valid.toString().dropLast(1) +
+            ""","s":"[[[[\"{{{{[[[[\\","t":["]]]"]}"""
+        assertTrue(ClaimStatusReports.parse(inStrings, 0L) is ClaimStatusReports.Result.Accepted)
     }
 
-    @Test fun parserFailuresAreRejectedNotThrown() {
-        val json = report(listOf(localA), listOf(localA))
-        assertEquals(
-            ClaimStatusReports.Result.Rejected("report nested too deeply"),
-            ClaimStatusReports.parse(json, 0L) { throw StackOverflowError() },
+    @Test fun acceptsOnlyStrictJson() {
+        val keys = """"checked":["$localA"],"claimed":["$localA"]"""
+        // Quotes inside non-JSON strings or comments must not hide nesting.
+        val hidden = "[".repeat(12) + "]".repeat(12)
+        val rejected = mapOf(
+            """{"schema":1,$keys,"x":'"',"y":$hidden}""" to notStrict,
+            """{"schema":1,$keys,"x":'a'}""" to notStrict,
+            """{'schema':1,$keys}""" to notStrict,
+            """{schema:1,$keys}""" to notStrict,
+            """{"schema":1,$keys /* "*/,"y":$hidden}""" to notStrict,
+            """{"schema":1,$keys // "
+                ,"y":1}""" to notStrict,
+            """{"schema":1,$keys # comment
+                }""" to notStrict,
+            """{"schema":1,$keys,}""" to notStrict,
+            """{"schema":1,"checked":["$localA",],"claimed":[]}""" to notStrict,
+            """{"schema":1,"schema":2,$keys}""" to notStrict,
+            """{"schema":01,$keys}""" to notStrict,
+            """{"schema":+1,$keys}""" to notStrict,
+            """{"schema":1,$keys,"x":NaN}""" to notStrict,
+            """{"schema":1,$keys,"x":True}""" to notStrict,
+            """{"schema":1,$keys,"x":"\x41"}""" to notStrict,
+            """{"schema":1,$keys,"x":"tab	inside"}""" to notStrict,
+            """{"schema":1,$keys} trailing""" to notStrict,
+            """{"schema":1,$keys}{}""" to notStrict,
+            """{"schema":1,$keys""" to notStrict,
+            "[]" to "report is not a JSON object",
+            "\"text\"" to "report is not a JSON object",
         )
+        rejected.forEach { (json, reason) ->
+            assertEquals("input: $json", ClaimStatusReports.Result.Rejected(reason), ClaimStatusReports.parse(json, 0L))
+        }
+        // Strict but unusual forms are fine: whitespace, escapes, other numbers.
+        val loose = """ { "schema" : 1 , $keys , "x" : [ true , false , null , -0.5e+3 , "\u00e9\/\n" ] } """
+        assertTrue(ClaimStatusReports.parse(loose, 0L) is ClaimStatusReports.Result.Accepted)
+        // `1.0` is a different schema spelling, not schema 1.
         assertEquals(
-            ClaimStatusReports.Result.Rejected("report is not a JSON object"),
-            ClaimStatusReports.parse(json, 0L) { throw IllegalStateException("parser") },
+            ClaimStatusReports.Result.UnknownSchema("1.0"),
+            ClaimStatusReports.parse("""{"schema":1.0,$keys}""", 0L),
         )
-        try {
-            ClaimStatusReports.parse(json, 0L) { throw OutOfMemoryError() }
-            fail("Other errors propagate")
-        } catch (_: OutOfMemoryError) { }
-        // A deeply nested stored file reads as no report.
-        File(directory, "ryve_claim_status.json").writeText("[".repeat(5000) + "]".repeat(5000))
-        assertNull(store().readReport())
+    }
+
+    @Test fun storedFilesAreReadStrictly() {
+        val store = store()
+        ipc(store).reportClaimStatus(report(listOf(localA), listOf(localA)))
+        assertEquals(listOf(localA), store.readReport()?.claimed)
+        val reportFile = File(directory, "ryve_claim_status.json")
+        val keysFile = File(directory, "hosted_station_public_keys.json")
+        listOf(
+            "[".repeat(5000) + "]".repeat(5000),
+            """{"schema":1,"checked":['$localA'],"claimed":[],"receivedAt":1}""",
+            """{"schema":1,"checked":[],"claimed":[],"receivedAt":1.5}""",
+            """{"schema":1,"checked":[],"claimed":[]} // "receivedAt":1""",
+        ).forEach { text ->
+            reportFile.writeText(text)
+            assertNull(text, store.readReport())
+        }
+        keysFile.writeText("""{"keys":['$hostedA']}""")
+        assertEquals(emptyList<String>(), store.readHostedKeys())
+        keysFile.writeText("""{"keys":["$hostedA"],"x":""" + "[".repeat(20) + "]".repeat(20) + "}")
+        assertEquals(emptyList<String>(), store.readHostedKeys())
+        store.writeHostedKeys(listOf(hostedA))
+        assertEquals(listOf(hostedA), store.readHostedKeys())
     }
 
     @Test fun persistsTheLastAcceptedReport() {

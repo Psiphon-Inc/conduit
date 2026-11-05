@@ -117,8 +117,10 @@ versionCode 104 it adds, for the same callers as
   with `setHostedStationPublicKeys`. Keys are 32-byte Ed25519 public keys in
   standard base64 without padding, the encoding Ryve stores on its claims.
 - `void reportClaimStatus(String statusJson)`: `{"schema":1,"checked":[...],"claimed":[...]}`.
-  Every key must be in that encoding, `claimed` a subset of `checked`, at
-  most 64 keys each and 16 KB in all; unknown fields are ignored, and an
+  It must be strict JSON (no comments, single quotes or unquoted names)
+  nested at most 8 levels deep. Every key must be in that encoding,
+  `claimed` a subset of `checked`, at most 64 keys each and 16 KB in all;
+  unknown fields are ignored, and an
   unknown schema or malformed report is logged and ignored. The last
   accepted report is stored with its `receivedAt` time.
 

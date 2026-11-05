@@ -155,6 +155,8 @@ interface Props {
     readonly platform: string;
     readonly linking: RyveLinking;
     readonly hostedClaims?: readonly RyveClaimMaterial[];
+    /** The hosted claims failed to load; Try again loads them. */
+    readonly hostedError?: boolean;
     readonly openSettings?: () => void;
 }
 
@@ -190,9 +192,16 @@ async function mount(
     props: Props,
     initial: { report?: RyveClaimReport | null } = {},
 ) {
+    const claims = props.hostedClaims ?? [];
     const hosted = createHostedRyveClaimsStore({
-        claims: props.hostedClaims ?? [],
+        claims: props.hostedError ? [] : claims,
+        status: props.hostedError ? "error" : "ready",
     });
+    if (props.hostedError) {
+        const refresh = async () =>
+            hosted.publish({ claims, status: "ready", refresh });
+        hosted.publish({ claims: [], status: "error", refresh });
+    }
     const status = createRyveClaimStatusStore({
         report: initial.report ?? null,
     });
@@ -233,6 +242,11 @@ async function mount(
             await act(async () => control(testID).props.onPress());
             await settle();
         },
+        /** Taps the OAT trigger without waiting for the modal. */
+        tapNow() {
+            control("trigger").props.onPress();
+        },
+        qrShown: () => mounted.root.findAllByType(QRDisplay).length > 0,
         exists: (testID: string) =>
             mounted.root.findAll((node) => node.props.testID === testID)
                 .length > 0,
@@ -608,6 +622,114 @@ describe("live updates across the 16-station limit", () => {
             await settle();
             // The older plan (a claim of both) does not replace the newer one.
             expect(h.exists("ryve-claim-claimed")).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    });
+});
+
+/**
+ * Linking whose install checks on claim links wait until released (while
+ * `hold` is on), so a plan can be made to resolve after a newer one.
+ */
+function holdingLinking() {
+    const held: (() => void)[] = [];
+    const control = { hold: false };
+    const opened: string[] = [];
+    const linking: RyveLinking = {
+        canOpenURL: (url) =>
+            control.hold && url.startsWith(RYVE_CLAIM_DEEP_LINK)
+                ? new Promise<boolean>((resolve) =>
+                      held.push(() => resolve(true)),
+                  )
+                : Promise.resolve(true),
+        openURL: async (url) => {
+            opened.push(url);
+        },
+    };
+    return { linking, held, control, opened };
+}
+
+describe("every plan result is ordered", () => {
+    test("a slow Try again does not overwrite a newer claimed state", async () => {
+        const { linking, held, control } = holdingLinking();
+        const h = await mount(
+            {
+                platform: "android",
+                linking,
+                hostedClaims: [HOSTED_1],
+                hostedError: true,
+            },
+            { report: null },
+        );
+        try {
+            await h.press("trigger");
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            control.hold = true;
+            // Try again loads the hosted claims, then waits on the install
+            // check for the claim link.
+            await h.press("ryve-claim-retry");
+            expect(held).toHaveLength(1);
+            // Meanwhile Ryve reports both stations claimed.
+            await h.publish({ report: report([LOCAL, H1], [LOCAL, H1]) });
+            expect(h.exists("ryve-claim-claimed")).toBe(true);
+            await act(async () => held[0]());
+            await settle();
+            expect(h.exists("ryve-claim-claimed")).toBe(true);
+            expect(h.exists("ryve-claim-open")).toBe(false);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a report that arrives while the first plan is pending is applied once the modal opens", async () => {
+        const { linking, held, control } = holdingLinking();
+        const h = await mount(
+            { platform: "android", linking, hostedClaims: [HOSTED_1] },
+            { report: null },
+        );
+        try {
+            control.hold = true;
+            await act(async () => h.tapNow());
+            expect(held).toHaveLength(1);
+            await h.publish({ report: report([LOCAL, H1], [LOCAL, H1]) });
+            control.hold = false;
+            await act(async () => held[0]());
+            await settle();
+            expect(h.exists("ryve-claim-claimed")).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    });
+});
+
+describe("the claim QR", () => {
+    test("a revealed QR hides again when a report changes what it encodes", async () => {
+        const h = await mount(
+            {
+                platform: "android",
+                linking: fakeLinking(),
+                hostedClaims: [HOSTED_1, HOSTED_2],
+            },
+            { report: null },
+        );
+        try {
+            await h.press("trigger");
+            expect(await h.qrIdentities()).toEqual([LOCAL, H1, H2]);
+            expect(h.qrShown()).toBe(true);
+            await h.publish({
+                report: report([LOCAL, H1, H2], [LOCAL]),
+                ryveInstalled: true,
+            });
+            // A different claim: hidden behind Reveal QR again.
+            expect(h.exists("ryve-claim-already-claimed")).toBe(true);
+            expect(h.qrShown()).toBe(false);
+            expect(h.exists("ryve-claim-qr-reveal")).toBe(true);
+            expect(await h.qrIdentities()).toEqual([H1, H2]);
+            // The same claim again (an unrelated status change) stays revealed.
+            await h.publish({ ryveInstalled: false });
+            await h.publish({ ryveInstalled: true });
+            expect(h.qrShown()).toBe(true);
         } finally {
             await h.dispose();
         }

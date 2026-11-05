@@ -183,97 +183,80 @@ object ClaimStatusReports {
     }
 
     /**
-     * Parses `{"schema":1,"checked":[...],"claimed":[...]}`. Unknown fields
-     * are ignored. Every key must be a canonical station public key,
-     * `claimed` must be a subset of `checked`, and each list holds at most
-     * [MAX_KEYS] keys. Duplicates are dropped.
+     * Parses `{"schema":1,"checked":[...],"claimed":[...]}` as strict JSON
+     * ([StrictJson]: no comments, single quotes or unquoted names; at most
+     * [MAX_NESTING] levels anywhere). Unknown fields are ignored. Every key
+     * must be a canonical station public key, `claimed` must be a subset of
+     * `checked`, and each list holds at most [MAX_KEYS] keys. Duplicates
+     * are dropped.
      */
-    fun parse(json: String?, receivedAt: Long): Result =
-        parse(json, receivedAt, ::JSONObject)
+    fun parse(json: String?, receivedAt: Long): Result {
+        val root = when (val read = readObject(json)) {
+            is Read.Ok -> read.fields
+            is Read.Failed -> return Result.Rejected(read.reason)
+        }
+        return fromFields(root, receivedAt)
+    }
 
-    /** [parse] with the JSON object parser supplied (tests). */
-    internal fun parse(
-        json: String?,
-        receivedAt: Long,
-        parseObject: (String) -> JSONObject,
-    ): Result {
-        if (json == null) return Result.Rejected("missing report")
-        if (json.length > MAX_REPORT_CHARS) return Result.Rejected("report too long")
-        if (nestingDepth(json) > MAX_NESTING) return Result.Rejected("report nested too deeply")
+    /** A stored report (`ClaimStatusReport.toJson`), or null when unreadable. */
+    fun parseStored(json: String?): ClaimStatusReport? {
+        val root = (readObject(json) as? Read.Ok)?.fields ?: return null
+        val receivedAt = (root["receivedAt"] as? StrictJson.Value.Num)
+            ?.raw
+            ?.takeIf { INTEGER.matches(it) }
+            ?.toLongOrNull()
+            ?: return null
+        return (fromFields(root, receivedAt) as? Result.Accepted)?.report
+    }
+
+    /** Distinct canonical public keys, at most [MAX_KEYS], else null. */
+    internal fun keyList(value: StrictJson.Value?): List<String>? {
+        val array = value as? StrictJson.Value.Arr ?: return null
+        if (array.items.size > MAX_KEYS) return null
+        val keys = LinkedHashSet<String>()
+        for (item in array.items) {
+            val key = (item as? StrictJson.Value.Str)?.value ?: return null
+            if (!StationPublicKeys.isPublicKey(key)) return null
+            keys.add(key)
+        }
+        return keys.toList()
+    }
+
+    /** The top-level fields of a strict JSON object, size and depth bounded. */
+    internal fun readObject(json: String?): Read {
+        if (json == null) return Read.Failed("missing report")
+        if (json.length > MAX_REPORT_CHARS) return Read.Failed("report too long")
         val root = try {
-            parseObject(json)
-        } catch (_: Exception) {
-            return Result.Rejected("report is not a JSON object")
-        } catch (_: StackOverflowError) {
-            return Result.Rejected("report nested too deeply")
+            StrictJson.parse(json, MAX_NESTING)
+        } catch (failure: StrictJson.Failure) {
+            return Read.Failed(
+                if (failure.tooDeep) "report nested too deeply" else "report is not strict JSON",
+            )
         }
-        val schema = root.opt("schema")
-        if (schema !is Int || schema != SCHEMA) {
-            return if (schema is Number) {
-                Result.UnknownSchema(schema)
-            } else {
-                Result.Rejected("missing schema")
-            }
-        }
-        val checked = keyList(root.opt("checked"))
+        val fields = (root as? StrictJson.Value.Obj)?.fields
+            ?: return Read.Failed("report is not a JSON object")
+        return Read.Ok(fields)
+    }
+
+    internal sealed class Read {
+        data class Ok(val fields: Map<String, StrictJson.Value>) : Read()
+        data class Failed(val reason: String) : Read()
+    }
+
+    private val INTEGER = Regex("-?(0|[1-9][0-9]*)")
+
+    private fun fromFields(root: Map<String, StrictJson.Value>, receivedAt: Long): Result {
+        val schema = root["schema"] as? StrictJson.Value.Num
+            ?: return Result.Rejected("missing schema")
+        if (schema.raw != SCHEMA.toString()) return Result.UnknownSchema(schema.raw)
+        val checked = keyList(root["checked"])
             ?: return Result.Rejected("invalid checked list")
-        val claimed = keyList(root.opt("claimed"))
+        val claimed = keyList(root["claimed"])
             ?: return Result.Rejected("invalid claimed list")
         if (!checked.containsAll(claimed)) {
             return Result.Rejected("claimed key not in checked")
         }
         return Result.Accepted(ClaimStatusReport(checked, claimed, receivedAt))
-    }
-
-    /**
-     * The deepest `{`/`[` nesting in [json], ignoring brackets inside string
-     * literals. Counts every opening bracket, so it is an upper bound for
-     * malformed input too.
-     */
-    fun nestingDepth(json: String): Int {
-        var depth = 0
-        var deepest = 0
-        var inString = false
-        var escaped = false
-        for (char in json) {
-            if (inString) {
-                when {
-                    escaped -> escaped = false
-                    char == '\\' -> escaped = true
-                    char == '"' -> inString = false
-                }
-                continue
-            }
-            when (char) {
-                '"' -> inString = true
-                '{', '[' -> {
-                    depth++
-                    if (depth > deepest) deepest = depth
-                }
-                '}', ']' -> if (depth > 0) depth--
-            }
-        }
-        return deepest
-    }
-
-    /** A stored report (`ClaimStatusReport.toJson`), or null when unreadable. */
-    fun parseStored(json: JSONObject): ClaimStatusReport? {
-        val receivedAt = json.opt("receivedAt") as? Number ?: return null
-        val result = parse(json.toString(), receivedAt.toLong())
-        return (result as? Result.Accepted)?.report
-    }
-
-    /** Distinct canonical public keys, at most [MAX_KEYS], else null. */
-    fun keyList(value: Any?): List<String>? {
-        val array = value as? JSONArray ?: return null
-        if (array.length() > MAX_KEYS) return null
-        val keys = LinkedHashSet<String>()
-        for (i in 0 until array.length()) {
-            val key = array.opt(i) as? String ?: return null
-            if (!StationPublicKeys.isPublicKey(key)) return null
-            keys.add(key)
-        }
-        return keys.toList()
     }
 }
 
@@ -294,7 +277,7 @@ class ClaimStatusStore(
     private val lock = Any()
 
     fun readReport(): ClaimStatusReport? = synchronized(lock) {
-        readJson(File(directory, REPORT_FILE))?.let(ClaimStatusReports::parseStored)
+        ClaimStatusReports.parseStored(readText(File(directory, REPORT_FILE)))
     }
 
     @Throws(IOException::class)
@@ -304,8 +287,9 @@ class ClaimStatusStore(
 
     /** The Cloud station keys last published, or empty. */
     fun readHostedKeys(): List<String> = synchronized(lock) {
-        readJson(File(directory, HOSTED_KEYS_FILE))
-            ?.let { ClaimStatusReports.keyList(it.opt("keys")) }
+        (ClaimStatusReports.readObject(readText(File(directory, HOSTED_KEYS_FILE)))
+            as? ClaimStatusReports.Read.Ok)
+            ?.let { ClaimStatusReports.keyList(it.fields["keys"]) }
             ?: emptyList()
     }
 
@@ -317,19 +301,11 @@ class ClaimStatusStore(
         )
     }
 
-    private fun readJson(file: File): JSONObject? {
+    private fun readText(file: File): String? {
         if (!file.exists()) return null
         return try {
-            val text = file.readText(Charsets.UTF_8)
-            if (text.length > ClaimStatusReports.MAX_REPORT_CHARS ||
-                ClaimStatusReports.nestingDepth(text) > ClaimStatusReports.MAX_NESTING
-            ) {
-                return null
-            }
-            JSONObject(text)
-        } catch (_: Exception) {
-            null
-        } catch (_: StackOverflowError) {
+            file.readText(Charsets.UTF_8)
+        } catch (_: IOException) {
             null
         }
     }
