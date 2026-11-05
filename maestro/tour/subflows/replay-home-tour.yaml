@@ -1,0 +1,18 @@
+# Passes that picked their appearance first (no screenshots): after the
+# replayed first-launch pages (replay-onboarding.yaml, first-launch.yaml)
+# the app is back on Settings. Settings › Support › Home tour goes Home and replays the Home
+# tour there (src/components/onboarding/useSettingsReplays.ts), which
+# home-tour.yaml then captures.
+appId: ca.psiphon.conduit
+---
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1"}
+      commands:
+          - runFlow: ../../subflows/swipe-to-end.yaml
+          - extendedWaitUntil:
+                visible:
+                    id: "settings-home-tour"
+                timeout: 30000
+          - tapOn:
+                id: "settings-home-tour"

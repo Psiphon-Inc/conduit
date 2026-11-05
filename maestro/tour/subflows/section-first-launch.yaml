@@ -4,8 +4,9 @@
 # Dark, or Classic Light on a phone in dark theme) the appearance can only
 # be picked after the first launch, so the pass completes it silently,
 # selects its appearance, cold-starts again for the startup captures and
-# replays the pages and the tour from Settings › More Info
-# (prepare-appearance.yaml, replay-onboarding.yaml). Requires TOUR_SKIN.
+# replays the pages and then the tour from Settings › Support › Welcome
+# screens and Home tour (prepare-appearance.yaml, replay-onboarding.yaml,
+# replay-home-tour.yaml). Requires TOUR_SKIN.
 appId: ca.psiphon.conduit
 ---
 - runFlow: skin-guard.yaml
@@ -43,6 +44,10 @@ appId: ca.psiphon.conduit
       when:
           true: ${output.tourStopped != "1"}
       file: first-launch.yaml
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && (TOUR_SKIN == "classic-dark" || output.tourOsDark == true)}
+      file: replay-home-tour.yaml
 - runFlow:
       when:
           true: ${output.tourStopped != "1"}

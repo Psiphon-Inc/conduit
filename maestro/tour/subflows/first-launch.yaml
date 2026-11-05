@@ -9,10 +9,12 @@
 #     system prompt) / Not now (`onboarding-notifications-not-now`)
 #
 # All pages are full screen (no bottom nav); their art is static. Classic
-# Light reaches them on the real first launch; Classic Dark through the More Info replay
+# Light on a phone in light theme reaches them on the real first launch;
+# passes that picked their appearance first (Classic Dark, or Classic Light
+# on a dark phone) through the Welcome screens replay
 # (replay-onboarding.yaml). After Not now the app goes Home, where the Home
-# tour starts (home-tour.yaml): by itself on a real first launch, as the
-# end of the replay in Classic Dark.
+# tour starts by itself (home-tour.yaml); after the replay it returns to
+# Settings, whose Home tour row starts the tour (replay-home-tour.yaml).
 appId: ca.psiphon.conduit
 ---
 # Welcome.
@@ -83,7 +85,7 @@ appId: ca.psiphon.conduit
                 env:
                     SHOT: 020-first-launch-notifications
 
-# Not now → Home.
+# Not now → Home (Settings after the replay).
 - runFlow:
       when:
           true: ${output.tourStopped != "1"}

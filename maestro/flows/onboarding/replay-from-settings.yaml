@@ -1,12 +1,17 @@
-# Flow: replay the first launch from Settings › Support › More Info
-# Android e2e-mock only. With the station LIVE, More Info opens the
-# first-launch pages again (no bottom nav); Back on Welcome returns to
-# Settings, Back on Your privacy to Welcome. Through the pages (reset-app
-# grants notifications, so Stay up to date is skipped and Accept and
-# continue ends them) the app returns to Home
-# and runs the same four tour steps; the spotlit switch can't be operated,
-# and after Done the station is still LIVE (neither the pages nor the tour
-# start or stop it).
+# Flow: Settings › Support › Welcome screens and Home tour
+# Android e2e-mock only. With the station LIVE and Home's Station settings
+# left open:
+#
+# - Welcome screens opens the first-launch pages again (no bottom nav);
+#   Back on Welcome returns to Settings, Back on Your privacy to Welcome.
+#   Through the pages (reset-app grants notifications, so Stay up to date is
+#   skipped and Accept and continue ends them) the app returns to Settings,
+#   with no Home tour.
+# - Home tour goes Home and runs the same four tour steps, starting from the
+#   first-launch layout: This Device open, Station settings closed (they
+#   were left open), so step 3's callout has room beside the card. The
+#   spotlit switch can't be operated, and after Done the station is still
+#   LIVE (neither the pages nor the tour start or stop it).
 appId: ca.psiphon.conduit
 tags:
     - onboarding
@@ -27,10 +32,14 @@ tags:
       visible:
           id: "conduit-running"
       timeout: 180000
+# Leave Home as a user may: Station settings open, scrolled to the end.
+- runFlow: ../../subflows/open-home-station-settings.yaml
+
+# --- Welcome screens: the pages, then back to Settings.
 - runFlow: ../../subflows/open-settings-root.yaml
 - runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
-      id: "settings-more-info"
+      id: "settings-welcome-screens"
 - extendedWaitUntil:
       visible:
           id: "onboarding-welcome-next"
@@ -43,12 +52,12 @@ tags:
 - back
 - extendedWaitUntil:
       visible:
-          id: "settings-more-info"
+          id: "settings-welcome-screens"
       timeout: 10000
 - assertNotVisible:
       id: "home-tour-(overlay|preparing)"
 - tapOn:
-      id: "settings-more-info"
+      id: "settings-welcome-screens"
 - extendedWaitUntil:
       visible:
           id: "onboarding-welcome-next"
@@ -78,7 +87,7 @@ tags:
 # Stay up to date only if notifications still need a prompt.
 - extendedWaitUntil:
       visible:
-          id: "(onboarding-notifications-not-now|home-tour-step-orb)"
+          id: "(onboarding-notifications-not-now|settings-home-tour)"
       timeout: 30000
 - runFlow:
       when:
@@ -87,6 +96,19 @@ tags:
       commands:
           - tapOn:
                 id: "onboarding-notifications-not-now"
+# The end returns to Settings, and no tour was queued for Home.
+- extendedWaitUntil:
+      visible:
+          id: "settings-home-tour"
+      timeout: 30000
+- assertVisible:
+      id: "settings-welcome-screens"
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"
+
+# --- Home tour: Home, reset to its first-launch layout, then the steps.
+- tapOn:
+      id: "settings-home-tour"
 - extendedWaitUntil:
       visible:
           id: "home-tour-step-orb"
@@ -114,6 +136,8 @@ tags:
       visible:
           id: "home-tour-step-this-device"
       timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
 - tapOn:
       id: "home-tour-continue"
 - extendedWaitUntil:
@@ -126,6 +150,16 @@ tags:
       notVisible:
           id: "home-tour-overlay"
       timeout: 10000
+# The tour started from the first-launch layout: This Device open, its
+# Station settings closed (scrolled to the end so the card's lower rows are
+# on screen on short phones).
+- runFlow: ../../subflows/swipe-to-end.yaml
+- assertVisible:
+      id: "home-card-this-device-body"
+- assertVisible:
+      id: "home-station-settings-toggle"
+- assertNotVisible:
+      id: "home-station-settings"
 # ON stays ON, and the tap on the spotlit switch reached nothing (toasts
 # requested during the tour would show now).
 - assertVisible:

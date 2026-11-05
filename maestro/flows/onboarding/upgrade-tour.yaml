@@ -2,8 +2,9 @@
 # An install that an earlier version onboarded (hasOnboarded, storage
 # version 3, no onboarding record) launches this version: no first-launch
 # pages, and the Home tour starts. After Skip it never starts again by
-# itself, while More Info still replays the first launch and then the tour
-# (storing nothing); closed mid-tour it resumes once, then stops.
+# itself, while Settings › Support still replays the first launch (Welcome
+# screens, back to Settings) and the tour (Home tour), storing nothing;
+# closed mid-tour it resumes once, then stops.
 #
 # Simulated without installing the earlier version (seed-earlier-install:
 # its storage keys are reproduced, not its other data). The first-on toast
@@ -50,12 +51,13 @@ tags:
 - assertNotVisible:
       id: "home-tour-(overlay|preparing)"
 
-# --- More Info (after Skip): the whole first launch, then the tour, from
-# the replay; storing nothing, so a relaunch still shows no tour.
+# --- Settings › Support (after Skip): the whole first launch from Welcome
+# screens, back to Settings with no tour, then the tour from Home tour;
+# storing nothing, so a relaunch still shows no tour.
 - runFlow: ../../subflows/open-settings-root.yaml
 - runFlow: ../../subflows/swipe-to-end.yaml
 - tapOn:
-      id: "settings-more-info"
+      id: "settings-welcome-screens"
 - extendedWaitUntil:
       visible:
           id: "onboarding-welcome-next"
@@ -73,7 +75,7 @@ tags:
 # Stay up to date only if notifications still need a prompt.
 - extendedWaitUntil:
       visible:
-          id: "(onboarding-notifications-not-now|home-tour-step-orb)"
+          id: "(onboarding-notifications-not-now|settings-home-tour)"
       timeout: 30000
 - runFlow:
       when:
@@ -82,6 +84,14 @@ tags:
       commands:
           - tapOn:
                 id: "onboarding-notifications-not-now"
+- extendedWaitUntil:
+      visible:
+          id: "settings-home-tour"
+      timeout: 30000
+- assertNotVisible:
+      id: "home-tour-(overlay|preparing)"
+- tapOn:
+      id: "settings-home-tour"
 - extendedWaitUntil:
       visible:
           id: "home-tour-step-orb"
