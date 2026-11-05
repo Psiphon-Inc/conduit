@@ -782,6 +782,18 @@ describe("Welcome screens replay (?replay=1&returnTo=settings)", () => {
         expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBeNull();
     });
 
+    test("an unrecognised return route falls back to Home, with no tour request", async () => {
+        mockSearchParams = { replay: "1", returnTo: "dashboard" };
+        mockPermission = "GRANTED";
+        const r = await mount();
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        expect(mockDismissTo).toHaveBeenCalledTimes(1);
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(mockReplace).not.toHaveBeenCalled();
+        expect(await tourReplayRequested()).toBe(false);
+    });
+
     /** Every first-launch key, to compare before and after a replay. */
     async function firstLaunchKeys(): Promise<(string | null)[]> {
         return Promise.all(

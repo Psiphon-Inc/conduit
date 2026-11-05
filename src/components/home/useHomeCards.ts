@@ -27,6 +27,8 @@ import { useResetNavigationScroll } from "@/src/layout/NavigationScroll";
  * station card is open (one at a time, the first by default), whether This
  * Device's Station settings disclosure is open, and orb → card focus.
  *
+ * Station settings close whenever This Device collapses and opens again.
+ *
  * Home stays mounted while the user is on other tabs, so all of this
  * survives a trip to Settings. `resetForTour()` puts Home back in its
  * first-launch layout before the Home tour measures its first target: the
@@ -50,6 +52,16 @@ export function useHomeCards({
     const [stationSettingsOpen, setStationSettingsOpen] = React.useState(
         initialStationSettingsOpen,
     );
+    // Station settings start closed each time This Device opens, as when
+    // the card's body (and the disclosure's own state) remounted. While the
+    // card collapses they stay as they were, so nothing moves inside it.
+    const thisDeviceOpen = cards.openId === "this-device";
+    const [wasThisDeviceOpen, setWasThisDeviceOpen] =
+        React.useState(thisDeviceOpen);
+    if (thisDeviceOpen !== wasThisDeviceOpen) {
+        setWasThisDeviceOpen(thisDeviceOpen);
+        if (thisDeviceOpen) setStationSettingsOpen(false);
+    }
     const focus = useStationCardFocus({
         open: cards.open,
         scrollRef,
