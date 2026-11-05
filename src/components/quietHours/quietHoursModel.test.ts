@@ -2,9 +2,13 @@ import {
     QUIET_HOURS_DEFAULT_LOCAL,
     QUIET_HOURS_FIELDS,
     QUIET_HOURS_OFF,
+    QUIET_HOURS_PEERS_TRACK,
+    QUIET_HOURS_SPEED_STEPS_MBPS,
+    QUIET_HOURS_SPEED_TRACK,
     clampQuietHoursDraft,
     isQuietHoursDraftValid,
     quietHoursDraftOf,
+    quietHoursNormalSpeedMbps,
     quietHoursOnPatch,
     quietHoursPeersPatch,
     quietHoursPeersRange,
@@ -196,15 +200,120 @@ describe("staged draft", () => {
     });
 });
 
+describe("tracks", () => {
+    test("the sliders span the full normal ranges: Public peers 1–25, speed 1–40 MB/s", () => {
+        expect(QUIET_HOURS_PEERS_TRACK).toEqual({ min: 1, max: 25 });
+        expect(QUIET_HOURS_SPEED_TRACK).toEqual({ min: 1, max: 40 });
+    });
+
+    test("speed steps: half MB/s below 5, then whole MB/s to 40, all whole bytes/s", () => {
+        expect(QUIET_HOURS_SPEED_STEPS_MBPS.slice(0, 10)).toEqual([
+            1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6,
+        ]);
+        expect(QUIET_HOURS_SPEED_STEPS_MBPS.at(0)).toBe(
+            QUIET_HOURS_SPEED_TRACK.min,
+        );
+        expect(QUIET_HOURS_SPEED_STEPS_MBPS.at(-1)).toBe(
+            QUIET_HOURS_SPEED_TRACK.max,
+        );
+        expect(QUIET_HOURS_SPEED_STEPS_MBPS).toHaveLength(8 + 36);
+        for (const mbps of QUIET_HOURS_SPEED_STEPS_MBPS)
+            expect(Number.isInteger(mbps * 1_000_000)).toBe(true);
+    });
+
+    test("selectable Public peers stop at the normal cap (the marker)", () => {
+        expect(quietHoursPeersRange({ ...base, maxClients: 2 })).toEqual({
+            min: 1,
+            max: 2,
+        });
+        expect(quietHoursPeersRange({ ...base, maxClients: 25 })).toEqual({
+            min: 1,
+            max: 25,
+        });
+        // Values past the marker clamp to it, so tunnel-core never sees a
+        // reduced cap above the normal one.
+        expect(quietHoursPeersPatch({ ...base, maxClients: 2 }, 25)).toEqual({
+            reducedMaxClients: 2,
+        });
+    });
+});
+
 describe("speed", () => {
-    test("range is whole MB/s from 1 to the lower normal rate", () => {
+    test("range is 1 to the highest step at or below the lower normal rate", () => {
         expect(
             quietHoursSpeedRange({
                 ...base,
                 limitUpstreamBytesPerSecond: 6_000_000,
                 limitDownstreamBytesPerSecond: 4_500_000,
             }),
-        ).toEqual({ min: 1, max: 4 });
+        ).toEqual({ min: 1, max: 4.5 });
+        expect(
+            quietHoursSpeedRange({
+                ...base,
+                limitUpstreamBytesPerSecond: 5_700_000,
+                limitDownstreamBytesPerSecond: 5_700_000,
+            }),
+        ).toEqual({ min: 1, max: 5 });
+        expect(
+            quietHoursSpeedRange({
+                ...base,
+                limitUpstreamBytesPerSecond: 3_200_000,
+                limitDownstreamBytesPerSecond: 3_200_000,
+            }),
+        ).toEqual({ min: 1, max: 3 });
+        // A legacy normal rate above the track's 40 MB/s stops at 40.
+        expect(
+            quietHoursSpeedRange({
+                ...base,
+                limitUpstreamBytesPerSecond: 60_000_000,
+                limitDownstreamBytesPerSecond: 60_000_000,
+            }),
+        ).toEqual({ min: 1, max: 40 });
+    });
+
+    test("the marker is the lower normal rate in MB/s", () => {
+        expect(
+            quietHoursNormalSpeedMbps({
+                ...base,
+                limitUpstreamBytesPerSecond: 6_000_000,
+                limitDownstreamBytesPerSecond: 4_500_000,
+            }),
+        ).toBe(4.5);
+    });
+
+    test("half steps below 5 MB/s: snapped to the nearest step, whole bytes/s, schema-valid", () => {
+        const values = {
+            ...base,
+            limitUpstreamBytesPerSecond: 3_000_000,
+            limitDownstreamBytesPerSecond: 3_000_000,
+        };
+        expect(quietHoursSpeedPatch(values, 1.5)).toEqual({
+            reducedLimitUpstreamBytesPerSecond: 1_500_000,
+            reducedLimitDownstreamBytesPerSecond: 1_500_000,
+        });
+        expect(
+            quietHoursSpeedPatch(values, 2.4)
+                .reducedLimitUpstreamBytesPerSecond,
+        ).toBe(2_500_000);
+        expect(
+            quietHoursSpeedPatch(values, 1.25)
+                .reducedLimitUpstreamBytesPerSecond,
+        ).toBe(1_000_000);
+        expect(
+            schemaValid(values, {
+                ...quietHoursOnPatch(values),
+                ...quietHoursSpeedPatch(values, 2.5),
+            }),
+        ).toBe(true);
+        // Above 5 MB/s only whole MB/s.
+        const fast = {
+            ...base,
+            limitUpstreamBytesPerSecond: 20_000_000,
+            limitDownstreamBytesPerSecond: 20_000_000,
+        };
+        expect(
+            quietHoursSpeedPatch(fast, 7.4).reducedLimitUpstreamBytesPerSecond,
+        ).toBe(7_000_000);
     });
 
     test("legacy normal rate below 1 MB/s: the patch is the normal rate, never invalid", () => {
@@ -264,6 +373,19 @@ describe("turning on", () => {
             reducedStartTime: "08:00",
             reducedEndTime: "16:00",
         });
+    });
+
+    test("the default speed is the step at or below half the normal speed", () => {
+        const speedAt = (mbps: number) =>
+            quietHoursOnPatch({
+                ...base,
+                limitUpstreamBytesPerSecond: mbps * 1_000_000,
+                limitDownstreamBytesPerSecond: mbps * 1_000_000,
+            }).reducedLimitUpstreamBytesPerSecond;
+        expect(speedAt(2)).toBe(1_000_000);
+        expect(speedAt(3)).toBe(1_500_000);
+        expect(speedAt(6)).toBe(3_000_000);
+        expect(speedAt(11)).toBe(5_000_000);
     });
 
     test("maxClients 1: one reduced Public peer, schema-valid", () => {

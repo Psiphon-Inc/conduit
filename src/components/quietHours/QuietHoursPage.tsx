@@ -7,6 +7,7 @@ import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { bytesToMB } from "@/src/common/utils";
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
+import { formatMegabytesPerSecond } from "@/src/components/home/homeStationModel";
 import {
     type QuietHoursClock,
     formatQuietHoursTime,
@@ -15,6 +16,9 @@ import {
 import {
     QUIET_HOURS_DEFAULT_LOCAL,
     QUIET_HOURS_OFF,
+    QUIET_HOURS_PEERS_TRACK,
+    QUIET_HOURS_SPEED_STEPS_MBPS,
+    QUIET_HOURS_SPEED_TRACK,
     type QuietHoursDraft,
     type QuietHoursOrigin,
     type QuietHoursTimeField,
@@ -22,6 +26,7 @@ import {
     isQuietHoursDraftValid,
     isQuietHoursOn,
     quietHoursDraftOf,
+    quietHoursNormalSpeedMbps,
     quietHoursPeersPatch,
     quietHoursPeersRange,
     quietHoursSpeedAdjustable,
@@ -58,13 +63,20 @@ const HOME_HREF = "/(app)" as Href;
 
 /**
  * Quiet hours page (`/(app)/quiet-hours`, Figma `1463:6853`):
- * “‹ Home” / “‹ Settings” back row, title, and a Quiet hours switch. Off: the
- * helper paragraph. On: SCHEDULE From/To rows opening the system time picker
- * (local time, minute precision, stored as fixed UTC), and DURING QUIET HOURS
- * Public peers / Speed per peer sliders (“Personal peers keep their normal
- * number. The lower speed applies to all peers.”: tunnel-core reduces the
- * Public peer count only, but the reduced speed applies to Personal peers
- * too). Daily only: no Days row.
+ * “‹ Home” / “‹ Settings” back row, title, a one-line description of what
+ * Quiet hours does, and a Quiet hours switch. Off: the helper paragraph. On:
+ * SCHEDULE From/To rows opening the system time picker (local time, minute
+ * precision, stored as fixed UTC), and DURING QUIET HOURS Public peers /
+ * Speed per peer sliders (“Personal peers keep their normal number. The
+ * lower speed applies to all peers.”: tunnel-core reduces the Public peer
+ * count only, but the reduced speed applies to Personal peers too). Daily
+ * only: no Days row.
+ *
+ * The sliders always span the full normal ranges (Public peers 1–25, speed
+ * 1–40 MB/s, half steps below 5 MB/s) with a “Normal: N” marker at the
+ * normal limit. Quiet hours limits can't exceed the normal ones (tunnel-core
+ * rejects reduced Public peers above normal; the schema forbids reduced rates
+ * above normal), so the thumb stops at the marker and says why.
  *
  * Stage, then Done: the switch, pickers and
  * sliders only change a page-local draft of the five reduced fields, shown
@@ -245,32 +257,53 @@ export function QuietHoursPage({
     const reducedSpeed = bytesToMB(
         values.reducedLimitUpstreamBytesPerSecond ?? 0,
     );
+    const normalPeers = values.maxClients;
+    const normalSpeedMbps = quietHoursNormalSpeedMbps(values);
+    const normalSpeed = formatMegabytesPerSecond(
+        Math.min(
+            values.limitUpstreamBytesPerSecond,
+            values.limitDownstreamBytesPerSecond,
+        ),
+    );
     const helperStyle = {
         fontFamily: "JuraMedium",
         fontSize: 12,
         lineHeight: 16,
         color: skin.home.text,
     } as const;
+    const subtitleStyle = {
+        fontFamily: "JuraMedium",
+        fontSize: 14,
+        lineHeight: 20,
+        color: skin.home.text,
+    } as const;
 
     return (
         <View testID="quiet-hours-page" style={{ gap: 20 }}>
-            <ScreenHeader
-                variant="subpage"
-                title={t("HOME_QUIET_HOURS_I18N.string")}
-                titleTestID="quiet-hours-title"
-                back={{
-                    label: t(
-                        fromHome ? "HOME_I18N.string" : "SETTINGS_I18N.string",
-                    ),
-                    accessibilityLabel: t(
-                        fromHome
-                            ? "HOME_BACK_ACCESSIBILITY_I18N.string"
-                            : "SETTINGS_BACK_ACCESSIBILITY_I18N.string",
-                    ),
-                    fallbackHref: fromHome ? HOME_HREF : SETTINGS_HREF,
-                    testID: "quiet-hours-back",
-                }}
-            />
+            <View style={{ gap: 4 }}>
+                <ScreenHeader
+                    variant="subpage"
+                    title={t("HOME_QUIET_HOURS_I18N.string")}
+                    titleTestID="quiet-hours-title"
+                    back={{
+                        label: t(
+                            fromHome
+                                ? "HOME_I18N.string"
+                                : "SETTINGS_I18N.string",
+                        ),
+                        accessibilityLabel: t(
+                            fromHome
+                                ? "HOME_BACK_ACCESSIBILITY_I18N.string"
+                                : "SETTINGS_BACK_ACCESSIBILITY_I18N.string",
+                        ),
+                        fallbackHref: fromHome ? HOME_HREF : SETTINGS_HREF,
+                        testID: "quiet-hours-back",
+                    }}
+                />
+                <Text testID="quiet-hours-subtitle" style={subtitleStyle}>
+                    {t("QUIET_HOURS_SUBTITLE_I18N.string")}
+                </Text>
+            </View>
             <RuntimeSettingsNotice
                 error={state.error}
                 onReload={() => owner.reload()}
@@ -354,9 +387,23 @@ export function QuietHoursPage({
                                     baseline.reducedMaxClients ?? reducedPeers
                                 }
                                 stagedValue={reducedPeers}
-                                min={peersRange.min}
-                                max={peersRange.max}
-                                disabled={disabled || peersRange.max <= 1}
+                                min={QUIET_HOURS_PEERS_TRACK.min}
+                                max={QUIET_HOURS_PEERS_TRACK.max}
+                                ceiling={peersRange.max}
+                                marker={{
+                                    value: normalPeers,
+                                    label: t(
+                                        "QUIET_HOURS_NORMAL_PEERS_I18N.string",
+                                        { value: normalPeers },
+                                    ),
+                                }}
+                                ceilingHint={t(
+                                    "QUIET_HOURS_PEERS_ABOVE_NORMAL_I18N.string",
+                                    { value: normalPeers },
+                                )}
+                                disabled={
+                                    disabled || peersRange.max <= peersRange.min
+                                }
                                 scrollRef={scrollRef}
                                 onChange={async (value) => {
                                     stage(
@@ -380,15 +427,31 @@ export function QuietHoursPage({
                                 layout="stacked"
                                 label={t("HOME_SPEED_PER_PEER_I18N.string")}
                                 valueLabel={t("HOME_UP_TO_MBPS_I18N.string", {
-                                    value: reducedSpeed,
+                                    value: formatMegabytesPerSecond(
+                                        values.reducedLimitUpstreamBytesPerSecond ??
+                                            0,
+                                    ),
                                 })}
                                 originalValue={bytesToMB(
                                     baseline.reducedLimitUpstreamBytesPerSecond ??
                                         0,
                                 )}
                                 stagedValue={reducedSpeed}
-                                min={speedRange.min}
-                                max={speedRange.max}
+                                min={QUIET_HOURS_SPEED_TRACK.min}
+                                max={QUIET_HOURS_SPEED_TRACK.max}
+                                steps={QUIET_HOURS_SPEED_STEPS_MBPS}
+                                ceiling={speedRange.max}
+                                marker={{
+                                    value: normalSpeedMbps,
+                                    label: t(
+                                        "QUIET_HOURS_NORMAL_SPEED_I18N.string",
+                                        { value: normalSpeed },
+                                    ),
+                                }}
+                                ceilingHint={t(
+                                    "QUIET_HOURS_SPEED_ABOVE_NORMAL_I18N.string",
+                                    { value: normalSpeed },
+                                )}
                                 disabled={
                                     disabled ||
                                     !quietHoursSpeedAdjustable(values)

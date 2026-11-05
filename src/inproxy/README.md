@@ -58,6 +58,13 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   continuous finger position rather than rounded JS preview echoes, and after a
   successful release it keeps the committed value until the controlled value
   moves away from the echo present at release (no stale snap-back).
+  Its step model is `src/components/sliderSteps.ts`: optional `steps` (uneven
+  values, evenly spaced by index), a labelled `marker`, and a `ceiling` the
+  thumb and the adjust actions stop at (the track still runs to `max`; a
+  `ceilingHint` shows while the thumb is pushed past it and is announced when
+  an increment is refused). Stacked sliders show step dots while the thumb is
+  held (whole-number steps, thinned at narrow widths) and give a light haptic
+  tick per step change on native.
 
 The owner serializes selections and coalesces queued releases to the latest.
 A failure of an edit that already has a newer edit queued behind it is
@@ -149,7 +156,13 @@ not expose zero with an ID or increase either per-type cap above 25.
 Reduced usage is all five fields together or all `undefined`: `reducedStartTime`,
 `reducedEndTime` (UTC `HH:MM`, unequal), `reducedMaxClients`,
 `reducedLimitUpstreamBytesPerSecond`, and `reducedLimitDownstreamBytesPerSecond`.
-Reduced clients/rates cannot exceed their corresponding normal values. There is
+Reduced clients/rates cannot exceed their corresponding normal values (tunnel-core
+rejects reduced clients above normal; the schema also forbids reduced rates above
+normal), so the Quiet hours sliders span the full normal ranges (Public peers
+1–25, speed 1–40 MB/s) and stop at a “Normal: N” marker. Reduced speeds move in
+0.5 MB/s steps below 5 MB/s (`QUIET_HOURS_SPEED_STEPS_MBPS`); every step is a
+whole number of bytes/s, which is what storage, the native parameters (`Int`)
+and tunnel-core's `InproxyReducedLimit*BytesPerSecond` carry. There is
 no weekday model. Decimal `MBToBytes` and `bytesToMB` multiply/divide by 1,000,000,
 not 1,048,576.
 

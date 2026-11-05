@@ -1290,6 +1290,10 @@
         "string": "{{start}}–{{end}}",
         "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
     },
+    "QUIET_HOURS_SUBTITLE_I18N": {
+        "string": "En las horas que elijas, tu terminal acepta menos compañeros públicos y va más lento. No se desconecta a nadie.",
+        "developer_comment": "Short description under the Quiet hours page title; keep it to about two lines. During the daily hours the user picks, the station accepts fewer Public peers (the number of Personal peers is not reduced) and slows down: every peer, Public and Personal, gets a lower speed. People already connected when the hours start are not disconnected. 'Public peers' is the same term as the Public peers slider."
+    },
     "QUIET_HOURS_OFF_HELPER_I18N": {
         "string": "En los horarios que elijas, tu terminal comparte menos: menos compañeros y menor velocidad. Sigue funcionando, así que las personas siguen conectadas.",
         "developer_comment": "Quiet hours page text while Quiet hours is off. 'Peers' are the people connecting through the station."
@@ -1313,6 +1317,22 @@
     "QUIET_HOURS_PERSONAL_NOTE_I18N": {
         "string": "Los compañeros personales mantienen su cantidad normal. La velocidad reducida se aplica a todos los compañeros.",
         "developer_comment": "Note under the Quiet hours sliders (Public peers, Speed per peer). During Quiet hours the station keeps allowing its usual number of Personal peers (only the number of Public peers is reduced), but the reduced speed per peer applies to every connected peer, Public and Personal alike. Keep both facts: do not say Personal peers are unaffected."
+    },
+    "QUIET_HOURS_NORMAL_PEERS_I18N": {
+        "string": "Normal: {{value}}",
+        "developer_comment": "Small label under a mark on the Quiet hours Public peers slider, showing the station's usual (outside Quiet hours) number of Public peers, e.g. 'Normal: 2'. Quiet hours can't go above it."
+    },
+    "QUIET_HOURS_NORMAL_SPEED_I18N": {
+        "string": "Normal: {{value}} MB/s",
+        "developer_comment": "Small label under a mark on the Quiet hours Speed per peer slider, showing the station's usual (outside Quiet hours) speed per peer in megabytes per second, e.g. 'Normal: 2 MB/s'. Quiet hours can't go above it."
+    },
+    "QUIET_HOURS_PEERS_ABOVE_NORMAL_I18N": {
+        "string": "No puede superar tu valor normal de {{value}}.",
+        "developer_comment": "Short line shown under the Quiet hours Public peers slider when the user tries to drag it above the station's usual number of Public peers ({{value}}, e.g. 2). The slider stops there: Quiet hours can only lower the number."
+    },
+    "QUIET_HOURS_SPEED_ABOVE_NORMAL_I18N": {
+        "string": "No puede superar tu velocidad normal de {{value}} MB/s.",
+        "developer_comment": "Short line shown under the Quiet hours Speed per peer slider when the user tries to drag it above the station's usual speed per peer ({{value}} megabytes per second, e.g. 2). The slider stops there: Quiet hours can only lower the speed."
     },
     "QUIET_HOURS_EQUAL_TIMES_I18N": {
         "string": "«Desde» y «Hasta» no pueden ser la misma hora.",

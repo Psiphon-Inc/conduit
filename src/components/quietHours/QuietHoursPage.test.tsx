@@ -285,6 +285,12 @@ test("Off: back row, title, switch and the helper verbatim; no schedule, sliders
     try {
         const all = texts(h.renderer);
         expect(all).toContain("Quiet hours");
+        // The description under the title, true to tunnel-core: only the
+        // Public peer count is reduced, the speed applies to every peer,
+        // and nobody connected is dropped when the hours start.
+        expect(all).toContain(
+            "In the hours you pick, your station takes fewer Public peers and slows down. No one is cut off.",
+        );
         expect(all).toContain(
             "At times you choose, your station shares less: fewer peers and a lower speed. It keeps running, so people stay connected.",
         );
@@ -350,11 +356,26 @@ test("the switch only stages; Done (stopped) applies all five fields as one rele
         expect(
             timeRow(h.renderer.root, "quiet-hours-to").props.accessibilityLabel,
         ).toBe("To, 17:00");
+        // Full Public peers range, stopping at the normal cap (2) marked
+        // on the track; the speed track runs 1–40 MB/s with half steps.
         expect(slider(h.renderer, "quiet-hours-peers")?.props).toMatchObject({
             layout: "stacked",
             min: 1,
-            max: 2,
+            max: 25,
+            ceiling: 2,
+            marker: { value: 2, label: "Normal: 2" },
+            ceilingHint: "Can’t be more than your normal 2.",
         });
+        expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
+            min: 1,
+            max: 40,
+            ceiling: 2,
+            marker: { value: 2, label: "Normal: 2 MB/s" },
+            ceilingHint: "Can’t be more than your normal 2 MB/s.",
+        });
+        expect(
+            slider(h.renderer, "quiet-hours-speed")?.props.steps.slice(0, 9),
+        ).toEqual([1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
         expect(doneButton(h.renderer)?.props.accessibilityLabel).toBe("Done");
 
         await pressDone(h);
@@ -753,8 +774,10 @@ test("sliders stage reduced Public peers / one speed for both directions, within
         await turnOn(h);
         expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
             min: 1,
-            max: 6,
+            max: 40,
+            ceiling: 6,
             stagedValue: 3,
+            valueLabel: "Up to 3 MB/s",
         });
         const before = h.native.dispatched.length;
         await act(async () =>
@@ -779,6 +802,45 @@ test("sliders stage reduced Public peers / one speed for both directions, within
             reducedMaxClients: 5,
             reducedLimitUpstreamBytesPerSecond: 6_000_000,
             reducedLimitDownstreamBytesPerSecond: 6_000_000,
+        });
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("the speed slider stages half steps below 5 MB/s; values past the marker stay at the normal limits", async () => {
+    const h = await mountAndroid(
+        <QuietHoursPage
+            from="home"
+            focused
+            scrollRef={createRef()}
+            clock={CLOCK_24}
+        />,
+    );
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await turnOn(h);
+        // Normal: 2 Public peers, 2 MB/s (defaults).
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-speed")?.props.onCommit(1.5),
+        );
+        expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
+            stagedValue: 1.5,
+            valueLabel: "Up to 1.5 MB/s",
+        });
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-peers")?.props.onCommit(25),
+        );
+        expect(slider(h.renderer, "quiet-hours-peers")?.props.stagedValue).toBe(
+            2,
+        );
+        const before = h.native.dispatched.length;
+        await pressDone(h);
+        expect(h.native.dispatched).toHaveLength(before + 1);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            reducedMaxClients: 2,
+            reducedLimitUpstreamBytesPerSecond: 1_500_000,
+            reducedLimitDownstreamBytesPerSecond: 1_500_000,
         });
     } finally {
         await h.dispose();
@@ -821,11 +883,15 @@ test("lowering the normal limits under a staged draft clamps it, so Done stays u
         });
         await h.settle();
         expect(slider(h.renderer, "quiet-hours-peers")?.props).toMatchObject({
-            max: 3,
+            max: 25,
+            ceiling: 3,
+            marker: { value: 3, label: "Normal: 3" },
             stagedValue: 3,
         });
         expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
-            max: 2,
+            max: 40,
+            ceiling: 2,
+            marker: { value: 2, label: "Normal: 2 MB/s" },
             stagedValue: 2,
         });
         // Done is shown and enabled (never silently disabled); it applies

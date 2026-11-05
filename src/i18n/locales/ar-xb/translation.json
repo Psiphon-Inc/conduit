@@ -1034,6 +1034,9 @@
     "HOME_QUIET_HOURS_RANGE_I18N": {
         "string": "{{start}}–{{end}}"
     },
+    "QUIET_HOURS_SUBTITLE_I18N": {
+        "string": "‮Iu‬ ‮ʇɥǝ‬ ‮ɥonɹs‬ ‮ʎon‬ ‮dıɔʞ‬, ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮ʇɐʞǝs‬ ‮ɟǝʍǝɹ‬ ‮Ԁnqʅıɔ‬ ‮dǝǝɹs‬ ‮ɐup‬ ‮sʅoʍs‬ ‮poʍu‬. ‮No‬ ‮ouǝ‬ ‮ıs‬ ‮ɔnʇ‬ ‮oɟɟ‬."
+    },
     "QUIET_HOURS_OFF_HELPER_I18N": {
         "string": "‮∀ʇ‬ ‮ʇıɯǝs‬ ‮ʎon‬ ‮ɔɥoosǝ‬, ‮ʎonɹ‬ ‮sʇɐʇıou‬ ‮sɥɐɹǝs‬ ‮ʅǝss‬: ‮ɟǝʍǝɹ‬ ‮dǝǝɹs‬ ‮ɐup‬ ‮ɐ‬ ‮ʅoʍǝɹ‬ ‮sdǝǝp‬. ‮Iʇ‬ ‮ʞǝǝds‬ ‮ɹnuuıuƃ‬, ‮so‬ ‮dǝodʅǝ‬ ‮sʇɐʎ‬ ‮ɔouuǝɔʇǝp‬."
     },
@@ -1051,6 +1054,18 @@
     },
     "QUIET_HOURS_PERSONAL_NOTE_I18N": {
         "string": "‮Ԁǝɹsouɐʅ‬ ‮dǝǝɹs‬ ‮ʞǝǝd‬ ‮ʇɥǝıɹ‬ ‮uoɹɯɐʅ‬ ‮unɯqǝɹ‬. ‮⊥ɥǝ‬ ‮ʅoʍǝɹ‬ ‮sdǝǝp‬ ‮ɐddʅıǝs‬ ‮ʇo‬ ‮ɐʅʅ‬ ‮dǝǝɹs‬."
+    },
+    "QUIET_HOURS_NORMAL_PEERS_I18N": {
+        "string": "‮Noɹɯɐʅ‬: {{value}}"
+    },
+    "QUIET_HOURS_NORMAL_SPEED_I18N": {
+        "string": "‮Noɹɯɐʅ‬: {{value}} ‮WԐ‬/‮s‬"
+    },
+    "QUIET_HOURS_PEERS_ABOVE_NORMAL_I18N": {
+        "string": "‮Ↄɐu‬’‮ʇ‬ ‮qǝ‬ ‮ɯoɹǝ‬ ‮ʇɥɐu‬ ‮ʎonɹ‬ ‮uoɹɯɐʅ‬ {{value}}."
+    },
+    "QUIET_HOURS_SPEED_ABOVE_NORMAL_I18N": {
+        "string": "‮Ↄɐu‬’‮ʇ‬ ‮qǝ‬ ‮ɯoɹǝ‬ ‮ʇɥɐu‬ ‮ʎonɹ‬ ‮uoɹɯɐʅ‬ {{value}} ‮WԐ‬/‮s‬."
     },
     "QUIET_HOURS_EQUAL_TIMES_I18N": {
         "string": "‮ɟɹoɯ‬ ‮ɐup‬ ‮⊥o‬ ‮ɔɐu‬’‮ʇ‬ ‮qǝ‬ ‮ʇɥǝ‬ ‮sɐɯǝ‬ ‮ʇıɯǝ‬."

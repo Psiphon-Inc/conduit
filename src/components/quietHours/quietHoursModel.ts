@@ -1,5 +1,9 @@
 import { MBToBytes, bytesToMB } from "@/src/common/utils";
 import {
+    INPROXY_MAX_CLIENTS_MAX,
+    INPROXY_MAX_MBPS_PER_PEER_MAX,
+} from "@/src/constants";
+import {
     type TimeZoneRule,
     deviceTimeZone,
     localTimeToUtc,
@@ -24,8 +28,48 @@ export const QUIET_HOURS_DEFAULT_LOCAL = {
     end: "17:00",
 } as const;
 
-/** Lowest reduced speed offered (decimal MB/s, integer steps). */
+/** Lowest reduced speed offered (decimal MB/s). */
 export const QUIET_HOURS_SPEED_MIN_MBPS = 1;
+
+/** Below this speed (MB/s) the reduced speed moves in half steps. */
+export const QUIET_HOURS_SPEED_HALF_STEPS_BELOW_MBPS = 5;
+
+/**
+ * Reduced speeds offered (decimal MB/s): 1, 1.5 … 4.5, 5, then whole MB/s up
+ * to the normal speed's own maximum (40). Every step is a whole number of
+ * bytes/s, as the station's limits are.
+ */
+export const QUIET_HOURS_SPEED_STEPS_MBPS: readonly number[] = (() => {
+    const steps: number[] = [];
+    for (
+        let mbps = QUIET_HOURS_SPEED_MIN_MBPS;
+        mbps < QUIET_HOURS_SPEED_HALF_STEPS_BELOW_MBPS;
+        mbps += 0.5
+    )
+        steps.push(mbps);
+    for (
+        let mbps = QUIET_HOURS_SPEED_HALF_STEPS_BELOW_MBPS;
+        mbps <= INPROXY_MAX_MBPS_PER_PEER_MAX;
+        mbps++
+    )
+        steps.push(mbps);
+    return steps;
+})();
+
+/**
+ * The Quiet hours sliders' full tracks: Public peers 1 … 25 and speed
+ * 1 … 40 MB/s, the same maximums as the normal limits. Only values up to the
+ * normal limit can be chosen (`quietHoursPeersRange`, `quietHoursSpeedRange`);
+ * the track marks the normal value.
+ */
+export const QUIET_HOURS_PEERS_TRACK = {
+    min: 1,
+    max: INPROXY_MAX_CLIENTS_MAX,
+} as const;
+export const QUIET_HOURS_SPEED_TRACK = {
+    min: QUIET_HOURS_SPEED_MIN_MBPS,
+    max: INPROXY_MAX_MBPS_PER_PEER_MAX,
+} as const;
 
 /** All five reduced fields cleared together: Quiet hours off. */
 export const QUIET_HOURS_OFF: QuietHoursDraft = {
@@ -43,9 +87,18 @@ export function isQuietHoursOn(values: RuntimeSettingsValues): boolean {
     );
 }
 
-/** Reduced Public peers range: 1 … the normal Public cap. */
+/**
+ * Selectable reduced Public peers: 1 … the normal Public cap. Tunnel core
+ * rejects a reduced cap above the normal one, so the slider stops there.
+ */
 export function quietHoursPeersRange(values: RuntimeSettingsValues) {
-    return { min: 1, max: Math.max(1, values.maxClients) };
+    return {
+        min: QUIET_HOURS_PEERS_TRACK.min,
+        max: Math.max(
+            QUIET_HOURS_PEERS_TRACK.min,
+            Math.min(QUIET_HOURS_PEERS_TRACK.max, values.maxClients),
+        ),
+    };
 }
 
 /** The lower of the normal up/down rates (bytes/s): the reduced ceiling. */
@@ -56,44 +109,70 @@ function normalSpeedCeiling(values: RuntimeSettingsValues): number {
     );
 }
 
+/** The normal speed the reduced one may not exceed (MB/s): the slider's marker. */
+export function quietHoursNormalSpeedMbps(
+    values: RuntimeSettingsValues,
+): number {
+    return bytesToMB(normalSpeedCeiling(values));
+}
+
+/** The highest speed step at or below `mbps`, or the first step. */
+function speedStepAtOrBelow(mbps: number): number {
+    let step = QUIET_HOURS_SPEED_STEPS_MBPS[0];
+    for (const candidate of QUIET_HOURS_SPEED_STEPS_MBPS)
+        if (candidate <= mbps) step = candidate;
+    return step;
+}
+
+/** The speed step nearest to `mbps` (the lower one on a tie). */
+function nearestSpeedStep(mbps: number): number {
+    let nearest = QUIET_HOURS_SPEED_STEPS_MBPS[0];
+    for (const candidate of QUIET_HOURS_SPEED_STEPS_MBPS)
+        if (Math.abs(candidate - mbps) < Math.abs(nearest - mbps))
+            nearest = candidate;
+    return nearest;
+}
+
 /**
- * Reduced speed range in whole MB/s: 1 … the lower of the normal up/down
- * rates (one slider sets both reduced directions; each must stay at or below
- * its normal rate). A legacy normal rate below 1 MB/s yields `1 … 1`; the
- * patch then uses the normal rate itself (`quietHoursSpeedPatch`), and the
- * page disables the slider (`quietHoursSpeedAdjustable`).
+ * Selectable reduced speed (MB/s, `QUIET_HOURS_SPEED_STEPS_MBPS`): 1 … the
+ * highest step at or below the lower of the normal up/down rates (one slider
+ * sets both reduced directions; each must stay at or below its normal rate).
+ * A legacy normal rate below 1 MB/s yields `1 … 1`; the patch then uses the
+ * normal rate itself (`quietHoursSpeedPatch`), and the page disables the
+ * slider (`quietHoursSpeedAdjustable`).
  */
 export function quietHoursSpeedRange(values: RuntimeSettingsValues) {
-    const normal = normalSpeedCeiling(values);
     return {
         min: QUIET_HOURS_SPEED_MIN_MBPS,
-        max: Math.max(
-            QUIET_HOURS_SPEED_MIN_MBPS,
-            Math.floor(bytesToMB(normal)),
-        ),
+        max: speedStepAtOrBelow(quietHoursNormalSpeedMbps(values)),
     };
 }
 
 const clamp = (value: number, range: { min: number; max: number }) =>
     Math.max(range.min, Math.min(range.max, Math.round(value)));
 
-/** Whether the reduced speed has more than one valid whole-MB/s value. */
+/** Whether the reduced speed has more than one valid step. */
 export function quietHoursSpeedAdjustable(values: RuntimeSettingsValues) {
     const range = quietHoursSpeedRange(values);
     return range.max > range.min;
 }
 
 /**
- * Reduced speed patch: one MB/s value for both directions, clamped to the
- * range and never above the normal rate (legacy normal < 1 MB/s → the normal
- * rate), so the patch is always schema-valid.
+ * Reduced speed patch: one MB/s value for both directions, snapped to the
+ * nearest step, clamped to the range and never above the normal rate (legacy
+ * normal < 1 MB/s → the normal rate), so the patch is always schema-valid.
  */
 export function quietHoursSpeedPatch(
     values: RuntimeSettingsValues,
     mbps: number,
 ): Partial<RuntimeSettingsValues> {
+    const range = quietHoursSpeedRange(values);
+    const step = Math.max(
+        range.min,
+        Math.min(range.max, nearestSpeedStep(mbps)),
+    );
     const bytes = Math.min(
-        MBToBytes(clamp(mbps, quietHoursSpeedRange(values))),
+        Math.round(MBToBytes(step)),
         normalSpeedCeiling(values),
     );
     return {
@@ -112,7 +191,7 @@ export function quietHoursPeersPatch(
 /**
  * Turning Quiet hours on: the default daytime local schedule
  * (`QUIET_HOURS_DEFAULT_LOCAL`, 09:00–17:00) stored as UTC, about half the
- * normal Public peers and speed (Figma's values are samples). All five
+ * normal Public peers and speed (the speed step at or below half). All five
  * reduced fields are set together.
  */
 export function quietHoursOnPatch(
@@ -130,7 +209,7 @@ export function quietHoursOnPatch(
         ...quietHoursPeersPatch(values, Math.ceil(values.maxClients / 2)),
         ...quietHoursSpeedPatch(
             values,
-            Math.floor(quietHoursSpeedRange(values).max / 2),
+            speedStepAtOrBelow(quietHoursSpeedRange(values).max / 2),
         ),
     };
 }
