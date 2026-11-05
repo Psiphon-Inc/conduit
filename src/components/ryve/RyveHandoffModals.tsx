@@ -311,6 +311,19 @@ export function RyveClaimModal({
         [],
     );
 
+    // The Claim again warning stays until Continue confirms it. Confirming
+    // is synchronous, before Continue's plan starts, so any later re-plan
+    // (a hosted poll, a report) moves on to the claim instead of keeping
+    // the warning, whichever plan's ticket wins.
+    const warningConfirmed = React.useRef(false);
+    const keepUnconfirmedWarning = React.useCallback(
+        (current: RyveModalState, next: RyveModalState): RyveModalState =>
+            current.kind === "claim-again" && !warningConfirmed.current
+                ? current
+                : next,
+        [],
+    );
+
     // Hosted claims: every snapshot change re-plans whatever shows (a
     // completed Try again refresh included), except the Claim again
     // warning. While loading, the plan is also made at once, in case the
@@ -319,17 +332,13 @@ export function RyveClaimModal({
     React.useEffect(() => {
         if (!subscribe) return;
         return subscribe(() => {
-            void applyPlan(replan, (current, next) =>
-                current.kind === "claim-again" ? current : next,
-            );
+            void applyPlan(replan, keepUnconfirmedWarning);
         });
-    }, [applyPlan, replan, subscribe]);
+    }, [applyPlan, keepUnconfirmedWarning, replan, subscribe]);
     React.useEffect(() => {
         if (!loading) return;
-        void applyPlan(replan, (current, next) =>
-            current.kind === "claim-again" ? current : next,
-        );
-    }, [applyPlan, loading, replan]);
+        void applyPlan(replan, keepUnconfirmedWarning);
+    }, [applyPlan, keepUnconfirmedWarning, loading, replan]);
 
     // Claim status: every new report re-plans this tap and the plan
     // replaces whatever shows (a claim, the claimed state, loading or a
@@ -338,9 +347,7 @@ export function RyveClaimModal({
     React.useEffect(() => {
         if (!subscribeClaimStatus) return;
         const update = () => {
-            void applyPlan(replan, (current, next) =>
-                current.kind === "claim-again" ? current : next,
-            );
+            void applyPlan(replan, keepUnconfirmedWarning);
         };
         const unsubscribe = subscribeClaimStatus(update);
         if (claimStatusChangedSinceInitial?.()) update();
@@ -348,6 +355,7 @@ export function RyveClaimModal({
     }, [
         applyPlan,
         claimStatusChangedSinceInitial,
+        keepUnconfirmedWarning,
         replan,
         subscribeClaimStatus,
     ]);
@@ -499,7 +507,10 @@ export function RyveClaimModal({
                         testID="ryve-claim-again-continue"
                         label={t("CONTINUE_I18N.string")}
                         loading={pending === "retry"}
-                        onPress={() => run("retry", () => applyPlan(replan))}
+                        onPress={() => {
+                            warningConfirmed.current = true;
+                            run("retry", () => applyPlan(replan));
+                        }}
                     />
                     <Button
                         testID="ryve-claim-again-cancel"

@@ -822,6 +822,16 @@ describe("the claim QR", () => {
             expect(h.qrShown()).toBe(false);
             expect(h.exists("ryve-claim-qr-reveal")).toBe(true);
             expect(await h.qrIdentities()).toEqual([H1, H2]);
+            // An unchanged hosted poll (a new list, the same claims) keeps it
+            // revealed.
+            await act(async () =>
+                h.hosted.publish({
+                    claims: [HOSTED_1, HOSTED_2],
+                    status: "ready",
+                }),
+            );
+            await settle();
+            expect(h.qrShown()).toBe(true);
             // The same claim again (an unrelated status change) stays revealed.
             await h.publish({ ryveInstalled: false });
             await h.publish({ ryveInstalled: true });
@@ -862,6 +872,60 @@ describe("Claim again (Settings › Rewards)", () => {
             expect(h.exists("ryve-claim-open")).toBe(true);
             await h.press("ryve-claim-open");
             expect(linkIdentities(linking.opened[0])).toEqual([LOCAL, H1]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a hosted poll while Continue's plan is pending still ends on the full claim", async () => {
+        const { linking, held, control, opened } = holdingLinking();
+        const h = await mount(
+            { platform: "android", linking, hostedClaims: [HOSTED_1] },
+            { report: report([LOCAL, H1], [LOCAL, H1]) },
+        );
+        try {
+            await h.press("again");
+            expect(h.exists("ryve-claim-again-warning")).toBe(true);
+            control.hold = true;
+            await h.press("ryve-claim-again-continue");
+            expect(held).toHaveLength(1);
+            // A poll with unchanged claims (a new list) re-plans meanwhile.
+            await act(async () =>
+                h.hosted.publish({ claims: [HOSTED_1], status: "ready" }),
+            );
+            await settle();
+            expect(held).toHaveLength(2);
+            control.hold = false;
+            await act(async () => {
+                for (const release of held) release();
+            });
+            await settle();
+            expect(h.exists("ryve-claim-again-warning")).toBe(false);
+            expect(h.exists("ryve-claim-claimed")).toBe(false);
+            expect(await h.qrIdentities()).toEqual([LOCAL, H1]);
+            await h.press("ryve-claim-open");
+            expect(linkIdentities(opened[0])).toEqual([LOCAL, H1]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a hosted poll before Continue keeps the warning", async () => {
+        const h = await mount(
+            {
+                platform: "android",
+                linking: fakeLinking(),
+                hostedClaims: [HOSTED_1],
+            },
+            { report: report([LOCAL, H1], [LOCAL, H1]) },
+        );
+        try {
+            await h.press("again");
+            await act(async () =>
+                h.hosted.publish({ claims: [HOSTED_1], status: "ready" }),
+            );
+            await settle();
+            expect(h.exists("ryve-claim-again-warning")).toBe(true);
         } finally {
             await h.dispose();
         }
