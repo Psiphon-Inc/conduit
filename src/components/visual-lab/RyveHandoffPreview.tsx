@@ -36,6 +36,10 @@ import {
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { type RyveWebDevice } from "@/src/components/ryve/RyveHandoffModals";
 import {
+    createRyveClaimStatusStore,
+    parseRyveClaimReport,
+} from "@/src/components/ryve/ryveClaimStatus";
+import {
     createHostedRyveClaimsStore,
     ryveClaimBundlesEnabled,
 } from "@/src/components/ryve/ryveHandoff";
@@ -46,10 +50,10 @@ import {
 import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
 import {
     SettingsGroup,
-    SettingsRow,
     SettingsTitle,
 } from "@/src/components/settings/SettingsRows";
 import { SettingsBackdrop } from "@/src/components/settings/SettingsScreenFrame";
+import { RewardsRows } from "@/src/components/settings/SettingsSections";
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import {
@@ -105,6 +109,13 @@ interface RyveLabParams {
     readonly webDevice: RyveWebDevice | undefined;
     /** Hosted claims still loading (`pending`) or failed to load (`error`). */
     readonly hosted: "ready" | "pending" | "error";
+    /**
+     * Android: Ryve's claim status report for the fixture stations: every
+     * station claimed, all but the last, or no report (`unknown`).
+     */
+    readonly claimStatus: "claimed" | "partial" | "unknown";
+    /** The report arrives 2 s after the first tap (a live update). */
+    readonly claimStatusLater: boolean;
 }
 
 /** How long after the first tap `ryveHosted=pending` keeps loading. */
@@ -120,7 +131,10 @@ const LAB_HOSTED_PENDING_MS = 2000;
  * `ryveOpenFails=1`, `ryveStoreFails=1`, `ryveWebDevice=mobile|desktop`
  * (web: the browser kind; default detected from the real browser),
  * `ryveHosted=pending` (the hosted claims arrive 2 s after the first tap) or
- * `ryveHosted=error` (they failed to load; Try again loads them).
+ * `ryveHosted=error` (they failed to load; Try again loads them),
+ * `ryveClaimStatus=claimed|partial` (Android: Ryve on this device reports
+ * every fixture station claimed, or all but the last) and
+ * `ryveClaimStatusLater=1` (that report arrives 2 s after the first tap).
  */
 function readParams(): RyveLabParams {
     const params = new URLSearchParams(
@@ -147,6 +161,11 @@ function readParams(): RyveLabParams {
             (["pending", "error"] as const).find(
                 (hosted) => hosted === params.get("ryveHosted"),
             ) ?? "ready",
+        claimStatus:
+            (["claimed", "partial"] as const).find(
+                (status) => status === params.get("ryveClaimStatus"),
+            ) ?? "unknown",
+        claimStatusLater: params.get("ryveClaimStatusLater") === "1",
     };
 }
 
@@ -220,13 +239,52 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
             refresh: refreshHostedClaims,
         });
     }, [hosted, hostedClaims, loadedClaims, refreshHostedClaims]);
-    const { onOpenRyve: openRyve } = useRyveHandoff({
+    // As useRyveClaimStatusOwner: Ryve's report and install detection.
+    const [claimStatus] = React.useState(() =>
+        createRyveClaimStatusStore({ ryveInstalled: params.installed }),
+    );
+    const {
+        onOpenRyve: openRyve,
+        onClaimAgain,
+        claimSummary,
+    } = useRyveHandoff({
         hostedClaims,
         bundles: params.bundles,
         platform: params.platform,
         linking,
         webDevice: params.webDevice,
+        claimStatus,
+        openSettings: () =>
+            setOpened((previous) => [...previous, "Settings › Rewards"]),
     });
+    const reportReady =
+        params.claimStatus !== "unknown" &&
+        (!params.claimStatusLater || tapped);
+    const identities = claimSummary.identities;
+    React.useEffect(() => {
+        if (!reportReady || identities.length === 0) return;
+        const claimed =
+            params.claimStatus === "claimed"
+                ? identities
+                : identities.slice(0, -1);
+        const publish = () =>
+            claimStatus.publish({
+                report: parseRyveClaimReport(
+                    JSON.stringify({
+                        schema: 1,
+                        checked: identities,
+                        claimed,
+                        receivedAt: 1,
+                    }),
+                ),
+            });
+        if (!params.claimStatusLater) {
+            publish();
+            return;
+        }
+        const timer = setTimeout(publish, LAB_HOSTED_PENDING_MS);
+        return () => clearTimeout(timer);
+    }, [claimStatus, identities, params, reportReady]);
     const onOpenRyve = React.useCallback(
         (source?: View | null) => {
             setTapped(true);
@@ -234,7 +292,6 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
         },
         [openRyve],
     );
-    const row = React.useRef<View>(null);
     return (
         <View testID="ryve-lab" style={{ flex: 1 }}>
             <SettingsBackdrop />
@@ -279,14 +336,11 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
                 >
                     <SettingsTitle title={t("SETTINGS_I18N.string")} />
                     <SettingsGroup heading={t("SETTINGS_NETWORK_I18N.string")}>
-                        <SettingsRow
-                            ref={row}
-                            testID="settings-rewards"
-                            icon="rewards"
-                            label={t("REWARDS_I18N.string")}
-                            secondary={t("CLAIM_REWARDS_IN_RYVE_I18N.string")}
-                            chevron
-                            onPress={() => onOpenRyve(row.current)}
+                        <RewardsRows
+                            claimed={claimSummary.claimed}
+                            total={claimSummary.identities.length}
+                            onOpenRyve={onOpenRyve}
+                            onClaimAgain={onClaimAgain}
                         />
                     </SettingsGroup>
                     <Text

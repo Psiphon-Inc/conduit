@@ -34,15 +34,23 @@ import {
     type RyveWebDevice,
 } from "@/src/components/ryve/RyveHandoffModals";
 import {
+    NO_RYVE_CLAIM_STATUS,
+    type RyveClaimStatusSource,
+    countClaimedRyveStations,
+    honoursRyveClaimReport,
+} from "@/src/components/ryve/ryveClaimStatus";
+import {
     type HostedRyveClaimsSource,
     localRyveClaim,
     planRyveClaim,
     ryveClaimBundlesEnabled,
+    ryveClaimStationIdentities,
 } from "@/src/components/ryve/ryveHandoff";
 import {
     canOpenRyveClaimDeepLink,
     getRyveInstallUrl,
 } from "@/src/components/ryveClaim";
+import { RYVE_CONDUITS_DEEP_LINK } from "@/src/constants";
 import { useConduitName } from "@/src/hooks";
 
 /** The platform link capabilities the handoff uses (injectable for the lab/tests). */
@@ -94,7 +102,32 @@ export interface RyveHandoffOptions {
      * ignored on native.
      */
     readonly webDevice?: RyveWebDevice;
+    /**
+     * Ryve's claim status on this device (`ConduitActions.ryveClaimStatus`,
+     * Android). Default: none, so every station is unknown.
+     */
+    readonly claimStatus?: RyveClaimStatusSource;
+    /**
+     * Switches to Settings › Rewards; the claimed state links to it when
+     * given (omitted while Settings is already showing).
+     */
+    readonly openSettings?: () => void;
 }
+
+/** What one tap starts: the claim, or the warning before claiming again. */
+type RyveHandoffMode = "claim" | "claim-again";
+
+/**
+ * The stations a claim from this device covers and how many of them Ryve
+ * on this device reports claimed (always 0 off Android, without a report,
+ * or while Ryve is not installed).
+ */
+export interface RyveClaimSummary {
+    readonly identities: readonly string[];
+    readonly claimed: number;
+}
+
+const NO_STATIONS: readonly string[] = [];
 
 /** The browser kind the web claim modal adapts to (`ryveModalLayout`). */
 function detectRyveWebDevice(): RyveWebDevice {
@@ -127,6 +160,15 @@ function detectRyveWebDevice(): RyveWebDevice {
  *   stations) is shown truthfully in the modal; nothing is handed over, and
  *   Try again re-plans from a fresh snapshot.
  *
+ * - Claim status (Android, `claimStatus`): while Ryve is installed, stations
+ *   Ryve on this device reports claimed are left out. All of them claimed
+ *   shows the claimed state (Open Ryve, a link to Settings › Rewards); some
+ *   claims the rest and says how many were left out; no report (or Ryve
+ *   not installed) is the claim above. An open modal re-plans whenever a
+ *   new report arrives.
+ * - Claim again (`onClaimAgain`, Settings › Rewards): a warning first, then
+ *   the claim of every eligible station regardless of claim status.
+ *
  * Leaving for Ryve or the store never changes the Conduit route.
  */
 export function useRyveHandoff({
@@ -135,8 +177,12 @@ export function useRyveHandoff({
     linking = systemLinking,
     bundles = ryveClaimBundlesEnabled(),
     webDevice,
+    claimStatus = NO_RYVE_CLAIM_STATUS,
+    openSettings,
 }: RyveHandoffOptions): {
     readonly onOpenRyve: (sourceNode?: View | null) => void;
+    readonly onClaimAgain: (sourceNode?: View | null) => void;
+    readonly claimSummary: RyveClaimSummary;
 } {
     const { openModal } = useModal();
     const keyPair = useConduitKeyPair();
@@ -150,6 +196,8 @@ export function useRyveHandoff({
         bundles,
         webDevice,
         openModal,
+        claimStatus,
+        openSettings,
     };
     const latest = React.useRef(snapshot);
     React.useLayoutEffect(() => {
@@ -167,88 +215,151 @@ export function useRyveHandoff({
             latest.current.hostedClaims.subscribe(listener),
         [],
     );
+    const subscribeClaimStatus = React.useCallback(
+        (listener: () => void) =>
+            latest.current.claimStatus.subscribe(listener),
+        [],
+    );
 
-    /** Plans one tap from the latest snapshot. */
-    const plan = React.useCallback(async (): Promise<RyveModalState> => {
+    /**
+     * The station identities Ryve on this device reports claimed, when the
+     * report counts (Android, Ryve installed); otherwise none.
+     */
+    const knownClaimed = React.useCallback(async (): Promise<
+        ReadonlySet<string> | undefined
+    > => {
         const current = latest.current;
-        const hosted = current.hostedClaims.getSnapshot();
-        const hostedInClaim = current.bundles || current.platform !== "android";
-        if (hostedInClaim && hosted.status !== "ready")
-            return hosted.status === "loading" ||
-                refreshedAt.current === hosted.statusVersion
-                ? { kind: "loading" }
-                : {
-                      kind: "failure",
-                      reason: { kind: "hosted-unavailable" },
-                  };
-        const planned = planRyveClaim({
-            platform: current.platform,
-            localClaim: localRyveClaim(current.keyPair),
-            hostedClaims: hosted.claims,
-            stationName: current.name,
-            bundles: current.bundles,
-        });
-        switch (planned.kind) {
-            case "link":
-                return {
-                    kind: "claim",
-                    link: planned.link,
-                    installed:
-                        current.platform === "android"
-                            ? await current.linking.canOpenURL(planned.link)
-                            : null,
-                };
-            case "none":
-                return current.platform === "android"
-                    ? {
-                          kind: "failure",
-                          reason: { kind: "identity-unavailable" },
-                      }
-                    : { kind: "get" };
-            case "unavailable":
-                return {
-                    kind: "failure",
-                    reason: { kind: "identity-unavailable" },
-                };
-            case "invalid":
-                return { kind: "failure", reason: { kind: "invalid-claim" } };
-            case "too-many":
-                return {
-                    kind: "failure",
-                    reason: { kind: "too-many", count: planned.count },
-                };
-        }
+        const status = current.claimStatus.getSnapshot();
+        if (
+            current.platform !== "android" ||
+            !status.report ||
+            status.report.claimed.size === 0
+        )
+            return undefined;
+        const installed =
+            status.assumeRyveInstalled ||
+            (await current.linking.canOpenURL(RYVE_CONDUITS_DEEP_LINK));
+        return honoursRyveClaimReport(current.platform, installed, status)
+            ? status.report.claimed
+            : undefined;
     }, []);
+
+    /**
+     * Plans one tap from the latest snapshot; `ignoreStatus` (Claim again)
+     * hands over every eligible station.
+     */
+    const planClaim = React.useCallback(
+        async (ignoreStatus: boolean): Promise<RyveModalState> => {
+            const current = latest.current;
+            const hosted = current.hostedClaims.getSnapshot();
+            const hostedInClaim =
+                current.bundles || current.platform !== "android";
+            if (hostedInClaim && hosted.status !== "ready")
+                return hosted.status === "loading" ||
+                    refreshedAt.current === hosted.statusVersion
+                    ? { kind: "loading" }
+                    : {
+                          kind: "failure",
+                          reason: { kind: "hosted-unavailable" },
+                      };
+            const planned = planRyveClaim({
+                platform: current.platform,
+                localClaim: localRyveClaim(current.keyPair),
+                hostedClaims: hosted.claims,
+                stationName: current.name,
+                bundles: current.bundles,
+                claimed: ignoreStatus ? undefined : await knownClaimed(),
+            });
+            switch (planned.kind) {
+                case "link":
+                    return {
+                        kind: "claim",
+                        link: planned.link,
+                        installed:
+                            current.platform === "android"
+                                ? await current.linking.canOpenURL(planned.link)
+                                : null,
+                        ...(planned.alreadyClaimed
+                            ? { alreadyClaimed: planned.alreadyClaimed }
+                            : {}),
+                    };
+                case "claimed":
+                    return { kind: "claimed" };
+                case "none":
+                    return current.platform === "android"
+                        ? {
+                              kind: "failure",
+                              reason: { kind: "identity-unavailable" },
+                          }
+                        : { kind: "get" };
+                case "unavailable":
+                    return {
+                        kind: "failure",
+                        reason: { kind: "identity-unavailable" },
+                    };
+                case "invalid":
+                    return {
+                        kind: "failure",
+                        reason: { kind: "invalid-claim" },
+                    };
+                case "too-many":
+                    return {
+                        kind: "failure",
+                        reason: { kind: "too-many", count: planned.count },
+                    };
+            }
+        },
+        [knownClaimed],
+    );
+    const plan = React.useCallback(() => planClaim(false), [planClaim]);
+    const planAll = React.useCallback(() => planClaim(true), [planClaim]);
 
     /**
      * Try again: after a failed hosted load, fetch it again first (the
      * modal then follows the snapshot); otherwise re-plan.
      */
-    const retry = React.useCallback(async (): Promise<RyveModalState> => {
-        const source = latest.current.hostedClaims;
-        const before = source.getSnapshot();
-        if (before.status === "error") {
-            try {
-                await before.refresh?.();
-            } catch {
-                return {
-                    kind: "failure",
-                    reason: { kind: "hosted-unavailable" },
-                };
+    const retryWith = React.useCallback(
+        async (
+            replan: () => Promise<RyveModalState>,
+        ): Promise<RyveModalState> => {
+            const source = latest.current.hostedClaims;
+            const before = source.getSnapshot();
+            if (before.status === "error") {
+                try {
+                    await before.refresh?.();
+                } catch {
+                    return {
+                        kind: "failure",
+                        reason: { kind: "hosted-unavailable" },
+                    };
+                }
+                // Its snapshot may not be published yet: keep loading until
+                // the status changes (the modal follows the source from there).
+                const after = source.getSnapshot();
+                if (after.status === "error")
+                    refreshedAt.current = after.statusVersion;
             }
-            // Its snapshot may not be published yet: keep loading until the
-            // status changes (the modal follows the source from there).
-            const after = source.getSnapshot();
-            if (after.status === "error")
-                refreshedAt.current = after.statusVersion;
-        }
-        return plan();
-    }, [plan]);
+            return replan();
+        },
+        [],
+    );
+    const retry = React.useCallback(() => retryWith(plan), [plan, retryWith]);
+    const retryAll = React.useCallback(
+        () => retryWith(planAll),
+        [planAll, retryWith],
+    );
 
     const launch = React.useCallback(
-        async (source: ModalSourceRect | null): Promise<void> => {
-            const initial = await plan();
+        async (
+            source: ModalSourceRect | null,
+            mode: RyveHandoffMode,
+        ): Promise<void> => {
+            const again = mode === "claim-again";
+            const initial: RyveModalState = again
+                ? { kind: "claim-again" }
+                : await plan();
             const current = latest.current;
+            const openSettings = current.openSettings;
             current.openModal(
                 <RyveClaimModal
                     source={source}
@@ -258,9 +369,12 @@ export function useRyveHandoff({
                             ? (current.webDevice ?? detectRyveWebDevice())
                             : null
                     }
-                    replan={plan}
-                    retry={retry}
+                    replan={again ? planAll : plan}
+                    retry={again ? retryAll : retry}
                     subscribe={subscribe}
+                    subscribeClaimStatus={
+                        again ? undefined : subscribeClaimStatus
+                    }
                     openLink={async (url) => {
                         await latest.current.linking.openURL(url);
                     }}
@@ -269,14 +383,15 @@ export function useRyveHandoff({
                             getRyveInstallUrl(latest.current.platform),
                         );
                     }}
+                    openSettings={openSettings}
                 />,
             );
         },
-        [plan, retry, subscribe],
+        [plan, planAll, retry, retryAll, subscribe, subscribeClaimStatus],
     );
 
-    const onOpenRyve = React.useCallback(
-        (sourceNode?: View | null) => {
+    const start = React.useCallback(
+        (sourceNode: View | null | undefined, mode: RyveHandoffMode) => {
             if (busy.current) return;
             busy.current = true;
             // E2E builds included.
@@ -284,7 +399,10 @@ export function useRyveHandoff({
                 void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             void (async () => {
                 try {
-                    await launch(await measureModalSource(sourceNode ?? null));
+                    await launch(
+                        await measureModalSource(sourceNode ?? null),
+                        mode,
+                    );
                 } finally {
                     busy.current = false;
                 }
@@ -292,6 +410,45 @@ export function useRyveHandoff({
         },
         [launch],
     );
+    const onOpenRyve = React.useCallback(
+        (sourceNode?: View | null) => start(sourceNode, "claim"),
+        [start],
+    );
+    const onClaimAgain = React.useCallback(
+        (sourceNode?: View | null) => start(sourceNode, "claim-again"),
+        [start],
+    );
 
-    return React.useMemo(() => ({ onOpenRyve }), [onOpenRyve]);
+    const hostedSnapshot = React.useSyncExternalStore(
+        hostedClaims.subscribe,
+        hostedClaims.getSnapshot,
+    );
+    const statusSnapshot = React.useSyncExternalStore(
+        claimStatus.subscribe,
+        claimStatus.getSnapshot,
+    );
+    const identities = React.useMemo(
+        () =>
+            ryveClaimStationIdentities({
+                platform,
+                localClaim: localRyveClaim(keyPair.data),
+                hostedClaims: hostedSnapshot.claims,
+                bundles,
+            }) ?? NO_STATIONS,
+        [bundles, hostedSnapshot.claims, keyPair.data, platform],
+    );
+    const claimed = countClaimedRyveStations(
+        identities,
+        platform,
+        statusSnapshot,
+    );
+    const claimSummary = React.useMemo(
+        () => ({ identities, claimed }),
+        [claimed, identities],
+    );
+
+    return React.useMemo(
+        () => ({ onOpenRyve, onClaimAgain, claimSummary }),
+        [claimSummary, onClaimAgain, onOpenRyve],
+    );
 }

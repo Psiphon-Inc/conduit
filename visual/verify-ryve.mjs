@@ -55,6 +55,14 @@ const COPY = {
     failureTitle: "Couldn’t open Ryve",
     hostedUnavailable:
         "We can't reach the server right now. Check your connection and try again.",
+    claimedTitle: "Claimed in Ryve on this device",
+    claimedBody:
+        "Ryve on this device has already claimed every station you can claim here. To claim again with a different wallet, open Settings › Rewards.",
+    claimedNote:
+        "Already claimed in Ryve on this device: 2. This adds the rest.",
+    claimAgainTitle: "Claim again?",
+    claimAgainBody:
+        "Rewards go to the Ryve wallet that claimed most recently. Claiming again with another wallet moves future rewards there.",
 };
 // A phone browser (`isMobileWebDevice`): mobile user agent and touch.
 const PHONE_BROWSER = {
@@ -1100,6 +1108,225 @@ try {
     }
     console.log(
         "PASS: lab claim modal (web, Android installed/absent), failures, claim bundles (default ON, QR decodes to the bundle link, gate OFF)",
+    );
+
+    // --- Lab: Android claim status (Ryve's report on this device) --------
+    // `ryveClaimStatus=claimed|partial` publishes a report for the fixture
+    // stations (this phone + `ryveClaims` hosted): the claimed state (Open
+    // Ryve secondary + Settings › Rewards link, no claim), the claim of the
+    // stations left, Settings › Rewards status + Claim again (warning, then
+    // every station), the live switch when a report arrives with the modal
+    // open (`ryveClaimStatusLater=1`), and web left as it was.
+    for (const skin of SKINS) {
+        for (const width of [320, 390]) {
+            const tag = `${skin}-${width}`;
+            const { context, page, errors } = await newPage(browser, {
+                width,
+                skin,
+            });
+            const open = async (params) => {
+                await page.goto(
+                    labUrl({
+                        scenario: "ryve-handoff",
+                        chrome: "0",
+                        skin,
+                        ...params,
+                    }),
+                );
+                await page.waitForSelector(READY_SELECTOR);
+            };
+            const opened = async () =>
+                (
+                    await page.getByTestId("ryve-lab-opened").textContent()
+                ).trim();
+            const rowText = async (testID) =>
+                (await page.getByTestId(testID).innerText()).trim();
+            const modal = page.getByTestId(MODAL);
+
+            // Every station claimed.
+            await open({
+                ryvePlatform: "android",
+                ryveClaims: "2",
+                ryveClaimStatus: "claimed",
+            });
+            await page.getByTestId("settings-rewards-claim-again").waitFor();
+            assert.match(
+                await rowText("settings-rewards"),
+                /Claimed in Ryve on this device/,
+            );
+            for (const source of ["nav-ryve", "settings-rewards"]) {
+                await page.getByTestId(source).click();
+                await waitSettled(page, MODAL);
+                assert.deepEqual(await offered(page), ["ryve-claim-open-app"]);
+                await page.keyboard.press("Escape");
+                await closedPanel(page, MODAL);
+            }
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            await assertPanel(page, MODAL, {
+                title: COPY.claimedTitle,
+                body: COPY.claimedBody,
+                width,
+                label: `claimed-${tag}`,
+                buttons: ["ryve-claim-open-app", "ryve-claim-settings"],
+            });
+            {
+                // Open Ryve is the secondary style, not the filled CTA.
+                const fill = await modal
+                    .getByTestId("ryve-claim-open-app")
+                    .evaluate((el) => getComputedStyle(el).backgroundColor);
+                report.states.push({
+                    state: `claimed-open-ryve-fill-${tag}`,
+                    fill,
+                });
+            }
+            await apca(page, `[data-testid="${MODAL}"]`, `claimed-${tag}`);
+            await page.screenshot({ path: join(output, `claimed-${tag}.png`) });
+            await modal.getByTestId("ryve-claim-settings").click();
+            await closedPanel(page, MODAL);
+            assert.equal(await opened(), "Settings › Rewards");
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            await modal.getByTestId("ryve-claim-open-app").click();
+            await closedPanel(page, MODAL);
+            assert.equal(
+                await opened(),
+                "Settings › Rewards\nRyve Conduits screen (no claim)",
+            );
+
+            // Claim again: the warning, then every station.
+            await page.getByTestId("settings-rewards-claim-again").click();
+            await waitSettled(page, MODAL);
+            await assertPanel(page, MODAL, {
+                title: COPY.claimAgainTitle,
+                body: COPY.claimAgainBody,
+                width,
+                label: `claim-again-${tag}`,
+                buttons: [
+                    "ryve-claim-again-continue",
+                    "ryve-claim-again-cancel",
+                ],
+            });
+            await apca(page, `[data-testid="${MODAL}"]`, `claim-again-${tag}`);
+            await page.screenshot({
+                path: join(output, `claim-again-${tag}.png`),
+            });
+            await modal.getByTestId("ryve-claim-again-continue").click();
+            await modal.getByTestId("ryve-claim-qr-reveal").waitFor();
+            assert.equal(
+                await modal.getByTestId("ryve-claim-already-claimed").count(),
+                0,
+            );
+            await modal.getByTestId("ryve-claim-open").click();
+            await closedPanel(page, MODAL);
+            assert.match(
+                await opened(),
+                /Ryve Conduits screen \(v2, 3 stations\)$/,
+            );
+
+            // Some claimed: only the rest, and how many were left out.
+            await open({
+                ryvePlatform: "android",
+                ryveClaims: "2",
+                ryveClaimStatus: "partial",
+            });
+            await page.getByTestId("settings-rewards-claim-again").waitFor();
+            assert.match(
+                await rowText("settings-rewards"),
+                /2 of 3 claimed in Ryve on this device/,
+            );
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            assert.equal(
+                (
+                    await modal
+                        .getByTestId("ryve-claim-already-claimed")
+                        .innerText()
+                ).trim(),
+                COPY.claimedNote,
+            );
+            assert.deepEqual(await offered(page), [
+                "ryve-claim-open",
+                "ryve-claim-qr-reveal",
+            ]);
+            await apca(page, `[data-testid="${MODAL}"]`, `partial-${tag}`);
+            await page.screenshot({ path: join(output, `partial-${tag}.png`) });
+            await modal.getByTestId("ryve-claim-open").click();
+            await closedPanel(page, MODAL);
+            assert.equal(
+                await opened(),
+                "Ryve Conduits screen (v1, 1 station)",
+            );
+
+            // A report arriving with the modal open switches it.
+            await open({
+                ryvePlatform: "android",
+                ryveClaims: "1",
+                ryveClaimStatus: "claimed",
+                ryveClaimStatusLater: "1",
+            });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            await modal.getByTestId("ryve-claim-open").waitFor();
+            await modal
+                .getByTestId("ryve-claim-claimed")
+                .waitFor({ timeout: 10000 });
+            assert.deepEqual(await offered(page), ["ryve-claim-open-app"]);
+            await page.screenshot({
+                path: join(output, `claimed-live-${tag}.png`),
+            });
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
+
+            // Ryve not installed: the report is ignored.
+            await open({
+                ryvePlatform: "android",
+                ryveInstalled: "0",
+                ryveClaimStatus: "claimed",
+            });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            assert.deepEqual(await offered(page), [
+                "ryve-claim-get",
+                "ryve-claim-qr-reveal",
+            ]);
+            assert.equal(
+                await page.getByTestId("settings-rewards-claim-again").count(),
+                0,
+            );
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
+
+            // Web: no channel to Ryve, so a report changes nothing.
+            await open({ ryveWebDevice: "mobile", ryveClaimStatus: "claimed" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            assert.deepEqual(await offered(page), [
+                "ryve-claim-open",
+                "ryve-claim-get",
+                "ryve-claim-qr-reveal",
+            ]);
+            assert.equal(
+                await page.getByTestId("settings-rewards-claim-again").count(),
+                0,
+            );
+            assert.match(
+                await rowText("settings-rewards"),
+                /Claim rewards in Ryve/,
+            );
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
+            assert.deepEqual(errors, [], `${tag}: no lab page errors`);
+            report.states.push({
+                state: `claim-status-${tag}`,
+                verified:
+                    "Android claim status: all claimed → claimed state (Open Ryve secondary, Settings › Rewards link, no claim/QR) from both entries; Claim again → warning → every station (v2, 3); partial → note + only the rest (v1, 1), row “2 of 3”; live report switches an open modal; Ryve absent → report ignored; web unaffected",
+            });
+            await context.close();
+        }
+    }
+    console.log(
+        "PASS: lab claim status (claimed, partial, Claim again, live update, Ryve absent, web unaffected)",
     );
 
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));

@@ -50,8 +50,18 @@ jest.mock("expo-router", () => ({
     useRouter: () => ({ push: mockPush }),
 }));
 const mockOpenRyve = jest.fn();
+const mockClaimAgain = jest.fn();
+const mockClaimSummary = {
+    current: undefined as
+        | { identities: readonly string[]; claimed: number }
+        | undefined,
+};
 jest.mock("@/src/components/nav/useRyveAction", () => ({
-    useRyveAction: () => ({ onOpenRyve: mockOpenRyve }),
+    useRyveAction: () => ({
+        onOpenRyve: mockOpenRyve,
+        onClaimAgain: mockClaimAgain,
+        claimSummary: mockClaimSummary.current,
+    }),
 }));
 const mockHosted = {
     authPhase: "signed-out" as string,
@@ -89,6 +99,8 @@ beforeAll(() => i18nService.initI18n());
 beforeEach(() => {
     mockPush.mockClear();
     mockOpenRyve.mockClear();
+    mockClaimAgain.mockClear();
+    mockClaimSummary.current = undefined;
     mockHosted.authPhase = "signed-out";
     mockHosted.updateAccountAlias.mockClear();
     (
@@ -188,6 +200,46 @@ describe("Settings rows", () => {
             pressable(renderer, "settings-rewards").props.onPress(),
         );
         expect(mockOpenRyve).toHaveBeenCalledTimes(1);
+    });
+
+    it("Rewards: nothing claimed in Ryve on this device keeps the row as it was, with no Claim again", async () => {
+        mockClaimSummary.current = { identities: ["a", "b"], claimed: 0 };
+        const { renderer } = await mount(<RewardsRow />);
+        expect(texts(renderer)).toEqual(["Rewards", "Claim rewards in Ryve"]);
+        expect(pressable(renderer, "settings-rewards-claim-again")).toBe(
+            undefined,
+        );
+    });
+
+    it("Rewards: every station claimed shows the claim status and Claim again, which opens the warning", async () => {
+        mockClaimSummary.current = { identities: ["a", "b"], claimed: 2 };
+        const { renderer } = await mount(<RewardsRow />);
+        expect(texts(renderer)).toEqual([
+            "Rewards",
+            "Claimed in Ryve on this device",
+            "Claim again",
+            "With a different Ryve wallet",
+        ]);
+        await act(async () =>
+            pressable(renderer, "settings-rewards").props.onPress(),
+        );
+        expect(mockOpenRyve).toHaveBeenCalledTimes(1);
+        expect(mockClaimAgain).not.toHaveBeenCalled();
+        await act(async () =>
+            pressable(renderer, "settings-rewards-claim-again").props.onPress(),
+        );
+        expect(mockClaimAgain).toHaveBeenCalledTimes(1);
+    });
+
+    it("Rewards: some stations claimed shows how many", async () => {
+        mockClaimSummary.current = { identities: ["a", "b", "c"], claimed: 1 };
+        const { renderer } = await mount(<RewardsRow />);
+        expect(texts(renderer)).toEqual(
+            expect.arrayContaining([
+                "1 of 3 claimed in Ryve on this device",
+                "Claim again",
+            ]),
+        );
     });
 
     it("Rewards shows the nav's OAT seed (not the gift) in the row icon colour", async () => {

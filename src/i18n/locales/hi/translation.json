@@ -1727,6 +1727,42 @@
         "string": "आपके स्टेशन के दावे का विवरण नहीं पढ़ा जा सका, इसलिए Ryve को कुछ नहीं भेजा गया। बाद में फिर से कोशिश करें।",
         "developer_comment": "Shown when a station's reward claim data is malformed, so no claim is handed to the Ryve app."
     },
+    "RYVE_CLAIMED_TITLE_I18N": {
+        "string": "इस डिवाइस पर Ryve में दावा किया गया",
+        "developer_comment": "Android only. Title of the Ryve modal when Ryve (a wallet app) on this phone reports that it has already claimed every station Conduit can claim from here; also the status line under Settings › Rewards then."
+    },
+    "RYVE_CLAIMED_BODY_I18N": {
+        "string": "इस डिवाइस पर Ryve पहले ही उन सभी स्टेशनों पर दावा कर चुका है जिन पर आप यहां दावा कर सकते हैं। किसी दूसरे वॉलेट से फिर से दावा करने के लिए, सेटिंग्स › पुरस्कार खोलें।",
+        "developer_comment": "Android only. Body of the Ryve modal when every station is already claimed by Ryve on this phone. Settings › Rewards is the Rewards row in Conduit's Settings, where Claim again is offered."
+    },
+    "RYVE_CLAIMED_SETTINGS_LINK_I18N": {
+        "string": "सेटिंग्स › पुरस्कार पर जाएं",
+        "developer_comment": "Android only. Text button in the claimed Ryve modal that switches to Conduit's Settings, where the Rewards row offers Claim again."
+    },
+    "RYVE_ALREADY_CLAIMED_NOTE_I18N": {
+        "string": "इस डिवाइस पर Ryve में पहले से दावा किए गए: {{count}}। इससे बाकी जुड़ जाते हैं।",
+        "developer_comment": "Android only. Line in the Ryve claim modal when some stations are already claimed by Ryve on this phone and the claim only adds the others. {{count}} is the number already claimed (1 or more)."
+    },
+    "RYVE_CLAIMED_PARTIAL_STATUS_I18N": {
+        "string": "इस डिवाइस पर Ryve में {{total}} में से {{claimed}} पर दावा किया गया",
+        "developer_comment": "Android only. Status line under Settings › Rewards when some, not all, stations are claimed by Ryve on this phone. {{claimed}} is how many are claimed, {{total}} how many stations there are (2 or more)."
+    },
+    "RYVE_CLAIM_AGAIN_I18N": {
+        "string": "फिर से दावा करें",
+        "developer_comment": "Android only. Settings row label, under Rewards, shown once Ryve on this phone has claimed stations: claim them again, typically with a different Ryve wallet."
+    },
+    "RYVE_CLAIM_AGAIN_ROW_DESCRIPTION_I18N": {
+        "string": "किसी दूसरे Ryve वॉलेट से",
+        "developer_comment": "Android only. Secondary line of the Claim again settings row."
+    },
+    "RYVE_CLAIM_AGAIN_TITLE_I18N": {
+        "string": "फिर से दावा करें?",
+        "developer_comment": "Android only. Title of the warning shown before claiming stations again in Ryve (from Settings › Rewards › Claim again)."
+    },
+    "RYVE_CLAIM_AGAIN_BODY_I18N": {
+        "string": "पुरस्कार उस Ryve वॉलेट में जाते हैं जिसने सबसे हाल में दावा किया। किसी दूसरे वॉलेट से फिर से दावा करने पर आगे के पुरस्कार वहां जाएंगे।",
+        "developer_comment": "Android only. Body of the warning shown before claiming stations again in Ryve. Only the wallet that claimed most recently receives the rewards."
+    },
     "RYVE_QR_TOO_LONG_I18N": {
         "string": "यह दावा QR कोड के लिए बहुत लंबा है। इसके बजाय “Ryve में खोलें” का उपयोग करें।",
         "developer_comment": "Shown instead of the Ryve claim QR code when the claim (for example several stations) does not fit in a QR code; the Open in Ryve button is shown with it."

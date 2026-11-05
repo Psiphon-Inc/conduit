@@ -2,12 +2,14 @@ import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { APP_APPEARANCE_LABELS } from "@/src/appearance/appearancePreference";
 import { getDisplayBuildVersion } from "@/src/buildInfo";
+import { isE2E } from "@/src/common/e2e";
 import { useRyveAction } from "@/src/components/nav/useRyveAction";
+import { E2ERyveClaimStatusTargets } from "@/src/components/ryve/E2ERyveClaimStatusTargets";
 import { SettingsRow } from "@/src/components/settings/SettingsRows";
 import {
     ACCOUNT_HREF,
@@ -136,26 +138,93 @@ export function PersonalPairingRow({
     );
 }
 
-/** Network › Rewards: the one shared OAT/Ryve action (`useRyveAction`). */
+/**
+ * Network › Rewards: the one shared OAT/Ryve action (`useRyveAction`). When
+ * Ryve on this device reports any station claimed (Android), the row shows
+ * the claim status and a Claim again row follows it.
+ */
 export function RewardsRow({
     divider = false,
 }: {
     readonly divider?: boolean;
 }) {
-    const { t } = useTranslation();
-    const { onOpenRyve } = useRyveAction();
-    const row = useRef<View>(null);
+    const { onOpenRyve, onClaimAgain, claimSummary } = useRyveAction();
     return (
-        <SettingsRow
-            ref={row}
-            testID="settings-rewards"
-            icon="rewards"
-            label={t("REWARDS_I18N.string")}
-            secondary={t("CLAIM_REWARDS_IN_RYVE_I18N.string")}
-            chevron
-            divider={divider}
-            onPress={() => onOpenRyve(row.current)}
-        />
+        <>
+            <RewardsRows
+                divider={divider}
+                claimed={claimSummary?.claimed ?? 0}
+                total={claimSummary?.identities.length ?? 0}
+                onOpenRyve={onOpenRyve}
+                onClaimAgain={onClaimAgain}
+            />
+            {isE2E() && Platform.OS === "android" && claimSummary ? (
+                <E2ERyveClaimStatusTargets
+                    identities={claimSummary.identities}
+                />
+            ) : null}
+        </>
+    );
+}
+
+/**
+ * The Rewards row and, once any station is claimed in Ryve on this device,
+ * its claim status (`claimed` of `total`) and the Claim again row (a
+ * warning, then the claim of every station).
+ */
+export function RewardsRows({
+    divider = false,
+    claimed,
+    total,
+    onOpenRyve,
+    onClaimAgain,
+}: {
+    readonly divider?: boolean;
+    readonly claimed: number;
+    readonly total: number;
+    readonly onOpenRyve: (source: View | null) => void;
+    readonly onClaimAgain?: (source: View | null) => void;
+}) {
+    const { t } = useTranslation();
+    const row = useRef<View>(null);
+    const againRow = useRef<View>(null);
+    const anyClaimed = claimed > 0 && onClaimAgain != null;
+    return (
+        <>
+            <SettingsRow
+                ref={row}
+                testID="settings-rewards"
+                icon="rewards"
+                label={t("REWARDS_I18N.string")}
+                secondary={
+                    !anyClaimed
+                        ? t("CLAIM_REWARDS_IN_RYVE_I18N.string")
+                        : claimed >= total
+                          ? t("RYVE_CLAIMED_TITLE_I18N.string")
+                          : t("RYVE_CLAIMED_PARTIAL_STATUS_I18N.string", {
+                                claimed,
+                                total,
+                            })
+                }
+                chevron
+                divider={divider}
+                onPress={() => onOpenRyve(row.current)}
+            />
+            {anyClaimed ? (
+                <SettingsRow
+                    ref={againRow}
+                    testID="settings-rewards-claim-again"
+                    // An empty icon well keeps the label in line with Rewards.
+                    leading={<View />}
+                    label={t("RYVE_CLAIM_AGAIN_I18N.string")}
+                    secondary={t(
+                        "RYVE_CLAIM_AGAIN_ROW_DESCRIPTION_I18N.string",
+                    )}
+                    divider
+                    onPress={() => onClaimAgain?.(againRow.current)}
+                />
+            ) : null}
+        </>
     );
 }
 
