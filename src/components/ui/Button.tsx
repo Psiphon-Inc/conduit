@@ -1,10 +1,4 @@
-import {
-    ActivityIndicator,
-    type GestureResponderEvent,
-    Pressable,
-    Text,
-    View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { rgbFromHexColor, rgbaFromRgb } from "@/src/common/colorUtils";
@@ -56,8 +50,6 @@ export function Button({
     testID,
     textColor,
     accessibilityLabel,
-    onPressIn,
-    onPressOut,
 }: {
     readonly label: string;
     readonly onPress: () => void;
@@ -74,10 +66,6 @@ export function Button({
     readonly textColor?: string;
     /** Accessible name when it must differ from the visible label. */
     readonly accessibilityLabel?: string;
-    /** A pointer or key goes down / up on the button (not on assistive
-     * technology activation, which only calls `onPress`). */
-    readonly onPressIn?: (event: GestureResponderEvent) => void;
-    readonly onPressOut?: () => void;
 }) {
     const { skin } = useAppAppearance();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
@@ -116,8 +104,6 @@ export function Button({
             accessibilityState={{ disabled: blocked, busy: loading }}
             aria-busy={loading}
             disabled={blocked}
-            onPressIn={onPressIn}
-            onPressOut={onPressOut}
             onPress={() => {
                 if (!blocked) onPress();
             }}

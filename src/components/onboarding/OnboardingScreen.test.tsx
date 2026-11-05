@@ -52,6 +52,16 @@ jest.mock("react-native-gesture-handler", () => {
     return { ...actual, GestureHandlerRootView: View };
 });
 
+// The web click shield needs a DOM element (swipeClickShield.test.ts covers
+// it in jsdom); here only whether the pager installs it.
+const mockInstallSwipeClickShield = jest.fn(
+    (_element: unknown, _distance: number) => () => undefined,
+);
+jest.mock("@/src/components/onboarding/swipeClickShield", () => ({
+    installSwipeClickShield: (element: unknown, distance: number) =>
+        mockInstallSwipeClickShield(element, distance),
+}));
+
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }),
 }));
@@ -92,10 +102,12 @@ beforeEach(async () => {
     mockDismissTo.mockClear();
     mockBack.mockClear();
     mockLoadPairingId.mockClear();
+    mockInstallSwipeClickShield.mockClear();
     mockSearchParams = {};
     consumeHomeTourReplay();
     jest.mocked(Notifications.requestPermissionsAsync).mockClear();
     jest.mocked(Linking.openSettings).mockClear();
+    jest.mocked(Linking.openURL).mockClear();
     mockPermission = "NOT_GRANTED_CAN_ASK";
     mockPermissionError = false;
     Object.defineProperty(Platform, "OS", {
@@ -177,16 +189,8 @@ function pan(r: ReactTestRenderer) {
         r.root.findByType(GestureDetector).props.gesture.handlers;
     const width = Dimensions.get("window").width;
     return {
-        /** A new touch on the pager that becomes a drag. */
+        /** The touch becomes a drag (the pan activates). */
         start: async () => {
-            await act(async () => {
-                handlers().onBegin({});
-                handlers().onStart({});
-            });
-            await flush();
-        },
-        /** The touch already down (on a button) becomes a drag. */
-        activate: async () => {
             await act(async () => handlers().onStart({}));
             await flush();
         },
@@ -214,38 +218,54 @@ const settle = () =>
     act(() => new Promise((resolve) => setTimeout(resolve, 350)));
 
 /**
- * A button's press sequence as a pointer delivers it: the touch begins the
- * pager's pan sequence, then press-in (or, `pressInLate`, press-in only
- * after `whileDown`, as a delayed press-in arrives), whatever runs while the
- * finger is down, press-out, then `onPress`.
+ * A touch on a button's view, through its responder (as React Native
+ * delivers touches): `down` grants it, `up` releases it (a press), and
+ * `cancel` terminates it, which is what gesture handler makes React Native
+ * do to the responder under a pan when the pan activates (Android: the
+ * gesture handler root view's `onChildStartedNativeGesture`; iOS: the root
+ * recognizer resets the surface touch handler). The pager relies on that on
+ * Android and iOS, so it has no tap guard of its own there.
  */
-async function pointerPress(
-    r: ReactTestRenderer,
-    testID: string,
-    whileDown: () => Promise<void> = async () => undefined,
-    { pressInLate = false }: { pressInLate?: boolean } = {},
-): Promise<void> {
-    const button = r.root.findAll(
-        (node) =>
-            node.props.testID === testID &&
-            typeof node.props.onPressIn === "function",
-    )[0];
-    if (!button) throw new Error(`No button ${testID}`);
-    const pressIn = () =>
-        act(async () =>
-            button.props.onPressIn({ nativeEvent: { type: "pointerdown" } }),
-        );
-    await act(async () =>
-        r.root.findByType(GestureDetector).props.gesture.handlers.onBegin({}),
-    );
-    await flush();
-    if (!pressInLate) await pressIn();
-    await whileDown();
-    if (pressInLate) await pressIn();
-    await act(async () => {
-        button.props.onPressOut();
-        button.props.onPress();
+function touch(r: ReactTestRenderer, testID: string) {
+    const view = () => {
+        const found = r.root.findAll(
+            (node) =>
+                node.props.testID === testID &&
+                typeof node.type === "string" &&
+                typeof node.props.onResponderGrant === "function",
+        )[0];
+        if (!found) throw new Error(`No touchable ${testID}`);
+        return found;
+    };
+    const event = () => ({
+        persist: () => undefined,
+        currentTarget: { measure: () => undefined },
+        nativeEvent: {
+            pageX: 10,
+            pageY: 10,
+            timestamp: Date.now(),
+            touches: [],
+            changedTouches: [],
+        },
     });
+    let responder: ReturnType<typeof view> | null = null;
+    return {
+        down: async () => {
+            responder = view();
+            const grant = responder;
+            await act(async () => grant.props.onResponderGrant(event()));
+        },
+        up: async () => {
+            const held = responder;
+            if (!held) throw new Error("not down");
+            await act(async () => held.props.onResponderRelease(event()));
+        },
+        cancel: async () => {
+            const held = responder;
+            if (!held) throw new Error("not down");
+            await act(async () => held.props.onResponderTerminate(event()));
+        },
+    };
 }
 
 /**
@@ -458,87 +478,97 @@ describe("swiping the pages", () => {
         expect(mockReplace).not.toHaveBeenCalled();
     });
 
-    test("the press a swipe took over is not a tap: Accept and continue only counts when tapped", async () => {
+    test("a press a swipe takes over is cancelled, not pressed: Accept and continue only counts when tapped", async () => {
         const r = await mount();
         await toPrivacy(r);
         await settle();
         const drag = pan(r);
-        // The finger goes down on Accept and continue, then drags the pager.
-        await pointerPress(r, "onboarding-privacy-accept", async () => {
-            await drag.activate();
-            await drag.move(-0.05);
-            await drag.end(-0.05);
-        });
+        const accept = touch(r, "onboarding-privacy-accept");
+        // The finger goes down on Accept and continue, then drags the pager:
+        // the pan activates and gesture handler cancels the press.
+        await accept.down();
+        await drag.start();
+        await accept.cancel();
+        await drag.move(-0.05);
+        await drag.end(-0.05);
         expect(title(r)).toBe("Your privacy");
         expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
             null,
         );
-        // Also when its press-in only arrives once the drag has started (a
-        // delayed press-in on web).
-        await pointerPress(
-            r,
-            "onboarding-privacy-accept",
-            async () => {
-                await drag.activate();
-                await drag.move(-0.05);
-                await drag.end(-0.05);
-            },
-            { pressInLate: true },
-        );
-        expect(title(r)).toBe("Your privacy");
-        expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
-            null,
-        );
-        // A separate tap, straight after (no cooldown), accepts.
-        await pointerPress(r, "onboarding-privacy-accept");
+        // A separate tap, straight after, accepts.
+        const tap = touch(r, "onboarding-privacy-accept");
+        await tap.down();
+        await tap.up();
         expect(title(r)).toBe("Stay up to date");
     });
 
-    test("a tap right after a drag works; so do keyboard and assistive technology activations", async () => {
+    test("mixed: down on Accept, drag, assistive technology activates Privacy Policy, release: only Privacy Policy acts", async () => {
+        const r = await mount();
+        await toPrivacy(r);
+        await settle();
+        const drag = pan(r);
+        const accept = touch(r, "onboarding-privacy-accept");
+        await accept.down();
+        await drag.start();
+        await accept.cancel();
+        await drag.move(-0.05);
+        await accessibilityActivate(r, "onboarding-privacy-policy");
+        expect(Linking.openURL).toHaveBeenCalledTimes(1);
+        // The finger comes up over Accept and continue: its responder was
+        // terminated, so React Native delivers it no release at all.
+        await drag.end(-0.05);
+        await settle();
+        expect(title(r)).toBe("Your privacy");
+        expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
+            null,
+        );
+    });
+
+    test("a tap right after a drag works, and assistive technology works during and after one", async () => {
         const r = await mount();
         const drag = pan(r);
-        // A small drag on the page (not on a button) that springs back.
+        // A small drag on the page that springs back, then at once a tap.
         await drag.start();
         await drag.move(-0.1);
         await drag.end(-0.1);
         expect(title(r)).toBe("Welcome to Conduit!");
-        await pointerPress(r, "onboarding-welcome-next");
+        const next = touch(r, "onboarding-welcome-next");
+        await next.down();
+        await next.up();
         expect(title(r)).toBe("Your privacy");
         await settle();
-
-        // Assistive technology right after a swipe that took a press over.
-        await pointerPress(r, "onboarding-privacy-policy", async () => {
-            await drag.activate();
-            await drag.move(0.1);
-            await drag.end(0.1);
-        });
+        // Straight after a swipe that cancelled a press.
+        const policy = touch(r, "onboarding-privacy-policy");
+        await policy.down();
+        await drag.start();
+        await policy.cancel();
+        await drag.move(0.1);
+        await drag.end(0.1);
         expect(Linking.openURL).not.toHaveBeenCalled();
         await accessibilityActivate(r, "onboarding-privacy-policy");
         expect(Linking.openURL).toHaveBeenCalledTimes(1);
-
-        // A keyboard press held while a pan starts is still the keyboard's.
-        const policy = r.root.findAll(
-            (node) =>
-                node.props.testID === "onboarding-privacy-policy" &&
-                typeof node.props.onPressIn === "function",
-        )[0];
-        await act(async () =>
-            policy.props.onPressIn({ nativeEvent: { type: "keydown" } }),
-        );
-        await drag.start();
-        await drag.end(0);
-        await act(async () => {
-            policy.props.onPressOut();
-            policy.props.onPress();
-        });
-        expect(Linking.openURL).toHaveBeenCalledTimes(2);
-
-        // Accessibility activation during a drag goes through too.
+        // During a drag.
         await drag.start();
         await drag.move(0.1);
         await accessibilityActivate(r, "onboarding-privacy-accept");
         await drag.end(0.1);
         expect(title(r)).toBe("Stay up to date");
+    });
+
+    test("the pan keeps gesture handler's cancelling of the touches under it; the web click shield is web only", async () => {
+        const r = await mount();
+        const config = r.root.findByType(GestureDetector).props.gesture.config;
+        expect(config.cancelsTouchesInView).not.toBe(false);
+        expect(mockInstallSwipeClickShield).not.toHaveBeenCalled();
+        await act(async () => renderer!.unmount());
+        renderer = null;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "web",
+        });
+        await mount();
+        expect(mockInstallSwipeClickShield).toHaveBeenCalledTimes(1);
+        expect(mockInstallSwipeClickShield.mock.calls[0][1]).toBe(12);
     });
 
     test("Android Back during a drag wins: letting go never undoes it", async () => {

@@ -44,10 +44,7 @@ import {
     OnboardingArt,
     WelcomeArt,
 } from "@/src/components/onboarding/OnboardingArt";
-import {
-    OnboardingPager,
-    useSwipeTapGuard,
-} from "@/src/components/onboarding/OnboardingPager";
+import { OnboardingPager } from "@/src/components/onboarding/OnboardingPager";
 import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourReplay";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
 import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
@@ -112,7 +109,6 @@ export default function OnboardingScreen() {
         privacyAccepted,
         pageCountKnown,
     });
-    const tapGuard = useSwipeTapGuard();
     const pagePosition = t("ONBOARDING_PAGE_POSITION_I18N.string", {
         current: pageIndex + 1,
         total: pageCount,
@@ -303,10 +299,7 @@ export default function OnboardingScreen() {
         );
     }
 
-    /**
-     * A page's buttons (test IDs on the current page only). Presses that end
-     * a swipe are ignored (`useSwipeTapGuard`).
-     */
+    /** A page's buttons (test IDs on the current page only). */
     function renderActions(index: number, active: boolean): React.ReactNode {
         const id = (testID: string) => (active ? testID : undefined);
         const shown = PAGES[index];
@@ -316,7 +309,7 @@ export default function OnboardingScreen() {
                     <Button
                         testID={id("onboarding-welcome-next")}
                         label={t("ONBOARDING_WELCOME_BUTTON_I18N.string")}
-                        {...tapGuard.press(() => setPage("privacy"))}
+                        onPress={() => setPage("privacy")}
                     />
                     {/* Keeps the pager and Next where the later pages put
                         them (their second, text action). */}
@@ -330,7 +323,7 @@ export default function OnboardingScreen() {
                         testID={id("onboarding-privacy-accept")}
                         label={t("ONBOARDING_PRIVACY_ACCEPT_I18N.string")}
                         loading={busy}
-                        {...tapGuard.press(() => void onAccept())}
+                        onPress={() => void onAccept()}
                     />
                     <Button
                         testID={id("onboarding-privacy-policy")}
@@ -342,12 +335,11 @@ export default function OnboardingScreen() {
                         accessibilityLabel={t(
                             "LINK_TO_PRIVACY_POLICY_ACCESSIBILITY_I18N.string",
                         )}
-                        {...tapGuard.press(
-                            () =>
-                                void Linking.openURL(PRIVACY_POLICY_URL).catch(
-                                    () => undefined,
-                                ),
-                        )}
+                        onPress={() =>
+                            void Linking.openURL(PRIVACY_POLICY_URL).catch(
+                                () => undefined,
+                            )
+                        }
                     />
                 </>
             );
@@ -357,7 +349,7 @@ export default function OnboardingScreen() {
                     testID={id("onboarding-notifications-enable")}
                     label={t("ONBOARDING_NOTIFICATIONS_ENABLE_I18N.string")}
                     loading={busy}
-                    {...tapGuard.press(() => void onEnableNotifications())}
+                    onPress={() => void onEnableNotifications()}
                 />
                 <Button
                     testID={id("onboarding-notifications-not-now")}
@@ -365,7 +357,7 @@ export default function OnboardingScreen() {
                     textColor={skin.home.text}
                     label={t("ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N.string")}
                     disabled={busy}
-                    {...tapGuard.press(goHome)}
+                    onPress={goHome}
                 />
             </>
         );
@@ -390,7 +382,6 @@ export default function OnboardingScreen() {
                     swipeEnabled={!busy}
                     reducedMotion={reducedMotion}
                     onSwipeTo={(index) => setPage(PAGES[index])}
-                    tapGuard={tapGuard}
                     dots={{
                         known: pageCountKnown,
                         count: pageCount,

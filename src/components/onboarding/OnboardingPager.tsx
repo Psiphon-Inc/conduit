@@ -18,7 +18,6 @@
  */
 import React from "react";
 import {
-    type GestureResponderEvent,
     I18nManager,
     type LayoutChangeEvent,
     Platform,
@@ -47,6 +46,7 @@ import {
     onboardingPageOffset,
     settleOnboardingSwipe,
 } from "@/src/components/onboarding/onboardingSwipe";
+import { installSwipeClickShield } from "@/src/components/onboarding/swipeClickShield";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 
 const PAGE_FADE_MS = 200;
@@ -58,82 +58,6 @@ const PAGE_TURN_MIN_MS = 120;
 const PAN_ACTIVE_OFFSET = 12;
 /** The pan gesture's test ID (`getByGestureTestId`, gesture handler mocks). */
 export const ONBOARDING_PAGER_GESTURE_ID = "onboarding-pager-gesture";
-
-/** A button's press handlers, as `Button` takes them. */
-export interface GuardedPress {
-    readonly onPressIn: (event?: GestureResponderEvent) => void;
-    readonly onPressOut: () => void;
-    readonly onPress: () => void;
-}
-
-/**
- * Ignores the release of a press that a swipe took over. A drag that starts
- * on a button and ends on it (a mouse drag on web, where gesture handler does
- * not cancel the press) would otherwise also press it: Accept and continue
- * must only ever be an explicit tap.
- *
- * It follows touch sequences, not time. Every touch on the pager, buttons
- * included, begins a pan sequence (`onTouchBegin`), which becomes a swipe if
- * the pan activates (`onSwipeStart`). A pointer press is part of the latest
- * sequence (its press-in may come before or after the pan's callbacks, so
- * the check runs at its release), and is ignored only if that sequence was a
- * swipe. A new tap begins a new sequence, so a tap right after a swipe goes
- * through; keyboard presses, and assistive technology activations (which
- * arrive without a press-in), are never ignored.
- */
-export interface SwipeTapGuard {
-    /** Press handlers for a button that runs `onPress` on a real tap. */
-    readonly press: (onPress: () => void) => GuardedPress;
-    /** A touch went down on the pager (the pan began). */
-    readonly onTouchBegin: () => void;
-    /** That touch became a swipe (the pan activated). */
-    readonly onSwipeStart: () => void;
-}
-
-/** A keyboard press (Enter or Space on web) is never a swipe's. */
-function isKeyboardPress(event: GestureResponderEvent | undefined): boolean {
-    const type = (event?.nativeEvent as { type?: unknown } | undefined)?.type;
-    return typeof type === "string" && type.startsWith("key");
-}
-
-export function useSwipeTapGuard(): SwipeTapGuard {
-    // Whether the latest touch sequence on the pager became a swipe.
-    const swiped = React.useRef(false);
-    // The press in progress (press-in to just after its release), if any.
-    const current = React.useRef<{ readonly pointer: boolean } | null>(null);
-    return React.useMemo(
-        () => ({
-            press: (onPress) => ({
-                onPressIn: (event) => {
-                    current.current = { pointer: !isKeyboardPress(event) };
-                },
-                onPressOut: () => {
-                    const press = current.current;
-                    // Its `onPress` follows the press-out in the same task
-                    // (on web, the click right after the pointer up), or
-                    // came first: either way the record ends after it, so it
-                    // never outlives its own press.
-                    setTimeout(() => {
-                        if (current.current === press) current.current = null;
-                    }, 0);
-                },
-                onPress: () => {
-                    const press = current.current;
-                    current.current = null;
-                    if (press?.pointer && swiped.current) return;
-                    onPress();
-                },
-            }),
-            onTouchBegin: () => {
-                swiped.current = false;
-            },
-            onSwipeStart: () => {
-                swiped.current = true;
-            },
-        }),
-        [],
-    );
-}
 
 /**
  * Horizontal pager of the full-screen first-launch pages (Welcome → Your
@@ -152,6 +76,14 @@ export function useSwipeTapGuard(): SwipeTapGuard {
  * - Only the current page is reachable: the others are hidden from
  *   assistive technology, take no touches and are inert on web (no keyboard
  *   focus). Screen readers move with the buttons; the swipe only adds a way.
+ * - A drag that starts on a button never presses it (Accept and continue
+ *   must only ever be an explicit tap). On Android and iOS gesture handler
+ *   does this: when the pan activates it cancels the React Native responder
+ *   under it (Android: the gesture handler root view's
+ *   `onChildStartedNativeGesture`; iOS: the root recognizer resets the
+ *   surface touch handler, the pan keeping `cancelsTouchesInView`), so the
+ *   button gets a cancel, not a press. On web nothing cancels it, and
+ *   `installSwipeClickShield` swallows that drag's own click.
  * - Right-to-left layouts mirror the directions (`I18nManager.isRTL`, which
  *   follows the system locale on Android and iOS; web always lays out
  *   left-to-right).
@@ -164,7 +96,6 @@ export function OnboardingPager({
     swipeEnabled,
     reducedMotion,
     onSwipeTo,
-    tapGuard,
     dots,
     renderPage,
     renderActions,
@@ -180,7 +111,6 @@ export function OnboardingPager({
     readonly swipeEnabled: boolean;
     readonly reducedMotion: boolean;
     readonly onSwipeTo: (index: number) => void;
-    readonly tapGuard: SwipeTapGuard;
     readonly dots: {
         /** False until the page count is known: the dots' space stays empty. */
         readonly known: boolean;
@@ -282,14 +212,10 @@ export function OnboardingPager({
         .maxPointers(1)
         .activeOffsetX([-PAN_ACTIVE_OFFSET, PAN_ACTIVE_OFFSET])
         .failOffsetY([-PAN_ACTIVE_OFFSET, PAN_ACTIVE_OFFSET])
-        .onBegin(() => {
-            runOnJS(tapGuard.onTouchBegin)();
-        })
         .onStart(() => {
             cancelAnimation(position);
             dragStart.value = position.value;
             dragGeneration.value = generation.value;
-            runOnJS(tapGuard.onSwipeStart)();
         })
         .onUpdate((event) => {
             if (dragGeneration.value !== generation.value) return;
@@ -330,6 +256,16 @@ export function OnboardingPager({
             if (success) runOnJS(settled)(target, swipeGeneration);
         });
 
+    // Web: the click that ends a drag over a button is not a press.
+    const clickShield = React.useRef<View>(null);
+    React.useEffect(() => {
+        if (Platform.OS !== "web" || !clickShield.current) return;
+        return installSwipeClickShield(
+            clickShield.current as unknown as HTMLElement,
+            PAN_ACTIVE_OFFSET,
+        );
+    }, []);
+
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     const onLayout = (event: LayoutChangeEvent) => {
         width.value = event.nativeEvent.layout.width;
@@ -343,26 +279,8 @@ export function OnboardingPager({
                 onLayout={onLayout}
                 style={[styles.fill, fadeStyle]}
             >
-                <View style={[styles.fill, styles.clip]}>
-                    {pages.map((page) => (
-                        <PagerCell
-                            key={page}
-                            index={page}
-                            active={page === index}
-                            position={position}
-                            width={width}
-                            rtl={rtl}
-                            style={StyleSheet.absoluteFill}
-                        >
-                            <View style={[styles.column, styles.fill]}>
-                                {renderPage(page, page === index)}
-                            </View>
-                        </PagerCell>
-                    ))}
-                </View>
-                <View style={styles.footer}>
-                    <PagerDots dots={dots} position={position} />
-                    <View style={styles.clip}>
+                <View ref={clickShield} style={styles.fill}>
+                    <View style={[styles.fill, styles.clip]}>
                         {pages.map((page) => (
                             <PagerCell
                                 key={page}
@@ -371,19 +289,41 @@ export function OnboardingPager({
                                 position={position}
                                 width={width}
                                 rtl={rtl}
-                                // The current page's buttons size the strip;
-                                // the others lie over them.
-                                style={
-                                    page === index
-                                        ? undefined
-                                        : styles.stackedActions
-                                }
+                                style={StyleSheet.absoluteFill}
                             >
-                                <View style={[styles.column, styles.actions]}>
-                                    {renderActions(page, page === index)}
+                                <View style={[styles.column, styles.fill]}>
+                                    {renderPage(page, page === index)}
                                 </View>
                             </PagerCell>
                         ))}
+                    </View>
+                    <View style={styles.footer}>
+                        <PagerDots dots={dots} position={position} />
+                        <View style={styles.clip}>
+                            {pages.map((page) => (
+                                <PagerCell
+                                    key={page}
+                                    index={page}
+                                    active={page === index}
+                                    position={position}
+                                    width={width}
+                                    rtl={rtl}
+                                    // The current page's buttons size the strip;
+                                    // the others lie over them.
+                                    style={
+                                        page === index
+                                            ? undefined
+                                            : styles.stackedActions
+                                    }
+                                >
+                                    <View
+                                        style={[styles.column, styles.actions]}
+                                    >
+                                        {renderActions(page, page === index)}
+                                    </View>
+                                </PagerCell>
+                            ))}
+                        </View>
                     </View>
                 </View>
             </Animated.View>
