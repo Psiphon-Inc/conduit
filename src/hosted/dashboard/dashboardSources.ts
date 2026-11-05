@@ -165,11 +165,15 @@ function valueAt(values: readonly number[], index: number): number {
 }
 
 /**
- * Shared native rule for both native series. The snapshot fills periods
- * without a sample with zeros, so a period counts as measured only when the
- * total segment shows the station was live in it (announcing, connecting,
- * connected or transferring); other periods are gaps, not zero. The newest
- * entry is the period containing `anchorMs`. With `fullBucketsOnly`, only
+ * Shared native rule for both native series. A period is measured when the
+ * station was running in it (the total segment's `running` coverage), or,
+ * for periods without coverage (older native data), when it shows the
+ * station was live (announcing, connecting, connected or transferring).
+ * In a measured period the gauges are the values native held through it
+ * and the bytes are 0 when nothing moved, so an idle running station plots
+ * as zeros; periods the station was off, and periods outside the native
+ * history, are gaps (`null`), never zero. The newest entry is the period
+ * containing `anchorMs`. With `fullBucketsOnly`, only
  * window buckets the series covers completely receive points: the oldest
  * bucket the series only partly covers is a gap rather than a partial sum,
  * and samples after the newest bucket are dropped (never piled onto it).
@@ -205,10 +209,12 @@ function nativeStationSeries(
             : Number.POSITIVE_INFINITY;
     const live: boolean[] = [];
     const offset = total.connectedClients.length - count;
+    const running = total.running ?? [];
     for (let index = 0; index < count; index++) {
         const source = index + offset;
         live.push(
-            valueAt(total.announcingWorkers, source) > 0 ||
+            valueAt(running, source) > 0 ||
+                valueAt(total.announcingWorkers, source) > 0 ||
                 valueAt(total.connectingClients, source) > 0 ||
                 valueAt(total.connectedClients, source) > 0 ||
                 valueAt(total.bytesUp, source) > 0 ||
@@ -260,8 +266,8 @@ function nativeStationSeries(
 
 /**
  * This Device: the native service's hourly series (epoch-hour aligned,
- * newest entry = the hour containing `anchorMs`). Hours are measured only
- * when the station was live in them (see `nativeStationSeries`). Connected
+ * newest entry = the hour containing `anchorMs`). Hours are measured when
+ * the station was running in them (see `nativeStationSeries`). Connected
  * is the native per-hour peak; Data is bytes up + down.
  */
 export function localStationSeries(
@@ -302,12 +308,15 @@ export function localLiveBuckets(
 /**
  * This Device, Live: the native service's one-second series
  * (`dataByPeriod["1000ms"]`, 288 entries ≈ the last 4 min 48 s; newest =
- * the second containing `anchorMs`, the snapshot's receipt time). tunnel-core
- * reports activity every second, so each live second carries a sample;
- * Connected is the per-second peak (native keeps `max`), Data the
- * per-second byte delta. Seconds are measured only while the station was
- * live; Live buckets the 288 seconds only partly cover are gaps, so every
- * plotted bucket is a full sum/peak of real samples (use `localLiveBuckets`).
+ * the second containing `anchorMs`, the snapshot's receipt time).
+ * Tunnel-core reports activity only when something changes or bytes move;
+ * the native service holds the last gauges and counts each running second
+ * on a one-second tick, so every second the station ran is measured, idle
+ * ones as zeros. Connected is the per-second peak (native keeps `max`),
+ * Data the per-second byte delta. Seconds the station was off are gaps;
+ * Live buckets the 288 seconds only partly cover are gaps too, so every
+ * plotted bucket is a full sum/peak of the native series (use
+ * `localLiveBuckets`).
  */
 export function localLiveStationSeries(
     segments: InproxyActivitySegments,

@@ -72,7 +72,10 @@ import {
     DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
     useInteractionGate,
 } from "@/src/hosted/dashboard/useInteractionGate";
-import type { InproxyRegionalBreakdownByWindow } from "@/src/inproxy/types";
+import type {
+    InproxyActivityByPeriod,
+    InproxyRegionalBreakdownByWindow,
+} from "@/src/inproxy/types";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 /** Lab route id: `/orb-lab?scenario=dashboard-states`. */
@@ -86,7 +89,9 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * Query parameters: `dashStation=this-device|cloud`,
  * `dashWindow=5m|48h|7d|30d` (`5m` is Live),
  * `dashMetric=connected|data`,
- * `dashDevice=live|partial|gaps|off|off-history|no-data|unsupported|loading`,
+ * `dashDevice=live|partial|gaps|idle|off|off-history|no-data|unsupported|loading`
+ * (`idle`: running throughout, with clients only now and then, as an idle
+ * station reports it: zeros plus the native running coverage),
  * `dashCloud=live|partial|gaps|no-data|none|signed-out|loading|error|stale`,
  * `dashRows=live|unknown|shared-scope|per-proxy` (YOUR CONDUITS: `unknown` =
  * This Device ID not yet known, no Cloud live response yet; see
@@ -362,6 +367,10 @@ function labLocalLiveSeries(
     const personal = segments.personal.dataByPeriod["1000ms"];
     const common = segments.common.dataByPeriod["1000ms"];
     const n = total.numBuckets;
+    if (mode === "idle") {
+        labIdle(segments, "1000ms", 1, (secondsAgo) => secondsAgo % 60 < 4);
+        return localLiveStationSeries(segments, nowMs, buckets);
+    }
     for (let index = 0; index < n; index++) {
         const secondsAgo = n - 1 - index;
         const live =
@@ -386,6 +395,30 @@ function labLocalLiveSeries(
     return localLiveStationSeries(segments, nowMs, buckets);
 }
 
+/**
+ * `idle`: the station ran for the whole native history (`running`
+ * coverage) but had clients and traffic only in `active` periods; every
+ * other period is all zeros, as tunnel-core reports an idle station.
+ */
+function labIdle(
+    segments: ReturnType<typeof getZeroedInproxyActivityStats>["segments"],
+    period: "1000ms" | "3600000ms",
+    secondsPerPeriod: number,
+    active: (ago: number) => boolean,
+) {
+    const total: InproxyActivityByPeriod = segments.total.dataByPeriod[period]!;
+    const common = segments.common.dataByPeriod[period]!;
+    const n = total.numBuckets;
+    total.running = new Array(n).fill(secondsPerPeriod);
+    for (let index = 0; index < n; index++) {
+        if (!active(n - 1 - index)) continue;
+        total.announcingWorkers[index] = 1;
+        common.connectedClients[index] = 1;
+        common.bytesUp[index] = 30_000 * secondsPerPeriod;
+        common.bytesDown[index] = 90_000 * secondsPerPeriod;
+    }
+}
+
 function labLocalSeries(
     mode: string,
     window: DashboardWindow,
@@ -400,6 +433,10 @@ function labLocalSeries(
     const personal = segments.personal.dataByPeriod["3600000ms"]!;
     const common = segments.common.dataByPeriod["3600000ms"]!;
     const n = total.numBuckets;
+    if (mode === "idle") {
+        labIdle(segments, "3600000ms", 3600, (hoursAgo) => hoursAgo % 9 === 0);
+        return localStationSeries(segments, nowMs, buckets);
+    }
     for (let index = 0; index < n; index++) {
         const hoursAgo = n - 1 - index;
         // `gaps`: measured now…29h ago and before 61h ago, plus one lone hour
@@ -559,9 +596,13 @@ export function DashboardStatesPreview() {
         [cloudBuckets, cloudMode, nowMs, window],
     );
 
-    const deviceRunning = ["live", "partial", "gaps", "no-data"].includes(
-        deviceMode,
-    );
+    const deviceRunning = [
+        "live",
+        "partial",
+        "gaps",
+        "idle",
+        "no-data",
+    ].includes(deviceMode);
     const cloud: CloudInput =
         cloudMode === "none"
             ? { kind: "none" }

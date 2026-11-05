@@ -82,7 +82,14 @@ async function* generateMockData(
             data.dataByPeriod["3600000ms"];
     }
 
+    // The station runs for the whole mock session (running coverage).
+    const running = (data.dataByPeriod["1000ms"].running ??= new Array(
+        data.dataByPeriod["1000ms"].numBuckets,
+    ).fill(0));
+
     async function doTick() {
+        running.shift();
+        running.push(1);
         // shift every array to drop the first value
         data.dataByPeriod["1000ms"].connectedClients.shift();
         data.dataByPeriod["1000ms"].connectingClients.shift();

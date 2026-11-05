@@ -55,6 +55,14 @@ export const InproxyActivityDataByPeriodSchema = z.object({
     announcingWorkers: z.array(z.number()),
     connectingClients: z.array(z.number()),
     connectedClients: z.array(z.number()),
+    /**
+     * Seconds the station was running in each period (total segment only).
+     * Tunnel-core reports nothing while a station is idle, so this is what
+     * tells an idle running period (all zeros) from one the station was
+     * off. Absent from older native builds and from periods restored from
+     * before it was recorded (0).
+     */
+    running: z.array(z.number()).optional(),
     numBuckets: z.number(),
 });
 

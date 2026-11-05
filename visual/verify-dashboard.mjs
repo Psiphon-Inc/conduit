@@ -1578,6 +1578,39 @@ try {
         await partial.context.close();
     }
 
+    // --- Idle running station: zeros, one unbroken line per series ---------
+    // Running coverage marks idle periods as measured (zeros), so the line
+    // never breaks into separate points around them.
+    for (const window of ["5m", "48h"]) {
+        for (const metric of METRICS) {
+            const tag = `idle-${window}-${metric}`;
+            const idle = await open(browser, {
+                params: {
+                    dashStation: "this-device",
+                    dashDevice: "idle",
+                    dashWindow: window,
+                    dashMetric: metric,
+                },
+            });
+            const g = await assertChartLabels(idle.page, {
+                window,
+                metric,
+                label: tag,
+            });
+            assert.equal(g.dots, 0, `${tag}: no lone points`);
+            assert.equal(g.paths, 2, `${tag}: one line per series`);
+            assert.doesNotMatch(
+                (await idle.page
+                    .getByTestId("dash-chart")
+                    .getAttribute("aria-label")) ?? "",
+                /No data for part of this period/,
+                `${tag}: idle time is not missing data`,
+            );
+            await idle.page.screenshot({ path: join(output, `${tag}.png`) });
+            await idle.context.close();
+        }
+    }
+
     // --- 320px label collisions: locales, year crossing, both skins ----------
     for (const skin of SKINS) {
         for (const window of WINDOWS) {
