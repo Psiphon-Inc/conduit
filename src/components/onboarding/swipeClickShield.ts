@@ -31,15 +31,20 @@
  * - a move of `activationDistance` or more from there marks the pointer as
  *   dragged (the pan activates on a horizontal move of that distance, so
  *   every pan activation is covered);
- * - `pointerup` of a dragged pointer arms suppression for that pointer's
- *   own `click`, which the browser dispatches in the same task; it is
- *   disarmed after that task either way;
- * - that click is stopped (`stopPropagation` + `preventDefault`) before
- *   React sees it.
+ * - `pointerup` of a dragged pointer arms suppression of that pointer's
+ *   click. It stays armed, however late the click comes (a touch's
+ *   compatibility click can arrive in a later task), until that click is
+ *   swallowed or the next `pointerdown`, from any pointer, starts a new
+ *   sequence; there is no timer;
+ * - while armed, a pointer click (`detail` > 0) whose `pointerId` is the
+ *   dragged pointer's, or missing (Safari's click is a plain MouseEvent),
+ *   is stopped (`stopPropagation` + `preventDefault`) before React sees it.
  *
- * The suppression belongs to the originating pointer: a click from another
- * pointer, or with no pointer at all (keyboard, or assistive technology,
- * which clicks with `detail` 0), is never blocked and never uses it up.
+ * The suppression belongs to the dragged pointer's sequence: a click with
+ * no pointer (keyboard, or assistive technology, which clicks with `detail`
+ * 0) or from another pointer is never blocked and never uses it up, and a
+ * genuine new tap always begins with its own `pointerdown`, which disarms
+ * first.
  *
  * Returns the cleanup.
  */
@@ -53,10 +58,13 @@ export function installSwipeClickShield(
         number,
         { readonly x: number; readonly y: number; dragged: boolean }
     >();
-    /** The dragged pointer whose click is due in this task, if any. */
+    /** The dragged pointer whose click is to be swallowed, if any. */
     let armed: number | null = null;
 
     const onPointerDown = (event: PointerEvent) => {
+        // A new sequence: whatever the last drag left armed is over.
+        armed = null;
+        if (!element.contains(event.target as Node | null)) return;
         pointers.set(event.pointerId, {
             x: event.clientX,
             y: event.clientY,
@@ -78,12 +86,7 @@ export function installSwipeClickShield(
             pointer.dragged ||
             Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) >=
                 activationDistance;
-        if (!dragged) return;
-        const id = event.pointerId;
-        armed = id;
-        setTimeout(() => {
-            if (armed === id) armed = null;
-        }, 0);
+        if (dragged) armed = event.pointerId;
     };
     const onPointerCancel = (event: PointerEvent) => {
         pointers.delete(event.pointerId);
@@ -91,9 +94,7 @@ export function installSwipeClickShield(
     const onClick = (event: MouseEvent) => {
         // Keyboard and assistive technology clicks carry no pointer.
         if (event.detail === 0 || armed === null) return;
-        // `click` is a PointerEvent with the pointer's id in current
-        // browsers; where it is a plain MouseEvent, the armed pointer's
-        // click is the one in this task.
+        // Another pointer's click is its own.
         const pointerId = (event as Partial<PointerEvent>).pointerId;
         if (pointerId !== undefined && pointerId !== armed) return;
         armed = null;
@@ -101,13 +102,13 @@ export function installSwipeClickShield(
         event.preventDefault();
     };
 
-    element.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("pointermove", onPointerMove, true);
     document.addEventListener("pointerup", onPointerUp, true);
     document.addEventListener("pointercancel", onPointerCancel, true);
     element.addEventListener("click", onClick, true);
     return () => {
-        element.removeEventListener("pointerdown", onPointerDown, true);
+        document.removeEventListener("pointerdown", onPointerDown, true);
         document.removeEventListener("pointermove", onPointerMove, true);
         document.removeEventListener("pointerup", onPointerUp, true);
         document.removeEventListener("pointercancel", onPointerCancel, true);

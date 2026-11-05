@@ -143,11 +143,62 @@ test("another pointer's click is not the drag's", () => {
     expect(page.presses).toEqual(["policy"]);
 });
 
-test("the suppression ends with its task: a later click presses", async () => {
+test("a click from the dragged pointer in a later task is still swallowed", async () => {
     drag(page.accept, 1, -60);
     await nextTask();
-    expect(click(page.accept, { pointerId: 1 })).toBe(false);
+    await nextTask();
+    expect(click(page.accept, { pointerId: 1 })).toBe(true);
+    expect(page.presses).toEqual([]);
+});
+
+test("a touch's delayed compatibility click after a drag there and back is swallowed", async () => {
+    // A touch pointer (id 7) drags from Accept and back, then lifts; the
+    // browser's compatibility click comes later, in another task.
+    drag(page.accept, 7, -60, 60);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(click(page.accept, { pointerId: 7 })).toBe(true);
+    expect(page.presses).toEqual([]);
+});
+
+test("while armed, a click without a pointer id (Safari) is swallowed, once", async () => {
+    drag(page.accept, 1, -60);
+    await nextTask();
+    expect(click(page.accept)).toBe(true);
+    // Consumed: the suppression is spent.
+    expect(click(page.accept)).toBe(false);
     expect(page.presses).toEqual(["accept"]);
+});
+
+test("a new tap after a drag disarms with its own pointerdown and presses", async () => {
+    drag(page.accept, 1, -60);
+    await nextTask();
+    // Its click never came; a new tap, by the same or another pointer.
+    pointer(page.accept, "pointerdown", 1, 100);
+    pointer(page.accept, "pointerup", 1, 100);
+    expect(click(page.accept, { pointerId: 1 })).toBe(false);
+    drag(page.accept, 1, -60);
+    pointer(page.policy, "pointerdown", 3, 100);
+    pointer(page.policy, "pointerup", 3, 100);
+    expect(click(page.policy)).toBe(false);
+    expect(page.presses).toEqual(["accept", "policy"]);
+});
+
+test("a pointerdown outside the pager also starts a new sequence", () => {
+    drag(page.accept, 1, -60);
+    pointer(document.body, "pointerdown", 1, 5);
+    pointer(document.body, "pointerup", 1, 5);
+    expect(click(page.accept, { pointerId: 1 })).toBe(false);
+});
+
+test("while armed, keyboard and assistive technology clicks and other pointers' clicks pass, without disarming", async () => {
+    drag(page.accept, 1, -60);
+    await nextTask();
+    expect(click(page.policy, { detail: 0 })).toBe(false);
+    expect(click(page.accept, { detail: 0 })).toBe(false);
+    expect(click(page.policy, { pointerId: 2 })).toBe(false);
+    // Still armed for the dragged pointer's own click.
+    expect(click(page.accept, { pointerId: 1 })).toBe(true);
+    expect(page.presses).toEqual(["policy", "accept", "policy"]);
 });
 
 test("a cancelled pointer arms nothing", () => {
