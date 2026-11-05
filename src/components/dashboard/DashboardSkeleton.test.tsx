@@ -123,6 +123,7 @@ const REGIONAL: DashboardContentProps["regional"] = {
         { region: "XB", connectedUsers: 1, bytesTransferred: 1_000 },
     ],
     window: "48h",
+    pending: false,
 };
 
 const LOADING = resolveCloudView(
@@ -513,7 +514,10 @@ describe("“Who are you helping?” map", () => {
     );
 
     test("hidden without rows", () => {
-        for (const regional of [null, { rows: [], window: "48h" as const }]) {
+        for (const regional of [
+            null,
+            { rows: [], window: "48h" as const, pending: false },
+        ]) {
             const { renderer } = render({
                 station: "cloud",
                 view: chartView("cloud"),

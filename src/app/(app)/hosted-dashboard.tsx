@@ -65,6 +65,7 @@ import { useConduitRowsSkeleton } from "@/src/hosted/dashboard/useConduitRowsSke
 import { useDashboardClock } from "@/src/hosted/dashboard/useDashboardClock";
 import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
 import { useDashboardPreferences } from "@/src/hosted/dashboard/useDashboardPreferences";
+import { useDashboardRegional } from "@/src/hosted/dashboard/useDashboardRegional";
 import {
     DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
     useInteractionGate,
@@ -208,6 +209,7 @@ export default function HostedDashboardScreen() {
         statsSessionQuery,
         recentQuery,
         regionalRecent,
+        regionalPending,
         liveByProxyId,
         accountLive,
         refetchLive,
@@ -352,7 +354,7 @@ export default function HostedDashboardScreen() {
                       localBreakdown: localRegionalBreakdown.data,
                       cloudRecent: regionalRecent,
                   })
-                : [],
+                : null,
         [
             heavyContentReady,
             localRegionalBreakdown.data,
@@ -362,10 +364,14 @@ export default function HostedDashboardScreen() {
             window,
         ],
     );
-    const regional = React.useMemo(
-        () => ({ rows: regionalRows, window: regionalWindow }),
-        [regionalRows, regionalWindow],
-    );
+    // While Cloud's breakdown for a newly selected window loads, the
+    // previous window's map stays, dimmed (never relabelled).
+    const regional = useDashboardRegional({
+        station,
+        window: regionalWindow,
+        rows: regionalRows,
+        pending: heavyContentReady && cloudSelected && regionalPending,
+    });
 
     // YOUR CONDUITS: every conduit whatever the selector — LOCAL (where this device runs a station), then each
     // Cloud ID (with a hosted session); one row per Conduit ID.

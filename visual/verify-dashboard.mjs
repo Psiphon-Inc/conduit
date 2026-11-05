@@ -1462,6 +1462,71 @@ try {
             await context.close();
         }
     }
+    // Delayed Cloud window switch: the previous window's map stays in place,
+    // dimmed and not openable (never shown as the new window's), until the
+    // new window's breakdown arrives.
+    for (const skin of SKINS) {
+        const tag = `regional-${skin}-delayed-switch`;
+        const { page, context, errors } = await open(browser, {
+            skin,
+            height: 1300,
+            params: {
+                dashStation: "cloud",
+                dashWindow: "48h",
+                dashRegions: "on",
+                dashWindowLoad: "manual",
+            },
+        });
+        await assertRegionalCard(page, tag);
+        await page.getByTestId("dash-regional-map").click();
+        const rows48h = await regionalModalRows(page);
+        await page.keyboard.press("Escape");
+        await page
+            .getByTestId("dash-regional-modal")
+            .waitFor({ state: "detached" });
+        const before = await page
+            .getByTestId("dash-your-conduits")
+            .boundingBox();
+        await page.getByTestId("dash-window-7d").click();
+        await page.getByTestId("dash-regional-pending").waitFor();
+        assert.equal(
+            await page
+                .getByTestId("dash-regional-pending")
+                .getAttribute("aria-label"),
+            "Loading activity…",
+            `${tag}: pending map reads as loading`,
+        );
+        const after = await page
+            .getByTestId("dash-your-conduits")
+            .boundingBox();
+        assert(
+            Math.abs(after.y - before.y) <= 0.5,
+            `${tag}: the map stays in place while 7d loads`,
+        );
+        await page.getByTestId("dash-regional-map").click({ force: true });
+        assert.equal(
+            await page.getByTestId("dash-regional-modal").count(),
+            0,
+            `${tag}: the pending map does not open`,
+        );
+        await page.screenshot({ path: join(output, `${tag}-pending.png`) });
+        await page.evaluate(() => window.__dashboardLabResolve());
+        await page
+            .getByTestId("dash-regional-pending")
+            .waitFor({ state: "detached" });
+        await page.getByTestId("dash-regional-map").click();
+        const rows7d = await regionalModalRows(page);
+        assert.notDeepEqual(
+            rows7d.map((row) => row.text),
+            rows48h.map((row) => row.text),
+            `${tag}: 7d's own breakdown once it arrives`,
+        );
+        await page.keyboard.press("Escape");
+        assert.deepEqual(errors, [], `${tag}: no page errors`);
+        report.regional.push({ tag, rows48h, rows7d });
+        await context.close();
+    }
+
     // No rows (the default fixture), This Device unsupported, the empty
     // Cloud states and the loading skeleton: no map and no placeholder.
     for (const [id, params] of [

@@ -62,7 +62,6 @@ import {
     SKELETON_HIDDEN_PROPS,
     SkeletonPulse,
 } from "@/src/components/ui/Skeleton";
-import type { RecentWindow } from "@/src/hosted/contracts";
 import {
     DASHBOARD_WINDOWS,
     type DashboardMetric,
@@ -88,15 +87,7 @@ import {
     type DashboardViewState,
     shortConduitId,
 } from "@/src/hosted/dashboard/dashboardViewState";
-import type { RegionalImpactRow } from "@/src/hosted/dashboard/regional";
-
-/** “Who are you helping?” map input for the selected station and window. */
-export interface DashboardRegionalInput {
-    /** Regions by data shared (`selectDashboardRegionalRows`). */
-    readonly rows: readonly RegionalImpactRow[];
-    /** Window the rows cover (`dashboardRegionalWindow`: Live → 48h). */
-    readonly window: RecentWindow;
-}
+import type { DashboardRegionalState } from "@/src/hosted/dashboard/useDashboardRegional";
 
 export interface DashboardContentProps {
     readonly station: DashboardStation;
@@ -122,7 +113,7 @@ export interface DashboardContentProps {
      * or not shown. The route passes rows only once its heavy content gate
      * has opened.
      */
-    readonly regional?: DashboardRegionalInput | null;
+    readonly regional?: DashboardRegionalState | null;
     readonly nowMs: number;
     readonly calendar: LocalCalendar;
     readonly locale: string;
@@ -233,6 +224,7 @@ export function DashboardContent(props: DashboardContentProps) {
                     <RegionalBreakdownPanel
                         rows={regional.rows}
                         window={regional.window}
+                        pending={regional.pending}
                     />
                 ) : null}
                 {showConduits ? (

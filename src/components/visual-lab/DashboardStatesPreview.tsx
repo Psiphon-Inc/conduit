@@ -68,6 +68,7 @@ import {
 } from "@/src/hosted/dashboard/transforms";
 import { useConduitRowsSkeleton } from "@/src/hosted/dashboard/useConduitRowsSkeleton";
 import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
+import { useDashboardRegional } from "@/src/hosted/dashboard/useDashboardRegional";
 import {
     DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
     useInteractionGate,
@@ -717,21 +718,23 @@ export function DashboardStatesPreview() {
         DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
     );
     const regionalWindow = dashboardRegionalWindow(window);
-    const regional = React.useMemo(
-        () => ({
-            window: regionalWindow,
-            rows:
-                params.regions && heavyContentReady
-                    ? selectDashboardRegionalRows({
-                          station,
-                          window,
-                          thisDeviceSupported: params.device !== "unsupported",
-                          localBreakdown: labLocalRegions(),
-                          cloudRecent: labCloudRegions(regionalWindow, nowMs),
-                      })
-                    : [],
-        }),
+    // Cloud's breakdown arrives with the window's Cloud load (manual
+    // window loads: pending until resolved, the previous map kept dimmed).
+    const regionalRows = React.useMemo(
+        () =>
+            params.regions && heavyContentReady
+                ? selectDashboardRegionalRows({
+                      station,
+                      window,
+                      thisDeviceSupported: params.device !== "unsupported",
+                      localBreakdown: labLocalRegions(),
+                      cloudRecent: cloudLoading
+                          ? null
+                          : labCloudRegions(regionalWindow, nowMs),
+                  })
+                : null,
         [
+            cloudLoading,
             heavyContentReady,
             nowMs,
             params.device,
@@ -741,6 +744,12 @@ export function DashboardStatesPreview() {
             window,
         ],
     );
+    const regional = useDashboardRegional({
+        station,
+        window: regionalWindow,
+        rows: regionalRows,
+        pending: station === "cloud" && cloudLoading,
+    });
     const onRetry = React.useCallback(() => setLastAction("retry"), []);
     const load = useDashboardLoad({
         station,

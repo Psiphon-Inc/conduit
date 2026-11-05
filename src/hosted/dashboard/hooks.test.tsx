@@ -201,6 +201,68 @@ describe("useHostedDashboardStatsQueries", () => {
         },
     );
 
+    it("a delayed window switch never shows the previous window's regions as the new one", () => {
+        const response = (window: string) => ({ window, series: [] });
+        // 48h fetched; then 7d is selected and its request is in flight:
+        // react-query keeps the 48h response as a placeholder.
+        let recent: Record<string, unknown> = {
+            data: response("48h"),
+            isPlaceholderData: false,
+            isFetching: false,
+        };
+        (useHostedStatsRecentQuery as jest.Mock).mockImplementation(
+            () => recent,
+        );
+        let result: ReturnType<typeof useHostedDashboardStatsQueries> | null =
+            null;
+        function Probe(props: { window: "48h" | "7d" }) {
+            result = useHostedDashboardStatsQueries({
+                enabled: true,
+                isFocused: true,
+                polling: true,
+                window: props.window,
+            });
+            return null;
+        }
+        let renderer: ReturnType<typeof create>;
+        act(() => {
+            renderer = create(withClient(<Probe window="48h" />));
+        });
+        expect(result!.regionalRecent).toEqual(response("48h"));
+        expect(result!.regionalPending).toBe(false);
+
+        recent = {
+            data: response("48h"),
+            isPlaceholderData: true,
+            isFetching: true,
+        };
+        act(() => renderer!.update(withClient(<Probe window="7d" />)));
+        expect(result!.regionalRecent).toBeNull();
+        expect(result!.regionalPending).toBe(true);
+
+        // The 7d response arrives.
+        recent = {
+            data: response("7d"),
+            isPlaceholderData: false,
+            isFetching: false,
+        };
+        act(() => renderer!.update(withClient(<Probe window="7d" />)));
+        expect(result!.regionalRecent).toEqual(response("7d"));
+        expect(result!.regionalPending).toBe(false);
+
+        // A failed 7d request: no breakdown, and nothing pending.
+        recent = {
+            data: response("48h"),
+            isPlaceholderData: true,
+            isFetching: false,
+            isError: true,
+        };
+        act(() => renderer!.update(withClient(<Probe window="7d" />)));
+        expect(result!.regionalRecent).toBeNull();
+        expect(result!.regionalPending).toBe(false);
+        act(() => renderer!.unmount());
+    });
+
     it.each(["30d", "5m"] as const)(
         "does not poll %s while This Device is the selected station",
         (window) => {

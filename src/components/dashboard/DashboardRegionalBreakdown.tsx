@@ -30,8 +30,10 @@ import {
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { formatBytes } from "@/src/common/formatters";
 import { DashboardGlassCard } from "@/src/components/dashboard/DashboardParts";
+import { DASHBOARD_PENDING_CHART_OPACITY } from "@/src/components/dashboard/dashboardLayout";
 import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { ModalFocusBoundary } from "@/src/components/ui/ModalFocusBoundary";
+import { SKELETON_HIDDEN_PROPS } from "@/src/components/ui/Skeleton";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import type { RecentWindow } from "@/src/hosted/contracts";
 import {
@@ -77,9 +79,16 @@ export function drawableRegionalRows(
 export function RegionalBreakdownPanel({
     rows,
     window,
+    pending = false,
 }: {
     readonly rows: readonly RegionalImpactRow[];
+    /** The window `rows` cover. */
     readonly window: RecentWindow;
+    /**
+     * `rows` are the previous window's while the selected one loads: the
+     * card stays in place dimmed, cannot be opened, and reads as loading.
+     */
+    readonly pending?: boolean;
 }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
@@ -99,48 +108,70 @@ export function RegionalBreakdownPanel({
 
     return (
         <DashboardGlassCard testID="dash-regional">
-            <View style={{ gap: 10 }}>
-                <Text
-                    accessibilityRole="header"
-                    style={{
-                        fontFamily: "JuraRegular",
-                        fontSize: 24,
-                        textAlign: "center",
-                        color: skin.home.text,
-                    }}
+            <View
+                testID={pending ? "dash-regional-pending" : undefined}
+                {...(pending
+                    ? {
+                          accessible: true,
+                          accessibilityRole: "progressbar" as const,
+                          accessibilityLabel: t(
+                              "DASHBOARD_LOADING_I18N.string",
+                          ),
+                          accessibilityState: { busy: true },
+                          "aria-busy": true,
+                      }
+                    : {})}
+                style={{
+                    opacity: pending ? DASHBOARD_PENDING_CHART_OPACITY : 1,
+                }}
+            >
+                <View
+                    {...(pending ? SKELETON_HIDDEN_PROPS : {})}
+                    style={{ gap: 10 }}
                 >
-                    {t("WHO_ARE_YOU_HELPING_I18N.string")}
-                </Text>
-                <Pressable
-                    {...interaction}
-                    ref={mapRef}
-                    testID="dash-regional-map"
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                        "OPEN_REGIONAL_BREAKDOWN_I18N.string",
-                    )}
-                    onPress={() => setDetailsVisible(true)}
-                    style={[
-                        {
-                            gap: 8,
-                            borderRadius: 18,
-                            opacity: hovered ? 0.9 : 1,
-                        },
-                        focusStyle,
-                    ]}
-                >
-                    <RegionalWorldMap rows={visibleRows} />
                     <Text
+                        accessibilityRole="header"
                         style={{
                             fontFamily: "JuraRegular",
-                            fontSize: 12,
+                            fontSize: 24,
                             textAlign: "center",
                             color: skin.home.text,
                         }}
                     >
-                        {t("TAP_MAP_FOR_COUNTRY_DETAILS_I18N.string")}
+                        {t("WHO_ARE_YOU_HELPING_I18N.string")}
                     </Text>
-                </Pressable>
+                    <Pressable
+                        {...interaction}
+                        ref={mapRef}
+                        testID="dash-regional-map"
+                        accessibilityRole="button"
+                        accessibilityLabel={t(
+                            "OPEN_REGIONAL_BREAKDOWN_I18N.string",
+                        )}
+                        disabled={pending}
+                        onPress={() => setDetailsVisible(true)}
+                        style={[
+                            {
+                                gap: 8,
+                                borderRadius: 18,
+                                opacity: hovered ? 0.9 : 1,
+                            },
+                            focusStyle,
+                        ]}
+                    >
+                        <RegionalWorldMap rows={visibleRows} />
+                        <Text
+                            style={{
+                                fontFamily: "JuraRegular",
+                                fontSize: 12,
+                                textAlign: "center",
+                                color: skin.home.text,
+                            }}
+                        >
+                            {t("TAP_MAP_FOR_COUNTRY_DETAILS_I18N.string")}
+                        </Text>
+                    </Pressable>
+                </View>
             </View>
             {/* Web: unmounted while closed, so a portal kept by a cancelled
             closing animation can never intercept later clicks. */}

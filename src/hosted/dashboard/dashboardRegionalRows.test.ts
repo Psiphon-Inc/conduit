@@ -21,6 +21,7 @@ import {
     type DashboardWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
+    acceptedRegionalResponse,
     dashboardRegionalWindow,
     selectDashboardRegionalRows,
 } from "@/src/hosted/dashboard/dashboardRegionalRows";
@@ -103,10 +104,10 @@ describe("selectDashboardRegionalRows", () => {
 
     test("This Device follows the window; Live uses the 48h breakdown", () => {
         expect(select({ window: "5m" })).toEqual(select({ window: "48h" }));
-        expect(select({ window: "7d" }).map((row) => row.region)).toEqual([
+        expect(select({ window: "7d" })!.map((row) => row.region)).toEqual([
             "XC",
         ]);
-        expect(select({ window: "30d" }).map((row) => row.region)).toEqual([
+        expect(select({ window: "30d" })!.map((row) => row.region)).toEqual([
             "XD",
         ]);
     });
@@ -145,11 +146,24 @@ describe("selectDashboardRegionalRows", () => {
         }
     });
 
-    test("Cloud ignores This Device's breakdown and has no rows without a response", () => {
-        expect(select({ station: "cloud", cloudRecent: null })).toEqual([]);
-        expect(select({ station: "cloud", cloudRecent: undefined })).toEqual(
-            [],
-        );
+    test("Cloud: no rows yet (null) without a response for the window", () => {
+        expect(select({ station: "cloud", cloudRecent: null })).toBeNull();
+        expect(select({ station: "cloud", cloudRecent: undefined })).toBeNull();
+        // Another window's response is never this window's breakdown.
+        expect(
+            select({
+                station: "cloud",
+                window: "7d",
+                cloudRecent: cloudRecent("48h"),
+            }),
+        ).toBeNull();
+        expect(
+            select({
+                station: "cloud",
+                window: "5m",
+                cloudRecent: cloudRecent("5m"),
+            }),
+        ).toBeNull();
     });
 
     test("Cloud rows are available on web (no This Device needed)", () => {
@@ -160,7 +174,44 @@ describe("selectDashboardRegionalRows", () => {
                 thisDeviceSupported: false,
                 localBreakdown: null,
                 cloudRecent: cloudRecent("48h"),
-            }).map((row) => row.region),
+            })!.map((row) => row.region),
         ).toEqual(["XF", "XE"]);
+    });
+});
+
+describe("acceptedRegionalResponse", () => {
+    test("only a response fetched for the window itself", () => {
+        const response = cloudRecent("48h");
+        expect(
+            acceptedRegionalResponse(
+                { data: response, isPlaceholderData: false },
+                "48h",
+            ),
+        ).toBe(response);
+        // Kept by keepPreviousData while 7d loads: not 7d's breakdown.
+        expect(
+            acceptedRegionalResponse(
+                { data: response, isPlaceholderData: true },
+                "7d",
+            ),
+        ).toBeNull();
+        expect(
+            acceptedRegionalResponse(
+                { data: response, isPlaceholderData: true },
+                "48h",
+            ),
+        ).toBeNull();
+        expect(
+            acceptedRegionalResponse(
+                { data: response, isPlaceholderData: false },
+                "7d",
+            ),
+        ).toBeNull();
+        expect(
+            acceptedRegionalResponse(
+                { data: undefined, isPlaceholderData: false },
+                "48h",
+            ),
+        ).toBeNull();
     });
 });

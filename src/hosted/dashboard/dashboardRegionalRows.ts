@@ -41,6 +41,26 @@ export function dashboardRegionalWindow(window: DashboardWindow): RecentWindow {
 }
 
 /**
+ * The hosted recent response the regional breakdown may use for `window`:
+ * only one fetched for that window. A response `keepPreviousData` kept
+ * from another window while this one loads is never shown as this
+ * window's (as `resolveCloudStats` does for the chart).
+ */
+export function acceptedRegionalResponse(
+    recent: {
+        readonly data: DashboardRecentData | null | undefined;
+        readonly isPlaceholderData: boolean;
+    },
+    window: RecentWindow,
+): DashboardRecentData | null {
+    return recent.data &&
+        !recent.isPlaceholderData &&
+        recent.data.window === window
+        ? recent.data
+        : null;
+}
+
+/**
  * Regional breakdown rows (Personal and Public merged per region, by data
  * shared, largest first) for the selected station and window:
  *
@@ -48,9 +68,11 @@ export function dashboardRegionalWindow(window: DashboardWindow): RecentWindow {
  *   `dashboardRegionalWindow(window)`; none where This Device is not
  *   supported (web).
  * - Cloud: the hosted recent response for `dashboardRegionalWindow(window)`
- *   (the chart's own response, or the separate 48h response for Live).
+ *   (the chart's own response, or the separate 48h response for Live),
+ *   accepted only for that window (`acceptedRegionalResponse`).
  *
- * Empty when the source has nothing yet; the map is hidden then.
+ * `null` while the Cloud response for the window is not available (yet);
+ * empty when the source has no regions. The map is hidden without rows.
  */
 export function selectDashboardRegionalRows(input: {
     readonly station: DashboardStation;
@@ -58,7 +80,7 @@ export function selectDashboardRegionalRows(input: {
     readonly thisDeviceSupported: boolean;
     readonly localBreakdown: InproxyRegionalBreakdownByWindow | null;
     readonly cloudRecent: DashboardRecentData | null | undefined;
-}): RegionalImpactRow[] {
+}): RegionalImpactRow[] | null {
     if (input.station === "this-device") {
         if (!input.thisDeviceSupported || !input.localBreakdown) return [];
         const breakdown =
@@ -70,7 +92,11 @@ export function selectDashboardRegionalRows(input: {
             toDashboardRegionMetrics(breakdown.common),
         );
     }
-    if (!input.cloudRecent) return [];
+    if (
+        !input.cloudRecent ||
+        input.cloudRecent.window !== dashboardRegionalWindow(input.window)
+    )
+        return null;
     return mergeRegionalActivity(
         input.cloudRecent.personalRegionActivity ?? [],
         input.cloudRecent.publicRegionActivity ?? [],

@@ -26,7 +26,10 @@ import {
     type DashboardWindow,
     isDashboardLiveWindow,
 } from "@/src/hosted/dashboard/dashboardChart";
-import { dashboardRegionalWindow } from "@/src/hosted/dashboard/dashboardRegionalRows";
+import {
+    acceptedRegionalResponse,
+    dashboardRegionalWindow,
+} from "@/src/hosted/dashboard/dashboardRegionalRows";
 import { type DashboardLiveData } from "@/src/hosted/dashboard/transforms";
 import { createHostedSessionClient } from "@/src/hosted/sessionClient";
 import {
@@ -66,8 +69,10 @@ export const DASHBOARD_LIVE_POLL_MS = 10_000;
  * Regional breakdown (the world map): for 48h/7d/30d it comes from the
  * same recent response as the chart. Live has no breakdown of its own and
  * shows the last 48 hours, so while Cloud and Live are both selected a
- * separate 48h recent query runs (`regionalRecent`), polled like a day
- * window; it shares the 48h chart's cache entry. Summary queries are not
+ * separate 48h recent query runs, polled like a day window; it shares the
+ * 48h chart's cache entry. `regionalRecent` is only ever a response for
+ * the regional window (never a placeholder kept from another window);
+ * `regionalPending` says one is being fetched. Summary queries are not
  * used (summaries have no 48h window).
  */
 export function useHostedDashboardStatsQueries(input: {
@@ -134,12 +139,19 @@ export function useHostedDashboardStatsQueries(input: {
         statsEnabled && input.polling && live,
         shouldPoll && live ? DASHBOARD_RECENT_POLL_MS : false,
     );
-    // Day windows: the chart's own response carries the breakdown.
-    const regionalRecent = live
-        ? input.polling
-            ? (regionalRecentQuery.data ?? null)
-            : null
-        : (recentQuery.data ?? null);
+    // Day windows: the chart's own response carries the breakdown. Only a
+    // response fetched for the regional window counts: while another
+    // window's placeholder shows, the breakdown is pending, not that one.
+    const regionalQuery = live ? regionalRecentQuery : recentQuery;
+    const regionalUsed = !live || input.polling;
+    const regionalRecent = regionalUsed
+        ? acceptedRegionalResponse(
+              regionalQuery,
+              dashboardRegionalWindow(input.window),
+          )
+        : null;
+    const regionalPending =
+        regionalUsed && regionalRecent === null && regionalQuery.isFetching;
     const liveQuery = useHostedStatsLiveQuery(
         statsDeps,
         statsSessionQuery.data,
@@ -189,6 +201,7 @@ export function useHostedDashboardStatsQueries(input: {
         statsSessionQuery,
         recentQuery,
         regionalRecent,
+        regionalPending,
         liveQuery,
         liveByProxyId,
         accountLive,

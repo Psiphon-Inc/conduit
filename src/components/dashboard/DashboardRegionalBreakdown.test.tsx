@@ -196,3 +196,24 @@ describe("RegionalBreakdownPanel", () => {
         expect(modal().props.visible).toBe(false);
     });
 });
+
+describe("RegionalBreakdownPanel while the selected window loads", () => {
+    test("keeps the map dimmed, reads as loading and cannot open", () => {
+        const renderer = mount(
+            <RegionalBreakdownPanel
+                rows={syntheticRows(3)}
+                window="48h"
+                pending
+            />,
+        );
+        const pending = byTestID(renderer, "dash-regional-pending");
+        expect(pending.props.accessibilityRole).toBe("progressbar");
+        expect(pending.props.accessibilityLabel).toBe("Loading activity…");
+        const map = renderer.root.find(
+            (node) =>
+                node.props.testID === "dash-regional-map" &&
+                typeof node.props.onPress === "function",
+        );
+        expect(map.props.disabled).toBe(true);
+    });
+});
