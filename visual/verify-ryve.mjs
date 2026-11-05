@@ -22,8 +22,10 @@ import {
 // touch) Open Ryve and “Don’t have Ryve?” Get Ryve ↗ — never the Get Ryve
 // title, as web cannot detect Ryve. `/orb-lab?scenario=ryve-handoff` covers
 // the hosted-claim modal (phone browser: Open in Ryve + “Don’t have Ryve?”
-// Get Ryve ↗ + claim QR behind Reveal QR; desktop browser: the claim QR
-// shown from the start + Get Ryve ↗), the Android
+// Get Ryve ↗, then the claim QR behind Reveal QR; desktop browser: the claim
+// QR shown from the start + Get Ryve ↗), hosted claims still loading at the
+// tap (loading, then the real modal) or failed to load (failure + Try
+// again), the Android
 // branch (installed → Open in Ryve, absent → Get Ryve ↗, QR either way) and
 // claim bundles (gate ON by default, `ryveBundles=0` OFF) with fixture
 // linking — the lab records only the destination kind and station count;
@@ -49,6 +51,10 @@ const COPY = {
     getRyve: "Get Ryve ↗",
     revealQr: "Reveal QR",
     dontHaveRyve: "Don’t have Ryve?",
+    loading: "Loading conduit data...",
+    failureTitle: "Couldn’t open Ryve",
+    hostedUnavailable:
+        "We can't reach the server right now. Check your connection and try again.",
 };
 // A phone browser (`isMobileWebDevice`): mobile user agent and touch.
 const PHONE_BROWSER = {
@@ -624,6 +630,21 @@ try {
                 ).trim(),
                 COPY.dontHaveRyve,
             );
+            // The QR (for another phone) follows the actions.
+            {
+                const [openBox, getBox, revealBox] = await Promise.all(
+                    [
+                        "ryve-claim-open",
+                        "ryve-claim-get",
+                        "ryve-claim-qr-reveal",
+                    ].map((id) => modal.getByTestId(id).boundingBox()),
+                );
+                assert(
+                    openBox.y < getBox.y &&
+                        getBox.y + getBox.height <= revealBox.y,
+                    `${tag}: Open in Ryve, Get Ryve ↗, then Reveal QR`,
+                );
+            }
             await page.screenshot({
                 path: join(output, `claim-web-${tag}.png`),
             });
@@ -712,6 +733,82 @@ try {
             await page.keyboard.press("Escape");
             await closedPanel(page, MODAL);
             assert.equal(await opened(), "Nothing opened yet");
+
+            // Hosted claims still loading at the tap (signed in, snapshot
+            // pending): a loading line, never Get Ryve; the open modal then
+            // follows the snapshot to the real layout.
+            for (const device of ["desktop", "mobile"]) {
+                await open({ ryveWebDevice: device, ryveHosted: "pending" });
+                await page.getByTestId("nav-ryve").click();
+                await waitSettled(page, MODAL);
+                await modal.getByTestId("ryve-claim-loading").waitFor();
+                assert.equal(
+                    (
+                        await modal
+                            .getByTestId("ryve-claim-loading")
+                            .innerText()
+                    ).trim(),
+                    COPY.loading,
+                );
+                assert.deepEqual(
+                    await offered(page),
+                    [],
+                    `${tag} ${device}: nothing offered while loading`,
+                );
+                assert.equal(await modal.getByText(COPY.getTitle).count(), 0);
+                await apca(
+                    page,
+                    `[data-testid="${MODAL}"]`,
+                    `loading-${device}-${tag}`,
+                );
+                await page.screenshot({
+                    path: join(output, `loading-${device}-${tag}.png`),
+                });
+                await modal
+                    .getByTestId(
+                        device === "desktop"
+                            ? "ryve-claim-qr-code"
+                            : "ryve-claim-open",
+                    )
+                    .waitFor({ timeout: 5000 });
+                assert.equal(
+                    await modal.getByTestId("ryve-claim-loading").count(),
+                    0,
+                );
+                await page.screenshot({
+                    path: join(output, `loaded-${device}-${tag}.png`),
+                });
+                await page.keyboard.press("Escape");
+                await closedPanel(page, MODAL);
+            }
+
+            // Hosted claims failed to load: a truthful failure with Try
+            // again (which loads them), never Get Ryve.
+            await open({ ryveWebDevice: "desktop", ryveHosted: "error" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            assert.deepEqual(await offered(page), [
+                "ryve-claim-retry",
+                "ryve-claim-dismiss",
+                "ryve-claim-failure",
+            ]);
+            await modal.getByText(COPY.failureTitle, { exact: true }).waitFor();
+            assert.equal(
+                (
+                    await modal.getByTestId("ryve-claim-failure").innerText()
+                ).trim(),
+                COPY.hostedUnavailable,
+            );
+            await apca(page, `[data-testid="${MODAL}"]`, `hosted-error-${tag}`);
+            await page.screenshot({
+                path: join(output, `hosted-error-${tag}.png`),
+            });
+            await modal.getByTestId("ryve-claim-retry").click();
+            await modal
+                .getByTestId("ryve-claim-qr-code")
+                .waitFor({ timeout: 5000 });
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
 
             // Android, Ryve installed: Open in Ryve (+ QR) on every tap;
             // Open in Ryve hands over and closes the modal.
