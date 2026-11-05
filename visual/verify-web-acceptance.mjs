@@ -1177,11 +1177,11 @@ async function interactionPaint(locator) {
 
 /**
  * Pointer focus: a mouse click or touch tap on a menu button, Home cards,
- * a Button, a list row, a settings switch, a segmented control and an
- * Appearance radio focuses the control (React Native Web gives Pressables
- * tabIndex 0) but leaves no focus ring (outline or box-shadow on the control
- * or the ancestors that carry its ring, browser default included) and no
- * pressed paint once released. Tab then paints the 2px accent ring on the
+ * a Button, a list row, a settings switch, a segmented control, a Ryve
+ * modal button and an Appearance radio focuses the control (React Native
+ * Web gives Pressables tabIndex 0) but leaves no focus ring (outline or
+ * box-shadow on the control or the ancestors that carry its ring, browser
+ * default included) and no pressed paint once released. Tab then paints the 2px accent ring on the
  * next control and Shift+Tab paints it on the pressed one. The menu
  * button's pressed paint shows while the mouse is down.
  */
@@ -1258,6 +1258,25 @@ async function auditPointerFocus(browser, skin) {
             locate: byTestId("settings-sound-toggle"),
         },
         {
+            // Phone-browser claim modal (lab fixture). Activating Open in
+            // Ryve shows its loading state, which releases focus, so the
+            // mouse is pressed on it and released off it instead: the
+            // pointer focus is the same, without the press. A touch that
+            // moves off never focuses, so this target is mouse-only.
+            kind: "Ryve modal button",
+            id: "ryve-claim-open",
+            pressReleasedOff: true,
+            url: lab({ scenario: "ryve-handoff", ryveWebDevice: "mobile" }),
+            ready: "nav-ryve",
+            prepare: async (page) => {
+                await page.getByTestId("nav-ryve").click();
+                await page.getByTestId("ryve-claim-open").waitFor();
+                // Reduce Motion crossfade is 150 ms.
+                await page.waitForTimeout(420);
+            },
+            locate: byTestId("ryve-claim-open"),
+        },
+        {
             // The selected skin's own row: re-applying it keeps the accent.
             kind: "Appearance radio",
             id: `appearance-${skin}`,
@@ -1290,12 +1309,16 @@ async function auditPointerFocus(browser, skin) {
         try {
             const page = await context.newPage();
             for (const target of targets) {
+                if (touch && target.pressReleasedOff) continue;
                 const shot = `pointer-focus-${target.id}-${width}-${skin}`;
+                const how = target.pressReleasedOff
+                    ? "mouse press released off"
+                    : input;
                 const base = {
                     screen: target.kind,
                     width,
                     skin,
-                    input,
+                    input: how,
                     evidence: `acceptance/${shot}.png`,
                 };
                 await page.goto(target.url);
@@ -1304,6 +1327,7 @@ async function auditPointerFocus(browser, skin) {
                     .first()
                     .waitFor({ timeout: 120000 });
                 await page.waitForTimeout(400);
+                if (target.prepare) await target.prepare(page);
                 const locator = target.locate(page);
                 if (!(await locator.count())) {
                     check(
@@ -1322,7 +1346,16 @@ async function auditPointerFocus(browser, skin) {
                 if (!touch) await page.mouse.move(1, 1);
                 const before = await interactionPaint(locator);
                 if (touch) await locator.tap();
-                else if (target.pressedWhileDown) {
+                else if (target.pressReleasedOff) {
+                    const box = await locator.boundingBox();
+                    await page.mouse.move(
+                        box.x + box.width / 2,
+                        box.y + box.height / 2,
+                    );
+                    await page.mouse.down();
+                    await page.mouse.move(1, 1, { steps: 4 });
+                    await page.mouse.up();
+                } else if (target.pressedWhileDown) {
                     const box = await locator.boundingBox();
                     await page.mouse.move(
                         box.x + box.width / 2,
@@ -1355,7 +1388,7 @@ async function auditPointerFocus(browser, skin) {
                 );
                 check(
                     base,
-                    `no focus ring after ${input} ${target.id}`,
+                    `no focus ring after ${how} ${target.id}`,
                     !after.focusVisible &&
                         outlines.length === 0 &&
                         shadows.length === 0,
@@ -1366,7 +1399,7 @@ async function auditPointerFocus(browser, skin) {
                 );
                 check(
                     base,
-                    `no pressed paint after ${input} ${target.id}`,
+                    `no pressed paint after ${how} ${target.id}`,
                     after.background === before.background,
                     `before ${before.background}, after ${after.background}`,
                 );
@@ -1386,7 +1419,7 @@ async function auditPointerFocus(browser, skin) {
                 });
                 check(
                     { ...base, input: "keyboard after pointer" },
-                    `Tab after ${input} ${target.id} paints the ring`,
+                    `Tab after ${how} ${target.id} paints the ring`,
                     (target.neighbourRing === false ||
                         next?.indicator === "accent") &&
                         backOnTarget &&

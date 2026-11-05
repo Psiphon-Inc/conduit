@@ -189,8 +189,9 @@ focus actually paints (compared with a pre-focus snapshot) in the skin
 accent, focused controls not under the nav (2.4.12-level: any overlap fails,
 with the obscured % and a `focus-obscured-*.png` capture), pointer focus (a
 mouse click and a touch tap on a menu button, Home cards, a Button, a row, a
-switch, a segmented control and an Appearance radio leave no focus ring or
-pressed paint; the next Tab paints the accent ring; `pointer-focus-*.png`),
+switch, a segmented control, a Ryve modal button (mouse pressed and released
+off it) and an Appearance radio leave no focus ring or pressed paint; the next Tab paints the accent ring;
+`pointer-focus-*.png`),
 hover paint and the OAT tooltip, Escape on dismissible vs
 nondismissible modals with focus restore and trap, toast clearance, Reduce
 Motion, resize and tab/back/forward/reload/deep-link history.
