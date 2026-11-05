@@ -2,7 +2,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
-import { BackHandler, Platform, Text } from "react-native";
+import {
+    AccessibilityInfo,
+    BackHandler,
+    Dimensions,
+    I18nManager,
+    Platform,
+    Text,
+} from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import OnboardingScreen from "@/src/app/(app)/onboarding";
@@ -35,6 +43,14 @@ jest.mock("expo-router", () => ({
     }),
     useLocalSearchParams: () => mockSearchParams,
 }));
+
+// The gesture-handler root needs the native module; render a plain view (the
+// pager's pan keeps its real detector, driven through its handlers below).
+jest.mock("react-native-gesture-handler", () => {
+    const actual = jest.requireActual("react-native-gesture-handler");
+    const { View } = jest.requireActual("react-native");
+    return { ...actual, GestureHandlerRootView: View };
+});
 
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }),
@@ -132,6 +148,33 @@ async function press(r: ReactTestRenderer, testID: string): Promise<void> {
 async function toPrivacy(r: ReactTestRenderer): Promise<void> {
     await press(r, "onboarding-welcome-next");
 }
+
+/**
+ * A horizontal swipe through the pager's pan handlers: `pages` page widths
+ * in screen coordinates (negative = to the left, forward left-to-right).
+ */
+async function swipe(
+    r: ReactTestRenderer,
+    pages: number,
+    { velocityX = 0 }: { velocityX?: number } = {},
+): Promise<void> {
+    const handlers = r.root.findByType(GestureDetector).props.gesture.handlers;
+    const translationX = pages * Dimensions.get("window").width;
+    // Let a page turn in progress (a button's) finish first: the swipe then
+    // starts on a settled page.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 330)));
+    await act(async () => {
+        handlers.onStart({});
+        handlers.onUpdate({ translationX });
+        handlers.onEnd({ translationX, velocityX }, true);
+        handlers.onFinalize({}, true);
+    });
+    // Past the tap guard's window and the page turn.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+}
+/** A forward swipe past half a page, left-to-right. */
+const FORWARD = -0.7;
+const BACK = 0.7;
 
 const dots = (r: ReactTestRenderer) =>
     r.root.findAll(
@@ -268,6 +311,191 @@ test("Android Back returns to the previous page, and leaves Welcome to the syste
     }
 });
 
+describe("swiping the pages", () => {
+    test("Welcome swipes forward to Your privacy and back; dots and announcement follow", async () => {
+        const announce = jest.spyOn(
+            AccessibilityInfo,
+            "announceForAccessibilityWithOptions",
+        );
+        try {
+            const r = await mount();
+            announce.mockClear();
+            await swipe(r, FORWARD);
+            expect(title(r)).toBe("Your privacy");
+            expect(dots(r)).toBe("Page 2 of 3");
+            expect(announce).toHaveBeenLastCalledWith("Page 2 of 3", {
+                queue: true,
+            });
+            await swipe(r, BACK);
+            expect(title(r)).toBe("Welcome to Conduit!");
+            expect(announce).toHaveBeenLastCalledWith("Page 1 of 3", {
+                queue: true,
+            });
+            // Back on Welcome: nothing before it, and the route stays.
+            await swipe(r, BACK, { velocityX: 2000 });
+            expect(title(r)).toBe("Welcome to Conduit!");
+            expect(mockBack).not.toHaveBeenCalled();
+        } finally {
+            announce.mockRestore();
+        }
+    });
+
+    test("a short drag springs back; a short fling turns the page", async () => {
+        const r = await mount();
+        await swipe(r, -0.3);
+        expect(title(r)).toBe("Welcome to Conduit!");
+        await swipe(r, -0.1, { velocityX: -1200 });
+        expect(title(r)).toBe("Your privacy");
+    });
+
+    test("no swipe past Your privacy before Accept and continue: nothing stored, nothing asked", async () => {
+        const r = await mount();
+        await toPrivacy(r);
+        await swipe(r, FORWARD);
+        await swipe(r, -1.5, { velocityX: -3000 });
+        expect(title(r)).toBe("Your privacy");
+        expect(dots(r)).toBe("Page 2 of 3");
+        expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
+            null,
+        );
+        expect(mockLoadPairingId).not.toHaveBeenCalled();
+        expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    test("a press that ends a swipe is not a tap: Accept and continue only counts when tapped", async () => {
+        const r = await mount();
+        await toPrivacy(r);
+        // Once Next's page turn is over.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 330)));
+        const handlers =
+            r.root.findByType(GestureDetector).props.gesture.handlers;
+        await act(async () => {
+            handlers.onStart({});
+            handlers.onUpdate({ translationX: -40 });
+        });
+        // The gesture reports to JS asynchronously (`runOnJS`).
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        await press(r, "onboarding-privacy-accept");
+        await act(async () => {
+            handlers.onEnd({ translationX: -40, velocityX: 0 }, true);
+            handlers.onFinalize({}, true);
+        });
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        // Right after the swipe, still part of it.
+        await press(r, "onboarding-privacy-accept");
+        expect(title(r)).toBe("Your privacy");
+        expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
+            null,
+        );
+        const now = Date.now();
+        const clock = jest.spyOn(Date, "now").mockReturnValue(now + 1000);
+        try {
+            await press(r, "onboarding-privacy-accept");
+        } finally {
+            clock.mockRestore();
+        }
+        expect(title(r)).toBe("Stay up to date");
+    });
+
+    test("a tap is not a swipe: the pan ending without starting leaves the buttons working", async () => {
+        const r = await mount();
+        const handlers =
+            r.root.findByType(GestureDetector).props.gesture.handlers;
+        // A tap on Next: the pan begins and fails (never starts).
+        await act(async () => handlers.onFinalize({}, false));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+        await press(r, "onboarding-welcome-next");
+        expect(title(r)).toBe("Your privacy");
+    });
+
+    test("once accepted, Your privacy swipes on to Stay up to date; Stay up to date never swipes forward", async () => {
+        const r = await mount();
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        expect(title(r)).toBe("Stay up to date");
+        await swipe(r, FORWARD, { velocityX: -3000 });
+        expect(title(r)).toBe("Stay up to date");
+        expect(mockReplace).not.toHaveBeenCalled();
+        expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+        await swipe(r, BACK);
+        expect(title(r)).toBe("Your privacy");
+        await swipe(r, BACK);
+        expect(title(r)).toBe("Welcome to Conduit!");
+        await swipe(r, FORWARD);
+        await swipe(r, FORWARD);
+        expect(title(r)).toBe("Stay up to date");
+        expect(dots(r)).toBe("Page 3 of 3");
+        // The buttons still finish it.
+        await press(r, "onboarding-notifications-not-now");
+        expect(mockReplace).toHaveBeenCalledWith("/(app)");
+    });
+
+    test("right-to-left layouts mirror the swipe", async () => {
+        const rtl = I18nManager.isRTL;
+        Object.defineProperty(I18nManager, "isRTL", {
+            configurable: true,
+            value: true,
+        });
+        try {
+            const r = await mount();
+            await swipe(r, FORWARD);
+            expect(title(r)).toBe("Welcome to Conduit!");
+            await swipe(r, BACK);
+            expect(title(r)).toBe("Your privacy");
+            await swipe(r, FORWARD);
+            expect(title(r)).toBe("Welcome to Conduit!");
+        } finally {
+            Object.defineProperty(I18nManager, "isRTL", {
+                configurable: true,
+                value: rtl,
+            });
+        }
+    });
+
+    test("only the current page is exposed: one title, its buttons, the others hidden from assistive technology", async () => {
+        const r = await mount();
+        const hidden = () =>
+            r.root.findAll(
+                (node) =>
+                    typeof node.type === "string" &&
+                    node.props.accessibilityElementsHidden === true &&
+                    node.props.importantForAccessibility ===
+                        "no-hide-descendants" &&
+                    node.props["aria-hidden"] === true,
+            );
+        // Two strips (content, actions) × the two pages that aren't current.
+        expect(hidden()).toHaveLength(4);
+        const titles = () =>
+            r.root.findAll(
+                (node) =>
+                    node.type === Text &&
+                    node.props.accessibilityRole === "header",
+            );
+        expect(titles()).toHaveLength(3);
+        expect(
+            r.root.findAll(
+                (node) =>
+                    node.type === Text &&
+                    node.props.testID === "onboarding-title",
+            ),
+        ).toHaveLength(1);
+        // The privacy page's buttons exist (they slide in), but unlabelled
+        // for tests and out of reach until it is the current page.
+        expect(
+            r.root.findAll(
+                (node) => node.props.testID === "onboarding-privacy-accept",
+            ),
+        ).toHaveLength(0);
+        await swipe(r, FORWARD);
+        expect(
+            r.root.findAll(
+                (node) => node.props.testID === "onboarding-welcome-next",
+            ),
+        ).toHaveLength(0);
+        expect(hidden()).toHaveLength(4);
+    });
+});
+
 describe("More Info replay (?replay=1)", () => {
     beforeEach(async () => {
         mockSearchParams = { replay: "1" };
@@ -390,6 +618,32 @@ describe("More Info replay (?replay=1)", () => {
             if (previous === undefined) delete process.env.EXPO_PUBLIC_E2E;
             else process.env.EXPO_PUBLIC_E2E = previous;
         }
+    });
+
+    test("privacy is already accepted: Your privacy swipes on to Stay up to date, storing nothing", async () => {
+        const r = await mount();
+        await swipe(r, FORWARD);
+        expect(title(r)).toBe("Your privacy");
+        await swipe(r, FORWARD);
+        expect(title(r)).toBe("Stay up to date");
+        expect(dots(r)).toBe("Page 3 of 3");
+        expect(mockLoadPairingId).not.toHaveBeenCalled();
+        expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBeNull();
+        // Stay up to date still ends with its buttons only.
+        await swipe(r, FORWARD, { velocityX: -3000 });
+        expect(title(r)).toBe("Stay up to date");
+        expect(mockDismissTo).not.toHaveBeenCalled();
+        expect(await tourReplayRequested()).toBe(false);
+    });
+
+    test("notifications need no prompt: Your privacy is the last page and swipes no further", async () => {
+        mockPermission = "GRANTED";
+        const r = await mount();
+        await swipe(r, FORWARD);
+        await swipe(r, FORWARD, { velocityX: -3000 });
+        expect(title(r)).toBe("Your privacy");
+        expect(dots(r)).toBe("Page 2 of 2");
+        expect(mockDismissTo).not.toHaveBeenCalled();
     });
 
     test("Android Back steps back through the pages; on Welcome it returns to Settings without the tour", async () => {
