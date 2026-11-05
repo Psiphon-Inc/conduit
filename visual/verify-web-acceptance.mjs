@@ -35,9 +35,11 @@ import {
 //   height; 75 body / 45 titles 24+ / 30 disabled; no text opacity; primary
 //   text token #1A0F30 light, #F1F8FC dark) · keyboard Tab order, visible
 //   2px accent focus ring (Home orbs: their `home.orb.focusRing` token, an
-//   accepted exception), focus not hidden under the nav · hover paint and the OAT
-//   tooltip · Escape on dismissible vs nondismissible modals and
-//   focus restore · Reduce Motion · resize · tab/back/forward/reload history.
+//   accepted exception), focus not hidden under the nav · no focus ring or
+//   pressed paint left after a mouse click / touch tap (the ring is for
+//   keyboard focus only) · hover paint and the OAT tooltip · Escape on
+//   dismissible vs nondismissible modals and focus restore · Reduce Motion ·
+//   resize · tab/back/forward/reload history.
 //
 // Usage (server: `npx expo start --port 8117`, CONDUIT_WEB_URL to override):
 //   node visual/verify-web-acceptance.mjs                 sweep only
@@ -50,7 +52,8 @@ import {
 //       first by the last report's timings, alongside the sweep; 1 runs
 //       the sweep and then the verifiers one after another
 //   --only=<screen,...>   limit the per-screen audits to some screen ids
-//   --sections=<list>     subset of screens,hover,motion,modals,resize,history
+//   --sections=<list>     subset of screens,hover,pointer-focus,motion,modals,
+//                         resize,history
 //   --from-report         rebuild matrix.md from the saved report.json
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/web-acceptance/web);
 // the sweep writes acceptance/{report.json,matrix.md,*.png}. Exit 1 when any
@@ -1140,6 +1143,263 @@ async function auditHover(browser, skin) {
     }
 }
 
+/**
+ * The paint a focus ring or pressed state could change on `locator`'s
+ * element and its three nearest ancestors (where `:focus-within` rings and
+ * covering-input targets paint), plus whether it holds focus and matches
+ * `:focus-visible`.
+ */
+async function interactionPaint(locator) {
+    return locator.evaluate((element) => {
+        const nodes = [];
+        for (
+            let node = element, depth = 0;
+            node && depth < 4;
+            node = node.parentElement, depth++
+        ) {
+            const style = getComputedStyle(node);
+            nodes.push({
+                outline:
+                    style.outlineStyle === "none"
+                        ? "none"
+                        : `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+                shadow: style.boxShadow,
+            });
+        }
+        return {
+            focused: document.activeElement === element,
+            focusVisible: element.matches(":focus-visible"),
+            background: getComputedStyle(element).backgroundColor,
+            nodes,
+        };
+    });
+}
+
+/**
+ * Pointer focus: a mouse click or touch tap on a menu button, Home cards,
+ * a Button, a list row, a settings switch, a segmented control and an
+ * Appearance radio focuses the control (React Native Web gives Pressables
+ * tabIndex 0) but leaves no focus ring (outline or box-shadow on the control
+ * or the ancestors that carry its ring, browser default included) and no
+ * pressed paint once released. Tab then paints the 2px accent ring on the
+ * next control and Shift+Tab paints it on the pressed one. The menu
+ * button's pressed paint shows while the mouse is down.
+ */
+async function auditPointerFocus(browser, skin) {
+    const lab = (params) =>
+        labUrl({ chrome: "0", skin, viewport: "fit", ...params });
+    const homeLab = lab({
+        scenario: "home-states",
+        homeStation: "on",
+        homeCloud: "owned",
+        homeExpanded: "none",
+    });
+    const uxLab = lab({ scenario: "ux-foundations" });
+    const byTestId = (id) => (page) =>
+        page.locator(`[data-testid="${id}"]:visible`).first();
+    const targets = [
+        {
+            kind: "menu button",
+            id: "nav-settings",
+            url: new URL("/", BASE_URL).toString(),
+            ready: "home-cards",
+            locate: byTestId("nav-settings"),
+            pressedWhileDown: true,
+        },
+        {
+            kind: "Home card",
+            id: "home-card-cloud-toggle",
+            url: homeLab,
+            ready: "home-card-cloud-toggle",
+            locate: byTestId("home-card-cloud-toggle"),
+        },
+        {
+            kind: "Home card",
+            id: "home-card-this-device-toggle",
+            url: homeLab,
+            ready: "home-card-this-device",
+            locate: byTestId("home-card-this-device-toggle"),
+        },
+        {
+            kind: "Button",
+            id: "primary-action",
+            url: uxLab,
+            ready: "ux-foundations",
+            locate: (page) =>
+                page.getByRole("button", {
+                    name: "primary action",
+                    exact: true,
+                }),
+        },
+        {
+            kind: "list row",
+            id: "list-row",
+            url: uxLab,
+            ready: "ux-foundations",
+            locate: (page) =>
+                page.getByRole("button", { name: /^Pressable row/ }),
+            // Its lab neighbours are lab-only RN controls (Switch, skin
+            // picker) with the browser ring; only the row itself is checked.
+            neighbourRing: false,
+        },
+        {
+            kind: "segmented control",
+            id: "segment-second",
+            url: uxLab,
+            ready: "ux-foundations",
+            locate: (page) =>
+                page.getByRole("radio", { name: "Second", exact: true }),
+        },
+        {
+            kind: "settings switch",
+            id: "settings-sound-toggle",
+            url: new URL("/settings", BASE_URL).toString(),
+            ready: "settings-title",
+            locate: byTestId("settings-sound-toggle"),
+        },
+        {
+            // The selected skin's own row: re-applying it keeps the accent.
+            kind: "Appearance radio",
+            id: `appearance-${skin}`,
+            url: new URL("/appearance", BASE_URL).toString(),
+            ready: "appearance-options",
+            locate: (page) =>
+                page
+                    .locator(`[data-testid="appearance-${skin}"]:visible input`)
+                    .first(),
+        },
+    ];
+    const inputs = [
+        { width: 1280, input: "mouse click", touch: false },
+        { width: 390, input: "touch tap", touch: true },
+    ];
+    for (const { width, input, touch } of inputs) {
+        const context = await browser.newContext({
+            viewport: { width, height: HEIGHT[width] },
+            reducedMotion: "reduce",
+            serviceWorkers: "block",
+            hasTouch: touch,
+            isMobile: touch,
+        });
+        await context.addInitScript((value) => {
+            if (!sessionStorage.getItem("web-acceptance-seeded")) {
+                localStorage.setItem("appSkin", value);
+                sessionStorage.setItem("web-acceptance-seeded", "1");
+            }
+        }, skin);
+        try {
+            const page = await context.newPage();
+            for (const target of targets) {
+                const shot = `pointer-focus-${target.id}-${width}-${skin}`;
+                const base = {
+                    screen: target.kind,
+                    width,
+                    skin,
+                    input,
+                    evidence: `acceptance/${shot}.png`,
+                };
+                await page.goto(target.url);
+                await page
+                    .locator(`[data-testid="${target.ready}"]:visible`)
+                    .first()
+                    .waitFor({ timeout: 120000 });
+                await page.waitForTimeout(400);
+                const locator = target.locate(page);
+                if (!(await locator.count())) {
+                    check(
+                        base,
+                        `pointer focus ${target.id}`,
+                        false,
+                        "not rendered",
+                    );
+                    continue;
+                }
+                await locator.scrollIntoViewIfNeeded();
+                // Identifies the pressed control again after Shift+Tab.
+                await locator.evaluate((element) => {
+                    element.dataset.pointerFocusTarget = "1";
+                });
+                if (!touch) await page.mouse.move(1, 1);
+                const before = await interactionPaint(locator);
+                if (touch) await locator.tap();
+                else if (target.pressedWhileDown) {
+                    const box = await locator.boundingBox();
+                    await page.mouse.move(
+                        box.x + box.width / 2,
+                        box.y + box.height / 2,
+                    );
+                    await page.waitForTimeout(100);
+                    const hovered = await interactionPaint(locator);
+                    await page.mouse.down();
+                    await page.waitForTimeout(100);
+                    const pressing = await interactionPaint(locator);
+                    await page.mouse.up();
+                    check(
+                        base,
+                        `pressed paint while pressing ${target.id}`,
+                        pressing.background !== hovered.background,
+                        `hover ${hovered.background}, pressed ${pressing.background}`,
+                    );
+                } else await locator.click();
+                if (!touch) await page.mouse.move(1, 1);
+                await page.waitForTimeout(400);
+                const after = await interactionPaint(locator);
+                await page.screenshot({ path: join(output, `${shot}.png`) });
+                const outlines = after.nodes.filter(
+                    (node, i) =>
+                        node.outline !== "none" &&
+                        node.outline !== before.nodes[i]?.outline,
+                );
+                const shadows = after.nodes.filter(
+                    (node, i) => node.shadow !== before.nodes[i]?.shadow,
+                );
+                check(
+                    base,
+                    `no focus ring after ${input} ${target.id}`,
+                    !after.focusVisible &&
+                        outlines.length === 0 &&
+                        shadows.length === 0,
+                    `focused ${after.focused}, :focus-visible ${after.focusVisible}, ` +
+                        `outline ${outlines.map((node) => node.outline).join(" | ") || "none"}, ` +
+                        `box-shadow ${shadows.map((node) => node.shadow).join(" | ") || "unchanged"}`,
+                    { focused: after.focused },
+                );
+                check(
+                    base,
+                    `no pressed paint after ${input} ${target.id}`,
+                    after.background === before.background,
+                    `before ${before.background}, after ${after.background}`,
+                );
+                // Keyboard after the press: the ring comes back.
+                await snapshotRingPaint(page);
+                await page.keyboard.press("Tab");
+                const next = await focusInfo(page, SKIN_ACCENT[skin]);
+                await page.keyboard.press("Shift+Tab");
+                const returned = await focusInfo(page, SKIN_ACCENT[skin]);
+                const backOnTarget = await page.evaluate(
+                    () =>
+                        document.activeElement?.dataset?.pointerFocusTarget ===
+                        "1",
+                );
+                await page.screenshot({
+                    path: join(output, `${shot}-keyboard.png`),
+                });
+                check(
+                    { ...base, input: "keyboard after pointer" },
+                    `Tab after ${input} ${target.id} paints the ring`,
+                    (target.neighbourRing === false ||
+                        next?.indicator === "accent") &&
+                        backOnTarget &&
+                        returned?.indicator === "accent",
+                    `Tab → ${next?.id} (${next?.indicator}), Shift+Tab → ${returned?.id} (${returned?.indicator}, pressed control ${backOnTarget})`,
+                );
+            }
+        } finally {
+            await context.close();
+        }
+    }
+}
+
 /** Modals: Escape closes dismissible panels (focus restored), never nondismissible ones. */
 async function auditModals(browser, width, skin) {
     const kb = { width, skin, input: "keyboard" };
@@ -1881,7 +2141,15 @@ if (args["from-report"]) {
 
 const only =
     typeof args.only === "string" ? new Set(args.only.split(",")) : null;
-const SECTIONS = ["screens", "hover", "motion", "modals", "resize", "history"];
+const SECTIONS = [
+    "screens",
+    "hover",
+    "pointer-focus",
+    "motion",
+    "modals",
+    "resize",
+    "history",
+];
 const sections = new Set(
     typeof args.sections === "string" ? args.sections.split(",") : SECTIONS,
 );
@@ -1961,6 +2229,8 @@ try {
                     await audit(browser, screen, width, skin);
     for (const skin of SKINS) {
         if (sections.has("hover")) await auditHover(browser, skin);
+        if (sections.has("pointer-focus"))
+            await auditPointerFocus(browser, skin);
         if (sections.has("motion")) await auditMotion(browser, skin);
         if (sections.has("modals"))
             for (const width of WIDTHS) await auditModals(browser, width, skin);
