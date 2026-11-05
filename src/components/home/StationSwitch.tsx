@@ -90,12 +90,19 @@ export function StationSwitch({
     onValueChange,
     disabled = false,
     busy = false,
+    active = true,
     testID = "home-station-switch",
 }: {
     readonly value: boolean;
     readonly onValueChange: (next: boolean) => void;
     readonly disabled?: boolean;
     readonly busy?: boolean;
+    /**
+     * Home is focused and the app in the foreground. While not, no hold (touch
+     * or key) can start or complete; one in progress is interrupted for good,
+     * so turning off takes a fresh hold.
+     */
+    readonly active?: boolean;
     readonly testID?: string;
 }) {
     const { skin } = useAppAppearance();
@@ -111,6 +118,14 @@ export function StationSwitch({
         null,
     );
     const holdTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    /**
+     * Hold generations: each hold that starts takes the next number as
+     * `pendingHold`, and only the pending hold may complete. Stopping a hold
+     * clears it; going inactive also moves the generation on, so nothing
+     * interrupted then can complete later.
+     */
+    const holdGeneration = React.useRef(0);
+    const pendingHold = React.useRef<number | null>(null);
     const screenReader = useScreenReaderEnabled();
     // Home tour step 2 spotlights the visible pill; the hold hint points at it.
     const tourTarget = useHighlightTarget(HOME_TOUR_TARGET_IDS.stationSwitch);
@@ -127,6 +142,7 @@ export function StationSwitch({
     // activate are not a second toggle (or a hint).
     const activatedAt = React.useRef(0);
     const stopHold = React.useCallback(() => {
+        pendingHold.current = null;
         if (holdTimer.current) clearTimeout(holdTimer.current);
         holdTimer.current = null;
         holdAnimation.current?.stop();
@@ -137,8 +153,8 @@ export function StationSwitch({
     React.useEffect(() => stopHold, [stopHold]);
     // The hold timer reads the latest props (a re-render during the hold
     // may change them).
-    const latest = React.useRef({ onValueChange, disabled });
-    latest.current = { onValueChange, disabled };
+    const latest = React.useRef({ onValueChange, disabled, active });
+    latest.current = { onValueChange, disabled, active };
     /**
      * The current pointer gesture: the value it started on, whether its hold
      * already turned the station off, and whether Pressable has already sent
@@ -193,12 +209,18 @@ export function StationSwitch({
                 completed: false,
                 settled: false,
             };
-        if (!value || disabled || screenReader) return;
+        if (!value || disabled || screenReader || !active) return;
         stopHold();
         showHold();
+        const generation = ++holdGeneration.current;
+        pendingHold.current = generation;
         holdTimer.current = setTimeout(() => {
             holdTimer.current = null;
-            if (latest.current.disabled) {
+            if (
+                latest.current.disabled ||
+                !latest.current.active ||
+                pendingHold.current !== generation
+            ) {
                 stopHold();
                 return;
             }
@@ -215,14 +237,39 @@ export function StationSwitch({
     };
     const keyHold = useStationSwitchKeyHold({
         value,
-        disabled,
+        // No key hold (or key turn-on) while Home is inactive.
+        disabled: disabled || !active,
         holdMs: STATION_SWITCH_HOLD_MS,
-        onStart: showHold,
+        onStart: () => {
+            showHold();
+            pendingHold.current = ++holdGeneration.current;
+        },
         onCancel: stopHold,
-        onComplete: turnOff,
+        onComplete: () => {
+            if (
+                pendingHold.current === null ||
+                pendingHold.current !== holdGeneration.current ||
+                !latest.current.active
+            ) {
+                stopHold();
+                return;
+            }
+            turnOff();
+        },
         onHint: showHoldHint,
         onTurnOn: () => onValueChange(true),
     });
+
+    // Going inactive (blur, background) interrupts any hold, touch or key.
+    const interrupt = React.useRef(() => {});
+    interrupt.current = () => {
+        holdGeneration.current += 1;
+        keyHold.cancel();
+        stopHold();
+    };
+    React.useEffect(() => {
+        if (!active) interrupt.current();
+    }, [active]);
 
     React.useEffect(() => {
         const target = value ? 1 : 0;

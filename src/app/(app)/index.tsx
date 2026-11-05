@@ -257,9 +257,9 @@ function HomeScreenContent() {
     const publicConnected = recent?.publicActiveUsers ?? 0;
 
     const localRunning = inproxyStatus === "RUNNING";
-    // Orb motion (float, lights, ripple) and orb holds run only while Home
-    // is focused and the app is in the foreground.
-    const orbsActive = useHomeMotionActive(isFocused);
+    // Orb motion (float, lights, ripple) and the switch and orb holds run
+    // only while Home is focused and the app is in the foreground.
+    const homeActive = useHomeMotionActive(isFocused);
     // One rule for the This Device card's waiting line and the orb ripple.
     const localWaitingForPeers = useThisDeviceWaitingForPeers();
     const stationSwitch = useOptimisticStationSwitch({
@@ -455,6 +455,7 @@ function HomeScreenContent() {
                                             value={stationSwitch.displayedOn}
                                             busy={stationSwitch.pending}
                                             onValueChange={stationSwitch.setOn}
+                                            active={homeActive}
                                         />
                                     ) : null
                                 }
@@ -473,7 +474,7 @@ function HomeScreenContent() {
                             showLocalExperience ? "#6B7280" : "#8B5CF6"
                         }
                         stageWidth={totalUsableWidth}
-                        orbsActive={orbsActive}
+                        orbsActive={homeActive}
                         onFocusStation={cardFocus.focus}
                         onTurnOn={
                             showLocalExperience ? turnStationOn : undefined

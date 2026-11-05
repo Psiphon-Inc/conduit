@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { AccessibilityInfo, Platform } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
+import { getAnimatedStyle } from "react-native-reanimated";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppAppearanceProvider } from "@/src/appearance/AppAppearance";
@@ -688,37 +689,49 @@ test("a live station waiting for its first peer ripples; Reduce Motion shows a s
     }
 });
 
-test("a completed hold whose release never reaches the button doesn't swallow the next tap to turn on", async () => {
-    const turnOn = jest.fn();
-    const turnOff = jest.fn();
-    const { renderer, update } = await mountTargets({
-        orbs: liveThisDevice(),
-        onTurnOn: turnOn,
-        onTurnOff: turnOff,
-    });
-    try {
-        const gesture = holdGesture(renderer);
-        await act(async () => primaryButton(renderer).props.onPressIn());
-        await act(async () => gesture.handlers.onBegin({}));
-        await act(async () => gesture.handlers.onStart({}));
-        expect(turnOff).toHaveBeenCalledTimes(1);
-        // Native: the long press cancelled the button's touch, so no release
-        // press; the optimistic OFF render disables the hold gesture.
-        await update({ orbs: offThisDevice() });
-        await act(async () => gesture.handlers.onFinalize({}, true));
-        expect(holdGesture(renderer).config.enabled).toBe(false);
-        // A genuine tap on the off orb turns the station on, once.
-        await act(async () => {
-            primaryButton(renderer).props.onPressIn();
-            primaryButton(renderer).props.onPress();
+test.each([
+    ["press-in first", ["pressIn", "begin"]],
+    ["gesture begin first", ["begin", "pressIn"]],
+] as const)(
+    "a completed hold whose release never reaches the button doesn't swallow the next tap to turn on (%s)",
+    async (_order, order) => {
+        const turnOn = jest.fn();
+        const turnOff = jest.fn();
+        const { renderer, update } = await mountTargets({
+            orbs: liveThisDevice(),
+            onTurnOn: turnOn,
+            onTurnOff: turnOff,
         });
-        expect(turnOn).toHaveBeenCalledTimes(1);
-    } finally {
-        await act(async () => renderer.unmount());
-    }
-});
+        try {
+            const gesture = holdGesture(renderer);
+            // The touch reaches the button and the hold gesture, in either
+            // order.
+            for (const step of order)
+                await act(async () =>
+                    step === "pressIn"
+                        ? primaryButton(renderer).props.onPressIn()
+                        : gesture.handlers.onBegin({}),
+                );
+            await act(async () => gesture.handlers.onStart({}));
+            expect(turnOff).toHaveBeenCalledTimes(1);
+            // Native: the long press cancelled the button's touch, so no
+            // release press; the optimistic OFF render disables the gesture.
+            await update({ orbs: offThisDevice() });
+            await act(async () => gesture.handlers.onFinalize({}, true));
+            expect(holdGesture(renderer).config.enabled).toBe(false);
+            // A genuine tap on the off orb turns the station on, once.
+            await act(async () => {
+                primaryButton(renderer).props.onPressIn();
+                primaryButton(renderer).props.onPress();
+            });
+            expect(turnOn).toHaveBeenCalledTimes(1);
+        } finally {
+            await act(async () => renderer.unmount());
+        }
+    },
+);
 
-test("web: the release that follows a completed hold is still no tap", async () => {
+test("the release of the very gesture whose hold turned the station off is no tap, even after the OFF render", async () => {
     const turnOn = jest.fn();
     const { renderer, update } = await mountTargets({
         orbs: liveThisDevice(),
@@ -731,7 +744,8 @@ test("web: the release that follows a completed hold is still no tap", async () 
         await act(async () => gesture.handlers.onBegin({}));
         await act(async () => gesture.handlers.onStart({}));
         await update({ orbs: offThisDevice() });
-        // Same gesture's release (no new press-in): ignored.
+        // That gesture's release still reaching the button (as on web; no new
+        // press-in): ignored, so the station stays off.
         await act(async () => primaryButton(renderer).props.onPress());
         expect(turnOn).not.toHaveBeenCalled();
     } finally {
@@ -739,32 +753,177 @@ test("web: the release that follows a completed hold is still no tap", async () 
     }
 });
 
-test("an inactive Home (blurred or backgrounded) takes no hold and drops one in progress", async () => {
-    const turnOff = jest.fn();
-    const { renderer, update } = await mountTargets({
-        orbs: liveThisDevice(),
-        onTurnOff: turnOff,
-        active: false,
+/** The orb hold ring's opacity (shown while a hold is in progress). */
+const ringOpacity = (renderer: ReactTestRenderer) =>
+    getAnimatedStyle(
+        renderer.root.findAll(
+            (node) =>
+                node.props.testID === "orb-primary-hold-ring" &&
+                typeof node.type === "string",
+        )[0] as never,
+    ).opacity;
+
+describe("holds and an inactive Home (blurred or backgrounded)", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    test("a touch hold interrupted by inactivity never completes, even back in the foreground; a fresh hold does", async () => {
+        const turnOff = jest.fn();
+        const { renderer, update } = await mountTargets({
+            orbs: liveThisDevice(),
+            onTurnOff: turnOff,
+        });
+        try {
+            const gesture = holdGesture(renderer);
+            await act(async () => gesture.handlers.onBegin({}));
+            // The ring starts filling.
+            await act(async () => {
+                jest.advanceTimersByTime(100);
+            });
+            expect(ringOpacity(renderer)).toBe(1);
+            // Backgrounded mid-hold: the gesture is disabled, the ring resets.
+            await update({ active: false });
+            expect(holdGesture(renderer).config.enabled).toBe(false);
+            expect(ringOpacity(renderer)).toBe(0);
+            // Back before the second is up; the stale completion still fires.
+            await update({ active: true });
+            await act(async () => {
+                jest.advanceTimersByTime(STATION_HOLD_MS);
+            });
+            await act(async () => gesture.handlers.onStart({}));
+            expect(turnOff).not.toHaveBeenCalled();
+            expect(ringOpacity(renderer)).toBe(0);
+            // A fresh hold works.
+            const again = holdGesture(renderer);
+            await act(async () => again.handlers.onBegin({}));
+            await act(async () => again.handlers.onStart({}));
+            expect(turnOff).toHaveBeenCalledTimes(1);
+        } finally {
+            await act(async () => renderer.unmount());
+        }
     });
-    try {
-        expect(holdGesture(renderer).config.enabled).toBe(false);
-        await update({ active: true });
-        const gesture = holdGesture(renderer);
-        expect(gesture.config.enabled).toBe(true);
-        await act(async () => gesture.handlers.onBegin({}));
-        // The app goes to the background mid-hold: the gesture is disabled
-        // and a completion that still arrives turns nothing off.
-        await update({ active: false });
-        expect(holdGesture(renderer).config.enabled).toBe(false);
-        await act(async () => gesture.handlers.onStart({}));
-        expect(turnOff).not.toHaveBeenCalled();
-        // Back in the foreground, a new hold works again.
-        await update({ active: true });
-        const again = holdGesture(renderer);
-        await act(async () => again.handlers.onBegin({}));
-        await act(async () => again.handlers.onStart({}));
-        expect(turnOff).toHaveBeenCalledTimes(1);
-    } finally {
-        await act(async () => renderer.unmount());
-    }
+
+    test("no touch hold starts while inactive", async () => {
+        const turnOff = jest.fn();
+        const { renderer } = await mountTargets({
+            orbs: liveThisDevice(),
+            onTurnOff: turnOff,
+            active: false,
+        });
+        try {
+            const gesture = holdGesture(renderer);
+            expect(gesture.config.enabled).toBe(false);
+            // Even if a begin and a completion slipped through.
+            await act(async () => gesture.handlers.onBegin({}));
+            await act(async () => {
+                jest.advanceTimersByTime(100);
+            });
+            expect(ringOpacity(renderer)).toBe(0);
+            await act(async () => gesture.handlers.onStart({}));
+            expect(turnOff).not.toHaveBeenCalled();
+        } finally {
+            await act(async () => renderer.unmount());
+        }
+    });
+
+    describe("web keyboard", () => {
+        const os = Platform.OS;
+        const listeners = new Map<string, (event: { key: string }) => void>();
+        const previousDocument = (globalThis as { document?: unknown })
+            .document;
+        beforeEach(() => {
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: "web",
+            });
+            listeners.clear();
+            (globalThis as { document?: unknown }).document = {
+                addEventListener: (type: string, listener: never) =>
+                    listeners.set(type, listener),
+                removeEventListener: (type: string) => listeners.delete(type),
+            };
+        });
+        afterEach(() => {
+            (globalThis as { document?: unknown }).document = previousDocument;
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: os,
+            });
+        });
+        const keyDown = (renderer: ReactTestRenderer, key = "Enter") =>
+            act(async () =>
+                primaryButton(renderer).props.onKeyDown({
+                    key,
+                    preventDefault: () => {},
+                }),
+            );
+
+        test("a key hold interrupted by inactivity never completes, even back in the foreground", async () => {
+            const turnOff = jest.fn();
+            const focused: HomeOrbFocusTarget[] = [];
+            const { renderer, update } = await mountTargets({
+                orbs: liveThisDevice(),
+                onTurnOff: turnOff,
+                onFocusStation: (target) => focused.push(target),
+            });
+            try {
+                await keyDown(renderer);
+                await act(async () => {
+                    jest.advanceTimersByTime(100);
+                });
+                expect(ringOpacity(renderer)).toBe(1);
+                await act(async () => {
+                    jest.advanceTimersByTime(STATION_HOLD_MS / 2);
+                });
+                await update({ active: false });
+                expect(ringOpacity(renderer)).toBe(0);
+                await update({ active: true });
+                await act(async () => {
+                    jest.advanceTimersByTime(STATION_HOLD_MS);
+                });
+                expect(turnOff).not.toHaveBeenCalled();
+                expect(ringOpacity(renderer)).toBe(0);
+                // Its release neither hints nor focuses: the hold is gone.
+                await act(async () =>
+                    listeners.get("keyup")?.({ key: "Enter" }),
+                );
+                expect(focused).toEqual([]);
+                expect(hintShown(renderer)).toBe(false);
+                // A fresh key hold turns off.
+                await act(async () => {
+                    jest.advanceTimersByTime(10);
+                });
+                await keyDown(renderer);
+                await act(async () => {
+                    jest.advanceTimersByTime(STATION_HOLD_MS);
+                });
+                expect(turnOff).toHaveBeenCalledTimes(1);
+            } finally {
+                await act(async () => renderer.unmount());
+            }
+        });
+
+        test("a key hold can't start while inactive", async () => {
+            const turnOff = jest.fn();
+            const { renderer } = await mountTargets({
+                orbs: liveThisDevice(),
+                onTurnOff: turnOff,
+                active: false,
+            });
+            try {
+                await keyDown(renderer);
+                await keyDown(renderer, " ");
+                await act(async () => {
+                    jest.advanceTimersByTime(100);
+                });
+                expect(ringOpacity(renderer)).toBe(0);
+                await act(async () => {
+                    jest.advanceTimersByTime(STATION_HOLD_MS * 2);
+                });
+                expect(turnOff).not.toHaveBeenCalled();
+            } finally {
+                await act(async () => renderer.unmount());
+            }
+        });
+    });
 });

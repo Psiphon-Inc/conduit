@@ -18,6 +18,9 @@ export interface KeyHoldEvent {
  *
  * `keyDriven()` is true from keydown until just after keyup, so the
  * Pressable's own key press (fired on Enter keyup) can be ignored.
+ * `cancel()` abandons a hold in progress (timer and keyup listener) without
+ * completing or hinting, e.g. when the app leaves the foreground; the key
+ * has to be pressed again for a new hold.
  */
 export function useStationSwitchKeyHold({
     value,
@@ -40,6 +43,7 @@ export function useStationSwitchKeyHold({
 }): {
     readonly onKeyDown: (event: KeyHoldEvent) => void;
     readonly keyDriven: () => boolean;
+    readonly cancel: () => void;
 } {
     const active = React.useRef<{
         timer: ReturnType<typeof setTimeout> | null;
@@ -54,17 +58,18 @@ export function useStationSwitchKeyHold({
     });
     latest.current = { onStart, onCancel, onComplete, onHint, onTurnOn };
 
-    React.useEffect(
-        () => () => {
-            const state = active.current;
-            active.current = null;
-            if (!state) return;
-            if (state.timer) clearTimeout(state.timer);
-            if (state.release)
-                document.removeEventListener("keyup", state.release);
-        },
-        [],
-    );
+    /** Drops the hold in progress, if any; true when there was one. */
+    const abandon = React.useCallback((): boolean => {
+        const state = active.current;
+        active.current = null;
+        if (!state) return false;
+        if (state.timer) clearTimeout(state.timer);
+        state.timer = null;
+        if (state.release) document.removeEventListener("keyup", state.release);
+        state.release = null;
+        return true;
+    }, []);
+    React.useEffect(() => () => void abandon(), [abandon]);
 
     const onKeyDown = (event: KeyHoldEvent) => {
         const space = event.key === " " || event.key === "Spacebar";
@@ -104,5 +109,11 @@ export function useStationSwitchKeyHold({
         document.addEventListener("keyup", state.release);
     };
 
-    return { onKeyDown, keyDriven: () => active.current != null };
+    return {
+        onKeyDown,
+        keyDriven: () => active.current != null,
+        cancel: () => {
+            if (abandon()) latest.current.onCancel();
+        },
+    };
 }

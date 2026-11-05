@@ -17,6 +17,8 @@ const {
 const STATION_SWITCH_HOLD_MS = 1000;
 
 /** The hook as `StationSwitch` wires it, on a focusable DOM element. */
+let cancelHold: (() => void) | undefined;
+
 function Probe({ value, calls }: { value: boolean; calls: string[] }) {
     const keyHold = useStationSwitchKeyHold({
         value,
@@ -28,6 +30,7 @@ function Probe({ value, calls }: { value: boolean; calls: string[] }) {
         onHint: () => calls.push("hint"),
         onTurnOn: () => calls.push("on"),
     });
+    cancelHold = keyHold.cancel;
     return (
         <div
             data-testid="switch"
@@ -114,4 +117,21 @@ test("unmounting mid-hold removes the keyup listener: no hint, no off", async ()
     await key("keyup", " ");
     await advance(STATION_SWITCH_HOLD_MS);
     expect(calls).toEqual(["start"]);
+});
+
+test("cancel abandons a hold in progress: no completion, no hint on release, a new press starts over", async () => {
+    await mount(true);
+    await key("keydown", "Enter");
+    await advance(STATION_SWITCH_HOLD_MS / 2);
+    await act(async () => cancelHold?.());
+    expect(calls).toEqual(["start", "cancel"]);
+    await advance(STATION_SWITCH_HOLD_MS);
+    await key("keyup", "Enter");
+    expect(calls).toEqual(["start", "cancel"]);
+    // Nothing in progress: cancelling again does nothing.
+    await act(async () => cancelHold?.());
+    expect(calls).toEqual(["start", "cancel"]);
+    await key("keydown", "Enter");
+    await advance(STATION_SWITCH_HOLD_MS);
+    expect(calls).toEqual(["start", "cancel", "start", "off"]);
 });

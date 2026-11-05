@@ -657,6 +657,160 @@ test("LIVE switch with a screen reader: a click-path activation turns off instea
     }
 });
 
+describe("LIVE switch holds and an inactive Home (blurred or backgrounded)", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    async function mountSwitch(active: boolean) {
+        const requests: boolean[] = [];
+        const hints = spyHoldHints();
+        const view = (nextActive: boolean) => (
+            <AnchoredHintProvider>
+                <StationSwitch
+                    value
+                    active={nextActive}
+                    onValueChange={(next) => requests.push(next)}
+                />
+            </AnchoredHintProvider>
+        );
+        let renderer: ReactTestRenderer | undefined;
+        await act(async () => {
+            renderer = create(view(active));
+        });
+        if (!renderer) throw new Error("switch did not mount");
+        const mounted = renderer;
+        return {
+            requests,
+            hints,
+            renderer: mounted,
+            control: () => pressable(mounted, "home-station-switch"),
+            holdFill: () =>
+                mounted.root.findAll(
+                    (node) => node.props.testID === "home-station-switch-hold",
+                ),
+            setActive: (next: boolean) =>
+                act(async () => mounted.update(view(next))),
+            advance: (ms: number) =>
+                act(async () => {
+                    jest.advanceTimersByTime(ms);
+                }),
+            async dispose() {
+                await act(async () => mounted.unmount());
+                hints.restore();
+            },
+        };
+    }
+
+    test("a touch hold interrupted by inactivity never completes, even back in the foreground; a fresh hold does", async () => {
+        const s = await mountSwitch(true);
+        try {
+            await act(async () => s.control().props.onPressIn());
+            expect(s.holdFill().length).toBeGreaterThan(0);
+            await s.advance(STATION_SWITCH_HOLD_MS / 2);
+            // Backgrounded mid-hold (the finger stays down): the fill resets.
+            await s.setActive(false);
+            expect(s.holdFill()).toHaveLength(0);
+            // Back before the second is up: the old hold's time passes.
+            await s.setActive(true);
+            await s.advance(STATION_SWITCH_HOLD_MS);
+            expect(s.requests).toEqual([]);
+            expect(s.holdFill()).toHaveLength(0);
+            await act(async () => s.control().props.onPressOut());
+            // A fresh hold turns off.
+            await act(async () => s.control().props.onPressIn());
+            await s.advance(STATION_SWITCH_HOLD_MS);
+            expect(s.requests).toEqual([false]);
+        } finally {
+            await s.dispose();
+        }
+    });
+
+    test("no touch hold starts while inactive", async () => {
+        const s = await mountSwitch(false);
+        try {
+            await act(async () => s.control().props.onPressIn());
+            expect(s.holdFill()).toHaveLength(0);
+            await s.advance(STATION_SWITCH_HOLD_MS * 2);
+            expect(s.requests).toEqual([]);
+        } finally {
+            await s.dispose();
+        }
+    });
+
+    describe("web keyboard", () => {
+        const os = Platform.OS;
+        const listeners = new Map<string, (event: { key: string }) => void>();
+        const previousDocument = (globalThis as { document?: unknown })
+            .document;
+        beforeEach(() => {
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: "web",
+            });
+            listeners.clear();
+            (globalThis as { document?: unknown }).document = {
+                addEventListener: (type: string, listener: never) =>
+                    listeners.set(type, listener),
+                removeEventListener: (type: string) => listeners.delete(type),
+            };
+        });
+        afterEach(() => {
+            (globalThis as { document?: unknown }).document = previousDocument;
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: os,
+            });
+        });
+        const keyDown = (
+            s: Awaited<ReturnType<typeof mountSwitch>>,
+            key = "Enter",
+        ) =>
+            act(async () =>
+                s.control().props.onKeyDown({ key, preventDefault: () => {} }),
+            );
+
+        test("a key hold interrupted by inactivity never completes, even back in the foreground", async () => {
+            const s = await mountSwitch(true);
+            try {
+                await keyDown(s);
+                expect(s.holdFill().length).toBeGreaterThan(0);
+                await s.advance(STATION_SWITCH_HOLD_MS / 2);
+                await s.setActive(false);
+                expect(s.holdFill()).toHaveLength(0);
+                await s.setActive(true);
+                await s.advance(STATION_SWITCH_HOLD_MS);
+                expect(s.requests).toEqual([]);
+                expect(s.holdFill()).toHaveLength(0);
+                // The key's release is no early release: no hint.
+                await act(async () =>
+                    listeners.get("keyup")?.({ key: "Enter" }),
+                );
+                expect(hintBubbles(s.renderer)).toHaveLength(0);
+                // A fresh key hold turns off.
+                await s.advance(10);
+                await keyDown(s);
+                await s.advance(STATION_SWITCH_HOLD_MS);
+                expect(s.requests).toEqual([false]);
+            } finally {
+                await s.dispose();
+            }
+        });
+
+        test("a key hold can't start while inactive", async () => {
+            const s = await mountSwitch(false);
+            try {
+                await keyDown(s);
+                await keyDown(s, " ");
+                expect(s.holdFill()).toHaveLength(0);
+                await s.advance(STATION_SWITCH_HOLD_MS * 2);
+                expect(s.requests).toEqual([]);
+            } finally {
+                await s.dispose();
+            }
+        });
+    });
+});
+
 test("header switch and PP button keep their 36px visuals inside a 44px web target", async () => {
     // react-native-web ignores hitSlop: web pads the visual and cancels it.
     expect(36 + 2 * homeHeaderHitInset("web")).toBeGreaterThanOrEqual(44);

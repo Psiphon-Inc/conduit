@@ -616,12 +616,24 @@ function HomeOrbTarget({
     const holdCompleted = React.useRef(false);
     const activeRef = React.useRef(active);
     activeRef.current = active;
+    /**
+     * Hold generations: each hold that starts takes the next number as
+     * `pendingHold`; only the pending hold may complete. Going inactive
+     * (blur, background) or leaving the live state clears it, so a hold it
+     * interrupted can never complete, even once Home is active again: that
+     * takes a fresh hold.
+     */
+    const holdGeneration = React.useRef(0);
+    const pendingHold = React.useRef<number | null>(null);
     /** A screen-reader activate just ran (the platform may add a press). */
     const activatedAt = React.useRef(0);
     const latestTurnOff = React.useRef(onTurnOff);
     latestTurnOff.current = onTurnOff;
     const beginHold = () => {
         holdCompleted.current = false;
+        // No hold starts while Home is inactive.
+        if (!activeRef.current) return;
+        pendingHold.current = ++holdGeneration.current;
         cancelAnimation(ring);
         if (reducedMotion) {
             ring.value = 1;
@@ -634,7 +646,9 @@ function HomeOrbTarget({
         });
         press.value = withTiming(1, { duration: HOLD_SHRINK_MS });
     };
+    /** The ring and the shrink go back; the hold (if any) is over. */
     const endHold = () => {
+        pendingHold.current = null;
         cancelAnimation(ring);
         ring.value = 0;
         press.value = reducedMotion
@@ -648,16 +662,44 @@ function HomeOrbTarget({
     };
     /** A hold ran its full time (pointer: RNGH activation; keyboard: timer). */
     const completeHold = (pointer: boolean) => {
-        // Home lost focus or the app went to the background meanwhile.
-        if (!activeRef.current) {
+        // Only the pending hold of an active Home: not one that inactivity
+        // interrupted, nor one that never started.
+        if (
+            pendingHold.current === null ||
+            pendingHold.current !== holdGeneration.current ||
+            !activeRef.current
+        ) {
             endHold();
             return;
         }
         if (pointer) holdCompleted.current = true;
         turnOff();
     };
-    const handlers = React.useRef({ beginHold, endHold, completeHold });
-    handlers.current = { beginHold, endHold, completeHold };
+    /** Invalidates any hold in progress, touch or key. */
+    const interruptHolds = () => {
+        holdGeneration.current += 1;
+        keyHold.cancel();
+        endHold();
+    };
+    const handlers = React.useRef({
+        beginHold,
+        endHold,
+        completeHold,
+        interruptHolds,
+    });
+    const keyHold = useStationSwitchKeyHold({
+        value: holdEnabled,
+        // No key hold starts while Home is inactive.
+        disabled: !holdEnabled || !active,
+        holdMs: STATION_HOLD_MS,
+        onStart: beginHold,
+        onCancel: endHold,
+        // The key press that follows is ignored through `keyDriven()`.
+        onComplete: () => completeHold(false),
+        onHint: () => tap(true),
+        onTurnOn: () => turnOn?.(),
+    });
+    handlers.current = { beginHold, endHold, completeHold, interruptHolds };
     const holdGesture = React.useMemo(
         () =>
             Gesture.LongPress()
@@ -673,21 +715,10 @@ function HomeOrbTarget({
                 .onFinalize(() => handlers.current.endHold()),
         [holdEnabled, screenReader, active],
     );
-    const keyHold = useStationSwitchKeyHold({
-        value: holdEnabled,
-        disabled: !holdEnabled,
-        holdMs: STATION_HOLD_MS,
-        onStart: beginHold,
-        onCancel: endHold,
-        // The key press that follows is ignored through `keyDriven()`.
-        onComplete: () => completeHold(false),
-        onHint: () => tap(true),
-        onTurnOn: () => turnOn?.(),
-    });
     // Leaving the live state mid-hold (e.g. the station stopped elsewhere),
-    // or Home going inactive, drops the ring.
+    // or Home going inactive, interrupts any hold and drops the ring.
     React.useEffect(() => {
-        if (!holdEnabled || !active) handlers.current.endHold();
+        if (!holdEnabled || !active) handlers.current.interruptHolds();
     }, [holdEnabled, active]);
 
     const onPress = focus
