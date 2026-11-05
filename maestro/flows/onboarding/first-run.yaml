@@ -1,7 +1,8 @@
 # Flow: first-run onboarding
 # Fresh install: Welcome (Next) → Your privacy → Stay up to date (Not now)
-# → the Home tour, Next on every step and Done on the last → Home with the station OFF. A tap
-# on the spotlit switch (step 2) must not turn the station on.
+# → the Home tour, Next on every step and Done on the last → Home with the
+# station OFF: Next and Done never touch it. (Using the spotlit controls,
+# which starts the station, is local/mock only: tour-use-controls.yaml.)
 # Android walks all four steps (orb, switch, This Device, nav); iOS has no
 # local station, so its tour is the orb and the nav.
 appId: ca.psiphon.conduit
@@ -26,22 +27,6 @@ tags:
                 timeout: 10000
           - assertVisible:
                 text: "Turn it on here.*"
-          # Real blocker check with the station OFF (a tap would turn it
-          # on): tap the spotlit switch through the hole. Home is hidden
-          # from assistive technology while the tour shows, so anchor on the
-          # overlay's spotlight ring, which is centred on the switch
-          # (pointerEvents none: the tap lands on the tour's blocker).
-          - tapOn:
-                id: "guided-flow-spotlight-ring"
-          - waitForAnimationToEnd:
-                timeout: 3000
-          - assertVisible:
-                id: "home-tour-step-switch"
-          - extendedWaitUntil:
-                visible:
-                    id: "conduit-running"
-                timeout: 5000
-                optional: true
           - assertNotVisible:
                 id: "conduit-running"
           - tapOn:
@@ -80,7 +65,7 @@ tags:
       when:
           platform: Android
       commands:
-          # The tour only explains: the station is still off.
+          # Next and Done never touch the station: it is still off.
           - assertVisible:
                 id: "orb-primary"
           - assertNotVisible:

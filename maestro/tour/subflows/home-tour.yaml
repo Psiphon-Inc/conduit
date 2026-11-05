@@ -8,7 +8,8 @@
 #
 # Next is `home-tour-continue`; Skip tour (`home-tour-skip`) shows on steps
 # 1–3 and is never tapped here; the last step has Done (`home-tour-done`).
-# The tour only explains: it never starts or stops the station. While it
+# Only Next and Done are tapped, so the station stays as it was (the
+# spotlit controls are usable: tour-use-controls.yaml). While it
 # shows, Home is hidden from assistive technology, so Home's test IDs are
 # not in the hierarchy — only the tour's. Steps follow
 # maestro/flows/onboarding/first-run.yaml.

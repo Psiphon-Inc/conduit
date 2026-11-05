@@ -18,8 +18,9 @@ maestro/
     smoke/             # cold-launch reaches an interactive shell;
                        # startup-sequence records splash → loader → Home
     onboarding/        # first launch + Home tour (first-run, tour-skip,
-                       # tour-back, second-launch, replay-from-settings, first-on-toast,
-                       # upgrade-tour, swipe-pages)
+                       # tour-back, tour-use-controls, second-launch,
+                       # replay-from-settings, first-on-toast, upgrade-tour,
+                       # swipe-pages)
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
     cross-feature/     # Android cross-feature acceptance (not in config.yaml)

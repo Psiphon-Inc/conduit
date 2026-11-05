@@ -14,8 +14,8 @@
 # Already onboarded (hasOnboarded in AsyncStorage) the app boots to Home and
 # every guarded block below is a no-op, except the tour guard: a tour that
 # resumes on a later launch (closed before Done/Skip) is skipped too. The
-# station is never touched (the tour only explains), so it stays OFF on a
-# fresh install.
+# station is never touched (Skip tour uses no spotlit control), so it stays
+# OFF on a fresh install.
 appId: ca.psiphon.conduit
 ---
 - extendedWaitUntil:
