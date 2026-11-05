@@ -271,8 +271,31 @@ describe("ConduitActionsProvider", () => {
             );
             const value = renderProvider(createTestQueryClient());
             expect(value.hostedRyveClaimsStatus).toBe("error");
-            await value.refreshHostedRyveClaims();
+            const published = value.hostedRyveClaimsSource.getSnapshot();
+            expect(published.status).toBe("error");
+            await published.refresh?.();
             expect(mockHostedActions.pollConduitsOnce).toHaveBeenCalledTimes(1);
+        });
+
+        it("an unrelated provider re-render keeps the claims and their store unchanged", () => {
+            mockedUseHostedExperienceState.mockReturnValue(signedIn());
+            const queryClient = createTestQueryClient();
+            const first = renderProvider(queryClient);
+            const source = first.hostedRyveClaimsSource;
+            const published = source.getSnapshot();
+            const listener = jest.fn();
+            source.subscribe(listener);
+            // A new state object with the same (still empty) conduits.
+            mockedUseHostedExperienceState.mockReturnValue(signedIn());
+            act(() => {
+                latestRenderer().update(providerTree(queryClient));
+            });
+            expect(latestContext?.hostedRyveClaims).toBe(
+                first.hostedRyveClaims,
+            );
+            expect(latestContext?.hostedRyveClaimsSource).toBe(source);
+            expect(source.getSnapshot()).toBe(published);
+            expect(listener).not.toHaveBeenCalled();
         });
 
         it("signed in and offline with nothing loaded: error", () => {
@@ -878,37 +901,50 @@ let latestContext: ConduitActionsContextValue | null = null;
 const flushNotifications = () =>
     new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+function Consumer() {
+    latestContext = useConduitActions();
+    return null;
+}
+
+function providerTree(
+    queryClient: QueryClient,
+    runtimeOwner: object | null = null,
+) {
+    return (
+        <QueryClientProvider client={queryClient}>
+            <RuntimeSettingsContext.Provider value={runtimeOwner as never}>
+                <ConduitActionsProvider>
+                    <Consumer />
+                </ConduitActionsProvider>
+            </RuntimeSettingsContext.Provider>
+        </QueryClientProvider>
+    );
+}
+
 function renderProvider(
     queryClient: QueryClient,
     runtimeOwner: object | null = null,
 ): ConduitActionsContextValue {
-    let contextValue: ConduitActionsContextValue | null = null;
+    latestContext = null;
     let renderer!: ReactTestRenderer;
-
-    function Consumer() {
-        contextValue = useConduitActions();
-        latestContext = contextValue;
-        return null;
-    }
-
     act(() => {
-        renderer = create(
-            <QueryClientProvider client={queryClient}>
-                <RuntimeSettingsContext.Provider value={runtimeOwner as never}>
-                    <ConduitActionsProvider>
-                        <Consumer />
-                    </ConduitActionsProvider>
-                </RuntimeSettingsContext.Provider>
-            </QueryClientProvider>,
-        );
+        renderer = create(providerTree(queryClient, runtimeOwner));
     });
     mountedRenderers.push(renderer);
 
+    const contextValue = latestContext as ConduitActionsContextValue | null;
     if (!contextValue) {
         throw new Error("context unavailable");
     }
 
     return contextValue;
+}
+
+/** The renderer of the provider rendered last. */
+function latestRenderer(): ReactTestRenderer {
+    const renderer = mountedRenderers.at(-1);
+    if (!renderer) throw new Error("no provider rendered");
+    return renderer;
 }
 
 const mountedRenderers: ReactTestRenderer[] = [];

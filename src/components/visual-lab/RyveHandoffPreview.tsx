@@ -35,7 +35,10 @@ import {
 } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { type RyveWebDevice } from "@/src/components/ryve/RyveHandoffModals";
-import { ryveClaimBundlesEnabled } from "@/src/components/ryve/ryveHandoff";
+import {
+    createHostedRyveClaimsStore,
+    ryveClaimBundlesEnabled,
+} from "@/src/components/ryve/ryveHandoff";
 import {
     type RyveLinking,
     useRyveHandoff,
@@ -205,14 +208,20 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
         () => fixtureHostedClaims(params.hostedClaims),
         [params.hostedClaims],
     );
-    const hostedClaims = hosted === "ready" ? loadedClaims : NO_CLAIMS;
     const refreshHostedClaims = React.useCallback(async () => {
         setHosted("ready");
     }, []);
+    // As ConduitActionsProvider: a live store the open modal follows.
+    const [hostedClaims] = React.useState(createHostedRyveClaimsStore);
+    React.useLayoutEffect(() => {
+        hostedClaims.publish({
+            claims: hosted === "ready" ? loadedClaims : NO_CLAIMS,
+            status: hosted === "pending" ? "loading" : hosted,
+            refresh: refreshHostedClaims,
+        });
+    }, [hosted, hostedClaims, loadedClaims, refreshHostedClaims]);
     const { onOpenRyve: openRyve } = useRyveHandoff({
         hostedClaims,
-        hostedClaimsStatus: hosted === "pending" ? "loading" : hosted,
-        refreshHostedClaims,
         bundles: params.bundles,
         platform: params.platform,
         linking,

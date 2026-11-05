@@ -30,13 +30,16 @@ import {
     PersonalPairingIdentityChoiceModal,
 } from "@/src/components/identity/PersonalPairingIdentityChoiceModal";
 import {
+    type HostedRyveClaimsSource,
     type HostedRyveClaimsStatus,
+    createHostedRyveClaimsStore,
     selectHostedRyveClaims,
     selectHostedRyveClaimsStatus,
 } from "@/src/components/ryve/ryveHandoff";
 import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
 import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
+import { type ConduitView } from "@/src/hosted/contracts";
 import {
     useHostedExperienceActions,
     useHostedExperienceInitialSessionResolved,
@@ -122,9 +125,16 @@ export interface ConduitActionsContextValue {
      * an empty list is only "no hosted claim" when `ready`.
      */
     hostedRyveClaimsStatus: HostedRyveClaimsStatus;
-    /** Fetches the conduits snapshot again; rejects when it cannot. */
-    refreshHostedRyveClaims: () => Promise<void>;
+    /**
+     * `hostedRyveClaims`, its status and a refresh (the conduits snapshot
+     * fetched again) as a live store: the Ryve handoff plans from it and an
+     * open Ryve modal follows it, whoever opened the modal.
+     */
+    hostedRyveClaimsSource: HostedRyveClaimsSource;
 }
+
+/** No conduits yet: one array, so derived values keep their identity. */
+const EMPTY_CONDUITS: ConduitView[] = [];
 
 const ConduitActionsContext =
     React.createContext<ConduitActionsContextValue | null>(null);
@@ -161,7 +171,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         () => readHostedRuntimeConfig().baseUrl,
         [],
     );
-    const conduits = state.conduitsSnapshot?.conduits ?? [];
+    const conduits = state.conduitsSnapshot?.conduits ?? EMPTY_CONDUITS;
     const hasHostedSession =
         state.authPhase === "authenticated" && state.session != null;
 
@@ -379,6 +389,25 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         offline: hostedOffline,
     });
     const refreshHostedRyveClaims = hostedActions.pollConduitsOnce;
+    const [hostedRyveClaimsStore] = React.useState(() =>
+        createHostedRyveClaimsStore({
+            claims: hostedRyveClaims,
+            status: hostedRyveClaimsStatus,
+            refresh: refreshHostedRyveClaims,
+        }),
+    );
+    React.useLayoutEffect(() => {
+        hostedRyveClaimsStore.publish({
+            claims: hostedRyveClaims,
+            status: hostedRyveClaimsStatus,
+            refresh: refreshHostedRyveClaims,
+        });
+    }, [
+        hostedRyveClaims,
+        hostedRyveClaimsStatus,
+        hostedRyveClaimsStore,
+        refreshHostedRyveClaims,
+    ]);
 
     const openPersonalPairingModal = React.useCallback(
         (source?: ModalSourceRect | null) => {
@@ -402,7 +431,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             isPersonalPairingShareReady,
             hostedRyveClaims,
             hostedRyveClaimsStatus,
-            refreshHostedRyveClaims,
+            hostedRyveClaimsSource: hostedRyveClaimsStore,
         }),
         [
             openPersonalPairingModal,
@@ -415,7 +444,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             isPersonalPairingShareReady,
             hostedRyveClaims,
             hostedRyveClaimsStatus,
-            refreshHostedRyveClaims,
+            hostedRyveClaimsStore,
         ],
     );
 

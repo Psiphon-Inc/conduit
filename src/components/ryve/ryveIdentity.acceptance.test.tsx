@@ -99,16 +99,20 @@ jest.mock("react-native-svg", () => {
 jest.mock("@/src/app/(app)/hosted-dashboard", () => ({}));
 jest.mock("@/src/app/(app)/settings", () => ({}));
 
-// The provider exposes `selectHostedRyveClaims(conduitsSnapshot.conduits)`
-// (pinned in ConduitActionsContext.test); the same function runs here.
+// The provider publishes `selectHostedRyveClaims(conduitsSnapshot.conduits)`
+// as a store (pinned in ConduitActionsContext.test); the same functions run
+// here, with the snapshot loaded.
 const mockActions: { conduits: HostedConduitFixture[] } = { conduits: [] };
-jest.mock("@/src/components/ConduitActionsContext", () => ({
-    useConduitActions: () => ({
-        hostedRyveClaims: jest
-            .requireActual("@/src/components/ryve/ryveHandoff")
-            .selectHostedRyveClaims(mockActions.conduits),
-    }),
-}));
+jest.mock("@/src/components/ConduitActionsContext", () => {
+    const handoff = jest.requireActual("@/src/components/ryve/ryveHandoff");
+    return {
+        useConduitActions: () => ({
+            hostedRyveClaimsSource: handoff.createHostedRyveClaimsStore({
+                claims: handoff.selectHostedRyveClaims(mockActions.conduits),
+            }),
+        }),
+    };
+});
 // The browser kind the web modal adapts to: a phone browser unless a test
 // says otherwise.
 const mockWebDevice = { mobile: true };

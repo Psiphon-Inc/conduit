@@ -20,6 +20,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { base64nopad } from "@scure/base";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import React from "react";
 import { BackHandler, Platform, Pressable, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
@@ -29,6 +30,11 @@ import {
     useModal,
 } from "@/src/components/ModalStore";
 import { QRDisplay } from "@/src/components/QRDisplay";
+import {
+    type HostedRyveClaimsStatus,
+    type HostedRyveClaimsStore,
+    createHostedRyveClaimsStore,
+} from "@/src/components/ryve/ryveHandoff";
 import {
     type RyveLinking,
     useRyveHandoff,
@@ -107,9 +113,52 @@ function fakeLinking({
     };
 }
 
+/**
+ * The owner's options, with the hosted claims as plain values: `mount`
+ * publishes them to a store that, like `ConduitActionsProvider`'s, outlives
+ * the launcher.
+ */
+type HandoffProps = Omit<
+    Parameters<typeof useRyveHandoff>[0],
+    "hostedClaims"
+> & {
+    readonly hostedClaims: readonly RyveClaimMaterial[];
+    readonly hostedClaimsStatus?: HostedRyveClaimsStatus;
+    readonly refreshHostedClaims?: () => Promise<void>;
+};
+
+/** Publishes the hosted claims, as `ConduitActionsProvider` does. */
+function Publisher({
+    store,
+    props,
+}: {
+    readonly store: HostedRyveClaimsStore;
+    readonly props: HandoffProps;
+}) {
+    React.useLayoutEffect(() => {
+        store.publish({
+            claims: props.hostedClaims,
+            status: props.hostedClaimsStatus ?? "ready",
+            refresh: props.refreshHostedClaims,
+        });
+    });
+    return null;
+}
+
 let modal: ReturnType<typeof useModal> | undefined;
-function Trigger(props: Parameters<typeof useRyveHandoff>[0]) {
-    const { onOpenRyve } = useRyveHandoff(props);
+function Trigger({
+    store,
+    props: {
+        hostedClaims: _claims,
+        hostedClaimsStatus: _status,
+        refreshHostedClaims: _refresh,
+        ...options
+    },
+}: {
+    readonly store: HostedRyveClaimsStore;
+    readonly props: HandoffProps;
+}) {
+    const { onOpenRyve } = useRyveHandoff({ ...options, hostedClaims: store });
     modal = useModal();
     return (
         <Pressable
@@ -121,9 +170,10 @@ function Trigger(props: Parameters<typeof useRyveHandoff>[0]) {
 }
 
 async function mount(
-    props: Parameters<typeof useRyveHandoff>[0],
+    props: HandoffProps,
     { keyPair = KEY_PAIR as unknown }: { keyPair?: unknown } = {},
 ) {
+    const store = createHostedRyveClaimsStore();
     const client = new QueryClient({
         defaultOptions: {
             queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
@@ -131,10 +181,11 @@ async function mount(
     });
     client.setQueryData([QUERYKEY_INPROXY_KEYPAIR], keyPair);
     client.setQueryData([QUERYKEY_CONDUIT_NAME], "Fixture Station");
-    const tree = (current: Parameters<typeof useRyveHandoff>[0]) => (
+    const tree = (current: HandoffProps, launcher = true) => (
         <QueryClientProvider client={client}>
             <ModalProvider>
-                <Trigger {...current} />
+                <Publisher store={store} props={current} />
+                {launcher ? <Trigger store={store} props={current} /> : null}
                 <ModalHost />
             </ModalProvider>
         </QueryClientProvider>
@@ -148,9 +199,18 @@ async function mount(
     return {
         renderer: mounted,
         client,
+        store,
         /** Re-renders the owner with a new snapshot (the modal stays open). */
-        async update(next: Parameters<typeof useRyveHandoff>[0]) {
+        async update(next: HandoffProps) {
             await act(async () => mounted.update(tree(next)));
+            await settle();
+        },
+        /**
+         * Unmounts the control that opened the modal (a route change under
+         * it); the hosted claims store keeps publishing `next`.
+         */
+        async unmountLauncher(next: HandoffProps) {
+            await act(async () => mounted.update(tree(next, false)));
             await settle();
         },
         async tap() {
@@ -939,6 +999,67 @@ describe("hosted claims not loaded yet: loading, then the real modal", () => {
             });
             expect(h.exists("ryve-claim-qr-code")).toBe(true);
             expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("Try again, then an unrelated re-render before the fetched snapshot is published: still loading, then the claim", async () => {
+        const refresh = jest.fn(async () => {});
+        const linking = fakeLinking();
+        const props: HandoffProps = {
+            hostedClaims: [],
+            hostedClaimsStatus: "error",
+            refreshHostedClaims: refresh,
+            platform: "web",
+            linking,
+            webDevice: "desktop",
+        };
+        const h = await mount(props);
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            await h.press("ryve-claim-retry");
+            expect(refresh).toHaveBeenCalledTimes(1);
+            expect(h.exists("ryve-claim-loading")).toBe(true);
+            // Unrelated: a new (still empty) list, the same error status.
+            await h.update({ ...props, hostedClaims: [] });
+            expect(h.exists("ryve-claim-failure")).toBe(false);
+            expect(h.exists("ryve-claim-loading")).toBe(true);
+            await h.update({
+                ...props,
+                hostedClaims: [HOSTED],
+                hostedClaimsStatus: "ready",
+            });
+            expect(h.exists("ryve-claim-qr-code")).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("the control that opened the modal unmounts while loading (a route change): the modal still follows the hosted claims to the claim", async () => {
+        const props: HandoffProps = {
+            hostedClaims: [],
+            hostedClaimsStatus: "loading",
+            platform: "web",
+            linking: fakeLinking(),
+            webDevice: "mobile",
+        };
+        const h = await mount(props);
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-loading")).toBe(true);
+            await h.unmountLauncher(props);
+            expect(h.exists("trigger")).toBe(false);
+            expect(h.exists("ryve-claim-loading")).toBe(true);
+            await h.unmountLauncher({
+                ...props,
+                hostedClaims: [HOSTED],
+                hostedClaimsStatus: "ready",
+            });
+            expect(h.exists("ryve-claim-loading")).toBe(false);
+            expect(h.exists("ryve-claim-open")).toBe(true);
+            expect(h.exists("ryve-claim-qr-reveal")).toBe(true);
         } finally {
             await h.dispose();
         }

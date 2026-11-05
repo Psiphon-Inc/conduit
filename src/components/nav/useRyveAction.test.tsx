@@ -6,20 +6,15 @@ const mockHandoff = jest.fn((_options: unknown) => ({
     onOpenRyve: mockOpen,
 }));
 const mockOpen = jest.fn();
-const mockClaim = { version: 1, key: "a".repeat(86) };
+const mockSource = { getSnapshot: jest.fn(), subscribe: jest.fn() };
 jest.mock("@/src/components/ryve/useRyveHandoff", () => ({
     useRyveHandoff: (options: unknown) => mockHandoff(options),
 }));
-const mockRefresh = jest.fn(async () => {});
 jest.mock("@/src/components/ConduitActionsContext", () => ({
-    useConduitActions: () => ({
-        hostedRyveClaims: [mockClaim],
-        hostedRyveClaimsStatus: "loading",
-        refreshHostedRyveClaims: mockRefresh,
-    }),
+    useConduitActions: () => ({ hostedRyveClaimsSource: mockSource }),
 }));
 
-test("OAT and Settings › Rewards share the one handoff owner with the snapshot's hosted claims and their load status", async () => {
+test("OAT and Settings › Rewards share the one handoff owner with the provider's live hosted claims", async () => {
     let action: ReturnType<typeof useRyveAction> | undefined;
     function Probe() {
         action = useRyveAction();
@@ -31,10 +26,6 @@ test("OAT and Settings › Rewards share the one handoff owner with the snapshot
     // Platform, system linking and the claim bundle gate are the owner's
     // defaults (behaviour: ryve/useRyveHandoff.test, claimed identity set:
     // ryve/ryveIdentity.acceptance.test).
-    expect(mockHandoff).toHaveBeenCalledWith({
-        hostedClaims: [mockClaim],
-        hostedClaimsStatus: "loading",
-        refreshHostedClaims: mockRefresh,
-    });
+    expect(mockHandoff).toHaveBeenCalledWith({ hostedClaims: mockSource });
     expect(action?.onOpenRyve).toBe(mockOpen);
 });
