@@ -14,6 +14,6 @@ import { useRyveHandoff } from "@/src/components/ryve/useRyveHandoff";
 export function useRyveAction(): {
     readonly onOpenRyve: (sourceNode?: View | null) => void;
 } {
-    const { hostedRyveClaims } = useConduitActions();
-    return useRyveHandoff({ hostedClaims: hostedRyveClaims });
+    const { hostedRyveClaimsSource } = useConduitActions();
+    return useRyveHandoff({ hostedClaims: hostedRyveClaimsSource });
 }

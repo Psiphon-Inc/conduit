@@ -1104,7 +1104,7 @@
     },
     "HOSTED_ONBOARDING_OFFLINE_DETAIL_I18N": {
         "string": "Não conseguimos contactar o servidor neste momento. Verifique a sua ligação e tente novamente.",
-        "developer_comment": "Hosted onboarding detail shown when the device is offline."
+        "developer_comment": "Shown when the server cannot be reached: in hosted onboarding when the device is offline, and in the Ryve rewards modal when the Conduit Cloud stations could not be loaded."
     },
     "HOSTED_ONBOARDING_OFFLINE_HELPER_I18N": {
         "string": "Voltaremos a ligar assim que o seu dispositivo estiver novamente online.",
@@ -1684,15 +1684,19 @@
     },
     "RYVE_GET_TITLE_I18N": {
         "string": "Obtenha o Ryve para resgatar as suas recompensas",
-        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+        "developer_comment": "Title of the modal shown in the phone app when the Ryve wallet app is not installed (or there is nothing to claim)."
     },
     "RYVE_GET_BODY_I18N": {
         "string": "A sua estação ganha recompensas OAT. O Ryve é uma carteira onde as resgata e guarda. É gratuito no Google Play e na App Store.",
-        "developer_comment": "Body of the Get Ryve modal."
+        "developer_comment": "Body of the Get Ryve modal, also shown on the web on a computer (Ryve is a phone app)."
     },
     "GET_RYVE_EXTERNAL_I18N": {
         "string": "Obter o Ryve ↗",
         "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "DONT_HAVE_RYVE_I18N": {
+        "string": "Não tem o Ryve?",
+        "developer_comment": "Web only: a short question shown just above the Get Ryve ↗ button, below the main action (Open in Ryve, or the QR code on a computer), for people who don’t have the Ryve wallet app yet. Ryve is a product name."
     },
     "RYVE_STORE_FAILURE_I18N": {
         "string": "Não foi possível abrir a loja. Verifique a sua ligação e tente novamente.",

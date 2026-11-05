@@ -34,7 +34,11 @@ import {
     useModal,
 } from "@/src/components/ModalStore";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
-import { ryveClaimBundlesEnabled } from "@/src/components/ryve/ryveHandoff";
+import { type RyveWebDevice } from "@/src/components/ryve/RyveHandoffModals";
+import {
+    createHostedRyveClaimsStore,
+    ryveClaimBundlesEnabled,
+} from "@/src/components/ryve/ryveHandoff";
 import {
     type RyveLinking,
     useRyveHandoff,
@@ -53,6 +57,7 @@ import {
     QUERYKEY_CONDUIT_NAME,
     QUERYKEY_INPROXY_KEYPAIR,
     RYVE_CLAIM_DEEP_LINK,
+    RYVE_CONDUITS_DEEP_LINK,
 } from "@/src/constants";
 import {
     NavigationClearanceProvider,
@@ -85,6 +90,7 @@ function fixtureHostedClaims(count: number): RyveClaimMaterial[] {
     });
 }
 const FIXTURE_KEY_PAIR = fixtureKeyPair(0x3f);
+const NO_CLAIMS: readonly RyveClaimMaterial[] = [];
 
 interface RyveLabParams {
     readonly platform: "web" | "android";
@@ -95,7 +101,14 @@ interface RyveLabParams {
     readonly localIdentity: boolean;
     readonly openFails: boolean;
     readonly storeFails: boolean;
+    /** Web only: the browser kind; undefined detects the real browser. */
+    readonly webDevice: RyveWebDevice | undefined;
+    /** Hosted claims still loading (`pending`) or failed to load (`error`). */
+    readonly hosted: "ready" | "pending" | "error";
 }
+
+/** How long after the first tap `ryveHosted=pending` keeps loading. */
+const LAB_HOSTED_PENDING_MS = 2000;
 
 /**
  * `ryvePlatform=web|android` (default web: the real browser branch;
@@ -104,7 +117,10 @@ interface RyveLabParams {
  * claim) or `ryveClaims=<n>` (n hosted claims), `ryveBundles=0|1` (claim
  * bundle gate OFF/ON for this lab only; default: the build's gate, ON unless
  * `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`), `ryveIdentity=0` (Android: no local key pair),
- * `ryveOpenFails=1`, `ryveStoreFails=1`.
+ * `ryveOpenFails=1`, `ryveStoreFails=1`, `ryveWebDevice=mobile|desktop`
+ * (web: the browser kind; default detected from the real browser),
+ * `ryveHosted=pending` (the hosted claims arrive 2 s after the first tap) or
+ * `ryveHosted=error` (they failed to load; Try again loads them).
  */
 function readParams(): RyveLabParams {
     const params = new URLSearchParams(
@@ -124,11 +140,20 @@ function readParams(): RyveLabParams {
         localIdentity: params.get("ryveIdentity") !== "0",
         openFails: params.get("ryveOpenFails") === "1",
         storeFails: params.get("ryveStoreFails") === "1",
+        webDevice: (["mobile", "desktop"] as const).find(
+            (device) => device === params.get("ryveWebDevice"),
+        ),
+        hosted:
+            (["pending", "error"] as const).find(
+                (hosted) => hosted === params.get("ryveHosted"),
+            ) ?? "ready",
     };
 }
 
 /** Destination and station count only; the payload (keys) is never shown. */
 function describeRyveLink(url: string): string {
+    if (!url.startsWith(RYVE_CLAIM_DEEP_LINK))
+        return "Ryve Conduits screen (no claim)";
     try {
         const json = JSON.parse(
             new TextDecoder().decode(
@@ -157,7 +182,7 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
         () => ({
             canOpenURL: async () => params.installed,
             openURL: async (url: string) => {
-                const ryve = url.startsWith(RYVE_CLAIM_DEEP_LINK);
+                const ryve = url.startsWith(RYVE_CONDUITS_DEEP_LINK);
                 if (ryve ? params.openFails : params.storeFails)
                     throw new Error("Lab: cannot open");
                 // Destination kind only; the claim payload is never shown.
@@ -169,16 +194,46 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
         }),
         [params],
     );
-    const hostedClaims = React.useMemo(
+    const [hosted, setHosted] = React.useState(params.hosted);
+    const [tapped, setTapped] = React.useState(false);
+    React.useEffect(() => {
+        if (hosted !== "pending" || !tapped) return;
+        const timer = setTimeout(
+            () => setHosted("ready"),
+            LAB_HOSTED_PENDING_MS,
+        );
+        return () => clearTimeout(timer);
+    }, [hosted, tapped]);
+    const loadedClaims = React.useMemo(
         () => fixtureHostedClaims(params.hostedClaims),
         [params.hostedClaims],
     );
-    const { onOpenRyve } = useRyveHandoff({
+    const refreshHostedClaims = React.useCallback(async () => {
+        setHosted("ready");
+    }, []);
+    // As ConduitActionsProvider: a live store the open modal follows.
+    const [hostedClaims] = React.useState(createHostedRyveClaimsStore);
+    React.useLayoutEffect(() => {
+        hostedClaims.publish({
+            claims: hosted === "ready" ? loadedClaims : NO_CLAIMS,
+            status: hosted === "pending" ? "loading" : hosted,
+            refresh: refreshHostedClaims,
+        });
+    }, [hosted, hostedClaims, loadedClaims, refreshHostedClaims]);
+    const { onOpenRyve: openRyve } = useRyveHandoff({
         hostedClaims,
         bundles: params.bundles,
         platform: params.platform,
         linking,
+        webDevice: params.webDevice,
     });
+    const onOpenRyve = React.useCallback(
+        (source?: View | null) => {
+            setTapped(true);
+            openRyve(source);
+        },
+        [openRyve],
+    );
     const row = React.useRef<View>(null);
     return (
         <View testID="ryve-lab" style={{ flex: 1 }}>

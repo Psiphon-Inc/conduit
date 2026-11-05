@@ -23,9 +23,10 @@
  * `AppBottomNav` → `FloatingBottomNav`) and Settings › Rewards (real
  * `RewardsRow`) — is tapped; each opens the Ryve claim modal, and what it
  * actually hands over (the revealed claim QR's data, when the QR fits, and
- * the URL its Open in Ryve opens, on Android and web) is decoded with an independent decoder (Node `URL`-free string
- * parsing, `Buffer` base64url/base64, `@noble/curves`). It asserts the
- * exact destination, a single `claim` parameter, and that the set of
+ * the URL its Open in Ryve opens, on Android and in a phone browser; a
+ * desktop browser offers the QR only) is decoded with an independent
+ * decoder (Node `URL`-free string parsing, `Buffer` base64url/base64,
+ * `@noble/curves`). It asserts the exact destination, a single `claim` parameter, and that the set of
  * derived Ed25519 public keys equals the eligible acknowledged identities
  * of that snapshot — Android's station key pair (the `conduitKeyPair`
  * query the inproxy owner runs with) and/or the hosted conduits' claims —
@@ -98,15 +99,26 @@ jest.mock("react-native-svg", () => {
 jest.mock("@/src/app/(app)/hosted-dashboard", () => ({}));
 jest.mock("@/src/app/(app)/settings", () => ({}));
 
-// The provider exposes `selectHostedRyveClaims(conduitsSnapshot.conduits)`
-// (pinned in ConduitActionsContext.test); the same function runs here.
+// The provider publishes `selectHostedRyveClaims(conduitsSnapshot.conduits)`
+// as a store (pinned in ConduitActionsContext.test); the same functions run
+// here, with the snapshot loaded.
 const mockActions: { conduits: HostedConduitFixture[] } = { conduits: [] };
-jest.mock("@/src/components/ConduitActionsContext", () => ({
-    useConduitActions: () => ({
-        hostedRyveClaims: jest
-            .requireActual("@/src/components/ryve/ryveHandoff")
-            .selectHostedRyveClaims(mockActions.conduits),
-    }),
+jest.mock("@/src/components/ConduitActionsContext", () => {
+    const handoff = jest.requireActual("@/src/components/ryve/ryveHandoff");
+    return {
+        useConduitActions: () => ({
+            hostedRyveClaimsSource: handoff.createHostedRyveClaimsStore({
+                claims: handoff.selectHostedRyveClaims(mockActions.conduits),
+            }),
+        }),
+    };
+});
+// The browser kind the web modal adapts to: a phone browser unless a test
+// says otherwise.
+const mockWebDevice = { mobile: true };
+jest.mock("@/src/common/webInstallPrompt", () => ({
+    ...jest.requireActual("@/src/common/webInstallPrompt"),
+    isMobileWebDevice: () => mockWebDevice.mobile,
 }));
 // The release gate as the owner reads it (`EXPO_PUBLIC_RYVE_CLAIM_BUNDLES`;
 // ON unless the build sets it to 0). Tests that don't set it run the default.
@@ -266,6 +278,7 @@ beforeEach(async () => {
     mockOpened.length = 0;
     mockLinking.installed = true;
     mockGate.on = true;
+    mockWebDevice.mobile = true;
 });
 afterEach(() => {
     jest.useRealTimers();
@@ -365,13 +378,18 @@ async function mount({
             expect(exists("ryve-claim")).toBe(true);
             const offered = {
                 open: exists("ryve-claim-open"),
+                openApp: exists("ryve-claim-open-app"),
                 get: exists("ryve-claim-get"),
                 failure: exists("ryve-claim-failure"),
-                qr: exists("ryve-claim-qr-reveal"),
+                qr:
+                    exists("ryve-claim-qr-reveal") ||
+                    exists("ryve-claim-qr-code"),
             };
             const links: string[] = [];
             if (offered.qr) {
-                await press("ryve-claim-qr-reveal");
+                // A desktop browser shows the code from the start.
+                if (exists("ryve-claim-qr-reveal"))
+                    await press("ryve-claim-qr-reveal");
                 const qr = mounted.root.findAllByType(QRDisplay);
                 expect(qr).toHaveLength(1);
                 links.push(qr[0].props.data);
@@ -521,6 +539,7 @@ describe.each([
                     expect(links).toEqual([]);
                     expect(offered).toEqual({
                         open: false,
+                        openApp: false,
                         get: false,
                         failure: true,
                         qr: false,
@@ -531,25 +550,82 @@ describe.each([
             }
         }));
 
-    test("web without a hosted claim: Get Ryve, nothing handed over", async () =>
+    test.each([
+        ["phone", true],
+        ["desktop", false],
+    ] as const)(
+        "web (%s browser) without a hosted claim: nothing handed over",
+        async (_device, mobile) =>
+            withPlatform("web", async () => {
+                mockGate.on = gate;
+                mockWebDevice.mobile = mobile;
+                const h = await mount({
+                    keyPair: LOCAL,
+                    conduits: [PERSONAL_ONLY],
+                });
+                try {
+                    for (const entry of ENTRIES) {
+                        const { links, offered } = await h.claimFrom(entry);
+                        expect(links).toEqual([]);
+                        expect(offered).toEqual({
+                            open: false,
+                            // A phone browser offers Ryve itself (no claim).
+                            openApp: mobile,
+                            get: true,
+                            failure: false,
+                            qr: false,
+                        });
+                    }
+                    if (mobile) {
+                        await h.press("nav-ryve");
+                        await h.press("ryve-claim-open-app");
+                        expect(mockOpened).toEqual([CONDUITS_DESTINATION]);
+                        await h.press("ryve-claim-close");
+                    }
+                    expect(Linking.canOpenURL).not.toHaveBeenCalled();
+                } finally {
+                    await h.dispose();
+                }
+            }),
+    );
+
+    test("web (desktop browser): the claim QR, shown from the start, carries exactly the hosted set; nothing is opened", async () =>
         withPlatform("web", async () => {
             mockGate.on = gate;
+            mockWebDevice.mobile = false;
+            const snapshot: Snapshot = {
+                platform: "web",
+                local: false,
+                conduits: [PERSONAL_ONLY, CLOUD, CLOUD_B],
+            };
             const h = await mount({
-                keyPair: LOCAL,
-                conduits: [PERSONAL_ONLY],
+                keyPair: {},
+                conduits: [...snapshot.conduits],
             });
             try {
                 for (const entry of ENTRIES) {
+                    mockOpened.length = 0;
+                    await h.press(entry);
+                    expect(h.exists("ryve-claim-qr-code")).toBe(true);
+                    expect(h.exists("ryve-claim-qr-reveal")).toBe(false);
+                    await h.press("ryve-claim-close");
                     const { links, offered } = await h.claimFrom(entry);
-                    expect(links).toEqual([]);
                     expect(offered).toEqual({
                         open: false,
+                        openApp: false,
                         get: true,
                         failure: false,
-                        qr: false,
+                        qr: true,
                     });
+                    expect(links).toHaveLength(1);
+                    expect(mockOpened).toEqual([]);
+                    const ids = independentDecode(links[0]).stations.map(
+                        (station) => station.identity,
+                    );
+                    expect(new Set(ids)).toEqual(
+                        new Set(expectedIdentities(snapshot, gate)),
+                    );
                 }
-                expect(Linking.canOpenURL).not.toHaveBeenCalled();
             } finally {
                 await h.dispose();
             }
@@ -612,6 +688,7 @@ test("Ryve not installed (Android): both entries offer Get Ryve, open nothing, a
                 const { links, offered } = await h.claimFrom(entry);
                 expect(offered).toEqual({
                     open: false,
+                    openApp: false,
                     get: true,
                     failure: false,
                     qr: true,

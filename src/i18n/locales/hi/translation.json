@@ -1104,7 +1104,7 @@
     },
     "HOSTED_ONBOARDING_OFFLINE_DETAIL_I18N": {
         "string": "हम अभी सर्वर तक नहीं पहुंच पा रहे हैं। अपना कनेक्शन जांचें और फिर से कोशिश करें।",
-        "developer_comment": "Hosted onboarding detail shown when the device is offline."
+        "developer_comment": "Shown when the server cannot be reached: in hosted onboarding when the device is offline, and in the Ryve rewards modal when the Conduit Cloud stations could not be loaded."
     },
     "HOSTED_ONBOARDING_OFFLINE_HELPER_I18N": {
         "string": "आपकी डिवाइस के फिर से ऑनलाइन होते ही हम फिर से कनेक्ट करेंगे।",
@@ -1684,15 +1684,19 @@
     },
     "RYVE_GET_TITLE_I18N": {
         "string": "अपने पुरस्कार पाने के लिए Ryve लें",
-        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+        "developer_comment": "Title of the modal shown in the phone app when the Ryve wallet app is not installed (or there is nothing to claim)."
     },
     "RYVE_GET_BODY_I18N": {
         "string": "आपका स्टेशन OAT पुरस्कार कमाता है। Ryve एक वॉलेट है जहां आप उन्हें प्राप्त करते और रखते हैं। यह Google Play और App Store पर मुफ़्त है।",
-        "developer_comment": "Body of the Get Ryve modal."
+        "developer_comment": "Body of the Get Ryve modal, also shown on the web on a computer (Ryve is a phone app)."
     },
     "GET_RYVE_EXTERNAL_I18N": {
         "string": "Ryve पाएं ↗",
         "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "DONT_HAVE_RYVE_I18N": {
+        "string": "आपके पास Ryve नहीं है?",
+        "developer_comment": "Web only: a short question shown just above the Get Ryve ↗ button, below the main action (Open in Ryve, or the QR code on a computer), for people who don’t have the Ryve wallet app yet. Ryve is a product name."
     },
     "RYVE_STORE_FAILURE_I18N": {
         "string": "स्टोर नहीं खुल सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।",

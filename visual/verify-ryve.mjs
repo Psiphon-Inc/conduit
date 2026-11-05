@@ -17,9 +17,15 @@ import {
 // OAT/Ryve claim modal (shared Ryve planner). Every tap on the OAT button or
 // Settings › Rewards opens the Ryve claim modal, morphing out of the tapped
 // control like the Personal Pairing modal. Real web routes `/` and
-// `/settings` signed out (no hosted claim on web → the modal offers Get Ryve
-// only; nothing is claimed), plus `/orb-lab?scenario=ryve-handoff` for the
-// hosted-claim modal (Open in Ryve + Get Ryve ↗ + claim QR), the Android
+// `/settings` signed out (no hosted claim on web; nothing is claimed): a
+// desktop browser offers Get Ryve ↗, a phone browser (mobile user agent,
+// touch) Open Ryve and “Don’t have Ryve?” Get Ryve ↗ — never the Get Ryve
+// title, as web cannot detect Ryve. `/orb-lab?scenario=ryve-handoff` covers
+// the hosted-claim modal (phone browser: Open in Ryve + “Don’t have Ryve?”
+// Get Ryve ↗, then the claim QR behind Reveal QR; desktop browser: the claim
+// QR shown from the start + Get Ryve ↗), hosted claims still loading at the
+// tap (loading, then the real modal) or failed to load (failure + Try
+// again), the Android
 // branch (installed → Open in Ryve, absent → Get Ryve ↗, QR either way) and
 // claim bundles (gate ON by default, `ryveBundles=0` OFF) with fixture
 // linking — the lab records only the destination kind and station count;
@@ -44,6 +50,18 @@ const COPY = {
     openRyve: "Open Ryve",
     getRyve: "Get Ryve ↗",
     revealQr: "Reveal QR",
+    dontHaveRyve: "Don’t have Ryve?",
+    loading: "Loading conduit data...",
+    failureTitle: "Couldn’t open Ryve",
+    hostedUnavailable:
+        "We can't reach the server right now. Check your connection and try again.",
+};
+// A phone browser (`isMobileWebDevice`): mobile user agent and touch.
+const PHONE_BROWSER = {
+    userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    isMobile: true,
+    hasTouch: true,
 };
 const QR_TOO_LONG =
     "This claim is too long for a QR code. Use Open in Ryve instead.";
@@ -69,15 +87,21 @@ async function apca(page, rootSelector, label) {
     }
 }
 
-async function newPage(browser, { width, skin, reducedMotion = "reduce" }) {
+async function newPage(
+    browser,
+    { width, skin, reducedMotion = "reduce", phone = false },
+) {
     const context = await browser.newContext({
         viewport: { width, height: 844 },
         serviceWorkers: "block",
         reducedMotion,
+        ...(phone ? PHONE_BROWSER : {}),
     });
     await context.addInitScript((value) => {
         if (!sessionStorage.getItem("p6-seeded")) {
             localStorage.setItem("appSkin", value);
+            // The iOS browser's Add to Home Screen prompt is not under test.
+            localStorage.setItem("webAddToHomeScreenPromptSeen", "true");
             sessionStorage.setItem("p6-seeded", "1");
         }
     }, skin);
@@ -151,10 +175,12 @@ async function assertPanel(
 async function offered(page) {
     const ids = [
         "ryve-claim-open",
+        "ryve-claim-open-app",
         "ryve-claim-get",
         "ryve-claim-retry",
         "ryve-claim-dismiss",
         "ryve-claim-qr-reveal",
+        "ryve-claim-qr-code",
         "ryve-claim-failure",
     ];
     const present = [];
@@ -184,6 +210,20 @@ function labFixtureKey(index) {
     return Buffer.concat([seed, publicKey])
         .toString("base64")
         .replace(/=+$/, "");
+}
+
+/**
+ * The web lab's one-station (version 1) link, built independently of the
+ * app: the first hosted fixture, named by the lab's station name.
+ */
+function expectedLabLink() {
+    const json = JSON.stringify({
+        data: { key: labFixtureKey(0), name: "Fixture Station" },
+        version: 1,
+    });
+    const claim = Buffer.from(json, "utf8").toString("base64url");
+    const padded = claim + "=".repeat((4 - (claim.length % 4)) % 4);
+    return `network.ryve.app://(app)/conduits?claim=${padded}`;
 }
 
 /** The web lab's n-station bundle link, built independently of the app. */
@@ -262,7 +302,7 @@ async function assertClaimQrEncodes(page, link, label) {
 
 const browser = await chromium.launch();
 try {
-    // --- Real app (web, no hosted claim): the modal offers Get Ryve -------
+    // --- Real app (web, no hosted claim), desktop browser: Get Ryve ↗ -----
     for (const skin of SKINS) {
         for (const width of WIDTHS) {
             const tag = `${skin}-${width}`;
@@ -291,11 +331,15 @@ try {
                 assert.deepEqual(
                     await offered(page),
                     ["ryve-claim-get"],
-                    `${tag}: no claim on web → Get Ryve only, no QR`,
+                    `${tag}: no claim on a desktop browser → Get Ryve only, no QR`,
+                );
+                assert.equal(
+                    await page.getByTestId("ryve-claim-get-prompt").count(),
+                    0,
                 );
                 if (closer === "close") {
                     await assertPanel(page, MODAL, {
-                        title: COPY.getTitle,
+                        title: COPY.explainerTitle,
                         body: COPY.getBody,
                         width,
                         label: `get-${tag}`,
@@ -328,7 +372,7 @@ try {
             await waitSettled(page, MODAL);
             await page
                 .getByTestId(MODAL)
-                .getByText(COPY.getTitle, { exact: true })
+                .getByText(COPY.explainerTitle, { exact: true })
                 .waitFor();
             await page.screenshot({
                 path: join(output, `get-ryve-settings-${tag}.png`),
@@ -339,13 +383,94 @@ try {
             report.states.push({
                 state: `app-${tag}`,
                 verified:
-                    "tooltip, modal on every tap (Get Ryve only without a claim; X/Escape/scrim), Settings › Rewards opens the same modal",
+                    "tooltip, modal on every tap (desktop browser: Get Ryve only without a claim, explainer title; X/Escape/scrim), Settings › Rewards opens the same modal",
             });
             await context.close();
         }
     }
     console.log(
-        "PASS: real app modal on every tap (Get Ryve without a claim) / Settings › Rewards / tooltip",
+        "PASS: real app modal on every tap (desktop browser: Get Ryve without a claim) / Settings › Rewards / tooltip",
+    );
+
+    // --- Real app (web, no hosted claim), phone browser: Open Ryve first --
+    for (const skin of SKINS) {
+        for (const width of [320, 390]) {
+            const tag = `phone-${skin}-${width}`;
+            const { context, page, errors } = await newPage(browser, {
+                width,
+                skin,
+                phone: true,
+            });
+            for (const [path, entry] of [
+                ["/", "nav-ryve"],
+                ["/settings", "settings-rewards"],
+            ]) {
+                await page.goto(new URL(path, BASE_URL).toString());
+                const control = vis(page, entry);
+                await control.waitFor({ timeout: 120000 });
+                await control.tap();
+                await waitSettled(page, MODAL);
+                assert.deepEqual(
+                    await offered(page),
+                    ["ryve-claim-open-app", "ryve-claim-get"],
+                    `${tag} ${entry}: phone browser → Open Ryve, then Get Ryve ↗`,
+                );
+                await assertPanel(page, MODAL, {
+                    title: COPY.explainerTitle,
+                    body: COPY.explainerBody,
+                    width,
+                    label: `get-${tag}`,
+                    buttons: ["ryve-claim-open-app", "ryve-claim-get"],
+                });
+                const modal = page.getByTestId(MODAL);
+                await modal
+                    .getByTestId("ryve-claim-open-app")
+                    .getByText(COPY.openRyve, { exact: true })
+                    .waitFor();
+                assert.equal(
+                    (
+                        await modal
+                            .getByTestId("ryve-claim-get-prompt")
+                            .innerText()
+                    ).trim(),
+                    COPY.dontHaveRyve,
+                );
+                assert.equal(
+                    await modal.getByText(COPY.getTitle).count(),
+                    0,
+                    `${tag}: never says Ryve is missing`,
+                );
+                // Open Ryve first, then the prompt, then Get Ryve ↗.
+                const [open, prompt, get] = await Promise.all(
+                    [
+                        "ryve-claim-open-app",
+                        "ryve-claim-get-prompt",
+                        "ryve-claim-get",
+                    ].map((id) => modal.getByTestId(id).boundingBox()),
+                );
+                assert(
+                    open.y + open.height <= prompt.y &&
+                        prompt.y + prompt.height <= get.y,
+                    `${tag}: Open Ryve, “Don’t have Ryve?”, Get Ryve ↗ in order`,
+                );
+                await apca(page, `[data-testid="${MODAL}"]`, `get-${tag}`);
+                await page.screenshot({
+                    path: join(output, `get-ryve-${tag}-${entry}.png`),
+                });
+                await page.getByTestId("ryve-claim-close").tap();
+                await closedPanel(page, MODAL);
+            }
+            assert.deepEqual(errors, [], `${tag}: no page errors`);
+            report.states.push({
+                state: `app-${tag}`,
+                verified:
+                    "phone browser without a claim: Open Ryve primary, “Don’t have Ryve?” Get Ryve ↗ secondary, explainer copy, OAT and Settings › Rewards",
+            });
+            await context.close();
+        }
+    }
+    console.log(
+        "PASS: real app, phone browser (Open Ryve + “Don’t have Ryve?” Get Ryve ↗)",
     );
 
     // --- Real app: Get Ryve ↗ opens the Ryve site in a new tab -------------
@@ -475,9 +600,10 @@ try {
                 ).trim();
             const modal = page.getByTestId(MODAL);
 
-            // Web with a hosted claim: Open in Ryve + Get Ryve ↗ + the QR on
-            // every tap; Open in Ryve keeps the modal (success undetectable).
-            await open({});
+            // Phone browser with a hosted claim: Open in Ryve, then “Don’t
+            // have Ryve?” Get Ryve ↗, and the QR behind Reveal QR on every
+            // tap; Open in Ryve keeps the modal (success undetectable).
+            await open({ ryveWebDevice: "mobile" });
             for (const source of ["nav-ryve", "settings-rewards"]) {
                 await page.getByTestId(source).click();
                 await waitSettled(page, MODAL);
@@ -498,6 +624,27 @@ try {
                 label: `claim-web-${tag}`,
                 buttons: ["ryve-claim-open", "ryve-claim-get"],
             });
+            assert.equal(
+                (
+                    await modal.getByTestId("ryve-claim-get-prompt").innerText()
+                ).trim(),
+                COPY.dontHaveRyve,
+            );
+            // The QR (for another phone) follows the actions.
+            {
+                const [openBox, getBox, revealBox] = await Promise.all(
+                    [
+                        "ryve-claim-open",
+                        "ryve-claim-get",
+                        "ryve-claim-qr-reveal",
+                    ].map((id) => modal.getByTestId(id).boundingBox()),
+                );
+                assert(
+                    openBox.y < getBox.y &&
+                        getBox.y + getBox.height <= revealBox.y,
+                    `${tag}: Open in Ryve, Get Ryve ↗, then Reveal QR`,
+                );
+            }
             await page.screenshot({
                 path: join(output, `claim-web-${tag}.png`),
             });
@@ -514,6 +661,152 @@ try {
             );
             await page.waitForTimeout(300);
             assert.equal(await modal.count(), 1, `${tag}: web modal stays`);
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
+
+            // Phone browser without a hosted claim: Open Ryve opens Ryve
+            // itself (no claim) and keeps the modal.
+            await open({ ryveWebDevice: "mobile", ryveClaim: "none" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            assert.deepEqual(await offered(page), [
+                "ryve-claim-open-app",
+                "ryve-claim-get",
+            ]);
+            await modal.getByTestId("ryve-claim-open-app").click();
+            assert.equal(await opened(), "Ryve Conduits screen (no claim)");
+            await page.waitForTimeout(300);
+            assert.equal(await modal.count(), 1, `${tag}: web modal stays`);
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
+
+            // Desktop browser with a hosted claim: the claim QR is shown from
+            // the start (the way to claim) with “Don’t have Ryve?” Get Ryve ↗
+            // below; no Open in Ryve. The code is the same one-station link.
+            await open({ ryveWebDevice: "desktop" });
+            for (const source of ["nav-ryve", "settings-rewards"]) {
+                await page.getByTestId(source).click();
+                await waitSettled(page, MODAL);
+                assert.deepEqual(await offered(page), [
+                    "ryve-claim-get",
+                    "ryve-claim-qr-code",
+                ]);
+                await page.keyboard.press("Escape");
+                await closedPanel(page, MODAL);
+            }
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            await assertPanel(page, MODAL, {
+                title: COPY.explainerTitle,
+                body: COPY.getBody,
+                width,
+                label: `claim-desktop-${tag}`,
+                buttons: ["ryve-claim-get"],
+            });
+            const desktopQr = await modal
+                .getByTestId("ryve-claim-qr-code")
+                .boundingBox();
+            const desktopGet = await modal
+                .getByTestId("ryve-claim-get")
+                .boundingBox();
+            assert(desktopQr.width >= 160, `${tag}: desktop QR drawn`);
+            assert(
+                desktopQr.y + desktopQr.height <= desktopGet.y,
+                `${tag}: the QR comes before Get Ryve ↗`,
+            );
+            await assertClaimQrEncodes(
+                page,
+                expectedLabLink(),
+                `desktop-1-${tag}`,
+            );
+            await apca(
+                page,
+                `[data-testid="${MODAL}"]`,
+                `claim-desktop-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `claim-desktop-${tag}.png`),
+            });
+            // Tapping the code hides it behind Reveal QR again.
+            await modal.getByTestId("ryve-claim-qr-code").click();
+            await modal.getByTestId("ryve-claim-qr-reveal").waitFor();
+            await page.keyboard.press("Escape");
+            await closedPanel(page, MODAL);
+            assert.equal(await opened(), "Nothing opened yet");
+
+            // Hosted claims still loading at the tap (signed in, snapshot
+            // pending): a loading line, never Get Ryve; the open modal then
+            // follows the snapshot to the real layout.
+            for (const device of ["desktop", "mobile"]) {
+                await open({ ryveWebDevice: device, ryveHosted: "pending" });
+                await page.getByTestId("nav-ryve").click();
+                await waitSettled(page, MODAL);
+                await modal.getByTestId("ryve-claim-loading").waitFor();
+                assert.equal(
+                    (
+                        await modal
+                            .getByTestId("ryve-claim-loading")
+                            .innerText()
+                    ).trim(),
+                    COPY.loading,
+                );
+                assert.deepEqual(
+                    await offered(page),
+                    [],
+                    `${tag} ${device}: nothing offered while loading`,
+                );
+                assert.equal(await modal.getByText(COPY.getTitle).count(), 0);
+                await apca(
+                    page,
+                    `[data-testid="${MODAL}"]`,
+                    `loading-${device}-${tag}`,
+                );
+                await page.screenshot({
+                    path: join(output, `loading-${device}-${tag}.png`),
+                });
+                await modal
+                    .getByTestId(
+                        device === "desktop"
+                            ? "ryve-claim-qr-code"
+                            : "ryve-claim-open",
+                    )
+                    .waitFor({ timeout: 5000 });
+                assert.equal(
+                    await modal.getByTestId("ryve-claim-loading").count(),
+                    0,
+                );
+                await page.screenshot({
+                    path: join(output, `loaded-${device}-${tag}.png`),
+                });
+                await page.keyboard.press("Escape");
+                await closedPanel(page, MODAL);
+            }
+
+            // Hosted claims failed to load: a truthful failure with Try
+            // again (which loads them), never Get Ryve.
+            await open({ ryveWebDevice: "desktop", ryveHosted: "error" });
+            await page.getByTestId("nav-ryve").click();
+            await waitSettled(page, MODAL);
+            assert.deepEqual(await offered(page), [
+                "ryve-claim-retry",
+                "ryve-claim-dismiss",
+                "ryve-claim-failure",
+            ]);
+            await modal.getByText(COPY.failureTitle, { exact: true }).waitFor();
+            assert.equal(
+                (
+                    await modal.getByTestId("ryve-claim-failure").innerText()
+                ).trim(),
+                COPY.hostedUnavailable,
+            );
+            await apca(page, `[data-testid="${MODAL}"]`, `hosted-error-${tag}`);
+            await page.screenshot({
+                path: join(output, `hosted-error-${tag}.png`),
+            });
+            await modal.getByTestId("ryve-claim-retry").click();
+            await modal
+                .getByTestId("ryve-claim-qr-code")
+                .waitFor({ timeout: 5000 });
             await page.keyboard.press("Escape");
             await closedPanel(page, MODAL);
 
@@ -704,7 +997,7 @@ try {
             );
             // Web 3-station bundle: the QR renders and encodes exactly the
             // link Open in Ryve opens (built independently here).
-            await open({ ryveClaims: "3" });
+            await open({ ryveClaims: "3", ryveWebDevice: "mobile" });
             await page.getByTestId("nav-ryve").click();
             await waitSettled(page, MODAL);
             assert.equal(
@@ -737,7 +1030,11 @@ try {
             await page.keyboard.press("Escape");
             await closedPanel(page, MODAL);
             // Gate OFF on web: the first hosted claim only (version 1 QR).
-            await open({ ryveClaims: "3", ryveBundles: "0" });
+            await open({
+                ryveClaims: "3",
+                ryveBundles: "0",
+                ryveWebDevice: "mobile",
+            });
             await page.getByTestId("nav-ryve").click();
             await waitSettled(page, MODAL);
             await page.getByTestId("ryve-claim-qr-reveal").waitFor();
@@ -750,7 +1047,7 @@ try {
             await closedPanel(page, MODAL);
             // 16 named stations exceed QR version 40: truthful message,
             // Open in Ryve still hands over all 16.
-            await open({ ryveClaims: "16" });
+            await open({ ryveClaims: "16", ryveWebDevice: "mobile" });
             await page.getByTestId("nav-ryve").click();
             await waitSettled(page, MODAL);
             const tooLong = page.getByTestId("ryve-claim-qr-too-long");
@@ -796,7 +1093,7 @@ try {
             report.states.push({
                 state: `lab-${tag}`,
                 verified:
-                    "web claim modal (Open in Ryve + Get Ryve + QR, every tap, stays after Open); Android installed → Open in Ryve + QR every tap, Open closes; absent → Get Ryve + QR → Google Play; store/open failures inline; identity failure + Try again; bundles default ON (Android v2 phone + hosted; web 3-station QR = independently built link, modules ≥ 2 px; 16 stations QR too long), ryveBundles=0 → v1 one station; >16 notice (Close only)",
+                    "web claim modal (phone browser: Open in Ryve + “Don’t have Ryve?” Get Ryve + QR, every tap, stays after Open; no claim → Open Ryve; desktop browser: QR shown from the start = independently built link, Get Ryve, no Open); Android installed → Open in Ryve + QR every tap, Open closes; absent → Get Ryve + QR → Google Play; store/open failures inline; identity failure + Try again; bundles default ON (Android v2 phone + hosted; web 3-station QR = independently built link, modules ≥ 2 px; 16 stations QR too long), ryveBundles=0 → v1 one station; >16 notice (Close only)",
             });
             await context.close();
         }

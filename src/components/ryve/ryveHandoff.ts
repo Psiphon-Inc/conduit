@@ -65,6 +65,112 @@ export function selectHostedRyveClaims(
     );
 }
 
+/**
+ * Whether the hosted claims in a snapshot can be planned from: `ready`
+ * (loaded, or no hosted account: nothing to load), `loading` (the session is
+ * still being restored, or a signed-in account's conduits have not arrived)
+ * or `error` (signed in, but the conduits could not be loaded: a failed
+ * fetch or offline, with nothing loaded earlier). An empty list only means
+ * "no hosted claim" when `ready`.
+ */
+export type HostedRyveClaimsStatus = "ready" | "loading" | "error";
+
+export function selectHostedRyveClaimsStatus({
+    initialSessionResolved,
+    signedIn,
+    snapshotLoaded,
+    loadFailed,
+    offline,
+}: {
+    readonly initialSessionResolved: boolean;
+    readonly signedIn: boolean;
+    readonly snapshotLoaded: boolean;
+    readonly loadFailed: boolean;
+    readonly offline: boolean;
+}): HostedRyveClaimsStatus {
+    if (snapshotLoaded) return "ready";
+    if (!initialSessionResolved) return "loading";
+    if (!signedIn) return "ready";
+    return loadFailed || offline ? "error" : "loading";
+}
+
+/** The hosted claims a Ryve handoff plans from, as of one moment. */
+export interface HostedRyveClaimsSnapshot {
+    readonly claims: readonly RyveClaimMaterial[];
+    readonly status: HostedRyveClaimsStatus;
+    /** Changes whenever `status` changes (and only then). */
+    readonly statusVersion: number;
+    /** Fetches the hosted claims again; rejects when it cannot. */
+    readonly refresh?: () => Promise<void>;
+}
+
+/**
+ * Live hosted claims, readable and subscribable outside React. Owned by
+ * `ConduitActionsProvider`, so an open Ryve modal keeps following it after
+ * the control that opened it unmounts (for example a route change under
+ * the modal).
+ */
+export interface HostedRyveClaimsSource {
+    readonly getSnapshot: () => HostedRyveClaimsSnapshot;
+    readonly subscribe: (listener: () => void) => () => void;
+}
+
+export interface HostedRyveClaimsStore extends HostedRyveClaimsSource {
+    /**
+     * Replaces the snapshot and notifies subscribers, unless nothing changed
+     * (same claims list, status and refresh).
+     */
+    readonly publish: (next: {
+        readonly claims: readonly RyveClaimMaterial[];
+        readonly status: HostedRyveClaimsStatus;
+        readonly refresh?: () => Promise<void>;
+    }) => void;
+}
+
+const NO_HOSTED_CLAIMS: readonly RyveClaimMaterial[] = [];
+
+export function createHostedRyveClaimsStore(
+    initial: {
+        readonly claims?: readonly RyveClaimMaterial[];
+        readonly status?: HostedRyveClaimsStatus;
+        readonly refresh?: () => Promise<void>;
+    } = {},
+): HostedRyveClaimsStore {
+    let snapshot: HostedRyveClaimsSnapshot = {
+        claims: initial.claims ?? NO_HOSTED_CLAIMS,
+        status: initial.status ?? "ready",
+        statusVersion: 0,
+        refresh: initial.refresh,
+    };
+    const listeners = new Set<() => void>();
+    return {
+        getSnapshot: () => snapshot,
+        subscribe: (listener) => {
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+            };
+        },
+        publish: (next) => {
+            if (
+                next.claims === snapshot.claims &&
+                next.status === snapshot.status &&
+                next.refresh === snapshot.refresh
+            )
+                return;
+            snapshot = {
+                claims: next.claims,
+                status: next.status,
+                statusVersion:
+                    snapshot.statusVersion +
+                    (next.status === snapshot.status ? 0 : 1),
+                refresh: next.refresh,
+            };
+            for (const listener of [...listeners]) listener();
+        },
+    };
+}
+
 /** This device's station claim: its inproxy key pair (null if unavailable). */
 export function localRyveClaim(
     keyPair: Ed25519KeyPair | null | undefined,
