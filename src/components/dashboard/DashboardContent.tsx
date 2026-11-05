@@ -34,7 +34,6 @@ import {
     DashboardLegendItem,
     DashboardSectionHeading,
 } from "@/src/components/dashboard/DashboardParts";
-import { RegionalBreakdownPanel } from "@/src/components/dashboard/DashboardRegionalBreakdown";
 import {
     DashboardChartSkeleton,
     DashboardLegendSkeleton,
@@ -124,6 +123,28 @@ export interface DashboardContentProps {
     readonly onSetUpCloud: () => void;
     readonly onSignIn: () => void;
     readonly onRetry: () => void;
+}
+
+type RegionalBreakdownModule =
+    typeof import("@/src/components/dashboard/DashboardRegionalBreakdown");
+let regionalBreakdownModule: RegionalBreakdownModule | null = null;
+
+/**
+ * The world map card, loaded on first use: its module holds the world map
+ * shapes and the lookup tables built from them, so requiring it lazily
+ * (only once the route's heavy content gate has passed rows) keeps that
+ * work out of the Dashboard's first paint. Metro bundles it as usual; only
+ * its evaluation is deferred.
+ */
+function LazyRegionalBreakdownPanel(
+    props: React.ComponentProps<
+        RegionalBreakdownModule["RegionalBreakdownPanel"]
+    >,
+) {
+    regionalBreakdownModule ??=
+        require("@/src/components/dashboard/DashboardRegionalBreakdown") as RegionalBreakdownModule;
+    const { RegionalBreakdownPanel } = regionalBreakdownModule;
+    return <RegionalBreakdownPanel {...props} />;
 }
 
 const PERIOD_KEYS: Record<DashboardWindow, string> = {
@@ -221,7 +242,7 @@ export function DashboardContent(props: DashboardContentProps) {
                     />
                 ) : null}
                 {regional ? (
-                    <RegionalBreakdownPanel
+                    <LazyRegionalBreakdownPanel
                         rows={regional.rows}
                         window={regional.window}
                         pending={regional.pending}
