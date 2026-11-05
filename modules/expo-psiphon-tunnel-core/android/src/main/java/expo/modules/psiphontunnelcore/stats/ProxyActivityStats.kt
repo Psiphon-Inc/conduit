@@ -22,8 +22,12 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Parcel
 import android.os.Parcelable
+import android.os.SystemClock
 
-class ProxyActivityStats private constructor(initializeCollections: Boolean) : DataStats(), Parcelable {
+class ProxyActivityStats private constructor(
+    initializeCollections: Boolean,
+    clock: () -> Long = { SystemClock.elapsedRealtime() },
+) : DataStats(clock), Parcelable {
     var totalBytesUp = 0L
         private set
     var totalBytesDown = 0L
@@ -40,6 +44,9 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
         get() = now() - startTime
 
     constructor() : this(true)
+
+    /** Stats on `clock` (milliseconds, monotonic); for tests. */
+    internal constructor(clock: () -> Long) : this(true, clock)
 
     init {
         if (initializeCollections) {
@@ -91,28 +98,28 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
     }
 
     fun getBytesUpSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(0)
+        return getBucketCollection(bucketCollectionIndex).getSeries(0, now())
     }
 
     fun getBytesDownSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(1)
+        return getBucketCollection(bucketCollectionIndex).getSeries(1, now())
     }
 
     fun getAnnouncingWorkersSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(2)
+        return getBucketCollection(bucketCollectionIndex).getSeries(2, now())
     }
 
     fun getConnectingClientsSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(3)
+        return getBucketCollection(bucketCollectionIndex).getSeries(3, now())
     }
 
     fun getConnectedClientsSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(4)
+        return getBucketCollection(bucketCollectionIndex).getSeries(4, now())
     }
 
     /** Running ticks (seconds the station was running) per bucket. */
     fun getRunningSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(5)
+        return getBucketCollection(bucketCollectionIndex).getSeries(5, now())
     }
 
     override fun writeToParcel(dest: Parcel, flags: Int) {

@@ -40,6 +40,7 @@ import androidx.core.content.ContextCompat
 import ca.psiphon.conduit.nativemodule.IConduitClientCallback
 import ca.psiphon.conduit.nativemodule.IConduitService
 import ca.psiphon.PsiphonTunnel
+import expo.modules.psiphontunnelcore.stats.ActivityTickGate
 import expo.modules.psiphontunnelcore.stats.HourlyActivityAccumulator
 import expo.modules.psiphontunnelcore.stats.HourlyActivityPeriodSnapshot
 import expo.modules.psiphontunnelcore.stats.ProxyActivityStats
@@ -518,6 +519,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
     private val clients = ConcurrentHashMap<IBinder, IConduitClientCallback>()
     private val clientsLock = Any()
     private val statsLock = Any()
+    private val activityTickGate = ActivityTickGate(statsLock)
     @Volatile
     private var stopLatch: CountDownLatch? = null
     private var proxyActivityStats = ProxyActivityStats()
@@ -851,6 +853,9 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
         }
         pairingConfiguration.applying()
         synchronized(statsLock) {
+            // From here the station is stopping: no tick records running
+            // time any more, even one already past its `isRunning` check.
+            activityTickGate.close()
             latestAnnouncingWorkers = 0
             latestConnectingClients = 0
             latestConnectedClients = 0
@@ -951,9 +956,11 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
 
     private fun startActivityEmitter() {
         stopActivityEmitter()
+        // This emitter's ticks record only while its generation is open.
+        val token = activityTickGate.open()
         activityEmitter = Executors.newSingleThreadScheduledExecutor()
         activityEmitter?.scheduleAtFixedRate(
-            { emitActivityTick() },
+            { emitActivityTick(token) },
             0,
             ProxyActivityStats.BUCKET_PERIOD_MILLISECONDS,
             TimeUnit.MILLISECONDS,
@@ -961,16 +968,21 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
     }
 
     private fun stopActivityEmitter() {
+        // `shutdownNow` does not stop a tick already running: close its
+        // generation first so it records nothing.
+        activityTickGate.close()
         activityEmitter?.shutdownNow()
         activityEmitter = null
     }
 
-    private fun emitActivityTick() {
+    private fun emitActivityTick(token: Long) {
         if (!isRunning.get()) {
             return
         }
 
-        val snapshot = synchronized(statsLock) {
+        // Checked and recorded under `statsLock`, the lock stop takes: a
+        // stale tick (stopped, or an earlier emitter's) records nothing.
+        val snapshot = activityTickGate.recordIfCurrent(token) {
             val timestampMs = System.currentTimeMillis()
             // Keep occupancy metrics represented in every bucket even when
             // the core emits activity callbacks only on changes, and count
@@ -1032,7 +1044,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 .also {
                     statsPersistenceDirty = true
                 }
-        }
+        } ?: return
 
         stats = snapshot
         latestStats = snapshot
