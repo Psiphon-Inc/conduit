@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React from "react";
 
+import { timedLog } from "@/src/common/utils";
 import {
     ASYNCSTORAGE_DASHBOARD_RECENT_WINDOW_KEY,
     ASYNCSTORAGE_DASHBOARD_STATION_MODE_KEY,
@@ -16,6 +17,18 @@ import {
     defaultDashboardStation,
     parseStoredDashboardStation,
 } from "@/src/hosted/dashboard/dashboardViewState";
+
+/**
+ * A failed write keeps the in-memory selection for this visit; the next
+ * launch falls back to whatever was stored before.
+ */
+function persistPreference(key: string, value: string): void {
+    AsyncStorage.setItem(key, value).catch((error: unknown) => {
+        timedLog(
+            `Dashboard preference ${key} not saved: ${error instanceof Error ? error.message : String(error)}`,
+        );
+    });
+}
 
 export interface DashboardPreferences {
     readonly station: DashboardStation;
@@ -68,20 +81,20 @@ export function useDashboardPreferences(
             current ? { ...current, ...next } : current,
         );
         if (next.station) {
-            void AsyncStorage.setItem(
+            persistPreference(
                 ASYNCSTORAGE_DASHBOARD_STATION_MODE_KEY,
                 next.station,
             );
         }
         if (next.window) {
-            void AsyncStorage.setItem(
+            persistPreference(
                 ASYNCSTORAGE_DASHBOARD_RECENT_WINDOW_KEY,
                 next.window,
             );
         }
         if (next.metric) {
             // Stored IDs predate 2.6: "bytes" is the Data chart.
-            void AsyncStorage.setItem(
+            persistPreference(
                 ASYNCSTORAGE_DASHBOARD_STATUS_MODE_KEY,
                 next.metric === "data" ? "bytes" : "connected",
             );

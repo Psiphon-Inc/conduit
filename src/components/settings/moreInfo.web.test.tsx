@@ -30,6 +30,8 @@ jest.mock("@/src/components/nav/useRyveAction", () => ({
     useRyveAction: () => ({ onOpenRyve: jest.fn() }),
 }));
 jest.mock("@/src/hosted/experience/hooks", () => ({
+    useHostedExperienceInitialSessionResolved: () => true,
+    useHostedExperienceSnapshotBootstrapPending: () => false,
     useHostedExperienceState: () => ({
         authPhase: "signed-out",
         entitlementSnapshot: null,

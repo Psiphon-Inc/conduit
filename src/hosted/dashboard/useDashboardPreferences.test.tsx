@@ -112,6 +112,41 @@ test("a station requested while mounted selects it; the user can still switch", 
     await act(async () => renderer.unmount());
 });
 
+test("a failed write of the requested station keeps it selected, with no unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    const setItem = jest
+        .spyOn(AsyncStorage, "setItem")
+        .mockRejectedValue(new Error("Storage full"));
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    try {
+        const renderer = await mount("cloud");
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(setItem).toHaveBeenCalledWith(
+            ASYNCSTORAGE_DASHBOARD_STATION_MODE_KEY,
+            "cloud",
+        );
+        expect(current?.preferences?.station).toBe("cloud");
+        await act(async () => current?.update({ window: "7d" }));
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(current?.preferences).toMatchObject({
+            station: "cloud",
+            window: "7d",
+        });
+        expect(unhandled).toEqual([]);
+        await act(async () => renderer.unmount());
+    } finally {
+        process.off("unhandledRejection", onUnhandled);
+        setItem.mockRestore();
+        log.mockRestore();
+    }
+});
+
 test.each([
     [null, "5m"],
     ["48h", "48h"],

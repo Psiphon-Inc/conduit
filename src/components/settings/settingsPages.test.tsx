@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as SecureStore from "expo-secure-store";
+import React from "react";
 import {
     AppState,
     type AppStateStatus,
@@ -30,11 +31,13 @@ import { StationNamePage } from "@/src/components/settings/StationNamePage";
 import {
     ACCOUNT_HREF,
     APPEARANCE_HREF,
+    CONDUIT_CLOUD_RESOLVE_TIMEOUT_MS,
     DASHBOARD_CLOUD_HREF,
     HOSTED_SETUP_HREF,
     PERSONAL_PAIRING_HREF,
     STATION_NAME_HREF,
     conduitCloudSettingsHref,
+    resolveConduitCloudSettingsTarget,
 } from "@/src/components/settings/settingsRoutes";
 import {
     ASYNCSTORAGE_APP_SKIN_KEY,
@@ -71,14 +74,24 @@ const mockHosted = {
     authPhase: "signed-out" as string,
     session: null as { accountId: string } | null,
     entitlementSnapshot: "inactive" as string,
+    initialSessionResolved: true,
+    snapshotBootstrapPending: false,
     updateAccountAlias: jest.fn(async (alias: string) => ({ alias })),
 };
+const mockFocus = { value: true };
+jest.mock("expo-router/react-navigation", () => ({
+    useIsFocused: () => mockFocus.value,
+}));
 jest.mock("@/src/hosted/experience/hooks", () => ({
     useHostedExperienceState: () => ({
         authPhase: mockHosted.authPhase,
         session: mockHosted.session,
         entitlementSnapshot: mockHosted.entitlementSnapshot,
     }),
+    useHostedExperienceInitialSessionResolved: () =>
+        mockHosted.initialSessionResolved,
+    useHostedExperienceSnapshotBootstrapPending: () =>
+        mockHosted.snapshotBootstrapPending,
     useHostedExperienceActions: () => ({
         updateAccountAlias: mockHosted.updateAccountAlias,
     }),
@@ -114,6 +127,9 @@ beforeEach(() => {
     mockHosted.authPhase = "signed-out";
     mockHosted.session = null;
     mockHosted.entitlementSnapshot = "inactive";
+    mockHosted.initialSessionResolved = true;
+    mockHosted.snapshotBootstrapPending = false;
+    mockFocus.value = true;
     mockHosted.updateAccountAlias.mockClear();
     (
         SecureStore as typeof SecureStore & { __resetStore: () => void }
@@ -315,6 +331,132 @@ describe("Settings rows", () => {
             expect(mockPush).toHaveBeenLastCalledWith(href);
         },
     );
+
+    describe("Conduit Cloud while the session or plan is still loading", () => {
+        // Re-renders the row after the mocked hosted state changes.
+        let rerenderRow: () => void = () => {};
+        function RowHarness() {
+            const [, setTick] = React.useState(0);
+            rerenderRow = () => setTick((tick) => tick + 1);
+            return <ConduitCloudRow />;
+        }
+        const row = (renderer: ReactTestRenderer) =>
+            pressable(renderer, "settings-conduit-cloud");
+        async function resolve(
+            renderer: ReactTestRenderer,
+            plan: "active" | "signed-out",
+        ) {
+            mockHosted.initialSessionResolved = true;
+            mockHosted.snapshotBootstrapPending = false;
+            if (plan === "active") {
+                mockHosted.authPhase = "authenticated";
+                mockHosted.session = { accountId: "acct" };
+                mockHosted.entitlementSnapshot = "active";
+            }
+            await act(async () => rerenderRow());
+            return renderer;
+        }
+
+        it.each([
+            ["the session", { initialSessionResolved: false }],
+            [
+                "the first plan snapshot",
+                {
+                    authPhase: "authenticated",
+                    session: { accountId: "acct" },
+                    snapshotBootstrapPending: true,
+                },
+            ],
+        ])(
+            "a tap while %s loads waits, busy, then opens the Dashboard's Cloud view for a subscriber",
+            async (_name, loading) => {
+                Object.assign(mockHosted, loading);
+                const { renderer } = await mount(<RowHarness />);
+                await act(async () => row(renderer).props.onPress());
+                expect(mockPush).not.toHaveBeenCalled();
+                expect(row(renderer).props.accessibilityState).toEqual({
+                    disabled: true,
+                    busy: true,
+                });
+                await resolve(renderer, "active");
+                expect(mockPush).toHaveBeenCalledTimes(1);
+                expect(mockPush).toHaveBeenLastCalledWith(DASHBOARD_CLOUD_HREF);
+                expect(row(renderer).props.accessibilityState).toEqual({
+                    disabled: false,
+                    busy: false,
+                });
+            },
+        );
+
+        it("resolving to signed out opens setup", async () => {
+            mockHosted.initialSessionResolved = false;
+            const { renderer } = await mount(<RowHarness />);
+            await act(async () => row(renderer).props.onPress());
+            expect(mockPush).not.toHaveBeenCalled();
+            await resolve(renderer, "signed-out");
+            expect(mockPush).toHaveBeenLastCalledWith(HOSTED_SETUP_HREF);
+        });
+
+        it("leaving Settings before it resolves cancels the navigation", async () => {
+            mockHosted.initialSessionResolved = false;
+            const { renderer } = await mount(<RowHarness />);
+            await act(async () => row(renderer).props.onPress());
+            mockFocus.value = false;
+            await act(async () => rerenderRow());
+            await resolve(renderer, "active");
+            expect(mockPush).not.toHaveBeenCalled();
+        });
+
+        it("a resolution that never ends opens setup after the timeout", async () => {
+            mockHosted.initialSessionResolved = false;
+            const { renderer } = await mount(<RowHarness />);
+            jest.useFakeTimers();
+            try {
+                await act(async () => row(renderer).props.onPress());
+                await act(async () => {
+                    jest.advanceTimersByTime(
+                        CONDUIT_CLOUD_RESOLVE_TIMEOUT_MS - 1,
+                    );
+                });
+                expect(mockPush).not.toHaveBeenCalled();
+                await act(async () => {
+                    jest.advanceTimersByTime(1);
+                });
+                expect(mockPush).toHaveBeenLastCalledWith(HOSTED_SETUP_HREF);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        it("resolveConduitCloudSettingsTarget never reads a loading state as no plan", () => {
+            const signedOut = {
+                authPhase: "signed_out",
+                session: null,
+                entitlementSnapshot: "inactive",
+            } as const;
+            expect(
+                resolveConduitCloudSettingsTarget({
+                    state: signedOut,
+                    initialSessionResolved: false,
+                    snapshotBootstrapPending: false,
+                }),
+            ).toEqual({ kind: "resolving" });
+            expect(
+                resolveConduitCloudSettingsTarget({
+                    state: signedOut,
+                    initialSessionResolved: true,
+                    snapshotBootstrapPending: true,
+                }),
+            ).toEqual({ kind: "resolving" });
+            expect(
+                resolveConduitCloudSettingsTarget({
+                    state: signedOut,
+                    initialSessionResolved: true,
+                    snapshotBootstrapPending: false,
+                }),
+            ).toEqual({ kind: "ready", href: HOSTED_SETUP_HREF });
+        });
+    });
 
     it("Conduit Cloud's Dashboard link selects the Cloud view; setup is the Cloud setup route", () => {
         expect(DASHBOARD_CLOUD_HREF).toBe(

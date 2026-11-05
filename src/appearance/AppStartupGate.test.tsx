@@ -9,6 +9,7 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
     AppAppearanceProvider,
+    type SystemAppearance,
     useAppAppearance,
 } from "@/src/appearance/AppAppearance";
 import { AppStartupGate } from "@/src/appearance/AppStartupGate";
@@ -24,9 +25,17 @@ function FirstPaintProbe({ events }: { events: string[] }) {
 
 const mounted: { renderer: ReactTestRenderer; client: QueryClient }[] = [];
 
+function fixedSystem(scheme: "light" | "dark"): SystemAppearance {
+    return {
+        getColorScheme: () => scheme,
+        addChangeListener: () => ({ remove: () => {} }),
+    };
+}
+
 async function mountStartup(
     storage: SkinPreferenceStorage,
     assetsReady: boolean,
+    systemAppearance: SystemAppearance = fixedSystem("light"),
 ) {
     const client = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -37,7 +46,10 @@ async function mountStartup(
     };
     const tree = (ready: boolean) => (
         <QueryClientProvider client={client}>
-            <AppAppearanceProvider storage={storage}>
+            <AppAppearanceProvider
+                storage={storage}
+                systemAppearance={systemAppearance}
+            >
                 <AppStartupGate assetsReady={ready} onReady={hideSplash}>
                     <FirstPaintProbe events={events} />
                 </AppStartupGate>
@@ -115,7 +127,7 @@ test("hydration alone does not release startup while fonts are pending, and rele
     expect(startup.events).toEqual(["paint:classic-dark", "splash:hidden"]);
 });
 
-test("failed storage hydration releases the default skin without waiting for the deadline", async () => {
+test("failed storage hydration on a light system releases Classic Light without waiting for the deadline", async () => {
     const startup = await mountStartup(
         {
             getItem: async () => {
@@ -168,4 +180,49 @@ test("local skin hydration remains available during offline cold start", async (
     } finally {
         onlineManager.setOnline(true);
     }
+});
+
+// With no saved choice the app follows the system: on a dark system the
+// first frame revealed (before the splash hides) is Classic Dark.
+test.each([
+    ["no saved preference", async () => null],
+    [
+        "a failed storage read",
+        async (): Promise<string | null> => {
+            throw new Error("Storage unavailable");
+        },
+    ],
+])(
+    "dark system with %s reveals a Classic Dark first frame",
+    async (_name, getItem) => {
+        const startup = await mountStartup(
+            { getItem, setItem: async () => {} },
+            true,
+            fixedSystem("dark"),
+        );
+        await advanceStartupTime(0);
+        expect(startup.events).toEqual(["paint:classic-dark", "splash:hidden"]);
+    },
+);
+
+test("dark system: a stalled read released by the deadline still reveals Classic Dark", async () => {
+    const startup = await mountStartup(
+        { getItem: () => new Promise(() => {}), setItem: async () => {} },
+        true,
+        fixedSystem("dark"),
+    );
+    await advanceStartupTime(1999);
+    expect(startup.events).toEqual([]);
+    await advanceStartupTime(1);
+    expect(startup.events).toEqual(["paint:classic-dark", "splash:hidden"]);
+});
+
+test("dark system: an explicit Classic Light choice is revealed as Classic Light", async () => {
+    const startup = await mountStartup(
+        { getItem: async () => "current", setItem: async () => {} },
+        true,
+        fixedSystem("dark"),
+    );
+    await advanceStartupTime(0);
+    expect(startup.events).toEqual(["paint:current", "splash:hidden"]);
 });
