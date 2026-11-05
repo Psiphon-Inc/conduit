@@ -149,7 +149,15 @@ the safe jobs destructive. The staged workspace keeps the repository layout
 any tour flow), so relative `runFlow` paths resolve as they do locally.
 
 The release pipeline runs `scripts/e2e-cloud.sh --android-real
---destructive` on release tags, and the job fails when any flow fails.
+--destructive` on release tags, and the job fails when any flow fails. That
+run uploads 18 flows (17 in the Android upload, plus the separate
+purchase-only upload), and Maestro Cloud runs only a few of them at a time,
+so the job can take well over an hour: each `maestro cloud` call waits up to
+`CONDUIT_CLOUD_WAIT_MINUTES` (default 180; the CLI's own default is 60) and
+fails if its flows haven't finished, so the CI job's timeout must allow at
+least that. A wait timeout is never retried (a retry would upload, and run,
+everything again); only a transient status-fetch error is, and that retry
+can likewise duplicate a run the first upload already started.
 Maestro Cloud stops a single flow after **20 minutes** and screenshots
 every step, so it runs much slower than a phone; keep each flow well under
 that (the tour sections aim for about 12 minutes or less). Tour switches

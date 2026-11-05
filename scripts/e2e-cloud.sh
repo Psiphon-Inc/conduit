@@ -69,6 +69,9 @@ in the same Cloud upload, as one flow per skin and section
 disposable dev test account, buy a Test Store plan and delete the account
 at the end. TOUR_SKIP_PURCHASE, TOUR_KEEP_ACCOUNT and TOUR_SKIN are passed
 on to the tour when set in the environment.
+
+Each Maestro Cloud call waits up to CONDUIT_CLOUD_WAIT_MINUTES (default 180)
+for its flows and fails if they haven't finished by then.
 EOF
 }
 
@@ -87,6 +90,13 @@ for arg in "$@"; do
     *) echo "Unknown arg: $arg" >&2; exit 2 ;;
   esac
 done
+
+# How long each `maestro cloud` call waits for its flows (minutes). Not a
+# MAESTRO_* name: those reach the flows' env.
+cloud_wait_minutes="${CONDUIT_CLOUD_WAIT_MINUTES:-180}"
+case "$cloud_wait_minutes" in
+  ''|*[!0-9]*|0) echo "CONDUIT_CLOUD_WAIT_MINUTES must be a positive number of minutes, got '$cloud_wait_minutes'" >&2; exit 2 ;;
+esac
 
 # Checked after the arguments, so `--help` works without credentials.
 [ -n "$cloud_project_id" ] || { echo "Missing Maestro Cloud project ID (set CONDUIT_MAESTRO_CLOUD_PROJECT_ID or MAESTRO_CLOUD_PROJECT_ID)" >&2; exit 1; }
@@ -108,14 +118,27 @@ run_cloud_with_retry() {
 
     rc=0
     # The key goes only to the CLI option; nothing here prints the arguments.
-    maestro cloud --api-key "$cloud_api_key" "$@" >"$tmp_log" 2>&1 || rc=$?
+    # `--timeout` is a hidden option of the Maestro CLI (minutes to wait for
+    # the flows, default 60). A release run queues more flows than Cloud runs
+    # at once, so it can need much longer. A wait that times out still fails
+    # the command (the CLI's hidden `--fail-on-timeout` defaults to on; it is
+    # not passed, since a boolean flag must not be toggled by accident).
+    maestro cloud --api-key "$cloud_api_key" \
+      --timeout "$cloud_wait_minutes" \
+      "$@" >"$tmp_log" 2>&1 || rc=$?
     cat "$tmp_log"
     if [ "$rc" -eq 0 ]; then
       rm -f "$tmp_log"
       return 0
     fi
 
-    if [ "$attempt" -lt "$attempts" ] && grep -q "Failed to fetch the status of an upload" "$tmp_log"; then
+    # Only a transient status-fetch failure is retried. A retry uploads
+    # again, so it can duplicate a run whose upload had already been
+    # accepted; a wait timeout ("Waiting for flows to complete has timed
+    # out") is never retried, since the flows are still queued or running.
+    if [ "$attempt" -lt "$attempts" ] \
+      && ! grep -q "Waiting for flows to complete has timed out" "$tmp_log" \
+      && grep -q "Failed to fetch the status of an upload" "$tmp_log"; then
       log "Maestro Cloud transient status-fetch failure on $platform (attempt $attempt/$attempts), retrying..."
       rm -f "$tmp_log"
       sleep 8

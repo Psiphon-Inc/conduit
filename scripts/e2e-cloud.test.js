@@ -48,6 +48,10 @@ fs.writeFileSync(
     path.join(dir, Date.now() + "-" + process.pid + ".json"),
     JSON.stringify({ argv, env: process.env, sections }),
 );
+if (process.env.E2E_CLOUD_TEST_FAIL_WITH) {
+    console.log(process.env.E2E_CLOUD_TEST_FAIL_WITH);
+    process.exit(1);
+}
 console.log("stub maestro: upload finished");
 `,
     );
@@ -95,6 +99,8 @@ describe("e2e-cloud.sh", () => {
         expect(call.argv[call.argv.indexOf("--project-id") + 1]).toBe(
             TEST_PROJECT,
         );
+        // Waits long enough for a queued release run (default 180 min).
+        expect(call.argv[call.argv.indexOf("--timeout") + 1]).toBe("180");
         for (const name of [
             "MAESTRO_CLOUD_API_KEY",
             "CONDUIT_MAESTRO_CLOUD_API_KEY",
@@ -197,5 +203,45 @@ describe("e2e-cloud.sh", () => {
                 "TOUR_SKIP_PURCHASE=1",
             ]),
         );
+    });
+
+    test("takes the Cloud wait from CONDUIT_CLOUD_WAIT_MINUTES", () => {
+        const fixture = createProject();
+        const result = run(fixture, ["--android-real", "--skip-build"], {
+            MAESTRO_CLOUD_API_KEY: TEST_KEY,
+            MAESTRO_CLOUD_PROJECT_ID: TEST_PROJECT,
+            CONDUIT_CLOUD_WAIT_MINUTES: "240",
+        });
+        expect(result.status).toBe(0);
+        const [call] = result.calls;
+        expect(call.argv[call.argv.indexOf("--timeout") + 1]).toBe("240");
+    });
+
+    test("rejects a wait that is not a positive number of minutes", () => {
+        const fixture = createProject();
+        const result = run(fixture, ["--android-real", "--skip-build"], {
+            MAESTRO_CLOUD_API_KEY: TEST_KEY,
+            MAESTRO_CLOUD_PROJECT_ID: TEST_PROJECT,
+            CONDUIT_CLOUD_WAIT_MINUTES: "3h",
+        });
+        expect(result.status).toBe(2);
+        expect(result.stderr).toContain("CONDUIT_CLOUD_WAIT_MINUTES");
+        expect(result.calls).toHaveLength(0);
+    });
+
+    test("does not upload again after a wait timeout, and fails", () => {
+        const fixture = createProject();
+        const result = run(fixture, ["--android-real", "--skip-build"], {
+            MAESTRO_CLOUD_API_KEY: TEST_KEY,
+            MAESTRO_CLOUD_PROJECT_ID: TEST_PROJECT,
+            // Even with a status-fetch error earlier in the same output, a
+            // wait timeout must not trigger a second upload.
+            E2E_CLOUD_TEST_FAIL_WITH:
+                "Failed to fetch the status of an upload x. Status code = 502\n" +
+                "Waiting for flows to complete has timed out (180 minutes)",
+        });
+        expect(result.status).toBe(1);
+        expect(result.calls).toHaveLength(1);
+        expect(result.output).toContain("FAILED");
     });
 });
