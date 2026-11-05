@@ -27,13 +27,14 @@ import {
     recordEarlierInstallOnboarding,
     resetOnboardingSessionForTests,
 } from "@/src/components/onboarding/onboardingState";
+import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
 import { ASYNCSTORAGE_HAS_ONBOARDED_KEY } from "@/src/constants";
 import i18nService from "@/src/i18n/i18n";
 
 const mockReplace = jest.fn();
 const mockDismissTo = jest.fn();
 const mockBack = jest.fn();
-let mockSearchParams: { replay?: string } = {};
+let mockSearchParams: { replay?: string; returnTo?: string } = {};
 jest.mock("expo-router", () => ({
     useRouter: () => ({
         replace: mockReplace,
@@ -721,15 +722,15 @@ describe("swiping the pages", () => {
     });
 });
 
-describe("More Info replay (?replay=1)", () => {
+describe("Welcome screens replay (?replay=1&returnTo=settings)", () => {
     beforeEach(async () => {
-        mockSearchParams = { replay: "1" };
+        mockSearchParams = { replay: "1", returnTo: "settings" };
         // An install onboarded by an earlier version whose migration wrote
         // no record (the stricter case: a replay must not create one).
         await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
     });
 
-    test("the same pages; the end returns to Home and replays the Home tour, storing nothing", async () => {
+    test("the same pages; the end returns to Settings, storing nothing and requesting no Home tour", async () => {
         const r = await mount();
         expect(title(r)).toBe("Welcome to Conduit!");
         expect(dots(r)).toBe("Page 1 of 3");
@@ -742,31 +743,43 @@ describe("More Info replay (?replay=1)", () => {
         expect(await tourReplayRequested()).toBe(false);
 
         await press(r, "onboarding-notifications-not-now");
-        expect(await tourReplayRequested()).toBe(true);
-        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(await tourReplayRequested()).toBe(false);
+        expect(mockDismissTo).toHaveBeenCalledWith(SETTINGS_HREF);
+        expect(mockDismissTo).toHaveBeenCalledTimes(1);
         expect(mockReplace).not.toHaveBeenCalled();
         expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
     });
 
-    test("Turn on notifications asks the system, then returns to Home with the tour", async () => {
+    test("Turn on notifications asks the system, then returns to Settings", async () => {
         const r = await mount();
         await toPrivacy(r);
         await press(r, "onboarding-privacy-accept");
         await press(r, "onboarding-notifications-enable");
         expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
-        expect(await tourReplayRequested()).toBe(true);
-        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(await tourReplayRequested()).toBe(false);
+        expect(mockDismissTo).toHaveBeenCalledWith(SETTINGS_HREF);
     });
 
-    test("notifications need no prompt: Your privacy returns to Home with the tour", async () => {
+    test("notifications need no prompt: Your privacy returns to Settings", async () => {
         mockPermission = "GRANTED";
         const r = await mount();
         expect(dots(r)).toBe("Page 1 of 2");
         await toPrivacy(r);
         await press(r, "onboarding-privacy-accept");
-        expect(await tourReplayRequested()).toBe(true);
-        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(await tourReplayRequested()).toBe(false);
+        expect(mockDismissTo).toHaveBeenCalledWith(SETTINGS_HREF);
         expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    test("a replay without a return route ends on Home, still with no tour request", async () => {
+        mockSearchParams = { replay: "1" };
+        mockPermission = "GRANTED";
+        const r = await mount();
+        await toPrivacy(r);
+        await press(r, "onboarding-privacy-accept");
+        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(await tourReplayRequested()).toBe(false);
+        expect(await AsyncStorage.getItem(ONBOARDING_STATE_KEY)).toBeNull();
     });
 
     /** Every first-launch key, to compare before and after a replay. */
@@ -781,13 +794,13 @@ describe("More Info replay (?replay=1)", () => {
         );
     }
 
-    async function replayToHome(): Promise<void> {
+    async function replayToSettings(): Promise<void> {
         const r = await mount();
         await toPrivacy(r);
         await press(r, "onboarding-privacy-accept");
         await press(r, "onboarding-notifications-not-now");
-        expect(await tourReplayRequested()).toBe(true);
-        expect(mockDismissTo).toHaveBeenCalledWith("/(app)");
+        expect(await tourReplayRequested()).toBe(false);
+        expect(mockDismissTo).toHaveBeenCalledWith(SETTINGS_HREF);
     }
 
     test("an install migrated from an earlier version: replays, keeps its record, still no first-on toast", async () => {
@@ -795,7 +808,7 @@ describe("More Info replay (?replay=1)", () => {
         expect(await recordEarlierInstallOnboarding()).toBe(true);
         const before = await firstLaunchKeys();
 
-        await replayToHome();
+        await replayToSettings();
 
         expect(await firstLaunchKeys()).toEqual(before);
         expect(mockLoadPairingId).not.toHaveBeenCalled();
@@ -818,7 +831,7 @@ describe("More Info replay (?replay=1)", () => {
         await AsyncStorage.setItem(FIRST_STATION_ON_TOAST_KEY, "shown");
         const before = await firstLaunchKeys();
 
-        await replayToHome();
+        await replayToSettings();
 
         expect(await firstLaunchKeys()).toEqual(before);
         expect(await claimHomeTourAutoStart()).toBe(false);

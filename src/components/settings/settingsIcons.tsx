@@ -9,7 +9,9 @@ import Svg, { Circle, Path, Rect } from "react-native-svg";
  * Lucide geometries on a 24 viewBox rendered at 20px, so the 1.8 stroke
  * draws 1.5px like the Account icons. Station name (no Figma icon yet) uses
  * Lucide `tag`. Rewards uses the OAT seed (the floating nav's Ryve button
- * asset, `oat-seed.svg`) instead of the Lucide gift.
+ * asset, `oat-seed.svg`) instead of the Lucide gift. Native Support's
+ * Welcome screens and Home tour rows (no Figma icons yet) use Lucide
+ * `book-open` and `compass`; web's More Info keeps the help circle.
  * Colour comes from opaque skin tokens (the Figma 80% chevron becomes the
  * secondary text token), never opacity.
  */
@@ -22,6 +24,8 @@ export type SettingsIconName =
     | "personal-pairing"
     | "rewards"
     | "more-info"
+    | "welcome-screens"
+    | "home-tour"
     | "send"
     | "privacy"
     | "terms";
@@ -136,6 +140,26 @@ function Glyph({
                         d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"
                     />
                     <Path {...stroke} d="M12 17h.01" />
+                </>
+            );
+        case "welcome-screens":
+            return (
+                <>
+                    <Path {...stroke} d="M12 7v14" />
+                    <Path
+                        {...stroke}
+                        d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"
+                    />
+                </>
+            );
+        case "home-tour":
+            return (
+                <>
+                    <Path
+                        {...stroke}
+                        d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"
+                    />
+                    <Circle {...stroke} cx={12} cy={12} r={10} />
                 </>
             );
         case "send":

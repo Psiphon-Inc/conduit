@@ -45,7 +45,6 @@ import {
     WelcomeArt,
 } from "@/src/components/onboarding/OnboardingArt";
 import { OnboardingPager } from "@/src/components/onboarding/OnboardingPager";
-import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourReplay";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
 import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
 import {
@@ -53,6 +52,7 @@ import {
     ONBOARDING_PAGES as PAGES,
     onboardingSwipeBounds,
 } from "@/src/components/onboarding/onboardingSwipe";
+import { SETTINGS_HREF } from "@/src/components/settings/settingsRoutes";
 import { Button } from "@/src/components/ui/Button";
 import { APP_MAX_CONTENT_WIDTH, PRIVACY_POLICY_URL } from "@/src/constants";
 import {
@@ -73,15 +73,19 @@ import { loadAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
  * accepted, never forward from Stay up to date.
  * Persistence and resume rules: `components/onboarding/onboardingState.ts`.
  *
- * `?replay=1` (Settings › Support › More Info, `useReplayOnboarding`):
- * the same pages, pushed over Settings. Nothing is stored; the end returns
- * to Home and replays the Home tour (`homeTourReplay.ts`), and Back on
- * Welcome returns to Settings.
+ * `?replay=1&returnTo=settings` (Settings › Support › Welcome screens,
+ * `useReplayWelcomeScreens`): the same pages, pushed over Settings. Nothing
+ * is stored and no Home tour is requested (Settings has its own Home tour
+ * row); the end and Back on Welcome both return to Settings.
  */
 export default function OnboardingScreen() {
     const router = useRouter();
-    const replaying =
-        useLocalSearchParams<{ replay?: string }>().replay === "1";
+    const params = useLocalSearchParams<{
+        replay?: string;
+        returnTo?: string;
+    }>();
+    const replaying = params.replay === "1";
+    const returnToSettings = params.returnTo === "settings";
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
     const win = useWindowDimensions();
@@ -151,11 +155,10 @@ export default function OnboardingScreen() {
         return () => subscription.remove();
     }, [pageIndex, replaying, router]);
 
-    function goHome(): void {
-        if (replaying) {
-            requestHomeTourReplay();
-            router.dismissTo("/(app)");
-        } else router.replace("/(app)");
+    /** First launch: on to Home (and its tour). Replay: back where it began. */
+    function finish(): void {
+        if (!replaying) router.replace("/(app)");
+        else router.dismissTo(returnToSettings ? SETTINGS_HREF : "/(app)");
     }
 
     async function onAccept(): Promise<void> {
@@ -188,7 +191,7 @@ export default function OnboardingScreen() {
             permissions.data ??
             (await permissions.refetch().catch(() => undefined))?.data;
         setBusy(false);
-        if (resolveNotificationsStep(status) === "skip") goHome();
+        if (resolveNotificationsStep(status) === "skip") finish();
         else setPage("notifications");
     }
 
@@ -208,7 +211,7 @@ export default function OnboardingScreen() {
         }
         void permissions.refetch().catch(() => undefined);
         setBusy(false);
-        goHome();
+        finish();
     }
 
     const illustrationHeight = Math.round(
@@ -357,7 +360,7 @@ export default function OnboardingScreen() {
                     textColor={skin.home.text}
                     label={t("ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N.string")}
                     disabled={busy}
-                    onPress={goHome}
+                    onPress={finish}
                 />
             </>
         );

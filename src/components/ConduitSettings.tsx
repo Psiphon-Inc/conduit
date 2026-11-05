@@ -29,7 +29,10 @@ import {
 import { useAppearanceStyles } from "@/src/appearance/AppAppearance";
 import { useConduitActions } from "@/src/components/ConduitActionsContext";
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
-import { useReplayOnboarding } from "@/src/components/onboarding/useReplayOnboarding";
+import {
+    useReplayHomeTour,
+    useReplayWelcomeScreens,
+} from "@/src/components/onboarding/useSettingsReplays";
 import { useDiagnosticsAction } from "@/src/components/settings/DiagnosticsConfirmModal";
 import {
     SettingsGroup,
@@ -69,14 +72,17 @@ function SettingsRestartConsent() {
  * Dashboard's Cloud view or Cloud setup, Account, Appearance, Sound
  * effects), Network (Personal Pairing page, Rewards → shared
  * Ryve action), This Device (Android; Home's Station settings, Quiet hours
- * row → `/quiet-hours`), Support (More Info, Send Diagnostic action), Legal,
- * version. Rows are 56/72 glass-card rows in opaque Home tokens.
+ * row → `/quiet-hours`), Support (Welcome screens → the first-launch pages,
+ * back to Settings; Home tour → Home, replaying its tour; Send Diagnostic
+ * action), Legal, version. Rows are 56/72 glass-card rows in opaque Home
+ * tokens.
  */
 export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const ss = useAppearanceStyles();
     const { t } = useTranslation();
     const router = useRouter();
-    const replayOnboarding = useReplayOnboarding();
+    const replayWelcomeScreens = useReplayWelcomeScreens();
+    const replayHomeTour = useReplayHomeTour();
 
     const { sendFeedback } = useInproxyContext();
     const showLocalConduitSettings = Platform.OS !== "ios";
@@ -155,11 +161,19 @@ export function ConduitSettings({ inline = false }: { inline?: boolean }) {
                         testID="settings-support"
                     >
                         <SettingsRow
-                            testID="settings-more-info"
-                            icon="more-info"
-                            label={t("MORE_INFO_I18N.string")}
+                            testID="settings-welcome-screens"
+                            icon="welcome-screens"
+                            label={t("SETTINGS_WELCOME_SCREENS_I18N.string")}
                             chevron
-                            onPress={replayOnboarding}
+                            onPress={replayWelcomeScreens}
+                        />
+                        <SettingsRow
+                            testID="settings-home-tour"
+                            icon="home-tour"
+                            label={t("SETTINGS_HOME_TOUR_I18N.string")}
+                            chevron
+                            divider
+                            onPress={replayHomeTour}
                         />
                         {showDiagnostics ? (
                             <SettingsRow

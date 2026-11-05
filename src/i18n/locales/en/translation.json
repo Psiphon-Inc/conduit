@@ -673,7 +673,15 @@
     },
     "MORE_INFO_I18N": {
         "string": "More Info",
-        "developer_comment": "Settings row label: in the app it replays the welcome pages and the short guided tour of the Home screen; on the web it opens the Conduit website."
+        "developer_comment": "Settings row label on the website version of Conduit: opens the Conduit website for more information."
+    },
+    "SETTINGS_WELCOME_SCREENS_I18N": {
+        "string": "Welcome screens",
+        "developer_comment": "Settings row label (Support group, phone apps only): shows the welcome pages from the app's first launch again, then returns to Settings. Nothing is changed."
+    },
+    "SETTINGS_HOME_TOUR_I18N": {
+        "string": "Home tour",
+        "developer_comment": "Settings row label (Support group, phone apps only): goes to the Home screen and replays its short guided tour. “Home” is the Home tab of the bottom navigation."
     },
     "ACCOUNT_I18N": {
         "string": "Account",
@@ -1653,7 +1661,7 @@
     },
     "SETTINGS_SUPPORT_I18N": {
         "string": "Support",
-        "developer_comment": "Settings group heading for More Info and Send Diagnostic."
+        "developer_comment": "Settings group heading for help rows (Welcome screens, Home tour, More Info) and Send Diagnostic."
     },
     "SETTINGS_LEGAL_I18N": {
         "string": "Legal",

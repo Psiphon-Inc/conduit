@@ -542,6 +542,12 @@
     "MORE_INFO_I18N": {
         "string": "‮Woɹǝ‬ ‮Iuɟo‬"
     },
+    "SETTINGS_WELCOME_SCREENS_I18N": {
+        "string": "‮Ｍǝʅɔoɯǝ‬ ‮sɔɹǝǝus‬"
+    },
+    "SETTINGS_HOME_TOUR_I18N": {
+        "string": "‮Hoɯǝ‬ ‮ʇonɹ‬"
+    },
     "ACCOUNT_I18N": {
         "string": "‮∀ɔɔonuʇ‬"
     },
