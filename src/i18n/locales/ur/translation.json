@@ -1684,15 +1684,19 @@
     },
     "RYVE_GET_TITLE_I18N": {
         "string": "اپنے انعامات حاصل کرنے کے لیے Ryve لیں",
-        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+        "developer_comment": "Title of the modal shown in the phone app when the Ryve wallet app is not installed (or there is nothing to claim)."
     },
     "RYVE_GET_BODY_I18N": {
         "string": "آپ کا اسٹیشن OAT انعامات کماتا ہے۔ Ryve ایک والیٹ ہے جہاں آپ انہیں حاصل کرتے اور رکھتے ہیں۔ یہ Google Play اور App Store پر مفت ہے۔",
-        "developer_comment": "Body of the Get Ryve modal."
+        "developer_comment": "Body of the Get Ryve modal, also shown on the web on a computer (Ryve is a phone app)."
     },
     "GET_RYVE_EXTERNAL_I18N": {
         "string": "Ryve حاصل کریں ↗",
         "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "DONT_HAVE_RYVE_I18N": {
+        "string": "آپ کے پاس Ryve نہیں ہے؟",
+        "developer_comment": "Web only: a short question shown just above the Get Ryve ↗ button, below the main action (Open in Ryve, or the QR code on a computer), for people who don’t have the Ryve wallet app yet. Ryve is a product name."
     },
     "RYVE_STORE_FAILURE_I18N": {
         "string": "اسٹور نہیں کھل سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",

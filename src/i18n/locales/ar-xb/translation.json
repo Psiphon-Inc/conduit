@@ -1337,6 +1337,9 @@
     "GET_RYVE_EXTERNAL_I18N": {
         "string": "‮פǝʇ‬ ‮ᴚʎʌǝ‬ ↗"
     },
+    "DONT_HAVE_RYVE_I18N": {
+        "string": "‮pou‬’‮ʇ‬ ‮ɥɐʌǝ‬ ‮ᴚʎʌǝ‬?"
+    },
     "RYVE_STORE_FAILURE_I18N": {
         "string": "‮⊥ɥǝ‬ ‮sʇoɹǝ‬ ‮ɔonʅpu‬’‮ʇ‬ ‮qǝ‬ ‮odǝuǝp‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
     },

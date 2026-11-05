@@ -1684,15 +1684,19 @@
     },
     "RYVE_GET_TITLE_I18N": {
         "string": "احصل على Ryve للمطالبة بمكافآتك",
-        "developer_comment": "Title of the modal shown when the Ryve wallet app is not installed (or, on the web, when there is nothing to open in Ryve)."
+        "developer_comment": "Title of the modal shown in the phone app when the Ryve wallet app is not installed (or there is nothing to claim)."
     },
     "RYVE_GET_BODY_I18N": {
         "string": "تكسب محطتك مكافآت OAT. Ryve هي محفظة تطالب فيها بمكافآتك وتحتفظ بها. وهي مجانية على Google Play وApp Store.",
-        "developer_comment": "Body of the Get Ryve modal."
+        "developer_comment": "Body of the Get Ryve modal, also shown on the web on a computer (Ryve is a phone app)."
     },
     "GET_RYVE_EXTERNAL_I18N": {
         "string": "احصل على Ryve ↗",
         "developer_comment": "Button that opens the app store listing (Android) or the Ryve website (web) to install Ryve. The arrow means it leaves Conduit."
+    },
+    "DONT_HAVE_RYVE_I18N": {
+        "string": "ليس لديك Ryve؟",
+        "developer_comment": "Web only: a short question shown just above the Get Ryve ↗ button, below the main action (Open in Ryve, or the QR code on a computer), for people who don’t have the Ryve wallet app yet. Ryve is a product name."
     },
     "RYVE_STORE_FAILURE_I18N": {
         "string": "تعذّر فتح المتجر. تحقق من اتصالك وحاول مرة أخرى.",
