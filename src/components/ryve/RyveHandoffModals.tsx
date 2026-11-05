@@ -18,11 +18,14 @@
  */
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { useModal } from "@/src/components/ModalStore";
-import { RyveClaimQR } from "@/src/components/RyveCallToAction";
+import {
+    RyveClaimQR,
+    ryveClaimQRSize,
+} from "@/src/components/RyveCallToAction";
 import {
     type ModalSourceRect,
     MorphModalPanel,
@@ -30,6 +33,7 @@ import {
 import { Button } from "@/src/components/ui/Button";
 import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
+import { RYVE_CONDUITS_DEEP_LINK } from "@/src/constants";
 
 /** Why nothing can be handed to Ryve from this tap (`planRyveClaim`). */
 export type RyveFailureReason =
@@ -41,11 +45,12 @@ export type RyveFailureReason =
  * What the Ryve claim modal shows for one tap, from one snapshot:
  * - `claim`: the planned link. `installed` is Android's `canOpenURL` answer
  *   (`true` → Open in Ryve, `false` → Get Ryve ↗); `null` where install
- *   detection is unreliable (web/iOS) → Open in Ryve and Get Ryve ↗.
- *   The claim QR (behind Reveal QR) is offered in every case, for claiming
- *   from another phone.
- * - `get`: nothing to claim here (web/iOS without a hosted claim) → Get Ryve.
+ *   detection is unavailable (web/iOS). The claim QR (behind Reveal QR) is
+ *   offered in every case, for claiming from another phone.
+ * - `get`: nothing to claim here (web/iOS without a hosted claim).
  * - `failure`: a truthful reason nothing was handed over.
+ *
+ * `ryveModalLayout` turns a state into the copy and actions shown.
  */
 export type RyveModalState =
     | {
@@ -55,6 +60,106 @@ export type RyveModalState =
       }
     | { readonly kind: "get" }
     | { readonly kind: "failure"; readonly reason: RyveFailureReason };
+
+/**
+ * The browser a web modal runs in: `mobile` (a phone or tablet browser,
+ * `isMobileWebDevice`) can open Ryve but cannot tell whether it is
+ * installed; `desktop` cannot run Ryve, so its claim path is the QR.
+ */
+export type RyveWebDevice = "mobile" | "desktop";
+
+/** The copy and actions the claim modal shows for a non-failure state. */
+export interface RyveModalLayout {
+    /** Explainer (“Earn OAT rewards in Ryve”) or Get Ryve title. */
+    readonly title: "explainer" | "get";
+    /** Explainer body (“This opens the Ryve app”) or Get body (the stores). */
+    readonly body: "explainer" | "get";
+    /** Open in Ryve (hands over the claim), Open Ryve (no claim) or none. */
+    readonly open: "claim" | "app" | null;
+    /** Get Ryve ↗ as the primary or a secondary action, or none. */
+    readonly store: "primary" | "secondary" | null;
+    /** “Don’t have Ryve?” above a secondary Get Ryve ↗. */
+    readonly storePrompt: boolean;
+    /**
+     * The claim QR section: behind Reveal QR (`hidden`), shown from the
+     * start (`shown`, the desktop claim path), or none. A claim with no
+     * legible QR shows the too-long message instead.
+     */
+    readonly qr: "hidden" | "shown" | null;
+}
+
+/**
+ * The copy and actions for one modal state.
+ *
+ * Native (`webDevice` null): Android with Ryve → Open in Ryve; without →
+ * Get Ryve title and body, Get Ryve ↗; iOS (undetectable) → Open in Ryve
+ * and Get Ryve ↗; no claim → Get Ryve. The claim QR is shown whenever there
+ * is a claim.
+ *
+ * Web never states that Ryve is missing (it cannot know), so the title is
+ * always the explainer:
+ * - `mobile`: Open in Ryve (claim) or Open Ryve (no claim) first, then
+ *   “Don’t have Ryve?” Get Ryve ↗; the QR too when there is a claim.
+ * - `desktop`: Ryve runs on a phone, so the body names the stores and the
+ *   claim QR, shown from the start, is the way to claim, with “Don’t have
+ *   Ryve?” Get Ryve ↗ below; no claim → Get Ryve ↗ only. A claim with no
+ *   legible QR (`qrFits` false, a large bundle) falls back to Open in Ryve,
+ *   as the too-long message says.
+ */
+export function ryveModalLayout(
+    state: Exclude<RyveModalState, { readonly kind: "failure" }>,
+    webDevice: RyveWebDevice | null,
+    qrFits: boolean,
+): RyveModalLayout {
+    const claim = state.kind === "claim";
+    const offer = (
+        layout: Omit<RyveModalLayout, "storePrompt" | "qr"> & {
+            readonly storePrompt?: boolean;
+        },
+    ): RyveModalLayout => ({
+        storePrompt: false,
+        qr: claim ? "hidden" : null,
+        ...layout,
+    });
+    if (webDevice === null) {
+        if (state.kind === "get" || state.installed === false)
+            return offer({
+                title: "get",
+                body: "get",
+                open: null,
+                store: "primary",
+            });
+        return offer({
+            title: "explainer",
+            body: "explainer",
+            open: "claim",
+            store: state.installed ? null : "secondary",
+        });
+    }
+    if (webDevice === "mobile" || (claim && !qrFits))
+        return offer({
+            title: "explainer",
+            body: "explainer",
+            open: claim ? "claim" : "app",
+            store: "secondary",
+            storePrompt: true,
+        });
+    if (claim)
+        return {
+            title: "explainer",
+            body: "get",
+            open: null,
+            store: "secondary",
+            storePrompt: true,
+            qr: "shown",
+        };
+    return offer({
+        title: "explainer",
+        body: "get",
+        open: null,
+        store: "primary",
+    });
+}
 
 const FAILURE_BODY = {
     "identity-unavailable": "RYVE_IDENTITY_UNAVAILABLE_I18N.string",
@@ -68,12 +173,12 @@ const FAILURE_BODY = {
  * Motion 150 ms crossfade, focus moved in and restored, X / scrim / Escape /
  * Android Back dismiss) and its type scale (Jura Bold 18/23 title, Regular
  * 14/18 copy). Content, from the 2.5 claim modal: title, short explainer,
- * the primary action (Open in Ryve when Ryve is installed, Get Ryve ↗ when
- * not; both on web) and the claim QR behind Reveal QR. A refused open or
- * store keeps the modal open with an inline notice; a successful store
- * open, and on Android a successful Open in Ryve, closes it so nothing is
- * left behind on return. Failures render here too; Try again re-plans from
- * a fresh snapshot in place (too many stations: Close only).
+ * the claim QR behind Reveal QR and the actions `ryveModalLayout` picks for
+ * this device. A refused open or store keeps the modal open with an inline
+ * notice; a successful store open, and on Android a successful Open in
+ * Ryve, closes it so nothing is left behind on return. Failures render here
+ * too; Try again re-plans from a fresh snapshot in place (too many
+ * stations: Close only).
  */
 export function RyveClaimModal({
     source,
@@ -81,19 +186,23 @@ export function RyveClaimModal({
     replan,
     openLink,
     openStore,
+    webDevice = null,
 }: {
     readonly source: ModalSourceRect | null;
     readonly initial: RyveModalState;
     /** Plans this tap again from a fresh snapshot (Try again). */
     readonly replan: () => Promise<RyveModalState>;
-    /** Opens the claim link; rejects when the platform refuses it. */
+    /** Opens a Ryve link; rejects when the platform refuses it. */
     readonly openLink: (url: string) => Promise<void>;
     /** Opens the platform store / Ryve site; rejects when it cannot. */
     readonly openStore: () => Promise<void>;
+    /** The browser this web modal runs in; null on native. */
+    readonly webDevice?: RyveWebDevice | null;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
     const { closeModal } = useModal();
+    const win = useWindowDimensions();
     const [state, setState] = React.useState(initial);
     const [notice, setNotice] = React.useState<string | null>(null);
     const [pending, setPending] = React.useState<
@@ -108,9 +217,13 @@ export function RyveClaimModal({
         color: textColor,
     } as const;
 
-    const notInstalled =
-        state.kind === "get" ||
-        (state.kind === "claim" && state.installed === false);
+    const qrFits =
+        state.kind === "claim" &&
+        ryveClaimQRSize(state.link, win.width) !== null;
+    const layout =
+        state.kind === "failure"
+            ? null
+            : ryveModalLayout(state, webDevice, qrFits);
     const title =
         state.kind === "failure"
             ? t(
@@ -119,7 +232,7 @@ export function RyveClaimModal({
                       : "RYVE_FAILURE_TITLE_I18N.string",
               )
             : t(
-                  notInstalled
+                  layout?.title === "get"
                       ? "RYVE_GET_TITLE_I18N.string"
                       : "RYVE_EXPLAINER_TITLE_I18N.string",
               );
@@ -131,7 +244,7 @@ export function RyveClaimModal({
                   })
                 : t(FAILURE_BODY[state.reason.kind])
             : t(
-                  notInstalled
+                  layout?.body === "get"
                       ? "RYVE_GET_BODY_I18N.string"
                       : "RYVE_EXPLAINER_BODY_I18N.string",
               );
@@ -153,37 +266,52 @@ export function RyveClaimModal({
             accessibilityLabel={title}
             testID="ryve-claim"
             actions={(close) => {
+                const open = (url: string, installed: boolean | null) =>
+                    run("open", async () => {
+                        try {
+                            await openLink(url);
+                        } catch {
+                            setNotice(t("RYVE_LINK_FAILURE_I18N.string"));
+                            return;
+                        }
+                        // Android: Ryve took over; leave nothing open
+                        // behind it. Web cannot tell (a custom scheme fails
+                        // silently), so the modal stays at hand.
+                        if (installed) close();
+                    });
                 const openInRyve =
-                    state.kind === "claim" && state.installed !== false ? (
+                    state.kind === "claim" && layout?.open === "claim" ? (
                         <Button
                             testID="ryve-claim-open"
                             label={t("OPEN_IN_RYVE_I18N.string")}
                             loading={pending === "open"}
-                            onPress={() =>
-                                run("open", async () => {
-                                    try {
-                                        await openLink(state.link);
-                                    } catch {
-                                        setNotice(
-                                            t("RYVE_LINK_FAILURE_I18N.string"),
-                                        );
-                                        return;
-                                    }
-                                    // Android: Ryve took over; leave nothing
-                                    // open behind it. Web cannot tell (a
-                                    // custom scheme fails silently), so the
-                                    // QR stays at hand.
-                                    if (state.installed) close();
-                                })
-                            }
+                            onPress={() => open(state.link, state.installed)}
+                        />
+                    ) : layout?.open === "app" ? (
+                        <Button
+                            testID="ryve-claim-open-app"
+                            label={t("OPEN_RYVE_I18N.string")}
+                            loading={pending === "open"}
+                            onPress={() => open(RYVE_CONDUITS_DEEP_LINK, null)}
                         />
                     ) : null;
-                const getRyve =
-                    state.kind === "get" ||
-                    (state.kind === "claim" && state.installed !== true) ? (
+                const getRyve = layout?.store ? (
+                    <>
+                        {layout.storePrompt ? (
+                            <Text
+                                testID="ryve-claim-get-prompt"
+                                style={{
+                                    ...textStyle,
+                                    textAlign: "center",
+                                    marginTop: openInRyve ? 6 : 0,
+                                }}
+                            >
+                                {t("DONT_HAVE_RYVE_I18N.string")}
+                            </Text>
+                        ) : null}
                         <Button
                             testID="ryve-claim-get"
-                            variant={openInRyve ? "secondary" : "primary"}
+                            variant={layout.store}
                             label={t("GET_RYVE_EXTERNAL_I18N.string")}
                             loading={pending === "store"}
                             onPress={() =>
@@ -200,7 +328,8 @@ export function RyveClaimModal({
                                 })
                             }
                         />
-                    ) : null;
+                    </>
+                ) : null;
                 const failure =
                     state.kind === "failure" ? (
                         <>
@@ -278,10 +407,11 @@ export function RyveClaimModal({
                     >
                         {body}
                     </Text>
-                    {state.kind === "claim" ? (
+                    {state.kind === "claim" && layout?.qr ? (
                         <RyveClaimQR
                             link={state.link}
-                            openInRyveOffered={state.installed !== false}
+                            openInRyveOffered={layout.open === "claim"}
+                            initiallyRevealed={layout.qr === "shown"}
                             textStyle={{
                                 ...textStyle,
                                 fontFamily: "JuraMedium",

@@ -22,6 +22,7 @@ import React from "react";
 import { Platform, type View } from "react-native";
 
 import { useConduitKeyPair } from "@/src/auth/hooks";
+import { isMobileWebDevice } from "@/src/common/webInstallPrompt";
 import { useModal } from "@/src/components/ModalStore";
 import {
     type ModalSourceRect,
@@ -30,6 +31,7 @@ import {
 import {
     RyveClaimModal,
     type RyveModalState,
+    type RyveWebDevice,
 } from "@/src/components/ryve/RyveHandoffModals";
 import {
     localRyveClaim,
@@ -83,6 +85,16 @@ export interface RyveHandoffOptions {
     readonly linking?: RyveLinking;
     /** Claim bundle release gate (default `RYVE_CLAIM_BUNDLES_ENABLED`). */
     readonly bundles?: boolean;
+    /**
+     * The browser on web (default `isMobileWebDevice()` at each tap);
+     * ignored on native.
+     */
+    readonly webDevice?: RyveWebDevice;
+}
+
+/** The browser kind the web claim modal adapts to (`ryveModalLayout`). */
+function detectRyveWebDevice(): RyveWebDevice {
+    return isMobileWebDevice() ? "mobile" : "desktop";
 }
 
 /**
@@ -94,8 +106,12 @@ export interface RyveHandoffOptions {
  *   `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`).
  * - Android: `canOpenURL` decides the primary action (installed → Open in
  *   Ryve, else Get Ryve ↗); the claim QR is behind Reveal QR either way.
- * - Web/iOS (no reliable install detection, no local identity): Open in
- *   Ryve and Get Ryve ↗ with the QR; no hosted claim → Get Ryve only.
+ * - iOS (no reliable install detection, no local identity): Open in Ryve
+ *   and Get Ryve ↗ with the QR; no hosted claim → Get Ryve only.
+ * - Web (no install detection, no local identity): a phone browser offers
+ *   Open in Ryve (or Open Ryve without a hosted claim) first and
+ *   “Don’t have Ryve?” Get Ryve ↗ second; a desktop browser offers the
+ *   claim QR with Get Ryve ↗ below (`ryveModalLayout`).
  * - A failed plan (no local identity, malformed claim, more than 16
  *   stations) is shown truthfully in the modal; nothing is handed over, and
  *   Try again re-plans from a fresh snapshot.
@@ -107,6 +123,7 @@ export function useRyveHandoff({
     platform = Platform.OS,
     linking = systemLinking,
     bundles = ryveClaimBundlesEnabled(),
+    webDevice,
 }: RyveHandoffOptions): {
     readonly onOpenRyve: (sourceNode?: View | null) => void;
 } {
@@ -120,6 +137,7 @@ export function useRyveHandoff({
         platform,
         linking,
         bundles,
+        webDevice,
         openModal,
     };
     const latest = React.useRef(snapshot);
@@ -178,6 +196,11 @@ export function useRyveHandoff({
                 <RyveClaimModal
                     source={source}
                     initial={initial}
+                    webDevice={
+                        current.platform === "web"
+                            ? (current.webDevice ?? detectRyveWebDevice())
+                            : null
+                    }
                     replan={plan}
                     openLink={async (url) => {
                         await latest.current.linking.openURL(url);

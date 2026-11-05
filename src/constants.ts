@@ -39,7 +39,9 @@ export const APPLE_STANDARD_EULA_URL =
 export const RYVE_APP_LISTING_GOOGLE =
     "https://play.google.com/store/apps/details?id=network.ryve.app&referrer=utm_source%3Dconduit_app%26utm_campaign%3Dconduit_modal";
 
-export const RYVE_CLAIM_DEEP_LINK = "network.ryve.app://(app)/conduits?claim=";
+/** Ryve's Conduits screen, opened without a claim (Open Ryve on a phone browser). */
+export const RYVE_CONDUITS_DEEP_LINK = "network.ryve.app://(app)/conduits";
+export const RYVE_CLAIM_DEEP_LINK = `${RYVE_CONDUITS_DEEP_LINK}?claim=`;
 
 export const APP_MAX_CONTENT_WIDTH = 600;
 

@@ -89,11 +89,14 @@ export function RyveClaimQR({
     link,
     textStyle,
     openInRyveOffered,
+    initiallyRevealed = false,
 }: {
     readonly link: string;
     readonly textStyle: TextStyle;
     /** Whether the modal offers Open in Ryve next to this QR. */
     readonly openInRyveOffered: boolean;
+    /** Shows the code from the start (it can still be hidden by tapping it). */
+    readonly initiallyRevealed?: boolean;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -122,6 +125,7 @@ export function RyveClaimQR({
                     <RevealableQR
                         data={link}
                         size={qrSize}
+                        initiallyRevealed={initiallyRevealed}
                         testID="ryve-claim-qr"
                         qrAccessibilityLabel={t(
                             "RYVE_QR_ACCESSIBILITY_I18N.string",
