@@ -87,6 +87,7 @@ function fixtureHostedClaims(count: number): RyveClaimMaterial[] {
     });
 }
 const FIXTURE_KEY_PAIR = fixtureKeyPair(0x3f);
+const NO_CLAIMS: readonly RyveClaimMaterial[] = [];
 
 interface RyveLabParams {
     readonly platform: "web" | "android";
@@ -99,7 +100,12 @@ interface RyveLabParams {
     readonly storeFails: boolean;
     /** Web only: the browser kind; undefined detects the real browser. */
     readonly webDevice: RyveWebDevice | undefined;
+    /** Hosted claims still loading (`pending`) or failed to load (`error`). */
+    readonly hosted: "ready" | "pending" | "error";
 }
+
+/** How long after the first tap `ryveHosted=pending` keeps loading. */
+const LAB_HOSTED_PENDING_MS = 2000;
 
 /**
  * `ryvePlatform=web|android` (default web: the real browser branch;
@@ -109,7 +115,9 @@ interface RyveLabParams {
  * bundle gate OFF/ON for this lab only; default: the build's gate, ON unless
  * `EXPO_PUBLIC_RYVE_CLAIM_BUNDLES=0`), `ryveIdentity=0` (Android: no local key pair),
  * `ryveOpenFails=1`, `ryveStoreFails=1`, `ryveWebDevice=mobile|desktop`
- * (web: the browser kind; default detected from the real browser).
+ * (web: the browser kind; default detected from the real browser),
+ * `ryveHosted=pending` (the hosted claims arrive 2 s after the first tap) or
+ * `ryveHosted=error` (they failed to load; Try again loads them).
  */
 function readParams(): RyveLabParams {
     const params = new URLSearchParams(
@@ -132,6 +140,10 @@ function readParams(): RyveLabParams {
         webDevice: (["mobile", "desktop"] as const).find(
             (device) => device === params.get("ryveWebDevice"),
         ),
+        hosted:
+            (["pending", "error"] as const).find(
+                (hosted) => hosted === params.get("ryveHosted"),
+            ) ?? "ready",
     };
 }
 
@@ -179,17 +191,40 @@ function RyveLabContent({ params }: { readonly params: RyveLabParams }) {
         }),
         [params],
     );
-    const hostedClaims = React.useMemo(
+    const [hosted, setHosted] = React.useState(params.hosted);
+    const [tapped, setTapped] = React.useState(false);
+    React.useEffect(() => {
+        if (hosted !== "pending" || !tapped) return;
+        const timer = setTimeout(
+            () => setHosted("ready"),
+            LAB_HOSTED_PENDING_MS,
+        );
+        return () => clearTimeout(timer);
+    }, [hosted, tapped]);
+    const loadedClaims = React.useMemo(
         () => fixtureHostedClaims(params.hostedClaims),
         [params.hostedClaims],
     );
-    const { onOpenRyve } = useRyveHandoff({
+    const hostedClaims = hosted === "ready" ? loadedClaims : NO_CLAIMS;
+    const refreshHostedClaims = React.useCallback(async () => {
+        setHosted("ready");
+    }, []);
+    const { onOpenRyve: openRyve } = useRyveHandoff({
         hostedClaims,
+        hostedClaimsStatus: hosted === "pending" ? "loading" : hosted,
+        refreshHostedClaims,
         bundles: params.bundles,
         platform: params.platform,
         linking,
         webDevice: params.webDevice,
     });
+    const onOpenRyve = React.useCallback(
+        (source?: View | null) => {
+            setTapped(true);
+            openRyve(source);
+        },
+        [openRyve],
+    );
     const row = React.useRef<View>(null);
     return (
         <View testID="ryve-lab" style={{ flex: 1 }}>

@@ -39,7 +39,16 @@ const layout = (
     store: RyveModalLayout["store"],
     storePrompt: boolean,
     qr: RyveModalLayout["qr"],
-): RyveModalLayout => ({ title, body, open, store, storePrompt, qr });
+    qrAfterActions = false,
+): RyveModalLayout => ({
+    title,
+    body,
+    open,
+    store,
+    storePrompt,
+    qr,
+    qrAfterActions,
+});
 
 describe("ryveModalLayout", () => {
     test.each([
@@ -77,7 +86,7 @@ describe("ryveModalLayout", () => {
 
     test.each([
         [
-            "phone, a claim: Open in Ryve, then Don’t have Ryve? Get Ryve ↗, and the QR",
+            "phone, a claim: Open in Ryve, then Don’t have Ryve? Get Ryve ↗, then the QR",
             claim(null),
             "mobile",
             true,
@@ -88,6 +97,7 @@ describe("ryveModalLayout", () => {
                 "secondary",
                 true,
                 "hidden",
+                true,
             ),
         ],
         [

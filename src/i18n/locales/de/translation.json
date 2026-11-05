@@ -1104,7 +1104,7 @@
     },
     "HOSTED_ONBOARDING_OFFLINE_DETAIL_I18N": {
         "string": "Wir können den Server derzeit nicht erreichen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-        "developer_comment": "Hosted onboarding detail shown when the device is offline."
+        "developer_comment": "Shown when the server cannot be reached: in hosted onboarding when the device is offline, and in the Ryve rewards modal when the Conduit Cloud stations could not be loaded."
     },
     "HOSTED_ONBOARDING_OFFLINE_HELPER_I18N": {
         "string": "Wir verbinden uns erneut, sobald Ihr Gerät wieder online ist.",

@@ -58,6 +58,7 @@ const mockHostedActions = {
 const mockEnv = {
     baseUrl: "",
     initialSessionResolved: true,
+    offline: false,
 };
 const mockChoiceState: {
     snapshot: unknown;
@@ -79,6 +80,7 @@ jest.mock("@/src/hosted/experience/hooks", () => ({
     useHostedExperienceActions: () => mockHostedActions,
     useHostedExperienceInitialSessionResolved: () =>
         mockEnv.initialSessionResolved,
+    useHostedExperienceIsOffline: () => mockEnv.offline,
     useHostedPersonalPairingIdentityChoice: () => mockIdentityChoice,
 }));
 jest.mock("@/src/hosted/config", () => ({
@@ -115,6 +117,7 @@ describe("ConduitActionsProvider", () => {
         mockModal.isOpen = false;
         mockEnv.baseUrl = "";
         mockEnv.initialSessionResolved = true;
+        mockEnv.offline = false;
         mockInproxy.inproxyParameters = { personalCompartmentId: undefined };
         mockInproxy.selectInproxyParameters.mockImplementation(async () => {});
         mockHostedActions.pollConduitsOnce.mockImplementation(async () => {});
@@ -238,8 +241,91 @@ describe("ConduitActionsProvider", () => {
         const contextValue = renderProvider(createTestQueryClient());
 
         expect(contextValue.hostedRyveClaims).toEqual([first, second]);
+        expect(contextValue.hostedRyveClaimsStatus).toBe("ready");
         // The OAT/Rewards owner is the only claim launcher.
         expect("openRyveClaimModal" in contextValue).toBe(false);
+    });
+
+    describe("hosted Ryve claims status: an empty list is only “no claim” once loaded", () => {
+        const signedIn = (overrides: object = {}) =>
+            ({
+                authPhase: "authenticated",
+                session: { personalPairingWrapperBaseUrl: null },
+                stationPhase: "none",
+                stationError: null,
+                entitlementSnapshot: "inactive",
+                conduitsSnapshot: null,
+                ...overrides,
+            }) as never;
+
+        it("signed in, snapshot not loaded yet: loading", () => {
+            mockedUseHostedExperienceState.mockReturnValue(signedIn());
+            const value = renderProvider(createTestQueryClient());
+            expect(value.hostedRyveClaims).toEqual([]);
+            expect(value.hostedRyveClaimsStatus).toBe("loading");
+        });
+
+        it("signed in, the load failed with nothing loaded: error, and Try again refetches", async () => {
+            mockedUseHostedExperienceState.mockReturnValue(
+                signedIn({ stationError: "Network request failed" }),
+            );
+            const value = renderProvider(createTestQueryClient());
+            expect(value.hostedRyveClaimsStatus).toBe("error");
+            await value.refreshHostedRyveClaims();
+            expect(mockHostedActions.pollConduitsOnce).toHaveBeenCalledTimes(1);
+        });
+
+        it("signed in and offline with nothing loaded: error", () => {
+            mockEnv.offline = true;
+            mockedUseHostedExperienceState.mockReturnValue(signedIn());
+            expect(
+                renderProvider(createTestQueryClient()).hostedRyveClaimsStatus,
+            ).toBe("error");
+        });
+
+        it("a loaded snapshot is ready even when a later refresh failed", () => {
+            mockedUseHostedExperienceState.mockReturnValue(
+                signedIn({
+                    stationError: "Network request failed",
+                    conduitsSnapshot: {
+                        entitlement: { status: "inactive" },
+                        conduits: [],
+                    },
+                }),
+            );
+            expect(
+                renderProvider(createTestQueryClient()).hostedRyveClaimsStatus,
+            ).toBe("ready");
+        });
+
+        it("the stored session still resolving: loading", () => {
+            mockEnv.initialSessionResolved = false;
+            mockedUseHostedExperienceState.mockReturnValue({
+                authPhase: "signed_out",
+                session: null,
+                stationPhase: "none",
+                stationError: null,
+                entitlementSnapshot: "inactive",
+                conduitsSnapshot: null,
+            } as never);
+            expect(
+                renderProvider(createTestQueryClient()).hostedRyveClaimsStatus,
+            ).toBe("loading");
+        });
+
+        it("signed out: ready (nothing to load)", () => {
+            mockedUseHostedExperienceState.mockReturnValue({
+                authPhase: "signed_out",
+                session: null,
+                stationPhase: "none",
+                stationError: null,
+                entitlementSnapshot: "inactive",
+                conduitsSnapshot: null,
+            } as never);
+            expect(
+                renderProvider(createTestQueryClient()).hostedRyveClaimsStatus,
+            ).toBe("ready");
+        });
     });
 
     it("marks iOS personal pairing not ready when the hosted ID exists before the station is active", () => {

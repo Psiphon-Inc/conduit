@@ -65,6 +65,35 @@ export function selectHostedRyveClaims(
     );
 }
 
+/**
+ * Whether the hosted claims in a snapshot can be planned from: `ready`
+ * (loaded, or no hosted account: nothing to load), `loading` (the session is
+ * still being restored, or a signed-in account's conduits have not arrived)
+ * or `error` (signed in, but the conduits could not be loaded: a failed
+ * fetch or offline, with nothing loaded earlier). An empty list only means
+ * "no hosted claim" when `ready`.
+ */
+export type HostedRyveClaimsStatus = "ready" | "loading" | "error";
+
+export function selectHostedRyveClaimsStatus({
+    initialSessionResolved,
+    signedIn,
+    snapshotLoaded,
+    loadFailed,
+    offline,
+}: {
+    readonly initialSessionResolved: boolean;
+    readonly signedIn: boolean;
+    readonly snapshotLoaded: boolean;
+    readonly loadFailed: boolean;
+    readonly offline: boolean;
+}): HostedRyveClaimsStatus {
+    if (snapshotLoaded) return "ready";
+    if (!initialSessionResolved) return "loading";
+    if (!signedIn) return "ready";
+    return loadFailed || offline ? "error" : "loading";
+}
+
 /** This device's station claim: its inproxy key pair (null if unavailable). */
 export function localRyveClaim(
     keyPair: Ed25519KeyPair | null | undefined,

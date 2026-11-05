@@ -34,6 +34,7 @@ import {
     type RyveWebDevice,
 } from "@/src/components/ryve/RyveHandoffModals";
 import {
+    type HostedRyveClaimsStatus,
     localRyveClaim,
     planRyveClaim,
     ryveClaimBundlesEnabled,
@@ -81,6 +82,13 @@ const systemLinking: RyveLinking = {
 export interface RyveHandoffOptions {
     /** Every hosted claim in the snapshot (`ConduitActions.hostedRyveClaims`). */
     readonly hostedClaims: readonly RyveClaimMaterial[];
+    /**
+     * Whether `hostedClaims` is loaded (`ConduitActions.hostedRyveClaimsStatus`,
+     * default `ready`).
+     */
+    readonly hostedClaimsStatus?: HostedRyveClaimsStatus;
+    /** Fetches the hosted claims again (Try again after a failed load). */
+    readonly refreshHostedClaims?: () => Promise<void>;
     readonly platform?: string;
     readonly linking?: RyveLinking;
     /** Claim bundle release gate (default `RYVE_CLAIM_BUNDLES_ENABLED`). */
@@ -112,6 +120,13 @@ function detectRyveWebDevice(): RyveWebDevice {
  *   Open in Ryve (or Open Ryve without a hosted claim) first and
  *   “Don’t have Ryve?” Get Ryve ↗ second; a desktop browser offers the
  *   claim QR with Get Ryve ↗ below (`ryveModalLayout`).
+ * - Hosted claims not loaded yet (signed in, or the session still being
+ *   restored): the modal shows a loading state and follows the snapshot
+ *   until it can plan, so an empty list is never mistaken for “no hosted
+ *   claim”. A failed load (or offline, with nothing loaded) is shown
+ *   truthfully; Try again fetches the snapshot again. Only where hosted
+ *   claims are part of the claim: everywhere except Android with the
+ *   bundle gate OFF (this device's station only).
  * - A failed plan (no local identity, malformed claim, more than 16
  *   stations) is shown truthfully in the modal; nothing is handed over, and
  *   Try again re-plans from a fresh snapshot.
@@ -120,6 +135,8 @@ function detectRyveWebDevice(): RyveWebDevice {
  */
 export function useRyveHandoff({
     hostedClaims,
+    hostedClaimsStatus = "ready",
+    refreshHostedClaims,
     platform = Platform.OS,
     linking = systemLinking,
     bundles = ryveClaimBundlesEnabled(),
@@ -132,6 +149,8 @@ export function useRyveHandoff({
     const conduitName = useConduitName();
     const snapshot = {
         hostedClaims,
+        hostedClaimsStatus,
+        refreshHostedClaims,
         keyPair: keyPair.data,
         name: conduitName.data,
         platform,
@@ -145,10 +164,32 @@ export function useRyveHandoff({
         latest.current = snapshot;
     });
     const busy = React.useRef(false);
+    /** Open modals waiting for the hosted claims (`subscribe`). */
+    const listeners = React.useRef(new Set<() => void>());
+    /** A Try again fetch succeeded; its snapshot has not rendered yet. */
+    const refreshed = React.useRef(false);
+    React.useEffect(() => {
+        refreshed.current = false;
+        for (const listener of [...listeners.current]) listener();
+    }, [hostedClaims, hostedClaimsStatus]);
+    const subscribe = React.useCallback((listener: () => void) => {
+        listeners.current.add(listener);
+        return () => {
+            listeners.current.delete(listener);
+        };
+    }, []);
 
     /** Plans one tap from the latest snapshot. */
     const plan = React.useCallback(async (): Promise<RyveModalState> => {
         const current = latest.current;
+        const hostedInClaim = current.bundles || current.platform !== "android";
+        if (hostedInClaim && current.hostedClaimsStatus !== "ready")
+            return current.hostedClaimsStatus === "loading" || refreshed.current
+                ? { kind: "loading" }
+                : {
+                      kind: "failure",
+                      reason: { kind: "hosted-unavailable" },
+                  };
         const planned = planRyveClaim({
             platform: current.platform,
             localClaim: localRyveClaim(current.keyPair),
@@ -188,6 +229,29 @@ export function useRyveHandoff({
         }
     }, []);
 
+    /**
+     * Try again: after a failed hosted load, fetch it again first (the
+     * modal then follows the snapshot); otherwise re-plan.
+     */
+    const retry = React.useCallback(async (): Promise<RyveModalState> => {
+        const current = latest.current;
+        if (current.hostedClaimsStatus === "error") {
+            try {
+                await current.refreshHostedClaims?.();
+            } catch {
+                return {
+                    kind: "failure",
+                    reason: { kind: "hosted-unavailable" },
+                };
+            }
+            // Its snapshot may not have rendered yet: keep loading until it
+            // does (the modal follows the snapshot from there).
+            if (latest.current.hostedClaimsStatus !== "ready")
+                refreshed.current = true;
+        }
+        return plan();
+    }, [plan]);
+
     const launch = React.useCallback(
         async (source: ModalSourceRect | null): Promise<void> => {
             const initial = await plan();
@@ -202,6 +266,8 @@ export function useRyveHandoff({
                             : null
                     }
                     replan={plan}
+                    retry={retry}
+                    subscribe={subscribe}
                     openLink={async (url) => {
                         await latest.current.linking.openURL(url);
                     }}
@@ -213,7 +279,7 @@ export function useRyveHandoff({
                 />,
             );
         },
-        [plan],
+        [plan, retry, subscribe],
     );
 
     const onOpenRyve = React.useCallback(

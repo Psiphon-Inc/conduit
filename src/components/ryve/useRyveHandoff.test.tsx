@@ -131,22 +131,28 @@ async function mount(
     });
     client.setQueryData([QUERYKEY_INPROXY_KEYPAIR], keyPair);
     client.setQueryData([QUERYKEY_CONDUIT_NAME], "Fixture Station");
+    const tree = (current: Parameters<typeof useRyveHandoff>[0]) => (
+        <QueryClientProvider client={client}>
+            <ModalProvider>
+                <Trigger {...current} />
+                <ModalHost />
+            </ModalProvider>
+        </QueryClientProvider>
+    );
     let renderer: ReactTestRenderer | undefined;
     await act(async () => {
-        renderer = create(
-            <QueryClientProvider client={client}>
-                <ModalProvider>
-                    <Trigger {...props} />
-                    <ModalHost />
-                </ModalProvider>
-            </QueryClientProvider>,
-        );
+        renderer = create(tree(props));
     });
     if (!renderer) throw new Error("did not mount");
     const mounted = renderer;
     return {
         renderer: mounted,
         client,
+        /** Re-renders the owner with a new snapshot (the modal stays open). */
+        async update(next: Parameters<typeof useRyveHandoff>[0]) {
+            await act(async () => mounted.update(tree(next)));
+            await settle();
+        },
         async tap() {
             await act(async () => control(mounted, "trigger").props.onPress());
             await settle();
@@ -805,6 +811,240 @@ describe("web, desktop browser (Ryve runs on a phone)", () => {
             await h.dispose();
         }
     });
+});
+
+describe("hosted claims not loaded yet: loading, then the real modal", () => {
+    test.each([
+        ["desktop browser: the QR, shown", "web", "desktop"],
+        ["phone browser: Open in Ryve", "web", "mobile"],
+        ["Android: Open in Ryve", "android", undefined],
+    ] as const)(
+        "signed in, the snapshot pending at the tap, then a claim arrives — %s",
+        async (_name, platform, webDevice) => {
+            const linking = fakeLinking();
+            const props = {
+                hostedClaims: [] as RyveClaimMaterial[],
+                hostedClaimsStatus: "loading" as const,
+                platform,
+                linking,
+                webDevice,
+                bundles: true,
+            };
+            const h = await mount(props);
+            try {
+                await h.tap();
+                expect(h.exists("ryve-claim")).toBe(true);
+                expect(h.exists("ryve-claim-loading")).toBe(true);
+                expect(h.texts()).toEqual(
+                    expect.arrayContaining([
+                        en.RYVE_EXPLAINER_TITLE_I18N.string,
+                        en.LOADING_CONDUIT_DATA_I18N.string,
+                    ]),
+                );
+                // Never “Get Ryve” for an account whose claims are loading.
+                expect(h.texts()).not.toContain(en.RYVE_GET_TITLE_I18N.string);
+                expect(h.exists("ryve-claim-get")).toBe(false);
+                expect(h.exists("ryve-claim-open")).toBe(false);
+                expect(h.exists("ryve-claim-qr-reveal")).toBe(false);
+                // Still loading: nothing changes.
+                await h.update({ ...props });
+                expect(h.exists("ryve-claim-loading")).toBe(true);
+                // The snapshot arrives with a claim; the open modal follows it.
+                await h.update({
+                    ...props,
+                    hostedClaims: [HOSTED],
+                    hostedClaimsStatus: "ready",
+                });
+                expect(h.exists("ryve-claim-loading")).toBe(false);
+                if (webDevice === "desktop") {
+                    expect(h.exists("ryve-claim-qr-code")).toBe(true);
+                    expect(h.exists("ryve-claim-open")).toBe(false);
+                    expect(shownQRData(h).startsWith(RYVE_PREFIX)).toBe(true);
+                } else {
+                    expect(h.exists("ryve-claim-open")).toBe(true);
+                    expect(h.exists("ryve-claim-qr-reveal")).toBe(true);
+                    await h.press("ryve-claim-open");
+                    // Android bundles this phone with the hosted station.
+                    expect(linking.opened).toHaveLength(1);
+                    expect(linking.opened[0].startsWith(RYVE_PREFIX)).toBe(
+                        true,
+                    );
+                }
+            } finally {
+                await h.dispose();
+            }
+        },
+    );
+
+    test("signed in, the snapshot arrives with no claim: the no-claim modal (not loading)", async () => {
+        const props = {
+            hostedClaims: [] as RyveClaimMaterial[],
+            hostedClaimsStatus: "loading" as const,
+            platform: "web",
+            linking: fakeLinking(),
+            webDevice: "mobile" as const,
+        };
+        const h = await mount(props);
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-loading")).toBe(true);
+            await h.update({ ...props, hostedClaimsStatus: "ready" });
+            expect(h.exists("ryve-claim-open-app")).toBe(true);
+            expect(h.exists("ryve-claim-get")).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a failed load is a truthful failure with Try again, which fetches again; a fetch that fails again stays a failure", async () => {
+        const refresh = jest
+            .fn<Promise<void>, []>()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce(undefined);
+        const linking = fakeLinking();
+        const props = {
+            hostedClaims: [] as RyveClaimMaterial[],
+            hostedClaimsStatus: "error" as const,
+            refreshHostedClaims: refresh,
+            platform: "web",
+            linking,
+            webDevice: "desktop" as const,
+        };
+        const h = await mount(props);
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            expect(h.texts()).toEqual(
+                expect.arrayContaining([
+                    en.RYVE_FAILURE_TITLE_I18N.string,
+                    en.HOSTED_ONBOARDING_OFFLINE_DETAIL_I18N.string,
+                    en.TRY_AGAIN_I18N.string,
+                ]),
+            );
+            expect(h.exists("ryve-claim-get")).toBe(false);
+            expect(h.texts()).not.toContain(en.RYVE_GET_TITLE_I18N.string);
+            // Try again: the fetch fails again.
+            await h.press("ryve-claim-retry");
+            expect(refresh).toHaveBeenCalledTimes(1);
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            // Try again: the fetch succeeds; loading until its snapshot
+            // renders, then the claim.
+            await h.press("ryve-claim-retry");
+            expect(refresh).toHaveBeenCalledTimes(2);
+            expect(h.exists("ryve-claim-loading")).toBe(true);
+            await h.update({
+                ...props,
+                hostedClaims: [HOSTED],
+                hostedClaimsStatus: "ready",
+            });
+            expect(h.exists("ryve-claim-qr-code")).toBe(true);
+            expect(linking.opened).toEqual([]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("signed out (ready, no claim) is unchanged: the no-claim modal at once", async () => {
+        const h = await mount({
+            hostedClaims: [],
+            hostedClaimsStatus: "ready",
+            platform: "web",
+            linking: fakeLinking(),
+            webDevice: "desktop",
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-loading")).toBe(false);
+            expect(h.buttons()).toEqual([["ryve-claim-get", "primary"]]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("Android with the bundle gate OFF hands over this phone's station without waiting for hosted claims", async () => {
+        const linking = fakeLinking();
+        const h = await mount({
+            hostedClaims: [],
+            hostedClaimsStatus: "loading",
+            platform: "android",
+            linking,
+            bundles: false,
+        });
+        try {
+            await h.tap();
+            expect(h.exists("ryve-claim-loading")).toBe(false);
+            expect(h.exists("ryve-claim-open")).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    });
+});
+
+describe("phone browser: the QR follows the actions", () => {
+    test("Open in Ryve, “Don’t have Ryve?”, Get Ryve ↗, then the QR section", async () => {
+        const h = await mount({
+            hostedClaims: [HOSTED],
+            platform: "web",
+            linking: fakeLinking(),
+            webDevice: "mobile",
+        });
+        try {
+            await h.tap();
+            const order = h.renderer.root
+                .findAll(
+                    (node) =>
+                        typeof node.type === "string" &&
+                        [
+                            "ryve-claim-body",
+                            "ryve-claim-open",
+                            "ryve-claim-get-prompt",
+                            "ryve-claim-get",
+                            "ryve-claim-qr-reveal",
+                        ].includes(node.props.testID),
+                )
+                .map((node) => node.props.testID as string);
+            expect([...new Set(order)]).toEqual([
+                "ryve-claim-body",
+                "ryve-claim-open",
+                "ryve-claim-get-prompt",
+                "ryve-claim-get",
+                "ryve-claim-qr-reveal",
+            ]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test.each([
+        ["desktop browser", "web", "desktop"],
+        ["Android", "android", undefined],
+    ] as const)(
+        "%s keeps the QR above the actions",
+        async (_name, platform, webDevice) => {
+            const h = await mount({
+                hostedClaims: [HOSTED],
+                platform,
+                linking: fakeLinking({ installed: false }),
+                webDevice,
+            });
+            try {
+                await h.tap();
+                const qr = webDevice
+                    ? "ryve-claim-qr-code"
+                    : "ryve-claim-qr-reveal";
+                const order = h.renderer.root
+                    .findAll(
+                        (node) =>
+                            typeof node.type === "string" &&
+                            [qr, "ryve-claim-get"].includes(node.props.testID),
+                    )
+                    .map((node) => node.props.testID as string);
+                expect([...new Set(order)]).toEqual([qr, "ryve-claim-get"]);
+            } finally {
+                await h.dispose();
+            }
+        },
+    );
 });
 
 describe("web browser kind defaults to the real browser", () => {
