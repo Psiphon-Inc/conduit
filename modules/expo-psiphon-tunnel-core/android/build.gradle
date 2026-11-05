@@ -15,6 +15,10 @@ def devTrustedSignaturesJson = (
     ?: ""
 ).toString()
 
+// E2E builds are release builds with -PconduitE2eDebuggable=true; only they
+// (and debug builds) accept injected claim status reports.
+def e2eTestHooks = (project.findProperty("conduitE2eDebuggable")?.toString()?.toBoolean()) ?: false
+
 def escapeForBuildConfig = { value ->
   return "\"" + value
     .replace("\\", "\\\\")
@@ -54,9 +58,11 @@ android {
   buildTypes {
     debug {
       buildConfigField "String", "DEV_TRUSTED_SIGNATURES_JSON", escapeForBuildConfig(devTrustedSignaturesJson)
+      buildConfigField "boolean", "E2E_TEST_HOOKS", "true"
     }
     release {
       buildConfigField "String", "DEV_TRUSTED_SIGNATURES_JSON", escapeForBuildConfig("")
+      buildConfigField "boolean", "E2E_TEST_HOOKS", e2eTestHooks.toString()
     }
   }
   lint {

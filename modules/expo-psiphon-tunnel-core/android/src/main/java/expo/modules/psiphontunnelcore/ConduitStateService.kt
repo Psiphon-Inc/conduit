@@ -195,6 +195,24 @@ class ConduitStateService : Service() {
             )
             return privateKey
         }
+
+        override fun fetchStationPublicKeys(): String {
+            val keys = claimIpc.fetchStationPublicKeys()
+            emitIpcEvent(type = "fetchStationPublicKeys", status = "accepted")
+            return keys
+        }
+
+        override fun reportClaimStatus(statusJson: String?) {
+            claimIpc.reportClaimStatus(statusJson)
+            emitIpcEvent(type = "reportClaimStatus", status = "accepted")
+        }
+    }
+
+    private val claimIpc: StationClaimIpc by lazy {
+        StationClaimStatusAndroid.ipc(applicationContext) { operation ->
+            val caller = enforceTrustedCaller(operation)
+            logInfo("Accepted $operation from $caller")
+        }
     }
 
     override fun onCreate() {

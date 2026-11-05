@@ -85,6 +85,8 @@ export type IpcEvent = {
         | "registerClient"
         | "unregisterClient"
         | "fetchConduitPrivateKey"
+        | "fetchStationPublicKeys"
+        | "reportClaimStatus"
         | "stateClient";
     data: {
         status: "accepted" | "denied" | "failed" | "invalid" | "disconnected";
@@ -227,4 +229,64 @@ export function logError(tag: string, message: string): void {
 
 export function logWarn(tag: string, message: string): void {
     ExpoPsiphonTunnelCoreModule.logWarn(tag, message);
+}
+
+/**
+ * Android: the last claim status report Ryve sent through
+ * `IConduitStateService.reportClaimStatus`, as stored JSON
+ * (`{"schema":1,"checked":[...],"claimed":[...],"receivedAt":<ms>}`), or
+ * null when there is none or the platform has no channel to Ryve.
+ */
+export async function getRyveClaimStatus(): Promise<string | null> {
+    if (typeof ExpoPsiphonTunnelCoreModule.getRyveClaimStatus !== "function")
+        return null;
+    return ExpoPsiphonTunnelCoreModule.getRyveClaimStatus();
+}
+
+/** Android: called with the stored JSON whenever Ryve sends a new report. */
+export function addRyveClaimStatusListener(
+    listener: (statusJson: string) => void,
+): EventSubscription {
+    return ExpoPsiphonTunnelCoreModule.addListener(
+        "ryveClaimStatus",
+        (event: { status?: unknown }) => {
+            if (typeof event?.status === "string") listener(event.status);
+        },
+    );
+}
+
+/**
+ * Android: the public keys (unpadded standard base64) of the Cloud stations
+ * of the account signed in on this device, which
+ * `IConduitStateService.fetchStationPublicKeys` returns beside this phone's
+ * station. An empty list clears them.
+ */
+export async function setHostedStationPublicKeys(
+    keys: readonly string[],
+): Promise<void> {
+    if (
+        typeof ExpoPsiphonTunnelCoreModule.setHostedStationPublicKeys !==
+        "function"
+    )
+        return;
+    await ExpoPsiphonTunnelCoreModule.setHostedStationPublicKeys([...keys]);
+}
+
+/**
+ * Android E2E and debug builds: accepts `statusJson` as if Ryve had reported
+ * it (same validation, storage and event). Release builds reject.
+ */
+export async function injectRyveClaimStatusForTesting(
+    statusJson: string,
+): Promise<void> {
+    if (
+        typeof ExpoPsiphonTunnelCoreModule.injectRyveClaimStatusForTesting !==
+        "function"
+    )
+        throw new InproxyUnsupportedError(
+            "Claim status injection is not available on this platform",
+        );
+    await ExpoPsiphonTunnelCoreModule.injectRyveClaimStatusForTesting(
+        statusJson,
+    );
 }

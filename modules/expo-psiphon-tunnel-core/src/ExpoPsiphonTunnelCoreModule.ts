@@ -33,6 +33,12 @@ type ExpoPsiphonTunnelCoreNativeModule = {
     toggleInProxy: (params: Record<string, unknown>) => Promise<void>;
     paramsChanged: (params: Record<string, unknown>) => Promise<void>;
     stopInProxy: () => Promise<void>;
+    /** Android: the last Ryve claim status report as JSON, or null. */
+    getRyveClaimStatus?: () => Promise<string | null>;
+    /** Android: the Cloud station public keys Ryve may check. */
+    setHostedStationPublicKeys?: (keys: string[]) => Promise<void>;
+    /** Android E2E and debug builds only; release builds reject. */
+    injectRyveClaimStatusForTesting?: (statusJson: string) => Promise<void>;
     addListener: (
         eventName: string,
         listener: (event: any) => void,

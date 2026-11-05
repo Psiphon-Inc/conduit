@@ -19,6 +19,8 @@ package expo.modules.psiphontunnelcore
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -40,15 +42,22 @@ class ExpoPsiphonTunnelCoreModule : Module() {
     private var hasIpcObservers = false
     private var isIpcListenerRegistered = false
     private var isInteractorStarted = false
+    private var isClaimStatusListenerRegistered = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val ipcEventListener = {
         flushPendingIpcEvents()
     }
 
+    private val claimStatusListener: (ClaimStatusReport) -> Unit = { report ->
+        val payload = mapOf("status" to report.toJson().toString())
+        mainHandler.post { sendEvent("ryveClaimStatus", payload) }
+    }
+
     override fun definition() = ModuleDefinition {
         Name("ExpoPsiphonTunnelCoreModule")
 
-        Events("inproxyEvent", "ipcEvent")
+        Events("inproxyEvent", "ipcEvent", "ryveClaimStatus")
 
         OnCreate {
             conduitServiceInteractor = ConduitServiceInteractor(context.applicationContext)
@@ -72,6 +81,60 @@ class ExpoPsiphonTunnelCoreModule : Module() {
                 conduitServiceInteractor.onDestroy()
             }
             unregisterIpcListenerIfNeeded()
+            unregisterClaimStatusListenerIfNeeded()
+        }
+
+        // The last claim status report Ryve sent (`reportClaimStatus`), as
+        // `{"schema":1,"checked":[...],"claimed":[...],"receivedAt":<ms>}`,
+        // or null when there is none.
+        AsyncFunction("getRyveClaimStatus") { promise: Promise ->
+            promise.resolve(
+                StationClaimStatusAndroid.store(context).readReport()?.toJson()?.toString(),
+            )
+        }
+
+        // The public keys of the Cloud stations of the account signed in on
+        // this device, returned to Ryve by `fetchStationPublicKeys`. An empty
+        // list clears them (signed out).
+        AsyncFunction("setHostedStationPublicKeys") { keys: List<String>, promise: Promise ->
+            val distinct = keys.distinct()
+            if (distinct.size > ClaimStatusReports.MAX_KEYS ||
+                distinct.any { !StationPublicKeys.isPublicKey(it) }
+            ) {
+                promise.reject("INVALID_KEYS", "Invalid station public keys", null)
+                return@AsyncFunction
+            }
+            try {
+                StationClaimStatusAndroid.store(context).writeHostedKeys(distinct)
+                promise.resolve(null)
+            } catch (e: Exception) {
+                promise.reject("SAVE_FAILED", "Failed to save station public keys", e)
+            }
+        }
+
+        // E2E and debug builds: accepts a claim status report as if Ryve had
+        // sent it (same validation, storage and event). Release builds reject.
+        AsyncFunction("injectRyveClaimStatusForTesting") { statusJson: String, promise: Promise ->
+            if (!BuildConfig.E2E_TEST_HOOKS) {
+                promise.reject("UNAVAILABLE", "Not available in this build", null)
+                return@AsyncFunction
+            }
+            val accepted = StationClaimStatusAndroid
+                .ipc(context) { }
+                .acceptReport(statusJson)
+            if (accepted) {
+                promise.resolve(null)
+            } else {
+                promise.reject("INVALID_REPORT", "Claim status report rejected", null)
+            }
+        }
+
+        OnStartObserving("ryveClaimStatus") {
+            registerClaimStatusListenerIfNeeded()
+        }
+
+        OnStopObserving("ryveClaimStatus") {
+            unregisterClaimStatusListenerIfNeeded()
         }
 
         Function("logInfo") { tag: String, message: String ->
@@ -321,6 +384,22 @@ class ExpoPsiphonTunnelCoreModule : Module() {
         }
         IpcEventQueue.unregisterListener(ipcEventListener)
         isIpcListenerRegistered = false
+    }
+
+    private fun registerClaimStatusListenerIfNeeded() {
+        if (isClaimStatusListenerRegistered) {
+            return
+        }
+        ClaimStatusEvents.addListener(claimStatusListener)
+        isClaimStatusListenerRegistered = true
+    }
+
+    private fun unregisterClaimStatusListenerIfNeeded() {
+        if (!isClaimStatusListenerRegistered) {
+            return
+        }
+        ClaimStatusEvents.removeListener(claimStatusListener)
+        isClaimStatusListenerRegistered = false
     }
 
     private fun bundleToMap(bundle: Bundle): Map<String, Any?> {
