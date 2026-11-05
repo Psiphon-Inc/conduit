@@ -263,11 +263,13 @@ function labCloudLiveById(rows: string, nowMs: number) {
 }
 
 /**
- * Regional fixture. Lab-only, invented numbers: a handful of large,
- * easy-to-see shapes chosen only so the map has something to draw (they
- * mean nothing else), plus `XZ`, a user-assigned code the map cannot place
- * (left out of the map and the list). Each window and station has its own
- * amounts, so a check can tell which breakdown is shown.
+ * Regional fixture. Presentation-only: the region codes are a handful of
+ * large, easy-to-see shapes picked only so the map has something to draw,
+ * with invented amounts. They say nothing about where Conduit is used or
+ * by whom; the real breakdown comes from each station's own data. `XZ` is
+ * a user-assigned code the map cannot place (left out of the map and the
+ * list). Each window and station has its own amounts, so a check can tell
+ * which breakdown is shown.
  */
 const LAB_REGION_WINDOW_SCALE: Record<RecentWindow, number> = {
     "5m": 0,
