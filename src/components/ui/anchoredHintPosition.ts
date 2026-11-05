@@ -61,8 +61,9 @@ export function anchoredHintRoom(
 }
 
 /**
- * Picks the side for the bubble before it is measured, and how wide it may
- * grow there: the requested side when it has room (at least
+ * Picks the side for the bubble before it is measured (assuming a one-line
+ * height; `positionAnchoredHint` re-checks with the measured size), and how
+ * wide it may grow there: the requested side when it has room (at least
  * `ANCHORED_HINT_MIN_WIDTH` beside the anchor, or a one-line height above or
  * below it), else the opposite side, then the other axis. With no room
  * anywhere it keeps the requested side and `positionAnchoredHint` clamps the
@@ -107,17 +108,21 @@ export function planAnchoredHint({
 }
 
 /**
- * Places the measured bubble on `placement`'s side of the anchor, centred on
- * it along the other axis, then keeps it inside `bounds`. `arrowOffset` is
- * where the arrow points at the anchor's centre, measured along the
- * bubble's facing edge from its top (left/right) or left (above/below)
- * corner, kept clear of the rounded corners.
+ * Places the measured bubble beside the anchor: on the planned side when the
+ * bubble's real size fits there, else on the first side that fits (opposite
+ * side first, then the other axis), so large text or a long translation never
+ * gets clamped over the control it explains. Centred on the anchor along the
+ * other axis, then kept inside `bounds`. Only when no side fits does it stay
+ * on the planned side, clamped. `arrowOffset` is where the arrow points at
+ * the anchor's centre, measured along the bubble's facing edge from its top
+ * (left/right) or left (above/below) corner, kept clear of the rounded
+ * corners.
  */
 export function positionAnchoredHint({
     anchor,
     bubble,
     bounds,
-    placement,
+    placement: planned,
     gap = ANCHORED_HINT_GAP,
 }: {
     readonly anchor: AnchoredHintRect;
@@ -126,10 +131,17 @@ export function positionAnchoredHint({
     readonly placement: AnchoredHintPlacement;
     readonly gap?: number;
 }): {
+    readonly placement: AnchoredHintPlacement;
     readonly left: number;
     readonly top: number;
     readonly arrowOffset: number;
 } {
+    const room = anchoredHintRoom(anchor, bounds, gap);
+    const fits = (side: AnchoredHintPlacement) =>
+        isHorizontal(side)
+            ? room[side] >= bubble.width && bounds.height >= bubble.height
+            : room[side] >= bubble.height && bounds.width >= bubble.width;
+    const placement = FALLBACK_ORDER[planned].find(fits) ?? planned;
     const centreX = anchor.x + anchor.width / 2;
     const centreY = anchor.y + anchor.height / 2;
     const minLeft = bounds.x;
@@ -147,6 +159,7 @@ export function positionAnchoredHint({
         );
         const top = clamp(centreY - bubble.height / 2, minTop, maxTop);
         return {
+            placement,
             left,
             top,
             arrowOffset: clamp(
@@ -165,6 +178,7 @@ export function positionAnchoredHint({
     );
     const left = clamp(centreX - bubble.width / 2, minLeft, maxLeft);
     return {
+        placement,
         left,
         top,
         arrowOffset: clamp(

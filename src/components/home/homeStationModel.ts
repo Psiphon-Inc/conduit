@@ -1,4 +1,5 @@
 import { bytesToMB } from "@/src/common/utils";
+import type { ThisDeviceNotice } from "@/src/components/home/StationSettings";
 import { INPROXY_MAX_CLIENTS_TOTAL_MAX } from "@/src/constants";
 import type { ConduitView } from "@/src/hosted/contracts";
 import { utcTimeToLocal } from "@/src/inproxy/reducedUsageTime";
@@ -59,24 +60,35 @@ export function resolveThisDeviceCapacity({
 }
 
 /**
- * This Device's “Waiting for people to connect…” line: the station is
- * running, its live counts are in, nobody is connected and it is announcing
- * itself to the broker (so peers can find it). Announcing is long-polling,
- * so announcing workers with no connections is exactly the waiting state.
+ * This Device is waiting for people: the one rule behind the card's
+ * “Waiting for people to connect…” line and the main orb's radar ripple.
+ * The station is running, its live counts are in, nobody is connected and
+ * it is announcing itself to the broker (announcing is long-polling, so
+ * announcing workers with no connections is exactly the waiting state).
+ * Never while the card reports a settings problem (apply failed, load
+ * failed, invalid limits); the next-start hint is no problem.
  */
 export function isThisDeviceWaitingForPeers({
     running,
     statsReady,
-    connected,
+    publicConnected,
+    personalConnected,
     announcing,
+    notice,
 }: {
     readonly running: boolean;
     readonly statsReady: boolean;
-    readonly connected: number;
+    readonly publicConnected: number | undefined;
+    readonly personalConnected: number | undefined;
     readonly announcing: number | undefined;
+    readonly notice: ThisDeviceNotice;
 }): boolean {
     return (
-        running && statsReady && connected === 0 && wholeCount(announcing) > 0
+        running &&
+        statsReady &&
+        wholeCount(publicConnected) + wholeCount(personalConnected) === 0 &&
+        wholeCount(announcing) > 0 &&
+        (notice === null || notice === "next-start")
     );
 }
 

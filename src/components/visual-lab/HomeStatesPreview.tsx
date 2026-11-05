@@ -36,7 +36,10 @@ import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
-import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
+import {
+    ThisDeviceSection,
+    useThisDeviceWaitingForPeers,
+} from "@/src/components/home/ThisDeviceSection";
 import {
     CLOUD_PERSONAL_PEER_CAP,
     resolveCloudCapacity,
@@ -428,10 +431,12 @@ function HomeStatesContent({
                 : []),
         ],
     });
+    // Home's rule for the waiting line and the orb ripple.
+    const waitingForPeers = useThisDeviceWaitingForPeers();
     const orbs = resolveHomeOrbs({
         thisDevice: {
             live: powered,
-            waiting: running,
+            waiting: waitingForPeers,
             publicConnected: running ? params.peers - personalPeers : 0,
             personalConnected: personalPeers,
         },

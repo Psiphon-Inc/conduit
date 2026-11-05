@@ -32,17 +32,24 @@ tags:
       visible:
           id: "conduit-running"
       timeout: 180000
+# Live Home never settles (floating orbs), so taps on it skip the settle
+# wait and the retry (a retried tap would be a second tap), and the ~3.5 s
+# hint is asserted straight after the tap.
 - tapOn:
       id: "home-station-switch"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
 - extendedWaitUntil:
       visible:
           id: "home-station-switch-hint"
           text: "Hold to turn off"
-      timeout: 5000
+      timeout: 3000
 - assertVisible:
       id: "conduit-running"
 - longPressOn:
       id: "home-station-switch"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
 - extendedWaitUntil:
       notVisible:
           id: "conduit-running"
@@ -77,6 +84,8 @@ tags:
       id: "home-this-device-turn-on"
 - longPressOn:
       id: "home-station-switch"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
 - extendedWaitUntil:
       notVisible:
           id: "conduit-running"
@@ -107,34 +116,39 @@ tags:
       commands:
           - tapOn:
                 id: "home-card-this-device-toggle"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
 - extendedWaitUntil:
       notVisible:
           id: "home-card-this-device-body"
       timeout: 10000
 - tapOn:
       id: "orb-primary"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
+# The live orb says how to stop it, above the orb (~3.5 s)…
+- extendedWaitUntil:
+      visible:
+          id: "orb-primary-hint"
+          text: "Hold to turn off"
+      timeout: 3000
+# …and focuses its card; it neither stops the station nor opens the retired
+# local modal.
 - extendedWaitUntil:
       visible:
           id: "home-card-this-device-body"
       timeout: 10000
-# The live orb neither stops the station nor opens the retired local modal;
-# it says how to stop it instead (best effort: the hint lasts ~3.5 s).
 - assertVisible:
       id: "conduit-running"
 - assertNotVisible:
       id: "local-modal-turnoff"
-- runFlow:
-      when:
-          visible:
-              id: "orb-primary-hint"
-      commands:
-          - assertVisible:
-                text: "Hold to turn off"
 # --- 5. Live: holding the main orb turns the station off -------------------------
 # Back to the feed's top so no card covers the orb, then a long press on it.
 - runFlow: ../../subflows/scroll-home-to-top.yaml
 - longPressOn:
       id: "orb-primary"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
 - extendedWaitUntil:
       notVisible:
           id: "conduit-running"

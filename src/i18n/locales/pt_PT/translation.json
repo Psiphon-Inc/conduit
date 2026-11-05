@@ -1824,11 +1824,15 @@
     },
     "HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N": {
         "string": "Toque duas vezes e mantenha premido para desativar",
-        "developer_comment": "Screen reader hint on the Home orb that stands for this phone's station while it is on and a screen reader is running: double-tapping shows the station's card, and double-tapping and holding turns the station off."
+        "developer_comment": "Screen reader hint (Android TalkBack) on the Home orb that stands for this phone's station while it is on: double-tapping shows the station's card, and double-tapping and holding turns the station off."
     },
     "HOME_ORB_TURN_OFF_ACTION_I18N": {
         "string": "Desativar",
         "developer_comment": "Name of a screen reader action on the Home orb that stands for this phone's station while it is on: choosing it turns the station off (sighted users hold the orb instead). A short verb phrase."
+    },
+    "HOME_ORB_TURN_OFF_ACTION_HINT_I18N": {
+        "string": "Para desativar, escolha a ação “{{action}}”",
+        "developer_comment": "Screen reader hint (iOS VoiceOver) on the Home orb that stands for this phone's station while it is on: double-tapping shows the station's card; to turn the station off, the user picks the named action from the actions list (swipe up or down). {{action}} is the action's name, HOME_ORB_TURN_OFF_ACTION_I18N (e.g. “Turn off”)."
     },
     "HOME_THIS_DEVICE_WAITING_I18N": {
         "string": "A aguardar que as pessoas se liguem…",

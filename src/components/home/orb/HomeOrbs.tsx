@@ -252,6 +252,7 @@ export function HomeOrbs({
                           onFocusStation={onFocusStation}
                           onTurnOn={onTurnOn}
                           onTurnOff={onTurnOff}
+                          active={active}
                       />
                   ))
                 : null}
@@ -529,6 +530,7 @@ function HomeOrbTarget({
     onFocusStation,
     onTurnOn,
     onTurnOff,
+    active,
 }: {
     readonly orb: HomeOrb;
     readonly placement: HomeOrbPlacement;
@@ -539,6 +541,11 @@ function HomeOrbTarget({
     readonly onFocusStation: (target: HomeOrbFocusTarget) => void;
     readonly onTurnOn?: () => void;
     readonly onTurnOff?: () => void;
+    /**
+     * Home is focused and the app in the foreground. While not, no hold can
+     * start or complete, and one in progress is dropped.
+     */
+    readonly active: boolean;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
@@ -600,8 +607,15 @@ function HomeOrbTarget({
 
     // Hold to turn off.
     const ring = useSharedValue(0);
-    /** This gesture's hold already turned the station off. */
+    /**
+     * The current pointer gesture's hold already turned the station off, so
+     * its release (if the button still gets one, as on web) is no tap. Reset
+     * when the next touch begins: on native the completed long press cancels
+     * the button's touch, so that release may never arrive.
+     */
     const holdCompleted = React.useRef(false);
+    const activeRef = React.useRef(active);
+    activeRef.current = active;
     /** A screen-reader activate just ran (the platform may add a press). */
     const activatedAt = React.useRef(0);
     const latestTurnOff = React.useRef(onTurnOff);
@@ -632,8 +646,14 @@ function HomeOrbTarget({
         playStationHoldCompleteHaptic();
         latestTurnOff.current?.();
     };
-    const completeHold = () => {
-        holdCompleted.current = true;
+    /** A hold ran its full time (pointer: RNGH activation; keyboard: timer). */
+    const completeHold = (pointer: boolean) => {
+        // Home lost focus or the app went to the background meanwhile.
+        if (!activeRef.current) {
+            endHold();
+            return;
+        }
+        if (pointer) holdCompleted.current = true;
         turnOff();
     };
     const handlers = React.useRef({ beginHold, endHold, completeHold });
@@ -641,7 +661,7 @@ function HomeOrbTarget({
     const holdGesture = React.useMemo(
         () =>
             Gesture.LongPress()
-                .enabled(holdEnabled && !screenReader)
+                .enabled(holdEnabled && !screenReader && active)
                 .minDuration(STATION_HOLD_MS)
                 .maxDistance(HOME_ORB_HOLD_MAX_DISTANCE)
                 .shouldCancelWhenOutside(true)
@@ -649,9 +669,9 @@ function HomeOrbTarget({
                 // UI thread.
                 .runOnJS(true)
                 .onBegin(() => handlers.current.beginHold())
-                .onStart(() => handlers.current.completeHold())
+                .onStart(() => handlers.current.completeHold(true))
                 .onFinalize(() => handlers.current.endHold()),
-        [holdEnabled, screenReader],
+        [holdEnabled, screenReader, active],
     );
     const keyHold = useStationSwitchKeyHold({
         value: holdEnabled,
@@ -659,15 +679,16 @@ function HomeOrbTarget({
         holdMs: STATION_HOLD_MS,
         onStart: beginHold,
         onCancel: endHold,
-        onComplete: completeHold,
+        // The key press that follows is ignored through `keyDriven()`.
+        onComplete: () => completeHold(false),
         onHint: () => tap(true),
         onTurnOn: () => turnOn?.(),
     });
-    // Leaving the live state mid-hold (e.g. the station stopped elsewhere)
-    // drops the ring.
+    // Leaving the live state mid-hold (e.g. the station stopped elsewhere),
+    // or Home going inactive, drops the ring.
     React.useEffect(() => {
-        if (!holdEnabled) handlers.current.endHold();
-    }, [holdEnabled]);
+        if (!holdEnabled || !active) handlers.current.endHold();
+    }, [holdEnabled, active]);
 
     const onPress = focus
         ? () => {
@@ -716,32 +737,39 @@ function HomeOrbTarget({
                   state,
                   connected: orb.connected,
               });
+    const turnOffAction = t("HOME_ORB_TURN_OFF_ACTION_I18N.string");
+    // With a screen reader: TalkBack's double-tap and hold reaches us as the
+    // long-press action (Android only); VoiceOver users pick the named
+    // custom action. Without one (and on web): hold.
+    const holdHint = !screenReader
+        ? t("HOME_HOLD_TO_TURN_OFF_I18N.string")
+        : Platform.OS === "android"
+          ? t("HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N.string")
+          : t("HOME_ORB_TURN_OFF_ACTION_HINT_I18N.string", {
+                action: turnOffAction,
+            });
     const hint = turnOn
         ? t("HOME_TURN_ON_ACCESSIBILITY_HINT_I18N.string")
         : holdEnabled
-          ? t(
-                screenReader
-                    ? "HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N.string"
-                    : "HOME_HOLD_TO_TURN_OFF_I18N.string",
-            )
+          ? holdHint
           : undefined;
     const holdAccessibility = holdEnabled
         ? {
               accessibilityActions: [
                   { name: "activate" },
-                  // Android: TalkBack's double-tap and hold.
-                  { name: "longpress" },
-                  {
-                      name: "turnOff",
-                      label: t("HOME_ORB_TURN_OFF_ACTION_I18N.string"),
-                  },
+                  // Android only: TalkBack's double-tap and hold.
+                  ...(Platform.OS === "android" ? [{ name: "longpress" }] : []),
+                  { name: "turnOff", label: turnOffAction },
               ],
               onAccessibilityAction: (event: AccessibilityActionEvent) => {
                   const action = event.nativeEvent.actionName;
                   if (action === "activate") {
                       activatedAt.current = Date.now();
                       tap(false);
-                  } else if (action === "turnOff" || action === "longpress") {
+                  } else if (
+                      action === "turnOff" ||
+                      (action === "longpress" && Platform.OS === "android")
+                  ) {
                       activatedAt.current = Date.now();
                       turnOff();
                   }
@@ -815,6 +843,11 @@ function HomeOrbTarget({
                         accessibilityLabel={label}
                         accessibilityHint={hint}
                         {...holdAccessibility}
+                        // A new touch: whatever an earlier gesture's hold
+                        // did, this one starts fresh (also while off).
+                        onPressIn={() => {
+                            holdCompleted.current = false;
+                        }}
                         onPress={onPress}
                         {...(Platform.OS === "web" && holdEnabled
                             ? { onKeyDown: keyHold.onKeyDown }

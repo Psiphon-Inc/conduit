@@ -100,7 +100,8 @@ function measure(
  * Host for anchored hints over a screen: renders `children` and, above
  * them, at most one hint bubble placed beside its anchor inside the safe
  * area (`anchoredHintPosition`). A new hint replaces the current one. It
- * dismisses itself after a few seconds and on any touch inside the host.
+ * dismisses itself after a few seconds, on any touch inside the host and
+ * when the window is resized or rotated.
  * Screen readers hear it once: an announcement on iOS (no live regions
  * there), a polite live region on Android and a polite status region on
  * web. The bubble stays readable (and visible to UI tests) but takes no
@@ -181,6 +182,20 @@ export function AnchoredHintProvider({
         },
         [opacity],
     );
+
+    // A resize or rotation moves the anchor: drop the hint rather than
+    // leave it pointing at stale geometry.
+    const lastWindow = React.useRef({
+        width: window.width,
+        height: window.height,
+    });
+    React.useEffect(() => {
+        const last = lastWindow.current;
+        if (last.width === window.width && last.height === window.height)
+            return;
+        lastWindow.current = { width: window.width, height: window.height };
+        dismissHint();
+    }, [dismissHint, window.width, window.height]);
 
     React.useEffect(() => {
         if (!hint) return;
@@ -286,9 +301,9 @@ export function AnchoredHintProvider({
                                 opacity: positioned ? opacity : 0,
                             }}
                         >
-                            {position && plan ? (
+                            {position ? (
                                 <HintArrow
-                                    placement={plan.placement}
+                                    placement={position.placement}
                                     offset={position.arrowOffset}
                                     color={skin.sharedSurface}
                                     border={skin.subtleBorder}

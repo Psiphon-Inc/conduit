@@ -1,5 +1,11 @@
 import React from "react";
-import { AccessibilityInfo, Pressable, Text, View } from "react-native";
+import {
+    AccessibilityInfo,
+    Dimensions,
+    Pressable,
+    Text,
+    View,
+} from "react-native";
 import {
     type ReactTestInstance,
     type ReactTestRenderer,
@@ -196,6 +202,42 @@ test("any touch inside the host dismisses it", async () => {
         expect(bubble(renderer)).toBeUndefined();
     } finally {
         await act(async () => renderer.unmount());
+    }
+});
+
+test("a tall measured bubble flips below its anchor instead of covering it", async () => {
+    const renderer = await mount("above", [113, 124, 176, 176]);
+    try {
+        await press(renderer);
+        // Large text: 130 tall, more than the 106 free above the orb.
+        await layoutBubble(renderer, 200, 130);
+        const style = flatStyle(bubble(renderer)!);
+        expect(style.top).toBe(124 + 176 + ANCHORED_HINT_GAP);
+    } finally {
+        await act(async () => renderer.unmount());
+    }
+});
+
+test("a window resize or rotation dismisses the hint", async () => {
+    const original = {
+        window: Dimensions.get("window"),
+        screen: Dimensions.get("screen"),
+    };
+    const dimensions = jest.spyOn(Dimensions, "get");
+    const renderer = await mount("left", [222, 18, 112, 36]);
+    try {
+        await press(renderer);
+        expect(bubble(renderer)).toBeDefined();
+        const rotated = { width: 844, height: 390, scale: 2, fontScale: 1 };
+        dimensions.mockReturnValue(rotated);
+        await act(async () => {
+            Dimensions.set({ window: rotated, screen: rotated });
+        });
+        expect(bubble(renderer)).toBeUndefined();
+    } finally {
+        await act(async () => renderer.unmount());
+        dimensions.mockRestore();
+        Dimensions.set(original);
     }
 });
 

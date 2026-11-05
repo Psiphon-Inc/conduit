@@ -1,7 +1,10 @@
 import React from "react";
 
 import { useRestartConsentPrompt } from "@/src/components/home/HomeRestartConfirmation";
-import { useStationSettingsModel } from "@/src/components/home/StationSettings";
+import {
+    resolveThisDeviceNotice,
+    useStationSettingsModel,
+} from "@/src/components/home/StationSettings";
 import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
 import {
     isThisDeviceWaitingForPeers,
@@ -14,8 +17,40 @@ import {
     useInproxyCurrentPersonalConnectedClients,
     useInproxyStatus,
 } from "@/src/inproxy/hooks";
+import { RuntimeSettingsContext } from "@/src/inproxy/runtimeSettingsReact";
 
 export { resolveThisDeviceNotice } from "@/src/components/home/StationSettings";
+
+const noSubscription = () => () => {};
+const noSnapshot = () => null;
+
+/**
+ * Whether This Device is waiting for people (`isThisDeviceWaitingForPeers`),
+ * for the card's waiting line and the main orb's ripple alike. Reads the
+ * runtime settings owner when there is one (web has none: never waiting).
+ */
+export function useThisDeviceWaitingForPeers(): boolean {
+    const owner = React.useContext(RuntimeSettingsContext);
+    const snapshot = React.useSyncExternalStore(
+        owner?.subscribe ?? noSubscription,
+        owner?.getSnapshot ?? noSnapshot,
+        owner?.getSnapshot ?? noSnapshot,
+    );
+    const { data: status } = useInproxyStatus();
+    const { data: statsReady } = useInproxyActivityStatsReady();
+    const { data: publicConnected } = useInproxyCurrentCommonConnectedClients();
+    const { data: personalConnected } =
+        useInproxyCurrentPersonalConnectedClients();
+    const { data: announcing } = useInproxyCurrentAnnouncingWorkers();
+    return isThisDeviceWaitingForPeers({
+        running: status === "RUNNING",
+        statsReady,
+        publicConnected,
+        personalConnected,
+        announcing,
+        notice: snapshot ? resolveThisDeviceNotice(snapshot) : null,
+    });
+}
 
 /**
  * Android-only This Device card wired to the shared runtime owner through
@@ -50,7 +85,7 @@ export function ThisDeviceSection({
     const { data: publicConnected } = useInproxyCurrentCommonConnectedClients();
     const { data: personalConnected } =
         useInproxyCurrentPersonalConnectedClients();
-    const { data: announcing } = useInproxyCurrentAnnouncingWorkers();
+    const waitingForPeers = useThisDeviceWaitingForPeers();
     const running = status === "RUNNING";
     useRestartConsentPrompt(focused);
     const capacity = resolveThisDeviceCapacity({
@@ -66,12 +101,7 @@ export function ThisDeviceSection({
             onToggle={onToggle}
             capacity={capacity}
             metricsPending={running && !statsReady}
-            waitingForPeers={isThisDeviceWaitingForPeers({
-                running,
-                statsReady,
-                connected: capacity.total.connected,
-                announcing,
-            })}
+            waitingForPeers={waitingForPeers}
             controls={model.controls}
             quietHours={model.quietHours}
             onOpenQuietHours={onOpenQuietHours}

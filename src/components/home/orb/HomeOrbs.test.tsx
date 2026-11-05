@@ -289,6 +289,52 @@ test("while This Device is off the main orb turns the station on; live it focuse
     await act(async () => live.unmount());
 });
 
+/** The targets layer with an `update` for later props (station, activity). */
+async function mountTargets(props: {
+    readonly orbs: ReturnType<typeof resolveHomeOrbs>;
+    readonly onFocusStation?: (target: HomeOrbFocusTarget) => void;
+    readonly onTurnOn?: () => void;
+    readonly onTurnOff?: () => void;
+    readonly active?: boolean;
+}) {
+    const client = new QueryClient();
+    const view = (next: typeof props) => (
+        <QueryClientProvider client={client}>
+            <AppAppearanceProvider storage={storage}>
+                <AnchoredHintProvider>
+                    <HomeOrbs
+                        orbs={next.orbs}
+                        width={360}
+                        frozen
+                        layer="targets"
+                        active={next.active ?? true}
+                        onFocusStation={next.onFocusStation ?? (() => {})}
+                        onTurnOn={next.onTurnOn}
+                        onTurnOff={next.onTurnOff}
+                    />
+                </AnchoredHintProvider>
+            </AppAppearanceProvider>
+        </QueryClientProvider>
+    );
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(view(props));
+    });
+    if (!renderer) throw new Error("did not mount");
+    const mounted = renderer;
+    return {
+        renderer: mounted,
+        update: (next: Partial<typeof props>) =>
+            act(async () => mounted.update(view({ ...props, ...next }))),
+    };
+}
+
+const offThisDevice = () =>
+    resolveHomeOrbs({
+        thisDevice: { live: false, publicConnected: 0, personalConnected: 0 },
+        cloud: null,
+    });
+
 const liveThisDevice = (publicConnected = 1) =>
     resolveHomeOrbs({
         thisDevice: { live: true, publicConnected, personalConnected: 0 },
@@ -474,51 +520,82 @@ test("the hold ring sits just outside the live orb and starts at 12 o’clock", 
     }
 });
 
-test("screen readers: activate focuses the card, a “Turn off” action (and Android's long press) turns off; no touch hold", async () => {
-    const screenReader = jest
-        .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
-        .mockResolvedValue(true);
-    const focused: HomeOrbFocusTarget[] = [];
-    const turnOff = jest.fn();
-    const renderer = await mount(
-        liveThisDevice(),
-        (target) => focused.push(target),
-        "targets",
-        jest.fn(),
-        turnOff,
+describe.each(["ios", "android"] as const)("screen readers on %s", (os) => {
+    const previous = Platform.OS;
+    beforeEach(() =>
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: os,
+        }),
     );
-    try {
-        const button = () => primaryButton(renderer);
-        expect(button().props.accessibilityHint).toBe(
-            translation.HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N.string,
+    afterEach(() =>
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: previous,
+        }),
+    );
+
+    test("activate focuses the card; the named “Turn off” action turns off; no touch hold", async () => {
+        const screenReader = jest
+            .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+            .mockResolvedValue(true);
+        const focused: HomeOrbFocusTarget[] = [];
+        const turnOff = jest.fn();
+        const renderer = await mount(
+            liveThisDevice(),
+            (target) => focused.push(target),
+            "targets",
+            jest.fn(),
+            turnOff,
         );
-        expect(button().props.accessibilityActions).toEqual([
-            { name: "activate" },
-            { name: "longpress" },
-            {
+        try {
+            const button = () => primaryButton(renderer);
+            const turnOffAction = {
                 name: "turnOff",
                 label: translation.HOME_ORB_TURN_OFF_ACTION_I18N.string,
-            },
-        ]);
-        expect(holdGesture(renderer).config.enabled).toBe(false);
-        const act11y = (actionName: string) =>
-            act(async () =>
-                button().props.onAccessibilityAction({
-                    nativeEvent: { actionName },
-                }),
-            );
-        await act11y("activate");
-        // A press the platform may add right after activate is ignored.
-        await act(async () => button().props.onPress());
-        expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
-        expect(hintShown(renderer)).toBe(false);
-        await act11y("turnOff");
-        await act11y("longpress");
-        expect(turnOff).toHaveBeenCalledTimes(2);
-    } finally {
-        await act(async () => renderer.unmount());
-        screenReader.mockRestore();
-    }
+            };
+            if (os === "android") {
+                // TalkBack's double-tap and hold is the long-press action.
+                expect(button().props.accessibilityHint).toBe(
+                    translation.HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N
+                        .string,
+                );
+                expect(button().props.accessibilityActions).toEqual([
+                    { name: "activate" },
+                    { name: "longpress" },
+                    turnOffAction,
+                ]);
+            } else {
+                // VoiceOver: the hint names the custom action.
+                expect(button().props.accessibilityHint).toBe(
+                    "To turn off, choose the “Turn off” action",
+                );
+                expect(button().props.accessibilityActions).toEqual([
+                    { name: "activate" },
+                    turnOffAction,
+                ]);
+            }
+            expect(holdGesture(renderer).config.enabled).toBe(false);
+            const act11y = (actionName: string) =>
+                act(async () =>
+                    button().props.onAccessibilityAction({
+                        nativeEvent: { actionName },
+                    }),
+                );
+            await act11y("activate");
+            // A press the platform may add right after activate is ignored.
+            await act(async () => button().props.onPress());
+            expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
+            expect(hintShown(renderer)).toBe(false);
+            await act11y("turnOff");
+            expect(turnOff).toHaveBeenCalledTimes(1);
+            await act11y("longpress");
+            expect(turnOff).toHaveBeenCalledTimes(os === "android" ? 2 : 1);
+        } finally {
+            await act(async () => renderer.unmount());
+            screenReader.mockRestore();
+        }
+    });
 });
 
 test("web keyboard: holding Enter on the live orb turns off; a quick press hints and focuses", async () => {
@@ -608,5 +685,86 @@ test("a live station waiting for its first peer ripples; Reduce Motion shows a s
     } finally {
         // Not mockRestore: the jest-expo mock would lose its promise.
         reduce.mockResolvedValue(false);
+    }
+});
+
+test("a completed hold whose release never reaches the button doesn't swallow the next tap to turn on", async () => {
+    const turnOn = jest.fn();
+    const turnOff = jest.fn();
+    const { renderer, update } = await mountTargets({
+        orbs: liveThisDevice(),
+        onTurnOn: turnOn,
+        onTurnOff: turnOff,
+    });
+    try {
+        const gesture = holdGesture(renderer);
+        await act(async () => primaryButton(renderer).props.onPressIn());
+        await act(async () => gesture.handlers.onBegin({}));
+        await act(async () => gesture.handlers.onStart({}));
+        expect(turnOff).toHaveBeenCalledTimes(1);
+        // Native: the long press cancelled the button's touch, so no release
+        // press; the optimistic OFF render disables the hold gesture.
+        await update({ orbs: offThisDevice() });
+        await act(async () => gesture.handlers.onFinalize({}, true));
+        expect(holdGesture(renderer).config.enabled).toBe(false);
+        // A genuine tap on the off orb turns the station on, once.
+        await act(async () => {
+            primaryButton(renderer).props.onPressIn();
+            primaryButton(renderer).props.onPress();
+        });
+        expect(turnOn).toHaveBeenCalledTimes(1);
+    } finally {
+        await act(async () => renderer.unmount());
+    }
+});
+
+test("web: the release that follows a completed hold is still no tap", async () => {
+    const turnOn = jest.fn();
+    const { renderer, update } = await mountTargets({
+        orbs: liveThisDevice(),
+        onTurnOn: turnOn,
+        onTurnOff: jest.fn(),
+    });
+    try {
+        const gesture = holdGesture(renderer);
+        await act(async () => primaryButton(renderer).props.onPressIn());
+        await act(async () => gesture.handlers.onBegin({}));
+        await act(async () => gesture.handlers.onStart({}));
+        await update({ orbs: offThisDevice() });
+        // Same gesture's release (no new press-in): ignored.
+        await act(async () => primaryButton(renderer).props.onPress());
+        expect(turnOn).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => renderer.unmount());
+    }
+});
+
+test("an inactive Home (blurred or backgrounded) takes no hold and drops one in progress", async () => {
+    const turnOff = jest.fn();
+    const { renderer, update } = await mountTargets({
+        orbs: liveThisDevice(),
+        onTurnOff: turnOff,
+        active: false,
+    });
+    try {
+        expect(holdGesture(renderer).config.enabled).toBe(false);
+        await update({ active: true });
+        const gesture = holdGesture(renderer);
+        expect(gesture.config.enabled).toBe(true);
+        await act(async () => gesture.handlers.onBegin({}));
+        // The app goes to the background mid-hold: the gesture is disabled
+        // and a completion that still arrives turns nothing off.
+        await update({ active: false });
+        expect(holdGesture(renderer).config.enabled).toBe(false);
+        await act(async () => gesture.handlers.onStart({}));
+        expect(turnOff).not.toHaveBeenCalled();
+        // Back in the foreground, a new hold works again.
+        await update({ active: true });
+        const again = holdGesture(renderer);
+        await act(async () => again.handlers.onBegin({}));
+        await act(async () => again.handlers.onStart({}));
+        expect(turnOff).toHaveBeenCalledTimes(1);
+    } finally {
+        await act(async () => renderer.unmount());
     }
 });

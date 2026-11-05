@@ -1439,6 +1439,9 @@
     "HOME_ORB_TURN_OFF_ACTION_I18N": {
         "string": "Ŧŭŭřƞ ǿǿƒƒ"
     },
+    "HOME_ORB_TURN_OFF_ACTION_HINT_I18N": {
+        "string": "Ŧǿǿ ŧŭŭřƞ ǿǿƒƒ, ƈħǿǿǿǿşḗḗ ŧħḗḗ “{{action}}” ȧȧƈŧīīǿǿƞ"
+    },
     "HOME_THIS_DEVICE_WAITING_I18N": {
         "string": "Ẇȧȧīīŧīīƞɠ ƒǿǿř ƥḗḗǿǿƥŀḗḗ ŧǿǿ ƈǿǿƞƞḗḗƈŧ…"
     },

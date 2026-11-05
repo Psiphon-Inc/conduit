@@ -357,30 +357,34 @@ describe("global Personal Pairing card", () => {
     });
 });
 
-test("This Device waits for people only while running, measured, unconnected and announcing", () => {
+test("This Device waits for people only while running, measured, unconnected, announcing and without a settings problem", () => {
     const waiting = {
         running: true,
         statsReady: true,
-        connected: 0,
+        publicConnected: 0,
+        personalConnected: 0,
         announcing: 2,
-    };
-    expect(isThisDeviceWaitingForPeers(waiting)).toBe(true);
-    expect(isThisDeviceWaitingForPeers({ ...waiting, running: false })).toBe(
-        false,
-    );
-    expect(isThisDeviceWaitingForPeers({ ...waiting, statsReady: false })).toBe(
-        false,
-    );
-    expect(isThisDeviceWaitingForPeers({ ...waiting, connected: 1 })).toBe(
-        false,
-    );
-    expect(isThisDeviceWaitingForPeers({ ...waiting, announcing: 0 })).toBe(
-        false,
-    );
+        notice: null,
+    } as const;
+    const is = (
+        patch: Partial<Parameters<typeof isThisDeviceWaitingForPeers>[0]>,
+    ) => isThisDeviceWaitingForPeers({ ...waiting, ...patch });
+    expect(is({})).toBe(true);
+    expect(is({ running: false })).toBe(false);
+    expect(is({ statsReady: false })).toBe(false);
+    expect(is({ publicConnected: 1 })).toBe(false);
+    expect(is({ personalConnected: 1 })).toBe(false);
+    expect(is({ announcing: 0 })).toBe(false);
+    expect(is({ announcing: undefined })).toBe(false);
+    expect(is({ announcing: Number.NaN })).toBe(false);
+    // Unknown live counts read as nobody connected.
     expect(
-        isThisDeviceWaitingForPeers({ ...waiting, announcing: undefined }),
-    ).toBe(false);
-    expect(
-        isThisDeviceWaitingForPeers({ ...waiting, announcing: Number.NaN }),
-    ).toBe(false);
+        is({ publicConnected: undefined, personalConnected: undefined }),
+    ).toBe(true);
+    // A settings problem on the card wins over the waiting line.
+    expect(is({ notice: "apply-failed" })).toBe(false);
+    expect(is({ notice: "load-failed" })).toBe(false);
+    expect(is({ notice: "invalid" })).toBe(false);
+    // The next-start hint is no problem.
+    expect(is({ notice: "next-start" })).toBe(true);
 });

@@ -148,6 +148,60 @@ describe("positionAnchoredHint", () => {
     });
 });
 
+describe("positionAnchoredHint with the measured size", () => {
+    test("a tall bubble (large text) that doesn't fit above the orb goes below it, never over it", () => {
+        // 106 free above the orb; the bubble wrapped to 5 lines.
+        const tall = { width: 240, height: 120 };
+        const at = positionAnchoredHint({
+            anchor: orb,
+            bubble: tall,
+            bounds,
+            placement: "above",
+        });
+        expect(at.placement).toBe("below");
+        expect(at.top).toBe(orb.y + orb.height + ANCHORED_HINT_GAP);
+        // One that fits stays above.
+        expect(
+            positionAnchoredHint({
+                anchor: orb,
+                bubble: { width: 240, height: 90 },
+                bounds,
+                placement: "above",
+            }).placement,
+        ).toBe("above");
+    });
+
+    test("a bubble wider than the space beside the switch goes below it", () => {
+        const at = positionAnchoredHint({
+            anchor: headerSwitch,
+            bubble: { width: 230, height: 38 },
+            bounds,
+            placement: "left",
+        });
+        expect(at.placement).toBe("below");
+        expect(at.top).toBe(
+            headerSwitch.y + headerSwitch.height + ANCHORED_HINT_GAP,
+        );
+        // The bubble is clamped to the bounds; the arrow still points at
+        // the switch's centre.
+        expect(at.left + at.arrowOffset).toBe(
+            headerSwitch.x + headerSwitch.width / 2,
+        );
+    });
+
+    test("with no side that fits it keeps the planned side, clamped", () => {
+        const huge = { width: 374, height: 784 };
+        expect(
+            positionAnchoredHint({
+                anchor: orb,
+                bubble: huge,
+                bounds,
+                placement: "above",
+            }),
+        ).toMatchObject({ placement: "above", left: 8, top: 8 });
+    });
+});
+
 test("anchoredHintRoom measures each side less the gap", () => {
     expect(anchoredHintRoom(orb, bounds)).toEqual({
         left: orb.x - ANCHORED_HINT_GAP - bounds.x,

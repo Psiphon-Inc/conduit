@@ -50,7 +50,10 @@ import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
-import { ThisDeviceSection } from "@/src/components/home/ThisDeviceSection";
+import {
+    ThisDeviceSection,
+    useThisDeviceWaitingForPeers,
+} from "@/src/components/home/ThisDeviceSection";
 import {
     resolveCloudCapacity,
     resolveHomePersonalPairing,
@@ -60,6 +63,7 @@ import {
     isCloudStationLive,
     resolveHomeOrbs,
 } from "@/src/components/home/orb/homeOrbSemantics";
+import { useHomeMotionActive } from "@/src/components/home/useHomeMotionActive";
 import {
     type StationSwitchFailure,
     useOptimisticStationSwitch,
@@ -253,6 +257,11 @@ function HomeScreenContent() {
     const publicConnected = recent?.publicActiveUsers ?? 0;
 
     const localRunning = inproxyStatus === "RUNNING";
+    // Orb motion (float, lights, ripple) and orb holds run only while Home
+    // is focused and the app is in the foreground.
+    const orbsActive = useHomeMotionActive(isFocused);
+    // One rule for the This Device card's waiting line and the orb ripple.
+    const localWaitingForPeers = useThisDeviceWaitingForPeers();
     const stationSwitch = useOptimisticStationSwitch({
         status: inproxyStatus,
         toggle: toggleInproxy,
@@ -326,7 +335,7 @@ function HomeScreenContent() {
         thisDevice: showLocalExperience
             ? {
                   live: localPowered,
-                  waiting: localRunning,
+                  waiting: localWaitingForPeers,
                   publicConnected: localRunning
                       ? (localPublicConnected ?? 0)
                       : 0,
@@ -464,7 +473,7 @@ function HomeScreenContent() {
                             showLocalExperience ? "#6B7280" : "#8B5CF6"
                         }
                         stageWidth={totalUsableWidth}
-                        orbsActive={isFocused}
+                        orbsActive={orbsActive}
                         onFocusStation={cardFocus.focus}
                         onTurnOn={
                             showLocalExperience ? turnStationOn : undefined

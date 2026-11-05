@@ -32,6 +32,7 @@ import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
 import {
     ThisDeviceSection,
     resolveThisDeviceNotice,
+    useThisDeviceWaitingForPeers,
 } from "@/src/components/home/ThisDeviceSection";
 import { resolveThisDeviceCapacity } from "@/src/components/home/homeStationModel";
 import { useOptimisticStationSwitch } from "@/src/components/home/useOptimisticStationSwitch";
@@ -1166,6 +1167,8 @@ test("a native start failure report rolls the Home switch back with a toast, bef
     }
 });
 
+type RuntimeOwner = ReturnType<typeof useInproxyRuntimeSettings>["owner"];
+
 function ThisDeviceProbe({
     onRuntime,
 }: {
@@ -1233,6 +1236,55 @@ test("This Device says it is waiting for people while running and announcing wit
         await h.dispose();
     }
 });
+
+test.each([
+    ["load-failed", (owner: RuntimeOwner) => owner.storageLoadFailed()],
+    ["apply-failed", (owner: RuntimeOwner) => owner.restartFailed()],
+    [
+        "invalid",
+        (owner: RuntimeOwner) =>
+            expect(owner.release({ maxClients: 10_000 })).toBe("invalid"),
+    ],
+] as const)(
+    "a %s settings notice hides the waiting line and stops the orb's waiting state",
+    async (_notice, fail) => {
+        await AsyncStorage.clear();
+        let runtime: ReturnType<typeof useInproxyRuntimeSettings> | undefined;
+        let orbWaiting: boolean | undefined;
+        function OrbWaitingProbe() {
+            // The rule Home passes to the main orb's ripple.
+            orbWaiting = useThisDeviceWaitingForPeers();
+            return null;
+        }
+        const h = await mountAndroidHome(
+            <>
+                <OrbWaitingProbe />
+                <ThisDeviceProbe onRuntime={(value) => (runtime = value)} />
+            </>,
+        );
+        const line = () =>
+            h.renderer.root.findAll(
+                (node) =>
+                    node.props.testID === "home-this-device-waiting" &&
+                    typeof node.type === "string",
+            ).length > 0;
+        const report = (send: () => void) =>
+            act(async () => {
+                send();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+        try {
+            await report(() => h.native.status("RUNNING"));
+            await report(() => h.native.peers(0, 2));
+            expect([line(), orbWaiting]).toEqual([true, true]);
+            await report(() => fail(runtime!.owner));
+            expect(runtime?.state.error).not.toBeNull();
+            expect([line(), orbWaiting]).toEqual([false, false]);
+        } finally {
+            await h.dispose();
+        }
+    },
+);
 
 test("confirming a running release with connected peers through Home dispatches exactly once and closes the consent modal", async () => {
     await AsyncStorage.clear();
