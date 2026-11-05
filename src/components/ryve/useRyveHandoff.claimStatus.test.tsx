@@ -19,6 +19,7 @@
 import { ed25519 } from "@noble/curves/ed25519";
 import { base64nopad, base64url } from "@scure/base";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode } from "react";
 import { Pressable, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
@@ -157,6 +158,8 @@ interface Props {
     readonly hostedClaims?: readonly RyveClaimMaterial[];
     /** The hosted claims failed to load; Try again loads them. */
     readonly hostedError?: boolean;
+    /** Try again's fetch waits for `completeRefresh()`. */
+    readonly holdRefresh?: boolean;
     readonly openSettings?: () => void;
 }
 
@@ -190,16 +193,20 @@ function Trigger({
 
 async function mount(
     props: Props,
-    initial: { report?: RyveClaimReport | null } = {},
+    initial: { report?: RyveClaimReport | null; strict?: boolean } = {},
 ) {
     const claims = props.hostedClaims ?? [];
     const hosted = createHostedRyveClaimsStore({
         claims: props.hostedError ? [] : claims,
         status: props.hostedError ? "error" : "ready",
     });
+    const refreshes: (() => void)[] = [];
     if (props.hostedError) {
-        const refresh = async () =>
+        const refresh = async (): Promise<void> => {
+            if (props.holdRefresh)
+                await new Promise<void>((resolve) => refreshes.push(resolve));
             hosted.publish({ claims, status: "ready", refresh });
+        };
         hosted.publish({ claims: [], status: "error", refresh });
     }
     const status = createRyveClaimStatusStore({
@@ -214,13 +221,16 @@ async function mount(
     client.setQueryData([QUERYKEY_CONDUIT_NAME], "Fixture Station");
     let renderer: ReactTestRenderer | undefined;
     await act(async () => {
-        renderer = create(
+        const app = (
             <QueryClientProvider client={client}>
                 <ModalProvider>
                     <Trigger hosted={hosted} status={status} props={props} />
                     <ModalHost />
                 </ModalProvider>
-            </QueryClientProvider>,
+            </QueryClientProvider>
+        );
+        renderer = create(
+            initial.strict ? <StrictMode>{app}</StrictMode> : app,
         );
     });
     if (!renderer) throw new Error("did not mount");
@@ -234,6 +244,14 @@ async function mount(
         )[0];
     return {
         status,
+        hosted,
+        refreshes,
+        /** Completes the held Try again fetch; its snapshot is published. */
+        async completeRefresh() {
+            expect(refreshes).toHaveLength(1);
+            await act(async () => refreshes[0]());
+            await settle();
+        },
         async publish(next: Parameters<RyveClaimStatusStore["publish"]>[0]) {
             await act(async () => status.publish(next));
             await settle();
@@ -666,17 +684,76 @@ describe("every plan result is ordered", () => {
             await h.press("trigger");
             expect(h.exists("ryve-claim-failure")).toBe(true);
             control.hold = true;
-            // Try again loads the hosted claims, then waits on the install
-            // check for the claim link.
+            // Try again loads the hosted claims, then its plan (and the one
+            // the published snapshot starts) waits on the install check for
+            // the claim link.
             await h.press("ryve-claim-retry");
-            expect(held).toHaveLength(1);
+            expect(held.length).toBeGreaterThan(0);
             // Meanwhile Ryve reports both stations claimed.
             await h.publish({ report: report([LOCAL, H1], [LOCAL, H1]) });
             expect(h.exists("ryve-claim-claimed")).toBe(true);
-            await act(async () => held[0]());
+            await act(async () => {
+                for (const release of held) release();
+            });
             await settle();
             expect(h.exists("ryve-claim-claimed")).toBe(true);
             expect(h.exists("ryve-claim-open")).toBe(false);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a report before a slow Try again fetch completes: the fetched claims still win", async () => {
+        const linking = fakeLinking();
+        const h = await mount(
+            {
+                platform: "android",
+                linking,
+                hostedClaims: [HOSTED_1, HOSTED_2],
+                hostedError: true,
+                holdRefresh: true,
+            },
+            { report: null },
+        );
+        try {
+            await h.press("trigger");
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            await h.press("ryve-claim-retry");
+            // The fetch is still running when Ryve reports this phone
+            // claimed: the hosted claims still fail, so that plan fails.
+            await h.publish({ report: report([LOCAL, H1, H2], [LOCAL]) });
+            expect(h.exists("ryve-claim-failure")).toBe(true);
+            // The fetch succeeds: the claim of the Cloud stations left.
+            await h.completeRefresh();
+            expect(h.exists("ryve-claim-failure")).toBe(false);
+            expect(h.exists("ryve-claim-already-claimed")).toBe(true);
+            await h.press("ryve-claim-open");
+            expect(linkIdentities(linking.opened[0])).toEqual([H1, H2]);
+        } finally {
+            await h.dispose();
+        }
+    });
+
+    test("a hosted snapshot change re-plans a claim on screen", async () => {
+        const h = await mount(
+            {
+                platform: "android",
+                linking: fakeLinking(),
+                hostedClaims: [HOSTED_1],
+            },
+            { report: null },
+        );
+        try {
+            await h.press("trigger");
+            expect(await h.qrIdentities()).toEqual([LOCAL, H1]);
+            await act(async () =>
+                h.hosted.publish({
+                    claims: [HOSTED_1, HOSTED_2],
+                    status: "ready",
+                }),
+            );
+            await settle();
+            expect(await h.qrIdentities()).toEqual([LOCAL, H1, H2]);
         } finally {
             await h.dispose();
         }
@@ -701,6 +778,25 @@ describe("every plan result is ordered", () => {
             await h.dispose();
         }
     });
+});
+
+test("Strict Mode (effects replayed): the modal still follows new reports", async () => {
+    const h = await mount(
+        {
+            platform: "android",
+            linking: fakeLinking(),
+            hostedClaims: [HOSTED_1],
+        },
+        { report: null, strict: true },
+    );
+    try {
+        await h.press("trigger");
+        expect(h.exists("ryve-claim-open")).toBe(true);
+        await h.publish({ report: report([LOCAL, H1], [LOCAL, H1]) });
+        expect(h.exists("ryve-claim-claimed")).toBe(true);
+    } finally {
+        await h.dispose();
+    }
 });
 
 describe("the claim QR", () => {

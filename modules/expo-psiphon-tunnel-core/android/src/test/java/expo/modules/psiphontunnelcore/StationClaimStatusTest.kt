@@ -245,6 +245,87 @@ class StationClaimStatusTest {
         )
     }
 
+    private fun strict(text: String) = StrictJson.parse(text, ClaimStatusReports.MAX_NESTING)
+
+    private fun rejectsStrict(text: String) {
+        try {
+            strict(text)
+            fail("accepted: $text")
+        } catch (_: StrictJson.Failure) { }
+    }
+
+    @Test fun strictJsonDecodesStrings() {
+        // A surrogate pair, escaped or raw, decodes to the one code point.
+        val face = String(Character.toChars(0x1F600))
+        assertEquals(StrictJson.Value.Str(face), strict(""""\ud83d\ude00""""))
+        assertEquals(StrictJson.Value.Str(face), strict("\"$face\""))
+        assertEquals(2, face.length)
+        // Escaped backslashes and quotes, and every short escape.
+        assertEquals(StrictJson.Value.Str("""a\b"c\"""), strict(""""a\\b\"c\\""""))
+        assertEquals(StrictJson.Value.Str("/\b\u000C\n\r\t"), strict(""""\/\b\f\n\r\t""""))
+        assertEquals(StrictJson.Value.Str("é"), strict(""""\u00E9""""))
+        // A backslash before the closing quote escapes it: unterminated.
+        rejectsStrict(""""abc\"""")
+        rejectsStrict(""""\u12"""")
+        rejectsStrict(""""\u12G4"""")
+        rejectsStrict(""""\x41"""")
+        rejectsStrict("\"line\nbreak\"")
+    }
+
+    @Test fun strictJsonRejectsDuplicateNamesHoweverSpelled() {
+        val keys = """"checked":[],"claimed":[]"""
+        listOf(
+            """{"schema":1,"schema":2,$keys}""",
+            """{"schema":1,"sch\u0065ma":2,$keys}""",
+            """{"\u0073\u0063\u0068\u0065\u006d\u0061":2,"schema":1,$keys}""",
+            """{"schema":1,$keys,"checked":["$localA"]}""",
+        ).forEach { json ->
+            rejectsStrict(json)
+            assertEquals(
+                ClaimStatusReports.Result.Rejected("report is not strict JSON"),
+                ClaimStatusReports.parse(json, 0L),
+            )
+        }
+        // An escaped name that is not a duplicate is just another name.
+        assertEquals(
+            StrictJson.Value.Obj(mapOf("schema" to StrictJson.Value.Num("1"))),
+            strict("""{"sch\u0065ma":1}"""),
+        )
+    }
+
+    @Test fun strictJsonNumberBoundaries() {
+        listOf(
+            "0", "-0", "1", "-1", "10", "0.5", "-0.5", "1e5", "1E5", "1e+5", "1e-5",
+            "1.25e-10", "123456789012345678901234567890",
+        ).forEach { number ->
+            assertEquals(StrictJson.Value.Num(number), strict(number))
+        }
+        listOf(
+            "01", "-01", "00", "1.", ".5", "-", "--1", "+1", "1e", "1e+", "1e-", "1.e5",
+            "0x10", "Infinity", "-Infinity", "NaN", "1_000", "١",
+        ).forEach(::rejectsStrict)
+        val keys = """"checked":[],"claimed":[]"""
+        // Only the number 1 written as `1` is schema 1.
+        listOf("1.0", "1e0", "10", "-1", "0").forEach { schema ->
+            assertEquals(
+                ClaimStatusReports.Result.UnknownSchema(schema),
+                ClaimStatusReports.parse("""{"schema":$schema,$keys}""", 0L),
+            )
+        }
+        // Stored receivedAt: a whole number that fits in a Long.
+        val reportFile = File(directory, "ryve_claim_status.json")
+        fun stored(receivedAt: String) =
+            """{"schema":1,$keys,"receivedAt":$receivedAt}"""
+        reportFile.writeText(stored(Long.MAX_VALUE.toString()))
+        assertEquals(Long.MAX_VALUE, store().readReport()?.receivedAt)
+        reportFile.writeText(stored("0"))
+        assertEquals(0L, store().readReport()?.receivedAt)
+        listOf("9223372036854775808", "1.0", "1e3", "\"1\"").forEach { receivedAt ->
+            reportFile.writeText(stored(receivedAt))
+            assertNull(receivedAt, store().readReport())
+        }
+    }
+
     @Test fun storedFilesAreReadStrictly() {
         val store = store()
         ipc(store).reportClaimStatus(report(listOf(localA), listOf(localA)))

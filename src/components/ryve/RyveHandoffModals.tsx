@@ -277,17 +277,21 @@ export function RyveClaimModal({
         color: textColor,
     } as const;
 
-    // Every asynchronous plan (hosted claims loading, claim status
-    // changes, Try again, Continue) takes a ticket when it starts; only the
-    // newest one is applied, so a slow plan never overwrites a newer state.
+    // Every asynchronous plan (hosted claims changes, claim status changes,
+    // Try again, Continue) takes a ticket when it starts; only the newest
+    // one is applied, so a slow plan never overwrites a newer state. A
+    // plan that is dropped never loses information: whatever made it stale
+    // (a hosted snapshot or claim status change) re-plans from the current
+    // snapshots itself.
     const planTicket = React.useRef(0);
     const mounted = React.useRef(true);
-    React.useEffect(
-        () => () => {
+    React.useEffect(() => {
+        // Set here too: Strict Mode replays cleanup and setup.
+        mounted.current = true;
+        return () => {
             mounted.current = false;
-        },
-        [],
-    );
+        };
+    }, []);
     const applyPlan = React.useCallback(
         async (
             work: () => Promise<RyveModalState>,
@@ -307,19 +311,25 @@ export function RyveClaimModal({
         [],
     );
 
-    // Loading: follow the snapshot until the claim can be planned.
+    // Hosted claims: every snapshot change re-plans whatever shows (a
+    // completed Try again refresh included), except the Claim again
+    // warning. While loading, the plan is also made at once, in case the
+    // snapshot changed before this subscription.
     const loading = state.kind === "loading";
     React.useEffect(() => {
-        if (!loading || !subscribe) return;
-        const update = () => {
+        if (!subscribe) return;
+        return subscribe(() => {
             void applyPlan(replan, (current, next) =>
-                next.kind === "loading" ? current : next,
+                current.kind === "claim-again" ? current : next,
             );
-        };
-        const unsubscribe = subscribe(update);
-        update();
-        return unsubscribe;
-    }, [applyPlan, loading, replan, subscribe]);
+        });
+    }, [applyPlan, replan, subscribe]);
+    React.useEffect(() => {
+        if (!loading) return;
+        void applyPlan(replan, (current, next) =>
+            current.kind === "claim-again" ? current : next,
+        );
+    }, [applyPlan, loading, replan]);
 
     // Claim status: every new report re-plans this tap and the plan
     // replaces whatever shows (a claim, the claimed state, loading or a
