@@ -1,9 +1,19 @@
 import { createRef } from "react";
+import { AccessibilityInfo } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import { act, create } from "react-test-renderer";
 
-import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
+import {
+    EditableNumberSlider,
+    SLIDER_CEILING_HINT_LINGER_MS,
+} from "@/src/components/EditableNumberSlider";
 import i18nService from "@/src/i18n/i18n";
+
+jest.mock("expo-haptics", () => ({
+    ImpactFeedbackStyle: { Soft: "soft" },
+    impactAsync: jest.fn(() => Promise.resolve()),
+    selectionAsync: jest.fn(() => Promise.resolve()),
+}));
 
 it("keeps drag callbacks separate from release, and restores the controlled preview", async () => {
     i18nService.initI18n();
@@ -108,4 +118,204 @@ it("keeps drag callbacks separate from release, and restores the controlled prev
             mounted.unmount();
         });
     }
+});
+
+describe("ceiling, marker and steps", () => {
+    const layoutTrack = (renderer: ReturnType<typeof create>, width = 260) =>
+        renderer.root
+            .findAll(
+                (node) =>
+                    node.props.testID === "qh-track" &&
+                    typeof node.props.onLayout === "function",
+            )[0]
+            .props.onLayout({
+                nativeEvent: { layout: { width, height: 24 } },
+            });
+    const adjustable = (renderer: ReturnType<typeof create>) =>
+        renderer.root.find(
+            (node) =>
+                node.props.testID === "qh" &&
+                node.props.accessibilityRole === "adjustable",
+        );
+    const hasTestID = (renderer: ReturnType<typeof create>, testID: string) =>
+        renderer.root.findAll((node) => node.props.testID === testID).length >
+        0;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        i18nService.initI18n();
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    test("a drag past the ceiling stops at it and shows the hint; it lingers after release", async () => {
+        const changes: number[] = [];
+        const commits: number[] = [];
+        let renderer: ReturnType<typeof create> | undefined;
+        await act(async () => {
+            renderer = create(
+                <EditableNumberSlider
+                    testID="qh"
+                    layout="stacked"
+                    label="Public peers"
+                    valueLabel="Up to 1"
+                    originalValue={1}
+                    stagedValue={1}
+                    min={1}
+                    max={25}
+                    ceiling={2}
+                    marker={{ value: 2, label: "Normal: 2" }}
+                    ceilingHint="Can’t be more than your normal 2."
+                    scrollRef={createRef()}
+                    onChange={async (value) => {
+                        changes.push(value);
+                    }}
+                    onCommit={(value) => commits.push(value)}
+                />,
+            );
+        });
+        const mounted = renderer!;
+        await act(async () => {
+            layoutTrack(mounted);
+            // Let the derived geometry (frame-scheduled) follow the layout.
+            jest.advanceTimersByTime(50);
+        });
+        expect(hasTestID(mounted, "qh-marker")).toBe(true);
+        expect(hasTestID(mounted, "qh-marker-label")).toBe(true);
+        expect(hasTestID(mounted, "qh-dots")).toBe(true);
+        expect(hasTestID(mounted, "qh-ceiling-hint")).toBe(false);
+        // Screen readers: the clamp is the maximum, the normal value is read.
+        expect(adjustable(mounted).props.accessibilityValue).toEqual({
+            min: 1,
+            max: 2,
+            now: 1,
+            text: "Up to 1, Normal: 2",
+        });
+        const gesture = () =>
+            mounted.root.findByType(GestureDetector).props.gesture;
+        await act(async () => {
+            gesture().handlers.onStart({});
+            // 240 px usable: far past the marker (1/24 of the track).
+            gesture().handlers.onUpdate({ translationX: 200 });
+            // runOnJS callbacks are queued on timers.
+            jest.advanceTimersByTime(50);
+        });
+        expect(changes.at(-1)).toBe(2);
+        expect(Math.max(...changes)).toBe(2);
+        expect(hasTestID(mounted, "qh-ceiling-hint")).toBe(true);
+        await act(async () => {
+            gesture().handlers.onEnd({}, true);
+            gesture().handlers.onFinalize({});
+            jest.advanceTimersByTime(50);
+        });
+        expect(commits).toEqual([2]);
+        // Still readable for a moment after the finger lifts.
+        expect(hasTestID(mounted, "qh-ceiling-hint")).toBe(true);
+        await act(async () => {
+            jest.advanceTimersByTime(SLIDER_CEILING_HINT_LINGER_MS);
+        });
+        expect(hasTestID(mounted, "qh-ceiling-hint")).toBe(false);
+        await act(async () => mounted.unmount());
+    });
+
+    test("adjust actions respect the ceiling and announce the hint when refused", async () => {
+        const announce = jest
+            .spyOn(AccessibilityInfo, "announceForAccessibility")
+            .mockImplementation(() => {});
+        const commits: number[] = [];
+        const view = (stagedValue: number) => (
+            <EditableNumberSlider
+                testID="qh"
+                layout="stacked"
+                label="Speed per peer"
+                valueLabel={`Up to ${stagedValue} MB/s`}
+                originalValue={1}
+                stagedValue={stagedValue}
+                min={1}
+                max={10}
+                steps={[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10]}
+                ceiling={2}
+                marker={{ value: 2, label: "Normal: 2 MB/s" }}
+                ceilingHint="Can’t be more than your normal 2 MB/s."
+                scrollRef={createRef()}
+                onChange={async () => {}}
+                onCommit={(value) => commits.push(value)}
+            />
+        );
+        let renderer: ReturnType<typeof create> | undefined;
+        await act(async () => {
+            renderer = create(view(1));
+        });
+        const mounted = renderer!;
+        const adjust = (actionName: string) =>
+            act(async () =>
+                adjustable(mounted).props.onAccessibilityAction({
+                    nativeEvent: { actionName },
+                }),
+            );
+        await adjust("increment");
+        expect(commits).toEqual([1.5]);
+        await act(async () => mounted.update(view(1.5)));
+        await adjust("increment");
+        expect(commits).toEqual([1.5, 2]);
+        await act(async () => mounted.update(view(2)));
+        expect(announce).not.toHaveBeenCalled();
+        await adjust("increment");
+        expect(commits).toEqual([1.5, 2]);
+        expect(announce).toHaveBeenCalledWith(
+            "Can’t be more than your normal 2 MB/s.",
+        );
+        expect(hasTestID(mounted, "qh-ceiling-hint")).toBe(true);
+        expect(adjustable(mounted).props.accessibilityValue).toMatchObject({
+            max: 2,
+            now: 2,
+            text: "Up to 2 MB/s, Normal: 2 MB/s",
+        });
+        await adjust("decrement");
+        expect(commits).toEqual([1.5, 2, 1.5]);
+        announce.mockRestore();
+        await act(async () => mounted.unmount());
+    });
+
+    test("step ticks: one light haptic per step change while dragging", async () => {
+        const Haptics = jest.requireMock("expo-haptics") as {
+            selectionAsync: jest.Mock;
+        };
+        Haptics.selectionAsync.mockClear();
+        let renderer: ReturnType<typeof create> | undefined;
+        await act(async () => {
+            renderer = create(
+                <EditableNumberSlider
+                    testID="qh"
+                    layout="stacked"
+                    label="Public peers"
+                    originalValue={1}
+                    stagedValue={1}
+                    min={1}
+                    max={25}
+                    scrollRef={createRef()}
+                    onChange={async () => {}}
+                />,
+            );
+        });
+        const mounted = renderer!;
+        await act(async () => {
+            layoutTrack(mounted);
+            // Let the derived geometry (frame-scheduled) follow the layout.
+            jest.advanceTimersByTime(50);
+        });
+        const gesture = () =>
+            mounted.root.findByType(GestureDetector).props.gesture;
+        await act(async () => {
+            gesture().handlers.onStart({});
+            gesture().handlers.onUpdate({ translationX: 2 }); // same step
+            gesture().handlers.onUpdate({ translationX: 10 }); // step 2
+            gesture().handlers.onUpdate({ translationX: 12 }); // still 2
+            gesture().handlers.onUpdate({ translationX: 30 }); // step 4
+            jest.advanceTimersByTime(50);
+        });
+        expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
+        await act(async () => mounted.unmount());
+    });
 });
