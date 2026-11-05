@@ -18,6 +18,7 @@
  */
 import React from "react";
 import {
+    type GestureResponderEvent,
     I18nManager,
     type LayoutChangeEvent,
     Platform,
@@ -55,47 +56,79 @@ const PAGE_TURN_MS = 320;
 const PAGE_TURN_MIN_MS = 120;
 /** Horizontal travel before the pan takes over from taps and vertical scroll. */
 const PAN_ACTIVE_OFFSET = 12;
-/** How long after a swipe a button release is still part of that swipe. */
-const SWIPE_TAP_GUARD_MS = 300;
-
 /** The pan gesture's test ID (`getByGestureTestId`, gesture handler mocks). */
 export const ONBOARDING_PAGER_GESTURE_ID = "onboarding-pager-gesture";
 
+/** A button's press handlers, as `Button` takes them. */
+export interface GuardedPress {
+    readonly onPressIn: (event?: GestureResponderEvent) => void;
+    readonly onPressOut: () => void;
+    readonly onPress: () => void;
+}
+
 /**
- * Ignores button presses that end a swipe. A drag that starts on a button
- * and ends on it (a mouse drag on web, where gesture handler does not cancel
- * the press) would otherwise also press it: Accept and continue must only
- * ever be an explicit tap.
+ * Ignores the release of a press that a swipe took over. A drag that starts
+ * on a button and ends on it (a mouse drag on web, where gesture handler does
+ * not cancel the press) would otherwise also press it: Accept and continue
+ * must only ever be an explicit tap.
+ *
+ * It follows touch sequences, not time. Every touch on the pager, buttons
+ * included, begins a pan sequence (`onTouchBegin`), which becomes a swipe if
+ * the pan activates (`onSwipeStart`). A pointer press is part of the latest
+ * sequence (its press-in may come before or after the pan's callbacks, so
+ * the check runs at its release), and is ignored only if that sequence was a
+ * swipe. A new tap begins a new sequence, so a tap right after a swipe goes
+ * through; keyboard presses, and assistive technology activations (which
+ * arrive without a press-in), are never ignored.
  */
 export interface SwipeTapGuard {
-    /** `onPress` wrapped to do nothing during, and just after, a swipe. */
-    readonly guard: (onPress: () => void) => () => void;
+    /** Press handlers for a button that runs `onPress` on a real tap. */
+    readonly press: (onPress: () => void) => GuardedPress;
+    /** A touch went down on the pager (the pan began). */
+    readonly onTouchBegin: () => void;
+    /** That touch became a swipe (the pan activated). */
     readonly onSwipeStart: () => void;
-    readonly onSwipeEnd: () => void;
+}
+
+/** A keyboard press (Enter or Space on web) is never a swipe's. */
+function isKeyboardPress(event: GestureResponderEvent | undefined): boolean {
+    const type = (event?.nativeEvent as { type?: unknown } | undefined)?.type;
+    return typeof type === "string" && type.startsWith("key");
 }
 
 export function useSwipeTapGuard(): SwipeTapGuard {
-    const swiping = React.useRef(false);
-    const endedAt = React.useRef(-Infinity);
+    // Whether the latest touch sequence on the pager became a swipe.
+    const swiped = React.useRef(false);
+    // The press in progress (press-in to just after its release), if any.
+    const current = React.useRef<{ readonly pointer: boolean } | null>(null);
     return React.useMemo(
         () => ({
-            guard: (onPress) => () => {
-                if (
-                    swiping.current ||
-                    Date.now() - endedAt.current < SWIPE_TAP_GUARD_MS
-                )
-                    return;
-                onPress();
+            press: (onPress) => ({
+                onPressIn: (event) => {
+                    current.current = { pointer: !isKeyboardPress(event) };
+                },
+                onPressOut: () => {
+                    const press = current.current;
+                    // Its `onPress` follows the press-out in the same task
+                    // (on web, the click right after the pointer up), or
+                    // came first: either way the record ends after it, so it
+                    // never outlives its own press.
+                    setTimeout(() => {
+                        if (current.current === press) current.current = null;
+                    }, 0);
+                },
+                onPress: () => {
+                    const press = current.current;
+                    current.current = null;
+                    if (press?.pointer && swiped.current) return;
+                    onPress();
+                },
+            }),
+            onTouchBegin: () => {
+                swiped.current = false;
             },
             onSwipeStart: () => {
-                swiping.current = true;
-            },
-            onSwipeEnd: () => {
-                // Every touch ends the pan, taps included: only one that
-                // became a swipe counts.
-                if (!swiping.current) return;
-                swiping.current = false;
-                endedAt.current = Date.now();
+                swiped.current = true;
             },
         }),
         [],
@@ -165,6 +198,16 @@ export function OnboardingPager({
     const width = useSharedValue(win.width);
     const opacity = useSharedValue(0);
     const dragStart = useSharedValue(index);
+    // Navigation generation: bumped when something other than the swipe
+    // (a button, Android Back) changes the page. A drag in flight from an
+    // older generation is dead: its moves and release are ignored, so
+    // letting go can never undo that navigation.
+    const generation = useSharedValue(0);
+    const generationRef = React.useRef(0);
+    const dragGeneration = useSharedValue(-1);
+    const indexValue = useSharedValue(index);
+    const indexRef = React.useRef(index);
+    indexRef.current = index;
     const boundsValue = useSharedValue(bounds);
     const reducedMotionValue = useSharedValue(reducedMotion);
     React.useEffect(() => {
@@ -179,6 +222,7 @@ export function OnboardingPager({
     const swipedTo = React.useRef<number | null>(null);
     const firstIndex = React.useRef(true);
     React.useEffect(() => {
+        indexValue.value = index;
         if (firstIndex.current) {
             // The pages fade in once.
             firstIndex.current = false;
@@ -194,6 +238,8 @@ export function OnboardingPager({
             return;
         }
         swipedTo.current = null;
+        generationRef.current += 1;
+        generation.value = generationRef.current;
         cancelAnimation(position);
         if (reducedMotion) {
             // A button with Reduce Motion: the new page fades in in place.
@@ -216,26 +262,37 @@ export function OnboardingPager({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [index]);
 
+    /** A swipe of `swipeGeneration` let go on `target`. */
     const settled = React.useCallback(
-        (target: number) => {
-            if (target === index) return;
+        (target: number, swipeGeneration: number) => {
+            // Superseded meanwhile (Back or a button before this arrived).
+            if (swipeGeneration !== generationRef.current) return;
+            if (target === indexRef.current) return;
             swipedTo.current = target;
             onSwipeTo(target);
         },
-        [index, onSwipeTo],
+        [onSwipeTo],
     );
 
     const pan = Gesture.Pan()
         .withTestId(ONBOARDING_PAGER_GESTURE_ID)
         .enabled(swipeEnabled)
+        // A second finger cancels the drag (it springs back) instead of
+        // jumping the pages to the fingers' midpoint.
+        .maxPointers(1)
         .activeOffsetX([-PAN_ACTIVE_OFFSET, PAN_ACTIVE_OFFSET])
         .failOffsetY([-PAN_ACTIVE_OFFSET, PAN_ACTIVE_OFFSET])
+        .onBegin(() => {
+            runOnJS(tapGuard.onTouchBegin)();
+        })
         .onStart(() => {
             cancelAnimation(position);
             dragStart.value = position.value;
+            dragGeneration.value = generation.value;
             runOnJS(tapGuard.onSwipeStart)();
         })
         .onUpdate((event) => {
+            if (dragGeneration.value !== generation.value) return;
             position.value = onboardingDragPosition({
                 start: dragStart.value,
                 translationX: event.translationX,
@@ -244,13 +301,21 @@ export function OnboardingPager({
                 bounds: boundsValue.value,
             });
         })
-        .onEnd((event) => {
-            const target = settleOnboardingSwipe({
-                position: position.value,
-                velocityX: event.velocityX,
-                rtl,
-                bounds: boundsValue.value,
-            });
+        .onEnd((event, success) => {
+            const swipeGeneration = dragGeneration.value;
+            dragGeneration.value = -1;
+            // Superseded: the navigation's own page turn owns the position.
+            if (swipeGeneration !== generation.value) return;
+            // Cancelled (the system took the touch, a second finger): back
+            // to the current page, whatever the drag reached.
+            const target = success
+                ? settleOnboardingSwipe({
+                      position: position.value,
+                      velocityX: event.velocityX,
+                      rtl,
+                      bounds: boundsValue.value,
+                  })
+                : indexValue.value;
             if (reducedMotionValue.value) position.value = target;
             else {
                 const distance = Math.min(1, Math.abs(target - position.value));
@@ -262,10 +327,7 @@ export function OnboardingPager({
                     easing: Easing.out(Easing.cubic),
                 });
             }
-            runOnJS(settled)(target);
-        })
-        .onFinalize(() => {
-            runOnJS(tapGuard.onSwipeEnd)();
+            if (success) runOnJS(settled)(target, swipeGeneration);
         });
 
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));

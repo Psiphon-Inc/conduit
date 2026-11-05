@@ -167,11 +167,107 @@ async function swipe(
         handlers.onStart({});
         handlers.onUpdate({ translationX });
         handlers.onEnd({ translationX, velocityX }, true);
-        handlers.onFinalize({}, true);
     });
     // Past the tap guard's window and the page turn.
     await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
 }
+/** The pager's pan handlers, driven step by step (a drag in flight). */
+function pan(r: ReactTestRenderer) {
+    const handlers = () =>
+        r.root.findByType(GestureDetector).props.gesture.handlers;
+    const width = Dimensions.get("window").width;
+    return {
+        /** A new touch on the pager that becomes a drag. */
+        start: async () => {
+            await act(async () => {
+                handlers().onBegin({});
+                handlers().onStart({});
+            });
+            await flush();
+        },
+        /** The touch already down (on a button) becomes a drag. */
+        activate: async () => {
+            await act(async () => handlers().onStart({}));
+            await flush();
+        },
+        move: async (pages: number) =>
+            act(async () =>
+                handlers().onUpdate({ translationX: pages * width }),
+            ),
+        end: async (pages: number, success = true) => {
+            await act(async () =>
+                handlers().onEnd(
+                    { translationX: pages * width, velocityX: 0 },
+                    success,
+                ),
+            );
+            await flush();
+        },
+    };
+}
+
+/** Lets `runOnJS` calls (microtasks) and zero-delay timers run. */
+const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+/** Waits out a page turn (a button's, or a swipe's settling). */
+const settle = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+
+/**
+ * A button's press sequence as a pointer delivers it: the touch begins the
+ * pager's pan sequence, then press-in (or, `pressInLate`, press-in only
+ * after `whileDown`, as a delayed press-in arrives), whatever runs while the
+ * finger is down, press-out, then `onPress`.
+ */
+async function pointerPress(
+    r: ReactTestRenderer,
+    testID: string,
+    whileDown: () => Promise<void> = async () => undefined,
+    { pressInLate = false }: { pressInLate?: boolean } = {},
+): Promise<void> {
+    const button = r.root.findAll(
+        (node) =>
+            node.props.testID === testID &&
+            typeof node.props.onPressIn === "function",
+    )[0];
+    if (!button) throw new Error(`No button ${testID}`);
+    const pressIn = () =>
+        act(async () =>
+            button.props.onPressIn({ nativeEvent: { type: "pointerdown" } }),
+        );
+    await act(async () =>
+        r.root.findByType(GestureDetector).props.gesture.handlers.onBegin({}),
+    );
+    await flush();
+    if (!pressInLate) await pressIn();
+    await whileDown();
+    if (pressInLate) await pressIn();
+    await act(async () => {
+        button.props.onPressOut();
+        button.props.onPress();
+    });
+}
+
+/**
+ * An assistive technology activation (TalkBack / VoiceOver double tap): a
+ * click on the button's view, with no press-in.
+ */
+async function accessibilityActivate(
+    r: ReactTestRenderer,
+    testID: string,
+): Promise<void> {
+    const view = r.root.findAll(
+        (node) =>
+            node.props.testID === testID &&
+            typeof node.type === "string" &&
+            typeof node.props.onClick === "function",
+    )[0];
+    if (!view) throw new Error(`No view ${testID}`);
+    await act(async () =>
+        view.props.onClick({ nativeEvent: {}, currentTarget: 1, target: 1 }),
+    );
+}
+
 /** A forward swipe past half a page, left-to-right. */
 const FORWARD = -0.7;
 const BACK = 0.7;
@@ -362,49 +458,148 @@ describe("swiping the pages", () => {
         expect(mockReplace).not.toHaveBeenCalled();
     });
 
-    test("a press that ends a swipe is not a tap: Accept and continue only counts when tapped", async () => {
+    test("the press a swipe took over is not a tap: Accept and continue only counts when tapped", async () => {
         const r = await mount();
         await toPrivacy(r);
-        // Once Next's page turn is over.
-        await act(() => new Promise((resolve) => setTimeout(resolve, 330)));
-        const handlers =
-            r.root.findByType(GestureDetector).props.gesture.handlers;
-        await act(async () => {
-            handlers.onStart({});
-            handlers.onUpdate({ translationX: -40 });
+        await settle();
+        const drag = pan(r);
+        // The finger goes down on Accept and continue, then drags the pager.
+        await pointerPress(r, "onboarding-privacy-accept", async () => {
+            await drag.activate();
+            await drag.move(-0.05);
+            await drag.end(-0.05);
         });
-        // The gesture reports to JS asynchronously (`runOnJS`).
-        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-        await press(r, "onboarding-privacy-accept");
-        await act(async () => {
-            handlers.onEnd({ translationX: -40, velocityX: 0 }, true);
-            handlers.onFinalize({}, true);
-        });
-        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-        // Right after the swipe, still part of it.
-        await press(r, "onboarding-privacy-accept");
         expect(title(r)).toBe("Your privacy");
         expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
             null,
         );
-        const now = Date.now();
-        const clock = jest.spyOn(Date, "now").mockReturnValue(now + 1000);
-        try {
-            await press(r, "onboarding-privacy-accept");
-        } finally {
-            clock.mockRestore();
-        }
+        // Also when its press-in only arrives once the drag has started (a
+        // delayed press-in on web).
+        await pointerPress(
+            r,
+            "onboarding-privacy-accept",
+            async () => {
+                await drag.activate();
+                await drag.move(-0.05);
+                await drag.end(-0.05);
+            },
+            { pressInLate: true },
+        );
+        expect(title(r)).toBe("Your privacy");
+        expect(await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)).toBe(
+            null,
+        );
+        // A separate tap, straight after (no cooldown), accepts.
+        await pointerPress(r, "onboarding-privacy-accept");
         expect(title(r)).toBe("Stay up to date");
     });
 
-    test("a tap is not a swipe: the pan ending without starting leaves the buttons working", async () => {
+    test("a tap right after a drag works; so do keyboard and assistive technology activations", async () => {
         const r = await mount();
-        const handlers =
-            r.root.findByType(GestureDetector).props.gesture.handlers;
-        // A tap on Next: the pan begins and fails (never starts).
-        await act(async () => handlers.onFinalize({}, false));
-        await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-        await press(r, "onboarding-welcome-next");
+        const drag = pan(r);
+        // A small drag on the page (not on a button) that springs back.
+        await drag.start();
+        await drag.move(-0.1);
+        await drag.end(-0.1);
+        expect(title(r)).toBe("Welcome to Conduit!");
+        await pointerPress(r, "onboarding-welcome-next");
+        expect(title(r)).toBe("Your privacy");
+        await settle();
+
+        // Assistive technology right after a swipe that took a press over.
+        await pointerPress(r, "onboarding-privacy-policy", async () => {
+            await drag.activate();
+            await drag.move(0.1);
+            await drag.end(0.1);
+        });
+        expect(Linking.openURL).not.toHaveBeenCalled();
+        await accessibilityActivate(r, "onboarding-privacy-policy");
+        expect(Linking.openURL).toHaveBeenCalledTimes(1);
+
+        // A keyboard press held while a pan starts is still the keyboard's.
+        const policy = r.root.findAll(
+            (node) =>
+                node.props.testID === "onboarding-privacy-policy" &&
+                typeof node.props.onPressIn === "function",
+        )[0];
+        await act(async () =>
+            policy.props.onPressIn({ nativeEvent: { type: "keydown" } }),
+        );
+        await drag.start();
+        await drag.end(0);
+        await act(async () => {
+            policy.props.onPressOut();
+            policy.props.onPress();
+        });
+        expect(Linking.openURL).toHaveBeenCalledTimes(2);
+
+        // Accessibility activation during a drag goes through too.
+        await drag.start();
+        await drag.move(0.1);
+        await accessibilityActivate(r, "onboarding-privacy-accept");
+        await drag.end(0.1);
+        expect(title(r)).toBe("Stay up to date");
+    });
+
+    test("Android Back during a drag wins: letting go never undoes it", async () => {
+        const { back, restore } = captureBackHandlers();
+        try {
+            const r = await mount();
+            await toPrivacy(r);
+            await settle();
+            const drag = pan(r);
+            // Dragging Your privacy back towards Welcome...
+            await drag.start();
+            await drag.move(0.3);
+            // ...when Back goes to Welcome.
+            expect(await back()).toBe(true);
+            expect(title(r)).toBe("Welcome to Conduit!");
+            // The rest of the drag, then a release that would have
+            // settled forward on Your privacy from the old start.
+            await drag.move(-0.8);
+            await drag.end(-0.8);
+            await settle();
+            expect(title(r)).toBe("Welcome to Conduit!");
+            expect(dots(r)).toBe("Page 1 of 3");
+            // The next swipe works normally.
+            await swipe(r, FORWARD);
+            expect(title(r)).toBe("Your privacy");
+        } finally {
+            restore();
+        }
+    });
+
+    test("a button during a drag wins: letting go never undoes it", async () => {
+        const r = await mount();
+        const drag = pan(r);
+        await drag.start();
+        await drag.move(-0.3);
+        // Next (from assistive technology or a keyboard, with the drag held).
+        await accessibilityActivate(r, "onboarding-welcome-next");
+        expect(title(r)).toBe("Your privacy");
+        // A release that would settle back on Welcome from the old start.
+        await drag.move(0.2);
+        await drag.end(0.2);
+        await settle();
+        expect(title(r)).toBe("Your privacy");
+        expect(dots(r)).toBe("Page 2 of 3");
+    });
+
+    test("a cancelled drag (a second finger, the system) springs back to the current page", async () => {
+        const r = await mount();
+        // One finger only: a second one cancels the pan.
+        expect(
+            r.root.findByType(GestureDetector).props.gesture.config.maxPointers,
+        ).toBe(1);
+        const drag = pan(r);
+        await drag.start();
+        await drag.move(-0.9);
+        await drag.end(-0.9, false);
+        await settle();
+        expect(title(r)).toBe("Welcome to Conduit!");
+        expect(dots(r)).toBe("Page 1 of 3");
+        // Not stuck: the next swipe turns the page.
+        await swipe(r, FORWARD);
         expect(title(r)).toBe("Your privacy");
     });
 

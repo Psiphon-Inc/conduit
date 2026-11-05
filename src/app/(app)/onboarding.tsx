@@ -316,7 +316,7 @@ export default function OnboardingScreen() {
                     <Button
                         testID={id("onboarding-welcome-next")}
                         label={t("ONBOARDING_WELCOME_BUTTON_I18N.string")}
-                        onPress={tapGuard.guard(() => setPage("privacy"))}
+                        {...tapGuard.press(() => setPage("privacy"))}
                     />
                     {/* Keeps the pager and Next where the later pages put
                         them (their second, text action). */}
@@ -330,7 +330,7 @@ export default function OnboardingScreen() {
                         testID={id("onboarding-privacy-accept")}
                         label={t("ONBOARDING_PRIVACY_ACCEPT_I18N.string")}
                         loading={busy}
-                        onPress={tapGuard.guard(() => void onAccept())}
+                        {...tapGuard.press(() => void onAccept())}
                     />
                     <Button
                         testID={id("onboarding-privacy-policy")}
@@ -342,7 +342,7 @@ export default function OnboardingScreen() {
                         accessibilityLabel={t(
                             "LINK_TO_PRIVACY_POLICY_ACCESSIBILITY_I18N.string",
                         )}
-                        onPress={tapGuard.guard(
+                        {...tapGuard.press(
                             () =>
                                 void Linking.openURL(PRIVACY_POLICY_URL).catch(
                                     () => undefined,
@@ -357,7 +357,7 @@ export default function OnboardingScreen() {
                     testID={id("onboarding-notifications-enable")}
                     label={t("ONBOARDING_NOTIFICATIONS_ENABLE_I18N.string")}
                     loading={busy}
-                    onPress={tapGuard.guard(() => void onEnableNotifications())}
+                    {...tapGuard.press(() => void onEnableNotifications())}
                 />
                 <Button
                     testID={id("onboarding-notifications-not-now")}
@@ -365,7 +365,7 @@ export default function OnboardingScreen() {
                     textColor={skin.home.text}
                     label={t("ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N.string")}
                     disabled={busy}
-                    onPress={tapGuard.guard(goHome)}
+                    {...tapGuard.press(goHome)}
                 />
             </>
         );
