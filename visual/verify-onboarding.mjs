@@ -25,7 +25,8 @@ import {
 //
 // Swipes (section 1b): Welcome ⇄ Your privacy by mouse drag, no forward
 // swipe past Your privacy until Accept and continue is clicked (rubber band,
-// nothing stored, a drag that ends on the button is not a click), none
+// nothing stored, a drag that ends on the button is not a click, while a
+// click right after it is), none
 // forward from Stay up to date, back swipes always; dots light up with the
 // drag; the page change is announced in a polite live region; only the
 // current page is reachable by keyboard and assistive technology; Reduce
@@ -402,9 +403,13 @@ async function pagerState(page) {
  * A horizontal mouse drag of `dx` px across the page content (negative =
  * forward in this left-to-right layout), slow enough not to fling. `hold`
  * leaves the button down (mid-drag measurements); `from` starts it on an
- * element's centre.
+ * element's centre; `settle` is the wait after the release (0: none).
  */
-async function dragPager(page, dx, { hold = false, from = null } = {}) {
+async function dragPager(
+    page,
+    dx,
+    { hold = false, from = null, settle = 700 } = {},
+) {
     const viewport = page.viewportSize();
     let x = viewport.width / 2;
     let y = viewport.height * 0.45;
@@ -425,8 +430,8 @@ async function dragPager(page, dx, { hold = false, from = null } = {}) {
     await page.mouse.move(x + dx, y);
     if (hold) return;
     await page.mouse.up();
-    // Past the page turn and the tap guard.
-    await page.waitForTimeout(700);
+    // Past the page turn.
+    if (settle) await page.waitForTimeout(settle);
 }
 
 /** Opacity of each dot's light (1 lit, 0 idle). */
@@ -867,6 +872,36 @@ try {
             null,
             `${tag}: a drag on Accept and continue accepts nothing`,
         );
+        // Nor one that comes back to where it started (the release is over
+        // the button again; the press-in may arrive after the drag began).
+        {
+            const box = await page
+                .getByTestId("onboarding-privacy-accept")
+                .boundingBox();
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            for (let i = 1; i <= 8; i++) await page.mouse.move(x - 8 * i, y);
+            for (let i = 7; i >= 0; i--) {
+                await page.mouse.move(x - 8 * i, y);
+                await page.waitForTimeout(16);
+            }
+            await page.waitForTimeout(150);
+            await page.mouse.up();
+            await page.waitForTimeout(1200);
+            assert.equal(
+                (await pagerState(page)).hasOnboarded,
+                null,
+                `${tag}: a drag there and back on Accept and continue accepts nothing`,
+            );
+            // Wherever it settled, back on Your privacy.
+            if ((await pagerState(page)).title !== "Your privacy") {
+                await page.getByTestId("onboarding-welcome-next").click();
+                await page.waitForTimeout(700);
+            }
+            await expectPage("Your privacy", 2, "drag there and back");
+        }
         const privacyStops = await tabStops(page);
         assert(
             privacyStops.every((stop) => !stop.hidden) &&
@@ -937,8 +972,21 @@ try {
         await page.getByTestId("onboarding-welcome-next").click();
         await page.waitForTimeout(700);
 
+        // Another drag on Accept and continue (its release accepts nothing:
+        // checked above), then at once a separate click on it, which must
+        // go through: no cooldown after a swipe.
+        const accept = await page
+            .getByTestId("onboarding-privacy-accept")
+            .boundingBox();
+        await dragPager(page, -60, {
+            from: "onboarding-privacy-accept",
+            settle: 0,
+        });
         // Accepted: Stay up to date, which never swipes forward.
-        await page.getByTestId("onboarding-privacy-accept").click();
+        await page.mouse.click(
+            accept.x + accept.width / 2,
+            accept.y + accept.height / 2,
+        );
         await page
             .getByTestId("onboarding-notifications-not-now")
             .waitFor({ timeout: 10000 });
