@@ -86,3 +86,42 @@ test("with motion, reports a generation only when its animation ends", async () 
         jest.useRealTimers();
     }
 });
+
+test("a snap to the current generation settles it at once, and its animation never reports later", async () => {
+    jest.useFakeTimers();
+    try {
+        const settled: number[] = [];
+        const tree = (generation: number, snapGeneration: number | null) => (
+            <SpotlightOverlay
+                layout={layout(100 + generation)}
+                generation={generation}
+                snapGeneration={snapGeneration}
+                onSettled={(value) => settled.push(value)}
+                width={390}
+                height={844}
+                paint={paint}
+                reducedMotion={false}
+            />
+        );
+        let renderer: ReturnType<typeof create> | undefined;
+        await act(async () => {
+            renderer = create(tree(1, null));
+        });
+        await act(async () => {
+            jest.advanceTimersByTime(100);
+        });
+        expect(settled).toEqual([]);
+        // A snap for another generation does nothing.
+        await act(async () => renderer!.update(tree(1, 0)));
+        expect(settled).toEqual([]);
+        await act(async () => renderer!.update(tree(1, 1)));
+        expect(settled).toEqual([1]);
+        await act(async () => {
+            jest.advanceTimersByTime(1000);
+        });
+        expect(settled).toEqual([1]);
+        await act(async () => renderer!.unmount());
+    } finally {
+        jest.useRealTimers();
+    }
+});

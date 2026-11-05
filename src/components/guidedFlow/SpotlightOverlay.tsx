@@ -19,6 +19,7 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
     Easing,
+    cancelAnimation,
     runOnJS,
     useAnimatedStyle,
     useSharedValue,
@@ -86,10 +87,13 @@ function lerpHole(
 // `generation` changes whenever the hole moves (GuidedFlow counts changes of
 // `layout`): each change starts one animation, and `onSettled(generation)`
 // reports that animation's end (at once under Reduce Motion). An animation
-// cut short by a newer one never reports.
+// cut short by a newer one never reports. `snapGeneration` equal to the
+// current generation jumps the hole onto its target without animating and
+// reports it settled (GuidedFlow's recovery when a report never came).
 export function SpotlightOverlay({
     layout,
     generation,
+    snapGeneration = null,
     onSettled,
     width,
     height,
@@ -98,6 +102,7 @@ export function SpotlightOverlay({
 }: {
     layout: GuidedFlowLayout;
     generation: number;
+    snapGeneration?: number | null;
     onSettled?: (generation: number) => void;
     width: number;
     height: number;
@@ -169,6 +174,15 @@ export function SpotlightOverlay({
             },
         );
     }, [animation, generation, progress, reducedMotion, reportSettled]);
+
+    React.useEffect(() => {
+        if (snapGeneration === null || snapGeneration !== generation) return;
+        // A cancelled timing reports `finished: false`: no second report.
+        cancelAnimation(progress);
+        animation.value = { from: holeRef.current, to: holeRef.current };
+        progress.value = 1;
+        reportSettled(generation);
+    }, [animation, generation, progress, reportSettled, snapGeneration]);
 
     const topSlabStyle = useAnimatedStyle(() => {
         const current = lerpHole(

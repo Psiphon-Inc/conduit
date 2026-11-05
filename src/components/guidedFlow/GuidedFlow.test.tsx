@@ -1,11 +1,12 @@
 import React from "react";
-import { BackHandler, Platform } from "react-native";
+import { AppState, BackHandler, Platform } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { GuidedFlow } from "@/src/components/guidedFlow/GuidedFlow";
 import {
     GUIDED_FLOW_ACTIVATION_REMEASURE_MS,
     GUIDED_FLOW_PRESENT_TIMEOUT_MS,
+    GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS,
 } from "@/src/components/guidedFlow/GuidedFlow";
 import {
     GuidedFlowPresenceProvider,
@@ -48,24 +49,40 @@ jest.mock("@/src/components/guidedFlow/targetRegistry", () => ({
     }),
 }));
 
-/** The spotlight's animations: each generation settles after 350ms. */
+/**
+ * The spotlight's animations: each generation settles after 350ms, unless
+ * reports are lost (`mockSpotlightReports = false`); a snap settles at once.
+ */
 let mockSpotlightGenerations: number[] = [];
+let mockSpotlightReports = true;
+let mockSpotlightSnaps: (number | null)[] = [];
+let mockSpotlightOnSettled: ((generation: number) => void) | undefined;
 jest.mock("@/src/components/guidedFlow/SpotlightOverlay", () => {
     const ReactModule = jest.requireActual("react") as typeof React;
     return {
         SpotlightOverlay: ({
             generation,
+            snapGeneration = null,
             onSettled,
         }: {
             generation: number;
+            snapGeneration?: number | null;
             onSettled?: (generation: number) => void;
         }) => {
+            mockSpotlightOnSettled = onSettled;
             ReactModule.useEffect(() => {
                 mockSpotlightGenerations.push(generation);
+                if (!mockSpotlightReports) return;
                 const timer = setTimeout(() => onSettled?.(generation), 350);
                 return () => clearTimeout(timer);
                 // eslint-disable-next-line react-hooks/exhaustive-deps
             }, [generation]);
+            ReactModule.useEffect(() => {
+                mockSpotlightSnaps.push(snapGeneration);
+                if (snapGeneration !== null && snapGeneration === generation)
+                    onSettled?.(generation);
+                // eslint-disable-next-line react-hooks/exhaustive-deps
+            }, [snapGeneration, generation]);
             return null;
         },
     };
@@ -193,6 +210,8 @@ describe("GuidedFlow", () => {
         };
         mockRemeasure.mockClear();
         mockSpotlightGenerations = [];
+        mockSpotlightReports = true;
+        mockSpotlightSnaps = [];
     });
     afterEach(async () => {
         for (const renderer of mounted.splice(0))
@@ -675,6 +694,110 @@ describe("GuidedFlow", () => {
             await advance(200);
             expect(slabTops()).toEqual(before);
             expect(presence.interactiveTargetId).toBe("target.one");
+            expect(activate("target.one")).toBe("advanced");
+        });
+
+        it("a lost settle report: snaps the spotlight and opens the hole after the timeout", async () => {
+            mockSpotlightReports = false;
+            const renderer = await mount({
+                steps: interactiveSteps,
+                persistence: createPersistence(),
+            });
+            // 400ms in: the animation would be over, but nothing reported.
+            expect(byTestID(renderer, "test-flow-blocker")).not.toHaveLength(0);
+            expect(activate("target.one")).toBe("ignored");
+            await advance(GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS - 500);
+            expect(byTestID(renderer, "test-flow-blocker-slab")).toHaveLength(
+                0,
+            );
+            await advance(200);
+            const generation =
+                mockSpotlightGenerations[mockSpotlightGenerations.length - 1];
+            expect(mockSpotlightSnaps).toContain(generation);
+            expect(
+                byTestID(renderer, "test-flow-blocker-slab").length,
+            ).toBeGreaterThan(0);
+            expect(activate("target.one")).toBe("advanced");
+        });
+
+        it("back in the foreground mid-animation, snaps the spotlight and opens the hole", async () => {
+            mockSpotlightReports = false;
+            const listeners: ((state: string) => void)[] = [];
+            // The test environment's AppState is a mock: stand in for it
+            // here and put it back after.
+            const original = AppState.addEventListener;
+            AppState.addEventListener = ((
+                _type: string,
+                listener: (state: string) => void,
+            ) => {
+                listeners.push(listener);
+                return {
+                    remove: () => {
+                        listeners.splice(listeners.indexOf(listener), 1);
+                    },
+                };
+            }) as unknown as typeof AppState.addEventListener;
+            try {
+                const renderer = await mount({
+                    steps: interactiveSteps,
+                    persistence: createPersistence(),
+                });
+                expect(
+                    byTestID(renderer, "test-flow-blocker-slab"),
+                ).toHaveLength(0);
+                await act(async () => {
+                    for (const listener of [...listeners]) listener("active");
+                });
+                expect(
+                    byTestID(renderer, "test-flow-blocker-slab").length,
+                ).toBeGreaterThan(0);
+                // Settled: nothing listens any more.
+                expect(listeners).toHaveLength(0);
+            } finally {
+                AppState.addEventListener = original;
+            }
+        });
+
+        it("ignores a late settle report of an older animation", async () => {
+            const persistence = createPersistence();
+            const tree = () => (
+                <GuidedFlowPresenceProvider>
+                    <GuidedFlow
+                        flowId="test-flow"
+                        steps={interactiveSteps}
+                        persistence={persistence}
+                        skipLabel="Skip tour"
+                        continueLabel="Next"
+                        doneLabel="Done"
+                        counterLabel={(current, total) =>
+                            `${current} of ${total}`
+                        }
+                    />
+                </GuidedFlowPresenceProvider>
+            );
+            let renderer: ReactTestRenderer | null = null;
+            await act(async () => {
+                renderer = create(tree());
+            });
+            mounted.push(renderer!);
+            await advance(400);
+            mockTargets.set("target.one", {
+                owner: Symbol("one"),
+                rectangle: { x: 100, y: 103, width: 80, height: 80 },
+                measurementSession: 1,
+            });
+            await act(async () => renderer!.update(tree()));
+            await advance(400);
+            expect(
+                byTestID(renderer!, "test-flow-blocker-slab").length,
+            ).toBeGreaterThan(0);
+            const latest =
+                mockSpotlightGenerations[mockSpotlightGenerations.length - 1];
+            // The first animation's report arrives late.
+            await act(async () => mockSpotlightOnSettled?.(latest - 1));
+            expect(
+                byTestID(renderer!, "test-flow-blocker-slab").length,
+            ).toBeGreaterThan(0);
             expect(activate("target.one")).toBe("advanced");
         });
 

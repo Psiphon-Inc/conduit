@@ -17,6 +17,7 @@
  */
 import React from "react";
 import {
+    AppState,
     BackHandler,
     Platform,
     StyleSheet,
@@ -77,6 +78,15 @@ export const GUIDED_FLOW_PRESENT_TIMEOUT_MS = 4000;
  */
 export const GUIDED_FLOW_ACTIVATION_REMEASURE_MS = 300;
 
+/**
+ * A spotlight animation that hasn't reported its end this long after it
+ * started (its report was lost, e.g. the app was in the background) is
+ * snapped onto its target and treated as settled, so an interactive step's
+ * hole can't stay closed.
+ */
+export const GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS =
+    GUIDED_FLOW_TRANSITION_MS + 1000;
+
 export interface GuidedFlowProps {
     flowId: string;
     steps: readonly GuidedFlowStep[];
@@ -125,7 +135,10 @@ export interface GuidedFlowProps {
  * re-measure starts a new one) and the callout shows, blockers shaped to the
  * drawn hole replace the full-screen blocker (`guidedFlowBlockerSlabs`:
  * around the box, and stepped into its rounded corners), so touches and
- * clicks reach the target but never anything outside the visible hole. A
+ * clicks reach the target but never anything outside the visible hole (a
+ * report that never comes is recovered by snapping the spotlight onto its
+ * target, after `GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS` or on return to the
+ * foreground). A
  * target reports its use (`useHighlightTargetActivation`); the first
  * activation per step advances the flow, or finishes it ("done") on the
  * last step, and later ones are ignored. While the hole moves or the flow
@@ -429,7 +442,39 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
         const [settledGeneration, setSettledGeneration] = React.useState<
             number | null
         >(null);
+        // Generations only grow: a late report of an older animation never
+        // replaces a newer one's.
+        const onSpotlightSettled = React.useCallback((generation: number) => {
+            setSettledGeneration((current) =>
+                current !== null && current >= generation
+                    ? current
+                    : generation,
+            );
+        }, []);
         const spotlightSettled = settledGeneration === spotlightGeneration;
+        // Recovery: snap the spotlight onto its target when its report is
+        // overdue, or when the app comes back to the foreground mid-animation.
+        const [snapGeneration, setSnapGeneration] = React.useState<
+            number | null
+        >(null);
+        React.useEffect(() => {
+            if (!visible || spotlightSettled) return;
+            const generation = spotlightGeneration;
+            const timer = setTimeout(
+                () => setSnapGeneration(generation),
+                GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS,
+            );
+            const subscription = AppState.addEventListener(
+                "change",
+                (state) => {
+                    if (state === "active") setSnapGeneration(generation);
+                },
+            );
+            return () => {
+                clearTimeout(timer);
+                subscription.remove();
+            };
+        }, [spotlightGeneration, spotlightSettled, visible]);
 
         // The hole takes input once the spotlight has stopped moving on
         // this step's own target and the callout shows; never while it
@@ -660,7 +705,8 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                     <SpotlightOverlay
                         layout={displayLayout}
                         generation={spotlightGeneration}
-                        onSettled={setSettledGeneration}
+                        snapGeneration={snapGeneration}
+                        onSettled={onSpotlightSettled}
                         width={window.width}
                         height={window.height}
                         reducedMotion={reducedMotion}
