@@ -27,6 +27,9 @@ import {
     DASHBOARD_CONDUITS_CARD,
     DASHBOARD_CONDUIT_BADGE_SIZE,
     DASHBOARD_CONDUIT_ROW,
+    DASHBOARD_CONDUIT_SCOPE_PILL,
+    DASHBOARD_CONDUIT_SCOPE_PILLS,
+    DASHBOARD_CONDUIT_SCOPE_PILL_TEXT,
     DASHBOARD_CONDUIT_TEXT_COLUMN,
     DASHBOARD_LEGEND_TEXT,
 } from "@/src/components/dashboard/dashboardLayout";
@@ -361,6 +364,40 @@ export function DashboardConduitRowLayout({
                 {scopes}
             </View>
             {trailing}
+        </View>
+    );
+}
+
+/** Personal / Public pill (both for a `mixed` ID) on a Cloud row. */
+export function DashboardConduitScopePills({
+    labels,
+    testID,
+}: {
+    readonly labels: readonly string[];
+    readonly testID?: string;
+}) {
+    const { skin } = useAppAppearance();
+    return (
+        <View testID={testID} style={DASHBOARD_CONDUIT_SCOPE_PILLS}>
+            {labels.map((label) => (
+                <View
+                    key={label}
+                    style={{
+                        ...DASHBOARD_CONDUIT_SCOPE_PILL,
+                        borderColor: skin.home.outlineBorder,
+                    }}
+                >
+                    <Text
+                        numberOfLines={1}
+                        style={{
+                            ...DASHBOARD_CONDUIT_SCOPE_PILL_TEXT,
+                            color: skin.home.text,
+                        }}
+                    >
+                        {label}
+                    </Text>
+                </View>
+            ))}
         </View>
     );
 }

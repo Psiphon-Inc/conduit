@@ -21,6 +21,7 @@ import {
     buildCloudConduitRows,
     buildDashboardConduitRows,
     buildThisDeviceConduitRows,
+    cloudConduitScopes,
     conduitRowsWaiting,
     liveDataByProxyId,
     resolveCloudLiveAttribution,
@@ -88,6 +89,7 @@ describe("This Device row (local-only)", () => {
                 id: LOCAL_ID,
                 connected: 22,
                 scopes: { personal: 4, public: 18 },
+                scope: null,
                 unavailable: null,
             },
         ]);
@@ -181,6 +183,79 @@ describe("Cloud live attribution (HCB stats aggregation)", () => {
     });
 });
 
+describe("Cloud row scope (the Personal / Public pill)", () => {
+    test("a Cloud station is two IDs, one per scope: one pill each", () => {
+        expect([
+            ...cloudConduitScopes([
+                conduit("cloud-a", { traffic_scope: "personal" }),
+                conduit("cloud-b", { traffic_scope: "public" }),
+            ]),
+        ]).toEqual([
+            ["cloud-a", "personal"],
+            ["cloud-b", "public"],
+        ]);
+    });
+
+    test("one ID with active conduits of both scopes is mixed", () => {
+        expect(
+            cloudConduitScopes([
+                conduit("a", { traffic_scope: "personal" }),
+                conduit("a", { traffic_scope: "public" }),
+            ]).get("a"),
+        ).toBe("mixed");
+    });
+
+    test("an inactive conduit does not change an active ID's scope", () => {
+        expect(
+            cloudConduitScopes([
+                conduit("a", { traffic_scope: "public" }),
+                conduit("a", {
+                    traffic_scope: "personal",
+                    status: "suspended",
+                }),
+            ]).get("a"),
+        ).toBe("public");
+        // With nothing active, every listed conduit counts.
+        expect(
+            cloudConduitScopes([
+                conduit("b", {
+                    traffic_scope: "personal",
+                    status: "provisioning",
+                }),
+            ]).get("b"),
+        ).toBe("personal");
+    });
+
+    test("no scope in the snapshot: null (no pill), never a guess", () => {
+        const scopes = cloudConduitScopes([
+            conduit("a"),
+            conduit("b", { role: "common" }),
+            conduit("c", { traffic_scope: "public" }),
+            conduit("c"),
+        ]);
+        expect(scopes.get("a")).toBeNull();
+        expect(scopes.get("b")).toBeNull();
+        // A missing scope beside a known one leaves the known one.
+        expect(scopes.get("c")).toBe("public");
+    });
+
+    test("rows carry their ID's scope", () => {
+        const rows = buildCloudConduitRows({
+            conduits: [
+                conduit("a", { traffic_scope: "personal" }),
+                conduit("a", { traffic_scope: "public" }),
+                conduit("b"),
+            ],
+            accountLive: null,
+            liveByProxyId: new Map(),
+        });
+        expect(rows.map((row) => [row.id, row.scope])).toEqual([
+            ["a", "mixed"],
+            ["b", null],
+        ]);
+    });
+});
+
 describe("Cloud rows", () => {
     test("one personal + one public ID: each row is exactly its scope's segment", () => {
         const rows = buildCloudConduitRows({
@@ -203,6 +278,7 @@ describe("Cloud rows", () => {
                 id: "cloud-a",
                 connected: 35,
                 scopes: null,
+                scope: "personal",
                 unavailable: null,
             },
             {
@@ -212,6 +288,7 @@ describe("Cloud rows", () => {
                 id: "cloud-b",
                 connected: 52,
                 scopes: null,
+                scope: "public",
                 unavailable: null,
             },
         ]);

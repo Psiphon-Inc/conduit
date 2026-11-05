@@ -27,6 +27,7 @@ import {
     DashboardActionButton,
     DashboardConduitBadge,
     DashboardConduitRowLayout,
+    DashboardConduitScopePills,
     DashboardConduitsCard,
     DashboardEmptyPanel,
     DashboardGlassCard,
@@ -71,7 +72,10 @@ import {
     seriesHasCoverableGaps,
     seriesStats,
 } from "@/src/hosted/dashboard/dashboardChart";
-import type { DashboardConduitRow } from "@/src/hosted/dashboard/dashboardConduitRows";
+import type {
+    DashboardConduitRow,
+    DashboardConduitScope,
+} from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
     type DashboardLoadState,
     type DashboardRetainedChart,
@@ -684,12 +688,20 @@ function formatConduitCount(count: number | null): string {
         : String(Math.max(0, Math.round(count)));
 }
 
+const SCOPE_LABEL_KEYS: Record<DashboardConduitScope, readonly string[]> = {
+    personal: ["SCOPE_PERSONAL_I18N.string"],
+    public: ["SCOPE_COMMON_I18N.string"],
+    mixed: ["SCOPE_PERSONAL_I18N.string", "SCOPE_COMMON_I18N.string"],
+};
+
 /**
  * YOUR CONDUITS: one row per Conduit ID — This
  * Device is one row, each Cloud conduit one row — with its Identicon badge,
  * a LOCAL / CLOUD label (no station name), the short ID and the merged
  * “N connected”. Only the LOCAL row (it runs both scopes) adds the
- * “Personal p · Public q” line; CLOUD rows have none.
+ * “Personal p · Public q” line; CLOUD rows show on that line the scope
+ * their ID serves instead, as a Personal or Public pill (both for an ID
+ * with conduits of each scope).
  */
 export function DashboardYourConduits({
     rows,
@@ -712,6 +724,12 @@ export function DashboardYourConduits({
                             ? "DASHBOARD_CONDUIT_LOCAL_I18N.string"
                             : "DASHBOARD_CONDUIT_CLOUD_I18N.string",
                     );
+                    const scopeLabels =
+                        !local && row.scope
+                            ? SCOPE_LABEL_KEYS[row.scope].map((key) => t(key))
+                            : [];
+                    // Screen readers hear the scope with the label.
+                    const name = [kind, ...scopeLabels].join(", ");
                     const id = row.id ? shortConduitId(row.id) : PLACEHOLDER;
                     const count = formatConduitCount(row.connected);
                     const scopes =
@@ -731,13 +749,13 @@ export function DashboardYourConduits({
                                 row.unavailable === "shared-scope"
                                     ? t(
                                           "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N.string",
-                                          { name: kind, id },
+                                          { name, id },
                                       )
                                     : scopes
                                       ? t(
                                             "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
                                             {
-                                                name: kind,
+                                                name,
                                                 id,
                                                 connected: count,
                                                 ...scopes,
@@ -746,7 +764,7 @@ export function DashboardYourConduits({
                                       : t(
                                             "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
                                             {
-                                                name: kind,
+                                                name,
                                                 id,
                                                 connected: count,
                                             },
@@ -797,6 +815,11 @@ export function DashboardYourConduits({
                                             scopes,
                                         )}
                                     </Text>
+                                ) : scopeLabels.length > 0 ? (
+                                    <DashboardConduitScopePills
+                                        labels={scopeLabels}
+                                        testID={`${row.testID}-scope`}
+                                    />
                                 ) : null
                             }
                             trailing={

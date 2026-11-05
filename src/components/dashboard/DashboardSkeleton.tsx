@@ -22,6 +22,7 @@ import { Text, View } from "react-native";
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import {
     DashboardConduitRowLayout,
+    DashboardConduitScopePills,
     DashboardConduitsCard,
     DashboardLegendItem,
     DashboardSectionHeading,
@@ -275,7 +276,23 @@ export function DashboardYourConduitsSkeleton({
                                                 )}
                                             </Text>
                                         </SkeletonGhost>
-                                    ) : null
+                                    ) : (
+                                        // Cloud: the scope pill's line.
+                                        <SkeletonGhost
+                                            lineHeight={
+                                                DASHBOARD_CONDUIT_SCOPES_TEXT.lineHeight!
+                                            }
+                                            barHeight={10}
+                                        >
+                                            <DashboardConduitScopePills
+                                                labels={[
+                                                    t(
+                                                        "SCOPE_PERSONAL_I18N.string",
+                                                    ),
+                                                ]}
+                                            />
+                                        </SkeletonGhost>
+                                    )
                                 }
                                 trailing={
                                     <SkeletonGhost

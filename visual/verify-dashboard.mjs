@@ -497,6 +497,7 @@ const EXPECTED_CONDUIT_ROWS = [
         kind: "LOCAL",
         connected: "22",
         scopes: "Personal 4 · Public 18",
+        scope: null,
         label: /^Local, ID LABD, 22 connected: Personal 4, Public 18$/,
     },
     {
@@ -504,14 +505,16 @@ const EXPECTED_CONDUIT_ROWS = [
         kind: "CLOUD",
         connected: "35",
         scopes: null,
-        label: /^Cloud, ID OBGE, 35 connected$/,
+        scope: "Personal",
+        label: /^Cloud, Personal, ID OBGE, 35 connected$/,
     },
     {
         testId: "dash-conduit-hosted-2",
         kind: "CLOUD",
         connected: "52",
         scopes: null,
-        label: /^Cloud, ID TTAZ, 52 connected$/,
+        scope: "Public",
+        label: /^Cloud, Public, ID TTAZ, 52 connected$/,
     },
 ];
 
@@ -622,6 +625,40 @@ async function assertConduitRows(page, label) {
                         element.scrollWidth <= element.clientWidth + 0.5,
                 ),
                 `${label}: ${row.testId} scope split not cut off`,
+            );
+        }
+        // Cloud rows: the Personal / Public pill on the line where LOCAL
+        // shows its split (below the ID), as tall as that line.
+        const pill = page.getByTestId(`${row.testId}-scope`);
+        if (row.scope === null) {
+            assert.equal(
+                await pill.count(),
+                0,
+                `${label}: ${row.testId} has no scope pill`,
+            );
+        } else {
+            assert.equal(
+                await text(page, `${row.testId}-scope`),
+                row.scope,
+                `${label}: ${row.testId} scope pill`,
+            );
+            // (Row height against its placeholder: the skeleton checks.)
+            const [pillBox, kindBox] = await Promise.all([
+                pill.boundingBox(),
+                page.getByTestId(`${row.testId}-kind`).boundingBox(),
+            ]);
+            assert(
+                pillBox.height <= 16.5 &&
+                    pillBox.y > kindBox.y + kindBox.height,
+                `${label}: ${row.testId} pill below the label, one line tall`,
+            );
+            assert(
+                await pill.evaluate((element) =>
+                    [element, ...element.querySelectorAll("*")].every(
+                        (node) => node.scrollWidth <= node.clientWidth + 0.5,
+                    ),
+                ),
+                `${label}: ${row.testId} pill not cut off`,
             );
         }
         const name = await page
@@ -1127,8 +1164,8 @@ try {
                 // rows read “–” until the Cloud live response arrives.
                 await page.getByTestId("dash-your-conduits").waitFor();
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, – connected",
-                    "Cloud, ID TTAZ, – connected",
+                    "Cloud, Personal, ID OBGE, – connected",
+                    "Cloud, Public, ID TTAZ, – connected",
                 ]);
             },
         },
@@ -1204,8 +1241,8 @@ try {
             params: { dashStation: "cloud", dashRows: "unknown" },
             check: async (page) => {
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, – connected",
-                    "Cloud, ID TTAZ, – connected",
+                    "Cloud, Personal, ID OBGE, – connected",
+                    "Cloud, Public, ID TTAZ, – connected",
                 ]);
                 assert.equal(
                     await page
@@ -1233,9 +1270,9 @@ try {
             params: { dashStation: "cloud", dashRows: "shared-scope" },
             check: async (page) => {
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, 35 connected",
-                    "Cloud, ID TTAZ, connected count not available for each Cloud station separately",
-                    "Cloud, ID Q7NX, connected count not available for each Cloud station separately",
+                    "Cloud, Personal, ID OBGE, 35 connected",
+                    "Cloud, Public, ID TTAZ, connected count not available for each Cloud station separately",
+                    "Cloud, Public, ID Q7NX, connected count not available for each Cloud station separately",
                 ]);
                 for (const [row, count] of [
                     [1, "35"],
@@ -1253,14 +1290,36 @@ try {
         },
         {
             // One ID active under both scopes: HCB answers per proxy, so each
-            // row has its own response (the other one has none: “–”).
+            // row has its own response (the other one has none: “–”). That
+            // ID serves both scopes: both pills.
             id: "cloud-rows-per-proxy",
             params: { dashStation: "cloud", dashRows: "per-proxy" },
             check: async (page) => {
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, 35 connected",
-                    "Cloud, ID TTAZ, – connected",
+                    "Cloud, Personal, Public, ID OBGE, 35 connected",
+                    "Cloud, Public, ID TTAZ, – connected",
                 ]);
+                assert.equal(
+                    await text(page, "dash-conduit-hosted-1-scope"),
+                    "Personal Public",
+                );
+                // Both pills and the label are whole (they wrap, never
+                // truncate).
+                assert(
+                    await page
+                        .getByTestId("dash-conduit-hosted-1")
+                        .evaluate((row) =>
+                            [
+                                ...row.querySelectorAll(
+                                    '[data-testid$="-kind"], [data-testid$="-scope"] *',
+                                ),
+                            ].every(
+                                (node) =>
+                                    node.scrollWidth <= node.clientWidth + 0.5,
+                            ),
+                        ),
+                    "cloud-rows-per-proxy: label and pills not cut off",
+                );
             },
         },
     ];

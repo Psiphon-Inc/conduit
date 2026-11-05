@@ -88,6 +88,18 @@ function rowLabels(renderer: ReactTestRenderer) {
         .map((node) => [node.props.testID, node.props.accessibilityLabel]);
 }
 
+/** Texts of a row's scope pills (none when the row has no pill). */
+function scopePills(renderer: ReactTestRenderer, rowTestID: string) {
+    const [pills] = renderer.root.findAll(
+        (node) =>
+            typeof node.type === "string" &&
+            node.props.testID === `${rowTestID}-scope`,
+    );
+    return pills
+        ? pills.findAllByType(Text).map((node) => String(node.props.children))
+        : [];
+}
+
 describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () => {
     test("LOCAL: the label, ID, merged count and the scope split; no name", () => {
         const renderer = render([
@@ -98,6 +110,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: LOCAL_ID,
                 connected: 4,
                 scopes: { personal: 1, public: 3 },
+                scope: null,
                 unavailable: null,
             },
         ]);
@@ -123,6 +136,8 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
             "Personal 1 · Public 3",
         );
         renderer.root.findByProps({ testID: "dash-conduit-local-identicon" });
+        // LOCAL serves both scopes: the split line, never a pill.
+        expect(scopePills(renderer, "dash-conduit-local")).toEqual([]);
         // No per-scope rows any more.
         expect(
             renderer.root.findAllByProps({ testID: "dash-conduit-personal" }),
@@ -132,7 +147,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
         ).toEqual([]);
     });
 
-    test("CLOUD rows: label, ID and count only (no scope line); unknown counts read –", () => {
+    test("CLOUD rows: label, scope pill, ID and count (no scope line); unknown counts read –", () => {
         const renderer = render([
             {
                 key: CLOUD_A,
@@ -141,6 +156,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: CLOUD_A,
                 connected: 7,
                 scopes: { personal: 7, public: 0 },
+                scope: "personal",
                 unavailable: null,
             },
             {
@@ -150,13 +166,19 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: CLOUD_B,
                 connected: null,
                 scopes: null,
+                scope: null,
                 unavailable: null,
             },
         ]);
         expect(rowLabels(renderer)).toEqual([
-            ["dash-conduit-hosted-1", "Cloud, ID OBGE, 7 connected"],
+            ["dash-conduit-hosted-1", "Cloud, Personal, ID OBGE, 7 connected"],
             ["dash-conduit-hosted-2", "Cloud, ID TTAZ, – connected"],
         ]);
+        expect(scopePills(renderer, "dash-conduit-hosted-1")).toEqual([
+            "Personal",
+        ]);
+        // No scope in the snapshot: no pill (never a guess).
+        expect(scopePills(renderer, "dash-conduit-hosted-2")).toEqual([]);
         expect(textOf(renderer, "dash-conduit-hosted-1-kind")).toBe("Cloud");
         expect(textOf(renderer, "dash-conduit-hosted-1-connected")).toBe("7");
         for (const id of ["dash-conduit-hosted-1", "dash-conduit-hosted-2"])
@@ -174,13 +196,14 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: CLOUD_A,
                 connected: null,
                 scopes: null,
+                scope: "public",
                 unavailable: "shared-scope",
             },
         ]);
         expect(rowLabels(renderer)).toEqual([
             [
                 "dash-conduit-hosted-1",
-                "Cloud, ID OBGE, connected count not available for each Cloud station separately",
+                "Cloud, Public, ID OBGE, connected count not available for each Cloud station separately",
             ],
         ]);
         expect(textOf(renderer, "dash-conduit-hosted-1-connected")).toBe("–");
@@ -195,6 +218,7 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
                 id: null,
                 connected: 0,
                 scopes: { personal: 0, public: 0 },
+                scope: null,
                 unavailable: null,
             },
         ]);
@@ -203,6 +227,31 @@ describe("YOUR CONDUITS — one row per Conduit ID, labelled LOCAL / CLOUD", () 
             [
                 "dash-conduit-local",
                 "Local, ID –, 0 connected: Personal 0, Public 0",
+            ],
+        ]);
+    });
+
+    test("a Cloud ID with conduits of both scopes shows both pills", () => {
+        const renderer = render([
+            {
+                key: CLOUD_A,
+                testID: "dash-conduit-hosted-1",
+                station: "cloud",
+                id: CLOUD_A,
+                connected: 9,
+                scopes: { personal: 4, public: 5 },
+                scope: "mixed",
+                unavailable: null,
+            },
+        ]);
+        expect(scopePills(renderer, "dash-conduit-hosted-1")).toEqual([
+            "Personal",
+            "Public",
+        ]);
+        expect(rowLabels(renderer)).toEqual([
+            [
+                "dash-conduit-hosted-1",
+                "Cloud, Personal, Public, ID OBGE, 9 connected",
             ],
         ]);
     });

@@ -348,7 +348,7 @@ describe("loading skeleton (load state `loading`)", () => {
         expect(text).not.toMatch(/countries|share your impact/i);
     });
 
-    test("placeholder rows follow the real order: LOCAL (with the scope line), then CLOUD", () => {
+    test("placeholder rows follow the real order: LOCAL (with the scope line), then CLOUD (with the scope pill line)", () => {
         const view = resolveThisDeviceView({
             kind: "supported",
             status: "UNKNOWN",
@@ -369,10 +369,10 @@ describe("loading skeleton (load state `loading`)", () => {
                         "flex-start",
             ).length;
         // kind, ID and the Personal · Public line, as the real LOCAL row;
-        // CLOUD rows have kind and ID only.
+        // CLOUD rows: kind, ID and the scope pill's line.
         expect(ghostLines("dash-skeleton-conduit-1")).toBe(3);
-        expect(ghostLines("dash-skeleton-conduit-2")).toBe(2);
-        expect(ghostLines("dash-skeleton-conduit-3")).toBe(2);
+        expect(ghostLines("dash-skeleton-conduit-2")).toBe(3);
+        expect(ghostLines("dash-skeleton-conduit-3")).toBe(3);
         expect(byTestID(renderer, "dash-skeleton-conduit-4")).toHaveLength(0);
     });
 
@@ -397,12 +397,12 @@ describe("YOUR CONDUITS lists every conduit, whatever the selector (2026-10-29)"
             const { renderer } = render({ station, view: chartView(station) });
             expect(
                 accessibleLabels(renderer).filter((label) =>
-                    /^(Local|Cloud), ID/.test(label),
+                    /^(Local|Cloud), (Personal, |Public, )?ID/.test(label),
                 ),
             ).toEqual([
                 "Local, ID LABD, 22 connected: Personal 4, Public 18",
-                "Cloud, ID OBGE, 35 connected",
-                "Cloud, ID TTAZ, 52 connected",
+                "Cloud, Personal, ID OBGE, 35 connected",
+                "Cloud, Public, ID TTAZ, 52 connected",
             ]);
         },
     );
