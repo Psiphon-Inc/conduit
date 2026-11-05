@@ -230,15 +230,15 @@ Decided before the Quiet hours UI was built; implemented in
 
 ### Tunnel-core scope of reduced limits (read-only evidence)
 
-Pinned AAR tunnel-core `96f782c6f6` (`psiphon-tunnel-core`,
-`git show 96f782c6f6:<path>`):
+Pinned AAR tunnel-core `4e4b4725e2` (`psiphon-tunnel-core`,
+`git show 4e4b4725e2:<path>`):
 
 - Native passes `InproxyMaxCommonClients` = Public peers and
   `InproxyReducedMaxClients` = reduced Public peers
   (`modules/expo-psiphon-tunnel-core/.../InproxyForegroundService.kt:1981`).
-  `psiphon/config.go:1649-1651` maps the deprecated `InproxyReducedMaxClients`
+  `psiphon/config.go:1688-1690` maps the deprecated `InproxyReducedMaxClients`
   to `InproxyReducedMaxCommonClients` unconditionally (the field comment at
-  `config.go:772-773` claiming it is ignored when `InproxyMaxCommonClients` is
+  `config.go:789-790` claiming it is ignored when `InproxyMaxCommonClients` is
   set does not match the code).
 - **`reducedMaxClients` applies to common (Public) clients only.**
   `psiphon/common/inproxy/proxy.go:194-203` (“We currently do not support
@@ -263,7 +263,7 @@ Pinned AAR tunnel-core `96f782c6f6` (`psiphon-tunnel-core`,
   exclusive, overnight when start > end) on `time.Now().UTC()`, and
   `nextReducedTransitionLocked` (`:646-664`) schedules transitions in UTC.
 - Reductions are soft: connected clients are not disconnected
-  (`config.go:776-783`), and existing announcements are not cancelled
+  (`config.go:793-800`), and existing announcements are not cancelled
   (`proxy.go:622-623`), so the Public reduction takes effect as
   announcements cycle.
 

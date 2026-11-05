@@ -1,0 +1,278 @@
+# Flow: local/station-soak
+# Android, SLOW (SOAK_MINUTES, default 30, plus a few minutes of setup).
+# Outside the safe suites: device-lab variants, scripts/e2e-local.sh and
+# scripts/e2e-cloud.sh list their flows explicitly and never list this one.
+# Never run it on Maestro Cloud, whose 20-minute flow limit it exceeds.
+#
+# Keeps a REAL station (`scripts/e2e-build.sh android-real`) running for a
+# long, fixed time so two builds can be compared under the same flow, for
+# example a release build and a build with a newer tunnel core:
+#   1. fresh install, onboarding, station ON (Home LIVE/OFF switch);
+#   2. SOAK_MINUTES (5–240, rounded up to whole 5-minute slices) in slices
+#      aligned to the moment the station went live. Each slice
+#      waits (returning early if the station stops), then on Home:
+#      - hard-asserts what holds whatever the peers: the app shell is up
+#        (`app-ready`), the station still runs (`conduit-running`), no This
+#        Device apply/load/invalid notice and no upgrade-required text;
+#      - records, never asserts, the This Device counts (card header and the
+#        PUBLIC / PERSONAL tiles) and screenshots `soak-<nn>-home`;
+#      - opens Dashboard › This Device, Live window (the last 5 minutes, one
+#        slice), records the bytes shared (`dash-total`) and the status line
+#        (`dash-status`), screenshots `soak-<nn>-dashboard`, and returns Home;
+#   3. turns the station off (press and hold the switch).
+#
+# Recorded values are printed as one console line per slice:
+#   SOAK slice=01/06 elapsed=5m running=yes card="This Device: 2 of 25 connected" public="Public 2 / 25" personal="Personal 0 / 5" total="3.4 MB · last 5 minutes" status="Running · updated 10:35"
+# A value that is not on screen prints as "n/a". Peer counts and bytes
+# depend on real broker matching, so they differ between runs by design.
+# The app does not show the announcing or connecting counts; they are in
+# logcat, tag `InproxyForegroundService`:
+#   onInproxyProxyActivity #N announcing=A connecting=C connected=K up=U down=D
+#
+# Live Home never settles (floating orbs, connection lights), so taps skip
+# the settle wait and the no-change retry, each followed by an explicit
+# wait. Maestro polls the view hierarchy throughout and the screen must stay
+# on, so this flow is not a power or idle-traffic measurement. The device
+# must not lock during a slice (screen timeout longer than 5 minutes, or
+# stay awake while charging).
+#
+# Clock: slice times use the Maestro host clock (`evalScript`).
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - android
+    - slow
+onFlowComplete:
+    # Best effort on failure: leave no real station running. A passing run
+    # has already stopped it, so this is then a no-op.
+    - runFlow:
+          when:
+              visible:
+                  id: "conduit-running"
+          commands:
+              - longPressOn:
+                    id: "home-station-switch"
+                    optional: true
+                    waitToSettleTimeoutMs: 0
+                    retryTapIfNoChange: false
+---
+# --- Duration -------------------------------------------------------------------
+- evalScript: >-
+      ${output.soakMinutes = typeof SOAK_MINUTES == "undefined" || String(SOAK_MINUTES).trim() == "" ? 30 : Number(String(SOAK_MINUTES).trim());
+      output.soakSlices = Math.ceil(Number(output.soakMinutes) / 5);
+      output.soakSlice = 0}
+- assertTrue:
+      condition: ${Number(output.soakMinutes) >= 5 && Number(output.soakMinutes) <= 240 && Math.floor(Number(output.soakMinutes)) == Number(output.soakMinutes)}
+      label: "SOAK_MINUTES is a whole number from 5 to 240"
+- evalScript: ${console.log("SOAK start minutes=" + output.soakMinutes + " slices=" + output.soakSlices)}
+# --- 1. Fresh install, station on -----------------------------------------------
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 60000
+- tapOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- evalScript: ${output.soakStartMs = Date.now()}
+- evalScript: ${console.log("SOAK running")}
+# --- 2. Soak slices -------------------------------------------------------------
+- repeat:
+      times: ${Number(output.soakSlices)}
+      commands:
+          - evalScript: >-
+                ${output.soakSlice = Number(output.soakSlice) + 1;
+                output.soakNn = (output.soakSlice < 10 ? "0" : "") + output.soakSlice;
+                output.soakWaitMs = String(Math.max(1000, Number(output.soakStartMs) + output.soakSlice * 300000 - Date.now()))}
+          # Maestro has no sleep: wait for the station to stop, optionally,
+          # until the slice ends. A stop ends the wait early and fails below.
+          - extendedWaitUntil:
+                notVisible:
+                    id: "conduit-running"
+                timeout: ${output.soakWaitMs}
+                optional: true
+                label: "Soak slice: wait until the slice ends (early if the station stops)"
+          # Home, feed at the top (tapping the active Home tab scrolls it up).
+          - tapOn:
+                id: "nav-home"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+          - tapOn:
+                id: "nav-home"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          # --- Hard checks (independent of peers) ---
+          - assertVisible:
+                id: "app-ready"
+          - assertVisible:
+                id: "conduit-running"
+          - assertNotVisible:
+                id: "home-this-device-notice-(apply-failed|load-failed|invalid)"
+          # The upgrade-required message has no testID (English text; on
+          # other locales this check cannot fail). A tunnel-core upgrade
+          # demand also stops the station, which `conduit-running` catches.
+          - assertNotVisible:
+                text: "Upgrade required.*"
+          # --- Recorded: This Device counts ---
+          - evalScript: >-
+                ${output.soakCard = "n/a"; output.soakPublic = "n/a"; output.soakPersonal = "n/a";
+                output.soakTotal = "n/a"; output.soakStatus = "n/a"}
+          # Bring the card into view (x = 12%: clear of the edge-back zone;
+          # Station settings stay closed, so no slider lies there).
+          - repeat:
+                times: 4
+                while:
+                    notVisible:
+                        id: "home-card-this-device-toggle"
+                commands:
+                    - swipe:
+                          start: 12%, 60%
+                          end: 12%, 40%
+                          duration: 800
+                          waitToSettleTimeoutMs: 0
+          # The card starts expanded; open it again if it was collapsed.
+          - runFlow:
+                when:
+                    notVisible:
+                        id: "home-card-this-device-body"
+                commands:
+                    - tapOn:
+                          id: "home-card-this-device-toggle"
+                          optional: true
+                          waitToSettleTimeoutMs: 0
+                          retryTapIfNoChange: false
+                    - extendedWaitUntil:
+                          visible:
+                              id: "home-card-this-device-body"
+                          timeout: 10000
+                          optional: true
+          - repeat:
+                times: 3
+                while:
+                    notVisible:
+                        id: "home-this-device-personal"
+                commands:
+                    - swipe:
+                          start: 12%, 60%
+                          end: 12%, 40%
+                          duration: 800
+                          waitToSettleTimeoutMs: 0
+          # Accessibility labels: “This Device: N of cap connected”,
+          # “Public N / cap”, “Personal N / cap”.
+          - runFlow:
+                when:
+                    visible:
+                        id: "home-card-this-device-toggle"
+                commands:
+                    - copyTextFrom:
+                          id: "home-card-this-device-toggle"
+                    - evalScript: ${output.soakCard = String(maestro.copiedText)}
+          - runFlow:
+                when:
+                    visible:
+                        id: "home-this-device-public"
+                commands:
+                    - copyTextFrom:
+                          id: "home-this-device-public"
+                    - evalScript: ${output.soakPublic = String(maestro.copiedText)}
+          - runFlow:
+                when:
+                    visible:
+                        id: "home-this-device-personal"
+                commands:
+                    - copyTextFrom:
+                          id: "home-this-device-personal"
+                    - evalScript: ${output.soakPersonal = String(maestro.copiedText)}
+          - takeScreenshot: soak-${output.soakNn}-home
+          # --- Recorded: Dashboard › This Device ---
+          - tapOn:
+                id: "nav-dashboard"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-station-local"
+                timeout: 30000
+          - tapOn:
+                id: "dash-station-local"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          - runFlow:
+                when:
+                    visible:
+                        id: "dash-window-5m"
+                commands:
+                    - tapOn:
+                          id: "dash-window-5m"
+                          waitToSettleTimeoutMs: 0
+                          retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "dash-total"
+                timeout: 60000
+                optional: true
+                label: "Wait for the This Device data total"
+          - assertVisible:
+                id: "conduit-running"
+          # “<value> <unit> · <period>”
+          - runFlow:
+                when:
+                    visible:
+                        id: "dash-total"
+                commands:
+                    - copyTextFrom:
+                          id: "dash-total"
+                    - evalScript: ${output.soakTotal = String(maestro.copiedText)}
+          - runFlow:
+                when:
+                    visible:
+                        id: "dash-status"
+                commands:
+                    - copyTextFrom:
+                          id: "dash-status"
+                    - evalScript: ${output.soakStatus = String(maestro.copiedText)}
+          - runFlow:
+                when:
+                    visible:
+                        id: "dash-error"
+                commands:
+                    - evalScript: ${output.soakStatus = output.soakStatus + " (dashboard error panel)"}
+          - takeScreenshot: soak-${output.soakNn}-dashboard
+          - evalScript: >-
+                ${console.log("SOAK slice=" + output.soakNn + "/" + (Number(output.soakSlices) < 10 ? "0" : "") + output.soakSlices
+                + " elapsed=" + Math.round((Date.now() - Number(output.soakStartMs)) / 60000) + "m running=yes"
+                + " card=\"" + output.soakCard + "\" public=\"" + output.soakPublic + "\" personal=\"" + output.soakPersonal + "\""
+                + " total=\"" + output.soakTotal + "\" status=\"" + output.soakStatus + "\"")}
+          - tapOn:
+                id: "nav-home"
+                waitToSettleTimeoutMs: 0
+                retryTapIfNoChange: false
+          - extendedWaitUntil:
+                visible:
+                    id: "home-screen"
+                timeout: 30000
+# --- 3. Station off -------------------------------------------------------------
+# The header switch is the only stop control: press and hold (Maestro's long
+# press is ~3 s; the switch needs 1 s).
+- extendedWaitUntil:
+      visible:
+          id: "home-station-switch"
+      timeout: 30000
+- longPressOn:
+      id: "home-station-switch"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
+- evalScript: ${console.log("SOAK end station=off")}
