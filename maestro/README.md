@@ -19,7 +19,7 @@ maestro/
                        # startup-sequence records splash → loader → Home
     onboarding/        # first launch + Home tour (first-run, tour-skip,
                        # tour-back, second-launch, replay-more-info, first-on-toast,
-                       # upgrade-tour)
+                       # upgrade-tour, swipe-pages)
     local/             # Android-only: local conduit (real + mock proxy)
     hosted/            # setup, sign-in, purchase, dashboard, account
     cross-feature/     # Android cross-feature acceptance (not in config.yaml)
