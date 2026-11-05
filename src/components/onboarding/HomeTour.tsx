@@ -46,7 +46,7 @@ export type HomeTourStepId = "orb" | "switch" | "this-device" | "nav";
  * The steps (copy: the 2026-10-28 revision). The switch and
  * This Device steps need the local station, so they are left out where Home
  * has none (native iOS): there the tour is the orb and the nav. Web never
- * runs the tour for real (no automatic start; More Info opens Learn more);
+ * runs the tour for real (no automatic start, no Home tour row in Settings);
  * only the visual lab renders it there, with all four steps.
  */
 export function homeTourSteps(
@@ -115,9 +115,13 @@ const appPersistence: GuidedFlowPersistence = {
  * station owner, every touch on Home (the spotlit target included) is
  * blocked while it shows, and Done/Skip/Back leave Home as it was.
  *
+ * Every start (automatic or replay) first calls `onWillStart`, before any
+ * target is measured: Home resets its layout there (`useHomeCards`), so the
+ * steps always find the first-launch layout, whatever was left open.
+ *
  * `app` mode starts by itself once after the first launch, or on an earlier
  * install's first launch of this version (`onboardingState.ts`, native
- * only), and replays at the end of a native More Info onboarding replay
+ * only), and replays from Settings › Support › Home tour on native
  * (`homeTourReplay.ts`). It waits while an app modal is open (an account's
  * pairing-link choice can open on launch), and a modal that opens mid-tour
  * ends this session's run like leaving Home does: the start was counted, so
@@ -130,6 +134,8 @@ export const HomeTour = React.forwardRef<
         readonly enabled: boolean;
         readonly includeLocalStation: boolean;
         readonly mode?: "app" | "lab";
+        /** Each start, before the first measurement (`GuidedFlow`). */
+        readonly onWillStart?: () => void;
         readonly onActiveChange?: (active: boolean) => void;
         readonly onStepWillChange?: (step: GuidedFlowStep) => void;
         readonly onEnd?: (reason: GuidedFlowEndReason) => void;
@@ -139,6 +145,7 @@ export const HomeTour = React.forwardRef<
         enabled,
         includeLocalStation,
         mode = "app",
+        onWillStart,
         onActiveChange,
         onStepWillChange,
         onEnd,
@@ -194,6 +201,7 @@ export const HomeTour = React.forwardRef<
             continueLabel={t("HOME_TOUR_NEXT_I18N.string")}
             doneLabel={t("HOME_TOUR_DONE_I18N.string")}
             counterLabel={counterLabel}
+            onWillStart={onWillStart}
             onActiveChange={handleActiveChange}
             onStepWillChange={onStepWillChange}
             onEnd={onEnd}

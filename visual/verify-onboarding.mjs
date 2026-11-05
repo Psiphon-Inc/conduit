@@ -47,7 +47,9 @@ import {
 // viewport (flip, no clipping at 320×568), focus on the callout each step
 // and trapped in it, the nav inert and hidden while it shows, Reduce Motion
 // (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
-// (lib.mjs thresholds), both skins at 320 and 390. Evidence:
+// (lib.mjs thresholds), both skins at 320 and 390; the tour started over a
+// Home left with Station settings (or Cloud) open resets it first and lays
+// step 3 out as on a fresh Home. Evidence:
 // artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
 // under the web acceptance sweep).
 const evidenceRoot = packageEvidenceRoot("onboarding");
@@ -1356,6 +1358,116 @@ try {
         report.tours.push({ tag, steps, exits, station });
         await context.close();
     }
+
+    // --- 4. The tour starts from the first-launch layout, whatever Home
+    //        had left open (Home stays mounted while the user is in
+    //        Settings). With Station settings open (and Cloud open instead
+    //        of This Device) before the tour: at the start This Device is
+    //        open and Station settings closed, and step 3 spotlights the
+    //        card and places its callout exactly as on a fresh Home (at
+    //        390 that is beside the card; left open, the card was taller
+    //        than the screen and the callout covered it).
+    report.reset = [];
+    const stepThree = async ({ width, height, params, tag, stale }) => {
+        const { context, page, errors } = await newPage(browser, {
+            width,
+            height,
+            skin: "current",
+            reducedMotion: true,
+        });
+        await page.goto(
+            labUrl({
+                scenario: "home-states",
+                viewport: "fit",
+                chrome: "0",
+                skin: "current",
+                homeStation: "off",
+                homeTour: "1",
+                ...params,
+            }),
+        );
+        await page.waitForSelector(READY_SELECTOR, { timeout: 120000 });
+        await waitForStep(page, "orb");
+        const expandedOf = (testID) =>
+            page.getByTestId(testID).first().getAttribute("aria-expanded");
+        if (stale) {
+            assert.equal(
+                await expandedOf("home-station-settings-toggle"),
+                "false",
+                `${tag}: Station settings closed when the tour starts`,
+            );
+            assert.equal(
+                await expandedOf("home-card-this-device-toggle"),
+                "true",
+                `${tag}: This Device open when the tour starts`,
+            );
+            if (params.homeCloud)
+                assert.equal(
+                    await expandedOf("home-card-cloud-toggle"),
+                    "false",
+                    `${tag}: Cloud closed when the tour starts`,
+                );
+        }
+        for (const step of ["switch", "this-device"]) {
+            await page.getByTestId("home-tour-continue").click();
+            await waitForStep(page, step);
+        }
+        const spot = await assertSpotlight(
+            page,
+            "this-device",
+            `${tag} this-device`,
+        );
+        if (stale)
+            await page.screenshot({
+                path: join(output, `${tag}-3-this-device.png`),
+            });
+        await page.getByTestId("home-tour-continue").click();
+        await waitForStep(page, "nav");
+        await page.getByTestId("home-tour-done").click();
+        await overlayGone(page, tag);
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        await context.close();
+        return spot;
+    };
+    for (const { width, height, cloud } of [
+        { width: 390, height: 844, cloud: false },
+        { width: 320, height: 568, cloud: false },
+        { width: 390, height: 844, cloud: true },
+    ]) {
+        const tag = `reset-${width}${cloud ? "-cloud" : ""}`;
+        const cloudParams = cloud ? { homeCloud: "owned" } : {};
+        const fresh = await stepThree({
+            width,
+            height,
+            params: cloudParams,
+            tag: `${tag}-fresh`,
+            stale: false,
+        });
+        const stale = await stepThree({
+            width,
+            height,
+            params: {
+                ...cloudParams,
+                homeSettings: "1",
+                ...(cloud ? { homeExpanded: "cloud" } : {}),
+            },
+            tag,
+            stale: true,
+        });
+        for (const part of ["ring", "callout"])
+            for (const key of ["x", "y", "width", "height"])
+                assert(
+                    Math.abs(stale[part][key] - fresh[part][key]) <= 2,
+                    `${tag}: step 3 ${part}.${key} as on a fresh Home (${stale[part][key]} vs ${fresh[part][key]})`,
+                );
+        if (width === 390) {
+            const overlaps =
+                stale.callout.y < stale.ring.y + stale.ring.height - 1 &&
+                stale.callout.y + stale.callout.height > stale.ring.y + 1;
+            assert(!overlaps, `${tag}: step 3 callout clear of the card`);
+        }
+        report.reset.push({ tag, ring: stale.ring, callout: stale.callout });
+    }
 } catch (error) {
     failures.push(error.message);
 } finally {
@@ -1376,5 +1488,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

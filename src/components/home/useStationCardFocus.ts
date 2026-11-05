@@ -113,6 +113,13 @@ export function useStationCardFocus({
         until: number;
     } | null>(null);
 
+    const cancel = React.useCallback(() => {
+        timers.current.forEach((timer) => clearTimeout(timer));
+        timers.current = [];
+        pending.current = null;
+        setEmphasis(null);
+    }, []);
+
     const focus = (target: HomeOrbFocusTarget) => {
         open(target.card);
         timers.current.forEach((timer) => clearTimeout(timer));
@@ -135,6 +142,11 @@ export function useStationCardFocus({
 
     return {
         focus,
+        /**
+         * Drops a focus still in progress: its pending scroll and its
+         * outline. Stable across renders.
+         */
+        cancel,
         /**
          * Scrolls the card's top to the top of the feed (as far as the
          * content allows), without opening or emphasising it: the Home

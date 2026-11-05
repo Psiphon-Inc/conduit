@@ -139,6 +139,20 @@ describe("HomeTour", () => {
         expect(mockFlowProps?.counterLabel(1, 4)).toBe("1 of 4");
     });
 
+    it("hands the host's layout reset to the guided flow, for every start", async () => {
+        const onWillStart = jest.fn();
+        await act(async () => {
+            create(
+                <HomeTour
+                    enabled
+                    includeLocalStation
+                    onWillStart={onWillStart}
+                />,
+            );
+        });
+        expect(mockFlowProps?.onWillStart).toBe(onWillStart);
+    });
+
     it("lab mode persists nothing", async () => {
         await act(async () => {
             create(<HomeTour enabled includeLocalStation mode="lab" />);
@@ -146,7 +160,7 @@ describe("HomeTour", () => {
         expect(mockFlowProps?.persistence).toBeUndefined();
     });
 
-    it("replays a More Info request once Home is ready, then consumes it", async () => {
+    it("replays a Settings › Home tour request once Home is ready, then consumes it", async () => {
         const tree = (enabled: boolean) => (
             <HomeTour enabled={enabled} includeLocalStation />
         );
@@ -184,7 +198,7 @@ describe("HomeTour", () => {
 
         await act(async () => modal!.openModal(<></>));
         expect(mockFlowProps?.enabled).toBe(false);
-        // A More Info request waits for the modal too.
+        // A replay request waits for the modal too.
         await act(async () => requestHomeTourReplay());
         expect(mockReplay).not.toHaveBeenCalled();
 
@@ -237,7 +251,7 @@ describe("HomeTour", () => {
         }
     });
 
-    it("an earlier install: a More Info replay after its automatic tour replays without touching the counts", async () => {
+    it("an earlier install: a Home tour replay after its automatic tour replays without touching the counts", async () => {
         const platform = Platform.OS;
         Object.defineProperty(Platform, "OS", {
             configurable: true,
@@ -266,7 +280,7 @@ describe("HomeTour", () => {
             await act(async () => mockFlowProps!.onActiveChange!(false));
             const record = await AsyncStorage.getItem("conduit/onboarding:v1");
 
-            // More Info's replay ends on Home: it waits for an open modal,
+            // Settings › Home tour goes Home: it waits for an open modal,
             // then replays the tour without claiming another start.
             await act(async () => modal!.openModal(<></>));
             await act(async () => requestHomeTourReplay());

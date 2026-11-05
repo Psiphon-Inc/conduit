@@ -81,6 +81,13 @@ export interface GuidedFlowProps {
     doneLabel: string;
     /** Step counter, e.g. “1 of 4”. */
     counterLabel: (current: number, total: number) => string;
+    /**
+     * Invoked synchronously each time the flow starts (first presentation or
+     * `replay()`), before any target is measured: a host that must put its
+     * screen in a known layout for the steps (close expanded cards, scroll
+     * to the top) does it here, so the first measurement already sees it.
+     */
+    onWillStart?: () => void;
     /** Active while the flow runs, including while its targets measure. */
     onActiveChange?: (active: boolean) => void;
     /**
@@ -116,6 +123,7 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
             continueLabel,
             doneLabel,
             counterLabel,
+            onWillStart,
             onActiveChange,
             onStepWillChange,
             onStepChange,
@@ -205,11 +213,14 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
 
         React.useEffect(() => {
             if (active && measurementSession === null) {
+                // The host's layout reset renders in the same pass as the
+                // new session; targets measure after it.
+                onWillStart?.();
                 setMeasurementSession(beginMeasurementSession());
             } else if (!active && measurementSession !== null) {
                 setMeasurementSession(null);
             }
-        }, [active, beginMeasurementSession, measurementSession]);
+        }, [active, beginMeasurementSession, measurementSession, onWillStart]);
 
         React.useEffect(() => {
             onActiveChange?.(active);

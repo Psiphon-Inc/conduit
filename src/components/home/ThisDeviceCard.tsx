@@ -44,6 +44,8 @@ export function ThisDeviceCard({
     onRetry,
     scrollRef,
     initialSettingsOpen = false,
+    settingsOpen,
+    onSettingsOpenChange,
     emphasis = null,
     onTurnOn,
 }: {
@@ -63,6 +65,9 @@ export function ThisDeviceCard({
     readonly onRetry?: () => void;
     readonly scrollRef: React.RefObject<any>;
     readonly initialSettingsOpen?: boolean;
+    /** Host-owned Station settings disclosure state (`StationSettings`). */
+    readonly settingsOpen?: boolean;
+    readonly onSettingsOpenChange?: (open: boolean) => void;
     /** Personal pool orb focus outlines the PERSONAL tile. */
     readonly emphasis?: "personal" | null;
     /**
@@ -153,6 +158,8 @@ export function ThisDeviceCard({
                 onRetry={onRetry}
                 scrollRef={scrollRef}
                 initialOpen={initialSettingsOpen}
+                open={settingsOpen}
+                onOpenChange={onSettingsOpenChange}
             />
         </StationCard>
     );

@@ -871,6 +871,62 @@ test("one station card is open at a time and the first starts expanded", async (
     await act(async () => hook?.toggle("cloud"));
     await act(async () => renderer?.update(<Probe ids={["this-device"]} />));
     expect(hook?.openId).toBeNull();
+    // Reset: back to the first card open.
+    await act(async () => hook?.reset());
+    expect(hook?.openId).toBe("this-device");
+    await act(async () => renderer?.update(<Probe ids={["cloud"]} />));
+    expect(hook?.openId).toBe("cloud");
+    await act(async () => renderer?.unmount());
+});
+
+test("Station settings follows a host-owned open state when one is passed", async () => {
+    const changes: boolean[] = [];
+    const view = (open: boolean | undefined) => (
+        <ThisDeviceCard
+            expanded
+            onToggle={() => {}}
+            capacity={resolveThisDeviceCapacity({
+                running: false,
+                publicConnected: 0,
+                personalConnected: 0,
+                configured: baseline,
+            })}
+            metricsPending={false}
+            controls={{
+                baseline,
+                desired: baseline,
+                personalMin: 1,
+                disabled: false,
+                dimmed: false,
+                onStage: () => {},
+                onRelease: () => {},
+            }}
+            quietHours={null}
+            onOpenQuietHours={() => {}}
+            notice={null}
+            scrollRef={createRef()}
+            settingsOpen={open}
+            onSettingsOpenChange={(next) => changes.push(next)}
+        />
+    );
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(view(false));
+    });
+    const toggle = () => pressable(renderer!, "home-station-settings-toggle");
+    const expanded = () => toggle()?.props.accessibilityState.expanded;
+    expect(expanded()).toBe(false);
+    // A press asks the host; the disclosure opens only when the host says.
+    await act(async () => toggle()?.props.onPress());
+    expect(changes).toEqual([true]);
+    expect(expanded()).toBe(false);
+    await act(async () => renderer?.update(view(true)));
+    expect(expanded()).toBe(true);
+    await act(async () => toggle()?.props.onPress());
+    expect(changes).toEqual([true, false]);
+    // The host closes it (Home before the tour).
+    await act(async () => renderer?.update(view(false)));
+    expect(expanded()).toBe(false);
     await act(async () => renderer?.unmount());
 });
 

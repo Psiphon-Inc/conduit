@@ -6,6 +6,7 @@ import {
     NavigationScrollProvider,
     useNavigationMemory,
     useNavigationScroll,
+    useResetNavigationScroll,
 } from "@/src/layout/NavigationScroll";
 
 let mockPath = "/settings";
@@ -76,5 +77,55 @@ test("tab root restores scroll after remount, ignores inactive events and scroll
     expect(getMemory().offsets.get("/settings")).toBe(0);
     await act(async () => renderer.unmount());
     expect(getMemory().scrollToTop.size).toBe(0);
+    mockPath = "/settings";
+});
+
+test("a screen reset to the top stays there when its content resizes while the remembered offset is still being restored", async () => {
+    mockPath = "/";
+    mockFocused = true;
+    const scrollTo = jest.fn();
+    let reset: () => void = () => {};
+    function Screen() {
+        const ref = React.useRef({ scrollTo });
+        reset = useResetNavigationScroll(ref);
+        return <ScrollView {...useNavigationScroll(ref)} />;
+    }
+    const tree = (focused: boolean) => {
+        mockFocused = focused;
+        return (
+            <NavigationScrollProvider>
+                <Screen />
+            </NavigationScrollProvider>
+        );
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+        renderer = create(tree(true));
+    });
+    const scrollView = () => renderer.root.findByType(ScrollView);
+    await act(async () =>
+        scrollView().props.onScroll({
+            nativeEvent: { contentOffset: { y: 400 } },
+        }),
+    );
+    // Leave and come back: the remembered offset is restored (the view is
+    // already there, so no scroll event ends the restore).
+    await act(async () => renderer.update(tree(false)));
+    await act(async () => renderer.update(tree(true)));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 400, animated: false });
+
+    scrollTo.mockClear();
+    await act(async () => reset());
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: false });
+    await act(async () =>
+        scrollView().props.onScroll({
+            nativeEvent: { contentOffset: { y: 0 } },
+        }),
+    );
+    // A card closes: the content shrinks, and the screen stays at the top.
+    await act(async () => scrollView().props.onContentSizeChange(390, 900));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: false });
+    expect(scrollTo).not.toHaveBeenCalledWith({ y: 400, animated: false });
+    await act(async () => renderer.unmount());
     mockPath = "/settings";
 });

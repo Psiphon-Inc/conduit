@@ -565,6 +565,8 @@ export function useSingleOpenStationCard(ids: readonly string[]): {
     readonly toggle: (id: string) => void;
     /** Opens `id` and closes the others (orb focus); no-op if already open. */
     readonly open: (id: string) => void;
+    /** Back to the first-launch default: the first card open, others closed. */
+    readonly reset: () => void;
 } {
     const [chosen, setChosen] = React.useState<string | null | undefined>(
         undefined,
@@ -580,5 +582,6 @@ export function useSingleOpenStationCard(ids: readonly string[]): {
         [openId],
     );
     const open = React.useCallback((id: string) => setChosen(id), []);
-    return { openId, toggle, open };
+    const reset = React.useCallback(() => setChosen(undefined), []);
+    return { openId, toggle, open, reset };
 }

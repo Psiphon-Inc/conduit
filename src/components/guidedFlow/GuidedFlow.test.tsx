@@ -142,7 +142,8 @@ function press(renderer: ReactTestRenderer, testID: string): Promise<void> {
 describe("GuidedFlow", () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        mockBeginMeasurementSession.mockClear();
+        mockBeginMeasurementSession.mockReset();
+        mockBeginMeasurementSession.mockImplementation(() => 1);
         mockTargets.clear();
         registerTargets();
         presence = { flowActive: false, activeTargetId: null };
@@ -351,6 +352,52 @@ describe("GuidedFlow", () => {
         await act(async () => ref.current?.replay());
         await advance(400);
         expect(byTestID(renderer, "test-flow-step-one")).not.toHaveLength(0);
+    });
+
+    it("calls onWillStart on every start, before the start's measurement session", async () => {
+        const order: string[] = [];
+        mockBeginMeasurementSession.mockImplementation(() => {
+            order.push("measure");
+            return 1;
+        });
+        const onWillStart = jest.fn(() => order.push("will-start"));
+        const ref = React.createRef<GuidedFlowHandle>();
+        const persistence = createPersistence(true);
+        const renderer = await mount({ persistence, ref, onWillStart });
+        // Completed and not replayed: no start.
+        expect(onWillStart).not.toHaveBeenCalled();
+
+        await act(async () => ref.current?.replay());
+        await advance(400);
+        expect(order).toEqual(["will-start", "measure"]);
+        expect(byTestID(renderer, "test-flow-step-one")).not.toHaveLength(0);
+
+        // A replay of a running flow starts it again.
+        await press(renderer, "test-flow-continue");
+        await act(async () => ref.current?.replay());
+        await advance(400);
+        expect(order).toEqual([
+            "will-start",
+            "measure",
+            "will-start",
+            "measure",
+        ]);
+        // Steps within a run never call it.
+        await press(renderer, "test-flow-continue");
+        expect(onWillStart).toHaveBeenCalledTimes(2);
+    });
+
+    it("calls onWillStart before measuring when it presents by itself", async () => {
+        const order: string[] = [];
+        mockBeginMeasurementSession.mockImplementation(() => {
+            order.push("measure");
+            return 1;
+        });
+        await mount({
+            persistence: createPersistence(false),
+            onWillStart: () => order.push("will-start"),
+        });
+        expect(order).toEqual(["will-start", "measure"]);
     });
 
     it("ignores a stale completion read once a replay starts", async () => {

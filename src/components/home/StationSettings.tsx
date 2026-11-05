@@ -180,6 +180,10 @@ export function useStationSettingsModel(): StationSettingsModel {
  * bandwidth helper, and the Quiet hours row. Rendered inside Home's This
  * Device card and in Settings › This Device with identical test IDs
  * (`home-station-settings-toggle`, `home-public-peers`, …). No Save button.
+ *
+ * The disclosure keeps its own open state (`initialOpen`) unless the host
+ * passes `open` and `onOpenChange`. Home does, so it can close the disclosure
+ * again before the Home tour starts (`useHomeCards`).
  */
 export function StationSettings({
     controls,
@@ -189,6 +193,8 @@ export function StationSettings({
     onRetry,
     scrollRef,
     initialOpen = false,
+    open: controlledOpen,
+    onOpenChange,
     leadingDivider = true,
 }: {
     readonly controls: ThisDeviceSettingsControls | null;
@@ -198,21 +204,26 @@ export function StationSettings({
     readonly onRetry?: () => void;
     readonly scrollRef: React.RefObject<any>;
     readonly initialOpen?: boolean;
+    /** Host-owned open state; pass with `onOpenChange`. */
+    readonly open?: boolean;
+    readonly onOpenChange?: (open: boolean) => void;
     /** Home separates the disclosure from the PUBLIC/PERSONAL tiles. */
     readonly leadingDivider?: boolean;
 }) {
     const { skin } = useAppAppearance();
-    const [open, setOpen] = React.useState(initialOpen);
+    const [ownOpen, setOwnOpen] = React.useState(initialOpen);
+    const open = controlledOpen ?? ownOpen;
+    const toggle = () => {
+        if (controlledOpen === undefined) setOwnOpen(!open);
+        onOpenChange?.(!open);
+    };
     return (
         <>
             {notice ? <NoticeLine notice={notice} onRetry={onRetry} /> : null}
             {controls ? (
                 <>
                     {leadingDivider ? <CardDivider /> : null}
-                    <SettingsDisclosureRow
-                        expanded={open}
-                        onPress={() => setOpen((value) => !value)}
-                    />
+                    <SettingsDisclosureRow expanded={open} onPress={toggle} />
                     <Disclosure expanded={open} testID="home-station-settings">
                         <View style={{ paddingTop: 10, gap: 14 }}>
                             <ThisDeviceSettings

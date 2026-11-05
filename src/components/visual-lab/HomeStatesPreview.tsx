@@ -34,7 +34,6 @@ import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
-import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import {
     ThisDeviceSection,
@@ -46,11 +45,11 @@ import {
     resolveGlobalPersonalPairing,
 } from "@/src/components/home/homeStationModel";
 import { resolveHomeOrbs } from "@/src/components/home/orb/homeOrbSemantics";
+import { useHomeCards } from "@/src/components/home/useHomeCards";
 import {
     type StationSwitchFailure,
     useOptimisticStationSwitch,
 } from "@/src/components/home/useOptimisticStationSwitch";
-import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { HomeTour } from "@/src/components/onboarding/HomeTour";
 import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
@@ -111,7 +110,10 @@ import {
  * `homeSync=updated|syncing` (default `updated`).
  * `homeTour=1` runs the Home tour (all four steps, the same
  * `HomeTour` as Home, persisting nothing) over this fixture, so the web
- * verifier can check the local-station steps web Home doesn't have.
+ * verifier can check the local-station steps web Home doesn't have. As on
+ * Home, the tour first resets the fixture to the first-launch layout
+ * (`useHomeCards`), so `homeSettings=1` (or `homeExpanded`) with
+ * `homeTour=1` starts the tour from a Home that had cards left open.
  */
 export function HomeStatesPreview({
     initialSkin,
@@ -399,7 +401,13 @@ function HomeStatesContent({
     });
     const ids = ["this-device", ...(params.cloud === "owned" ? ["cloud"] : [])];
     const actionsMode = params.cloud === "owned" ? "share" : "setup";
-    const cards = useSingleOpenStationCard(ids);
+    const homeCards = useHomeCards({
+        ids,
+        scrollRef,
+        obscuredBottom: clearance,
+        initialStationSettingsOpen: params.settings,
+    });
+    const cards = homeCards.cards;
     const initialExpansion = React.useRef(false);
     React.useEffect(() => {
         if (initialExpansion.current) return;
@@ -410,11 +418,7 @@ function HomeStatesContent({
             cards.toggle(cards.openId);
     }, [cards, params.expanded]);
     const powered = station.displayedOn;
-    const cardFocus = useStationCardFocus({
-        open: cards.open,
-        scrollRef,
-        obscuredBottom: clearance,
-    });
+    const cardFocus = homeCards.focus;
     const remeasureTourTargets = useRemeasureHighlightTargets();
     const running = status === "RUNNING";
     const personalPeers = running ? Math.min(4, params.peers) : 0;
@@ -554,7 +558,10 @@ function HomeStatesContent({
                                         )
                                     }
                                     scrollRef={scrollRef}
-                                    initialSettingsOpen={params.settings}
+                                    settingsOpen={homeCards.stationSettingsOpen}
+                                    onSettingsOpenChange={
+                                        homeCards.setStationSettingsOpen
+                                    }
                                     emphasis={cardFocus.emphasisFor(
                                         "this-device",
                                     )}
@@ -597,10 +604,9 @@ function HomeStatesContent({
                 mode="lab"
                 enabled={params.tour}
                 includeLocalStation
-                onActiveChange={(active) => {
-                    if (active)
-                        scrollRef.current?.scrollTo({ y: 0, animated: false });
-                }}
+                // As Home: the tour starts from the first-launch layout
+                // (`homeSettings=1` with `homeTour=1` checks that).
+                onWillStart={homeCards.resetForTour}
                 onStepWillChange={(step) => {
                     if (step.id !== "this-device") return;
                     cardFocus.reveal("this-device");
