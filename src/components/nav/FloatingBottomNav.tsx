@@ -17,6 +17,7 @@ import { Icon } from "@/src/components/Icon";
 import {
     useGuidedFlowPresence,
     useHighlightTarget,
+    useHighlightTargetActivation,
 } from "@/src/components/guidedFlow";
 import {
     NAV_LABEL_FONT_SIZE,
@@ -164,12 +165,23 @@ export function FloatingBottomNav({
     const oatRef = React.useRef<View>(null);
     const { t } = useTranslation();
     const { width: viewportWidth } = useWindowDimensions();
-    // Home tour: step 4 spotlights the nav; while any tour step
-    // shows, the nav takes no input (it sits above Home's scrim) and is
-    // hidden from assistive technology, and it fades out unless spotlit.
+    // Home tour: step 4 spotlights the nav; while any tour step shows,
+    // the nav is hidden from assistive technology and fades out unless
+    // spotlit. It sits above Home's scrim, so it blocks its own input
+    // unless it is the spotlit, usable target.
     const tourTarget = useHighlightTarget(HOME_TOUR_TARGET_IDS.nav);
+    const tourActivated = useHighlightTargetActivation(
+        HOME_TOUR_TARGET_IDS.nav,
+    );
     const presence = useGuidedFlowPresence();
     const tourBlocks = presence.flowActive;
+    const tourBlocksInput =
+        presence.flowActive &&
+        presence.interactiveTargetId !== HOME_TOUR_TARGET_IDS.nav;
+    // Using the nav during its tour step: on the tour's last step the tour
+    // finishes and the tab or Ryve opens; on an earlier step the tour only
+    // moves on and the user stays on Home for the rest of it.
+    const leavesTour = () => tourActivated() !== "advanced";
     const tourHides =
         presence.flowActive &&
         presence.activeTargetId !== HOME_TOUR_TARGET_IDS.nav;
@@ -242,7 +254,7 @@ export function FloatingBottomNav({
                 tourTarget.onLayout(event);
                 onLayout?.(event);
             }}
-            pointerEvents={tourBlocks ? "none" : "auto"}
+            pointerEvents={tourBlocksInput ? "none" : "auto"}
             accessibilityElementsHidden={tourBlocks}
             importantForAccessibility={
                 tourBlocks ? "no-hide-descendants" : "auto"
@@ -333,7 +345,9 @@ export function FloatingBottomNav({
                                     fit?.caps[items.indexOf(item)] ??
                                     maxItemWidth
                                 }
-                                onPress={() => onSelectTab(item.tab)}
+                                onPress={() => {
+                                    if (leavesTour()) onSelectTab(item.tab);
+                                }}
                                 onLayout={(event) => {
                                     const layout = event.nativeEvent.layout;
                                     setLayouts((previous) =>
@@ -394,7 +408,9 @@ export function FloatingBottomNav({
                         oat
                         testID="nav-ryve"
                         label={t("OPEN_RYVE_I18N.string")}
-                        onPress={() => onOpenRyve(oatRef.current)}
+                        onPress={() => {
+                            if (leavesTour()) onOpenRyve(oatRef.current);
+                        }}
                     >
                         <Image
                             source={require("@/assets/images/oat-seed.svg")}

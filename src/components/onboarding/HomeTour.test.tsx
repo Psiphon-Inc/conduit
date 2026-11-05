@@ -113,6 +113,8 @@ describe("Home tour steps", () => {
             "below",
             "above",
         ]);
+        // Every spotlit control is usable; using it moves the tour on.
+        expect(steps.every((step) => step.interactive === true)).toBe(true);
     });
 
     it("leave out the local-station steps where Home has no local station (native iOS)", () => {

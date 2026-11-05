@@ -302,9 +302,9 @@ function HomeScreenContent() {
         isPersonalPairingShareReady ||
         isPersonalPairingPreparing;
 
-    // Home tour. It only explains: it never touches the station
-    // owners, and while it shows Home is inert and hidden from assistive
-    // technology (the tour's overlay blocks every touch).
+    // Home tour. It never calls the station owners itself; while it shows,
+    // Home is hidden from assistive technology and only the spotlit control
+    // takes touches (using it moves the tour on).
     const tourVisible = useGuidedFlowPresence().flowActive;
     const remeasureTourTargets = useRemeasureHighlightTargets();
     const remeasureFrame = React.useRef<number | null>(null);

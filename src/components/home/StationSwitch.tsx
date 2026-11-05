@@ -11,7 +11,10 @@ import {
 } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
-import { useHighlightTarget } from "@/src/components/guidedFlow";
+import {
+    useHighlightTarget,
+    useHighlightTargetActivation,
+} from "@/src/components/guidedFlow";
 import {
     HOME_HEADER_WEB_HIT_INSET,
     homeHeaderFocusRing,
@@ -87,7 +90,7 @@ function settleStationSwitchPress(
 
 export function StationSwitch({
     value,
-    onValueChange,
+    onValueChange: requestValueChange,
     disabled = false,
     busy = false,
     active = true,
@@ -107,6 +110,16 @@ export function StationSwitch({
 }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
+    // Home tour step 2: every on/off request (a tap on, a completed hold
+    // off, a screen reader's activate) is a use of the spotlit switch and
+    // moves the tour on. A hint alone is not.
+    const tourActivated = useHighlightTargetActivation(
+        HOME_TOUR_TARGET_IDS.stationSwitch,
+    );
+    const onValueChange = (next: boolean) => {
+        requestValueChange(next);
+        tourActivated();
+    };
     const reducedMotion = useReducedMotionPreference();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,

@@ -48,6 +48,12 @@ export type HomeTourStepId = "orb" | "switch" | "this-device" | "nav";
  * has none (native iOS): there the tour is the orb and the nav. Web never
  * runs the tour for real (no automatic start, no Home tour row in Settings);
  * only the visual lab renders it there, with all four steps.
+ *
+ * Every step is interactive: the spotlit control works as usual and using
+ * it moves the tour on (the last step's finishes it). Step 3 spotlights This
+ * Device's header row (its title, count and disclosure), not the whole
+ * card: the header is what can be used there, it stays the same size when
+ * the card opens or closes, and the callout always fits beside it.
  */
 export function homeTourSteps(
     t: (key: string) => string,
@@ -62,6 +68,7 @@ export function homeTourSteps(
             placement: "below",
             // Figma `1532:9733`: a 220px ring around the 176px orb.
             spotlight: { shape: "circle", padding: 22 },
+            interactive: true,
         },
         {
             id: "switch",
@@ -74,6 +81,7 @@ export function homeTourSteps(
                 cornerRadius: 18,
                 padding: 6,
             },
+            interactive: true,
         },
         {
             id: "this-device",
@@ -86,6 +94,7 @@ export function homeTourSteps(
                 cornerRadius: 24,
                 padding: 4,
             },
+            interactive: true,
         },
         {
             id: "nav",
@@ -98,6 +107,7 @@ export function homeTourSteps(
                 cornerRadius: 28,
                 padding: 6,
             },
+            interactive: true,
         },
     ];
     return includeLocalStation
@@ -111,9 +121,11 @@ const appPersistence: GuidedFlowPersistence = {
 };
 
 /**
- * The four-step Home spotlight tour. It only explains: it never calls a
- * station owner, every touch on Home (the spotlit target included) is
- * blocked while it shows, and Done/Skip/Back leave Home as it was.
+ * The four-step Home spotlight tour. It never calls a station owner
+ * itself: while it shows, every touch on Home is blocked except on the
+ * spotlit control, which works as usual (turning the station on, opening a
+ * card, switching tabs) and moves the tour on. Done/Skip/Back leave Home as
+ * it was.
  *
  * Every start (automatic or replay) first calls `onWillStart`, before any
  * target is measured: Home resets its layout there (`useHomeCards`), so the

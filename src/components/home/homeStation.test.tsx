@@ -1066,9 +1066,10 @@ test("This Device off: “Tap to turn on” replaces the count, turns the statio
     expect(toggled).toHaveBeenCalledTimes(1);
     // Expanded and off: still the action, not “n connected”.
     await act(async () => renderer?.update(card(true, true)));
-    expect(pressable(renderer, "home-this-device-turn-on").props.onPress).toBe(
-        turnedOn,
+    await act(async () =>
+        pressable(renderer!, "home-this-device-turn-on")?.props.onPress(),
     );
+    expect(turnedOn).toHaveBeenCalledTimes(2);
     // Running (no onTurnOn): the count is back.
     await act(async () => renderer?.update(card(false)));
     expect(

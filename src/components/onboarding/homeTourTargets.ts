@@ -18,8 +18,10 @@
 /**
  * Highlight target ids of the Home tour. The views register
  * themselves with `useHighlightTarget` (no wrappers): the main orb in
- * `HomeOrbs`, the LIVE/OFF pill in `StationSwitch`, the This Device card in
- * `ThisDeviceCard` and the floating nav in `FloatingBottomNav`.
+ * `HomeOrbs`, the LIVE/OFF pill in `StationSwitch`, This Device's header in
+ * `StationCard` (for `ThisDeviceCard`) and the floating nav in
+ * `FloatingBottomNav`. Each reports its use with
+ * `useHighlightTargetActivation`, which moves the tour on.
  */
 export const HOME_TOUR_TARGET_IDS = {
     orb: "home.orb",

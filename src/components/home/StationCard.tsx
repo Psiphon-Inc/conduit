@@ -1,9 +1,19 @@
 import React from "react";
-import { Animated, Platform, Pressable, Text, View } from "react-native";
+import {
+    Animated,
+    type LayoutChangeEvent,
+    Platform,
+    Pressable,
+    Text,
+    View,
+} from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
-import { useHighlightTarget } from "@/src/components/guidedFlow";
+import {
+    useHighlightTarget,
+    useHighlightTargetActivation,
+} from "@/src/components/guidedFlow";
 import {
     type PeerPool,
     capacityFraction,
@@ -195,7 +205,12 @@ export function StationCard({
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly accessibilityLabel: string;
-    /** Registers the whole card as a guided-flow spotlight target. */
+    /**
+     * Registers the card's header (from the card's top edge to the bottom
+     * of its header row) as a guided-flow spotlight target; the disclosure
+     * toggle reports each use to the flow (`useHighlightTargetActivation`).
+     * Callers report their `action`'s use themselves.
+     */
     readonly highlightTargetId?: string;
     readonly children?: React.ReactNode;
 }) {
@@ -204,12 +219,22 @@ export function StationCard({
         skin.accent,
     );
     const target = useHighlightTarget(highlightTargetId);
+    const targetActivated = useHighlightTargetActivation(highlightTargetId);
+    const toggle = () => {
+        onToggle();
+        targetActivated();
+    };
+    // Bottom of the header row within the card (its top padding included).
+    const [headerBottom, setHeaderBottom] = React.useState(0);
+    const onHeaderLayout = highlightTargetId
+        ? (event: LayoutChangeEvent) => {
+              const { y, height } = event.nativeEvent.layout;
+              setHeaderBottom(y + height);
+          }
+        : undefined;
     const card = useGlassCardSurface(24);
     return (
         <View
-            ref={target.ref}
-            onLayout={target.onLayout}
-            collapsable={false}
             testID={`home-card-${id}`}
             {...glassCardMarker(skin.id)}
             style={{
@@ -224,8 +249,29 @@ export function StationCard({
             }}
         >
             {card.backdrop}
+            {highlightTargetId ? (
+                // Measurement anchor for the header spotlight; never a
+                // touch target.
+                <View
+                    ref={target.ref}
+                    onLayout={target.onLayout}
+                    collapsable={false}
+                    testID={`home-card-${id}-header-target`}
+                    pointerEvents="none"
+                    style={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        height: headerBottom,
+                    }}
+                />
+            ) : null}
             {action ? (
-                <View style={{ minHeight: 56, justifyContent: "center" }}>
+                <View
+                    onLayout={onHeaderLayout}
+                    style={{ minHeight: 56, justifyContent: "center" }}
+                >
                     <Pressable
                         {...interaction}
                         testID={`home-card-${id}-toggle`}
@@ -233,7 +279,7 @@ export function StationCard({
                         accessibilityLabel={accessibilityLabel}
                         accessibilityState={{ expanded }}
                         aria-expanded={expanded}
-                        onPress={onToggle}
+                        onPress={toggle}
                         style={[
                             {
                                 position: "absolute",
@@ -279,7 +325,8 @@ export function StationCard({
                     accessibilityLabel={accessibilityLabel}
                     accessibilityState={{ expanded }}
                     aria-expanded={expanded}
-                    onPress={onToggle}
+                    onLayout={onHeaderLayout}
+                    onPress={toggle}
                     style={[
                         {
                             minHeight: 56,

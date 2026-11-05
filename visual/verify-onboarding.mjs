@@ -42,14 +42,18 @@ import {
 // gets no pages and no tour on web (native gives it the tour once:
 // maestro/flows/onboarding/upgrade-tour.yaml); tour copy (the 2026-10-28 revision),
 // step order, counter, Skip on steps 1–3 and Done on the last, Escape =
-// Skip, the station unchanged (OFF and ON, including clicks on the spotlit
-// switch, orb and scrim), the ring around each target, callout inside the
+// Skip, the station unchanged by Next/Done/Skip/Escape and by clicks on the
+// scrim (OFF and ON), the ring around each target, callout inside the
 // viewport (flip, no clipping at 320×568), focus on the callout each step
 // and trapped in it, the nav inert and hidden while it shows, Reduce Motion
 // (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
 // (lib.mjs thresholds), both skins at 320 and 390; the tour started over a
 // Home left with Station settings (or Cloud) open resets it first and lays
-// step 3 out as on a fresh Home. Evidence:
+// step 3 out as on a fresh Home; every spotlit control is usable: a click
+// in the hole works as usual and moves the tour on once (orb turns the
+// station on, switch turns it on, This Device's header closes the card, a
+// nav tab on the last step finishes the tour), a click on the scrim still
+// does nothing, and a double click advances once. Evidence:
 // artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
 // under the web acceptance sweep).
 const evidenceRoot = packageEvidenceRoot("onboarding");
@@ -85,7 +89,8 @@ const TOUR = {
 const TARGET = {
     orb: "orb-primary",
     switch: "home-station-switch",
-    "this-device": "home-card-this-device",
+    // Step 3 spotlights the card's header row.
+    "this-device": "home-card-this-device-toggle",
     nav: "floating-bottom-nav",
 };
 const WELCOME = [
@@ -363,6 +368,38 @@ async function assertSpotlight(page, step, label) {
         placement: callout.y > ring.y ? "below" : "above",
         calloutScrolls: scrolls,
     };
+}
+
+// What a click at the spotlit control's centre must reach: the control
+// itself (or, for This Device, its card's header), never the callout or a
+// blocker.
+const CENTRE_OWNER = {
+    orb: "orb-primary",
+    switch: "home-station-switch",
+    "this-device": "home-card-this-device",
+    nav: "floating-bottom-nav",
+};
+
+/** The spotlit control's centre takes clicks (every step is usable). */
+async function assertCentreUsable(page, step, label) {
+    const box = await page.getByTestId(TARGET[step]).first().boundingBox();
+    const owner = await page.evaluate(
+        ({ x, y, owner }) =>
+            document
+                .elementFromPoint(x, y)
+                ?.closest(`[data-testid="${owner}"]`)
+                ?.getAttribute("data-testid") ?? null,
+        {
+            x: box.x + box.width / 2,
+            y: box.y + box.height / 2,
+            owner: CENTRE_OWNER[step],
+        },
+    );
+    assert.equal(
+        owner,
+        CENTRE_OWNER[step],
+        `${label}: control's centre usable`,
+    );
 }
 
 async function switchChecked(page) {
@@ -1276,13 +1313,14 @@ try {
                 { hidden: true, pointer: "none" },
                 `${tag}: nav inert`,
             );
-            await clickCentre(page, "orb-primary");
+            // The scrim takes clicks and does nothing (the spotlit orb is
+            // usable: section 5).
             await page.mouse.click(8, height / 2);
             await page.waitForTimeout(300);
             assert.equal(
                 (await calloutState(page)).step,
                 "orb",
-                `${tag}: spotlit orb and scrim inert`,
+                `${tag}: scrim inert`,
             );
             assert.equal(await switchChecked(page), expected);
             await page.keyboard.press("Shift+Tab");
@@ -1306,16 +1344,7 @@ try {
             if (index > 0)
                 assert.equal(state.focused, "home-tour-card", `${tag}: focus`);
             const spot = await assertSpotlight(page, step, `${tag} ${step}`);
-            if (step === "switch") {
-                // The spotlit switch is explained, never operated.
-                await clickCentre(page, "home-station-switch");
-                await page.waitForTimeout(700);
-                assert.equal(
-                    await switchChecked(page),
-                    expected,
-                    `${tag}: spotlit switch inert`,
-                );
-            }
+            await assertCentreUsable(page, step, `${tag} ${step}`);
             if (step === "nav")
                 assert.equal(spot.placement, "above", `${tag}: flips above`);
             recordApca(
@@ -1468,6 +1497,124 @@ try {
         }
         report.reset.push({ tag, ring: stale.ring, callout: stale.callout });
     }
+
+    // --- 5. Every spotlit control is usable: a click in the hole does what
+    //        the control does and moves the tour on, once; the scrim and
+    //        the rest of Home stay blocked.
+    report.usable = [];
+    const openTour = async (page, { width, height, skin }) => {
+        await page.goto(
+            labUrl({
+                scenario: "home-states",
+                viewport: "fit",
+                chrome: "0",
+                skin,
+                homeStation: "off",
+                homeTour: "1",
+            }),
+        );
+        await page.waitForSelector(READY_SELECTOR, { timeout: 120000 });
+        await waitForStep(page, "orb");
+        return { width, height };
+    };
+    const stepIs = async (page, step, label) =>
+        assert.equal((await calloutState(page)).step, step, label);
+    for (const { width, height, skin } of [
+        { width: 390, height: 844, skin: "current" },
+        { width: 320, height: 568, skin: "classic-dark" },
+    ]) {
+        const tag = `usable-${width}-${skin}`;
+        const { context, page, errors } = await newPage(browser, {
+            width,
+            height,
+            skin,
+            reducedMotion: true,
+        });
+
+        // The switch, on step 2: outside the hole nothing works (the orb is
+        // a control too, but not spotlit); in it, a click turns the station
+        // on and moves to step 3. A double click moves on once.
+        await openTour(page, { width, height, skin });
+        await page.getByTestId("home-tour-continue").click();
+        await waitForStep(page, "switch");
+        await page.mouse.click(8, height / 2);
+        await clickCentre(page, "orb-primary");
+        await page.waitForTimeout(700);
+        await stepIs(page, "switch", `${tag}: scrim and orb blocked`);
+        assert.equal(await switchChecked(page), "false", `${tag}: still OFF`);
+        await page.getByTestId("home-station-switch").dblclick();
+        await waitForStep(page, "this-device");
+        await page.waitForTimeout(700);
+        await stepIs(page, "this-device", `${tag}: switch moves on once`);
+        assert.equal(await switchChecked(page), "true", `${tag}: switch on`);
+        const spot = await assertSpotlight(
+            page,
+            "this-device",
+            `${tag} this-device after the switch`,
+        );
+        await assertCentreUsable(page, "this-device", `${tag} header`);
+        await page.screenshot({ path: join(output, `${tag}-switch.png`) });
+
+        // This Device's header, on step 3: a click closes the card and moves
+        // to the nav; the nav's tab on the last step finishes the tour.
+        await page.getByTestId("home-card-this-device-toggle").first().click();
+        await waitForStep(page, "nav");
+        assert.equal(
+            await page
+                .getByTestId("home-card-this-device-toggle")
+                .first()
+                .getAttribute("aria-expanded"),
+            "false",
+            `${tag}: header closed the card`,
+        );
+        const nav = await page.evaluate(() => {
+            const element = document.querySelector(
+                '[data-testid="floating-bottom-nav"]',
+            );
+            return element ? getComputedStyle(element).pointerEvents : null;
+        });
+        assert.equal(nav, "auto", `${tag}: spotlit nav usable`);
+        await page.getByTestId("nav-dashboard").click();
+        await overlayGone(page, `${tag} nav`);
+
+        // The orb, on step 1: OFF, a click turns the station on and moves
+        // to step 2; a click on the now LIVE switch only hints (no move).
+        await openTour(page, { width, height, skin });
+        await page.mouse.click(8, height / 2);
+        await page.waitForTimeout(300);
+        await stepIs(page, "orb", `${tag}: scrim blocked on step 1`);
+        await clickCentre(page, "orb-primary");
+        await waitForStep(page, "switch");
+        await page.waitForFunction(
+            () =>
+                document
+                    .querySelector('[data-testid="home-station-switch"]')
+                    ?.getAttribute("aria-checked") === "true",
+            undefined,
+            { timeout: 5000 },
+        );
+        await clickCentre(page, "home-station-switch");
+        await page.waitForTimeout(700);
+        await stepIs(page, "switch", `${tag}: LIVE tap only hints`);
+        assert.equal(await switchChecked(page), "true", `${tag}: still LIVE`);
+        assert.equal(
+            await page.getByTestId("toast-message").count(),
+            0,
+            `${tag}: no hint toast queued during the tour`,
+        );
+        await page.keyboard.press("Escape");
+        await overlayGone(page, `${tag} escape`);
+        await page.waitForTimeout(500);
+        assert.equal(
+            await page.getByTestId("toast-message").count(),
+            0,
+            `${tag}: no stale hint after the tour`,
+        );
+
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        report.usable.push({ tag, header: spot.ring });
+        await context.close();
+    }
 } catch (error) {
     failures.push(error.message);
 } finally {
@@ -1488,5 +1635,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlit orb, switch, This Device header and nav usable (each moves the tour on once; scrim and other controls blocked); a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

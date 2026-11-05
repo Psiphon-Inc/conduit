@@ -287,7 +287,7 @@ test("a Home tour replay starts from the first-launch layout, whatever was left 
 test("after a reset from an open Station settings and a restored scroll offset, the tour measures the first-launch layout", async () => {
     await AsyncStorage.setItem(HOME_TOUR_COMPLETION_KEY, "complete");
     // A stand-in for native layout: the This Device card sits 500px down the
-    // feed and is 272px tall, 653px with Station settings open.
+    // feed; the tour spotlights its header (62px: top padding and row).
     let scrollY = 0;
     const scrollTo = jest.fn(({ y }: { y: number }) => {
         scrollY = y;
@@ -324,15 +324,14 @@ test("after a reset from an open Station settings and a restored scroll offset, 
     });
     const card = renderer!.root.find(
         (node) =>
-            node.props.testID === "home-card-this-device" &&
+            node.props.testID === "home-card-this-device-header-target" &&
             typeof node.instance?.measureInWindow === "function",
     ).instance as {
         measureInWindow: (
             report: (x: number, y: number, w: number, h: number) => void,
         ) => void;
     };
-    card.measureInWindow = (report) =>
-        report(16, 500 - scrollY, 358, home?.stationSettingsOpen ? 653 : 272);
+    card.measureInWindow = (report) => report(16, 500 - scrollY, 358, 62);
     // Left as Home was: Station settings open, and the remembered offset
     // restored when Home was focused again.
     await act(async () => home?.setStationSettingsOpen(true));
@@ -343,7 +342,8 @@ test("after a reset from an open Station settings and a restored scroll offset, 
     await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(measured).toEqual({ x: 16, y: 500, width: 358, height: 272 });
+    expect(measured).toEqual({ x: 16, y: 500, width: 358, height: 62 });
+    expect(home?.stationSettingsOpen).toBe(false);
     expect(memory?.offsets.get("/")).toBe(0);
     await act(async () => renderer?.unmount());
 });

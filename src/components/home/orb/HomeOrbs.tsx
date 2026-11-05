@@ -23,7 +23,10 @@ import Svg, { Circle, Defs, G, RadialGradient, Stop } from "react-native-svg";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { type HomeOrbPaint } from "@/src/appearance/appSkins";
-import { useHighlightTarget } from "@/src/components/guidedFlow";
+import {
+    useHighlightTarget,
+    useHighlightTargetActivation,
+} from "@/src/components/guidedFlow";
 import { HomeOrbLights } from "@/src/components/home/orb/HomeOrbLights";
 import {
     HOME_ORB_CIRCLES,
@@ -563,6 +566,10 @@ function HomeOrbTarget({
     const buttonRef = React.useRef<View>(null);
 
     const focus = orb.focus;
+    // Home tour step 1 spotlights the main orb: using it moves the tour on.
+    const tourActivated = useHighlightTargetActivation(
+        orb.slot === "centre" ? HOME_TOUR_TARGET_IDS.orb : null,
+    );
     // The off This Device orb turns the station on; live, it shines and
     // focuses its card as before, and a hold turns it off.
     const turnOn =
@@ -593,6 +600,7 @@ function HomeOrbTarget({
         shineOnce();
         if (turnOn) {
             turnOn();
+            tourActivated();
             return;
         }
         if (withHint && holdEnabled)
@@ -603,6 +611,7 @@ function HomeOrbTarget({
                 testID: `${testID}-hint`,
             });
         onFocusStation(focus);
+        tourActivated();
     };
 
     // Hold to turn off.

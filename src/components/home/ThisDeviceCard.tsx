@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
+import { useHighlightTargetActivation } from "@/src/components/guidedFlow";
 import {
     CardDivider,
     ConnectionStat,
@@ -77,12 +78,16 @@ export function ThisDeviceCard({
     readonly onTurnOn?: () => void;
 }) {
     const { t } = useTranslation();
+    // Home tour step 3: “Tap to turn on” sits in the spotlit header too.
+    const tourActivated = useHighlightTargetActivation(
+        HOME_TOUR_TARGET_IDS.thisDevice,
+    );
     const total = capacity.total;
     const countText = metricsPending ? "–" : String(total.connected);
     return (
         <StationCard
             id="this-device"
-            // Home tour step 3 (“Who’s connected”).
+            // Home tour step 3 (“Who’s connected”) spotlights the header.
             highlightTargetId={HOME_TOUR_TARGET_IDS.thisDevice}
             title={t("HOME_THIS_DEVICE_I18N.string")}
             expanded={expanded}
@@ -106,7 +111,10 @@ export function ThisDeviceCard({
                         testID="home-this-device-turn-on"
                         label={t("HOME_TAP_TO_TURN_ON_I18N.string")}
                         hint={t("HOME_TURN_ON_ACCESSIBILITY_HINT_I18N.string")}
-                        onPress={onTurnOn}
+                        onPress={() => {
+                            onTurnOn();
+                            tourActivated();
+                        }}
                     />
                 ) : undefined
             }
