@@ -172,6 +172,10 @@ environment to your Maestro Cloud project ID.
 - `slow` — long waits (e.g. `local/quiet-hours-boundary.yaml`, ~4 min across a
   Quiet hours boundary); never part of the safe suites, which list flows
   explicitly.
+  `local/station-soak.yaml` keeps a real station running for `SOAK_MINUTES`
+  (default 30), with `soak-<nn>-home` / `soak-<nn>-dashboard` screenshots and
+  a `SOAK slice=…` console line every 5 minutes; local devices only, never
+  Maestro Cloud (20-minute flow limit).
 - `cross-feature` — cross-feature acceptance flows (`flows/cross-feature/`, see below). Never
   part of the safe suites; `config.yaml` does not list `flows/cross-feature/`, so a
   whole-workspace run skips them. Run each by path.
