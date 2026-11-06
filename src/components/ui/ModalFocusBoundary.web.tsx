@@ -60,8 +60,17 @@ export function ModalFocusBoundary({
                   root.querySelectorAll<HTMLElement>("[data-testid]"),
               ).find((element) => element.dataset.testid === initialFocusTestID)
             : undefined;
+        // The dialog itself is an overlay laid out in the viewport: focusing
+        // it never scrolls the page (or a host under it). A page even 1px
+        // taller than the viewport would scroll to show it, moving the
+        // screen under a guided flow's measured spotlight.
+        const focusDialog = () => root.focus({ preventScroll: true });
+        const focusFirst = (control: HTMLElement | undefined) => {
+            if (control) control.focus();
+            else focusDialog();
+        };
         if (!root.contains(document.activeElement))
-            (initial ?? focusable()[0] ?? root).focus();
+            focusFirst(initial ?? focusable()[0]);
         const keydown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
                 event.preventDefault();
@@ -75,7 +84,7 @@ export function ModalFocusBoundary({
             const last = controls[controls.length - 1];
             if (!first || !last) {
                 event.preventDefault();
-                root.focus();
+                focusDialog();
                 return;
             }
             if (
@@ -96,7 +105,7 @@ export function ModalFocusBoundary({
         };
         const focusin = () => {
             if (!root.contains(document.activeElement))
-                (focusable()[0] ?? root).focus();
+                focusFirst(focusable()[0]);
         };
         document.addEventListener("keydown", keydown, true);
         document.addEventListener("focusin", focusin);

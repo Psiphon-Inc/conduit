@@ -72,6 +72,48 @@ test("web dialog traps keyboard focus, ignores Escape, and restores its trigger"
     trigger.remove();
 });
 
+test("web dialog takes focus itself without scrolling the page", async () => {
+    // A guided flow's boundary has no control yet when it opens: it focuses
+    // the dialog, an overlay laid out in the viewport. A page even 1px taller
+    // than the viewport would scroll to show it, shifting the host under the
+    // spotlight.
+    const focus = jest.spyOn(HTMLElement.prototype, "focus");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () =>
+        root.render(
+            <ModalFocusBoundary pointerEvents="box-none">
+                <div />
+            </ModalFocusBoundary>,
+        ),
+    );
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]');
+    expect(document.activeElement).toBe(dialog);
+    // Tab with no control keeps focus on the dialog, again without a scroll;
+    // so does focus that escapes it.
+    const tab = new KeyboardEvent("keydown", {
+        key: "Tab",
+        bubbles: true,
+        cancelable: true,
+    });
+    document.dispatchEvent(tab);
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    outside.focus();
+    expect(document.activeElement).toBe(dialog);
+    const dialogFocuses = focus.mock.contexts.flatMap((context, index) =>
+        context === dialog ? [focus.mock.calls[index]] : [],
+    );
+    expect(dialogFocuses.length).toBeGreaterThanOrEqual(3);
+    for (const args of dialogFocuses)
+        expect(args).toEqual([{ preventScroll: true }]);
+    focus.mockRestore();
+    await act(async () => root.unmount());
+    outside.remove();
+    container.remove();
+});
+
 test("web dialog forwards Escape to its entry policy and stops intercepting input once dismissed", async () => {
     const background = document.createElement("button");
     document.body.appendChild(background);
