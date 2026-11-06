@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRef } from "react";
+import React, { createRef } from "react";
+import { Platform } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { AppAppearanceProvider } from "@/src/appearance/AppAppearance";
@@ -11,11 +13,15 @@ import {
 } from "@/src/components/guidedFlow";
 import { useGuidedFlowPresencePublisher } from "@/src/components/guidedFlow/presence";
 import { useHighlightTargetRegistry } from "@/src/components/guidedFlow/targetRegistry";
+import { HomeAnchoredHintProvider } from "@/src/components/home/HomeAnchoredHintProvider";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
 import { resolveThisDeviceCapacity } from "@/src/components/home/homeStationModel";
 import { HomeOrbs } from "@/src/components/home/orb/HomeOrbs";
-import { resolveHomeOrbs } from "@/src/components/home/orb/homeOrbSemantics";
+import {
+    type HomeOrbFocusTarget,
+    resolveHomeOrbs,
+} from "@/src/components/home/orb/homeOrbSemantics";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
 import i18nService from "@/src/i18n/i18n";
@@ -55,12 +61,14 @@ function StandInFlow({
         reports.push(id);
         return outcome;
     });
-    if (interactiveTargetId)
-        publish("tour", {
-            active: true,
-            targetId: interactiveTargetId,
-            interactive: true,
-        });
+    React.useEffect(() => {
+        if (interactiveTargetId)
+            publish("tour", {
+                active: true,
+                targetId: interactiveTargetId,
+                interactive: true,
+            });
+    }, [interactiveTargetId, publish]);
     return null;
 }
 
@@ -382,5 +390,388 @@ describe("the bottom nav", () => {
         expect(navView(free).props.pointerEvents).toBe("auto");
         await act(async () => pressable(free, "nav-settings").props.onPress());
         expect(onSelectTab).toHaveBeenCalledWith("settings");
+    });
+});
+
+/**
+ * A tour that shows (or not) on the stand-in flow's presence, over Home's
+ * anchored hints: `setTour` starts it on a target or ends it.
+ */
+async function mountOverHome(
+    element: React.ReactElement,
+    initialTour: string | null,
+) {
+    let setTourTarget: ((id: string | null) => void) | undefined;
+    function Tour() {
+        const [target, setTarget] = React.useState(initialTour);
+        setTourTarget = setTarget;
+        const publish = useGuidedFlowPresencePublisher();
+        React.useEffect(() => {
+            publish(
+                "tour",
+                target
+                    ? { active: true, targetId: target, interactive: true }
+                    : { active: false, targetId: null },
+            );
+        }, [publish, target]);
+        return null;
+    }
+    const client = new QueryClient();
+    const view = (next: React.ReactElement) => (
+        <QueryClientProvider client={client}>
+            <AppAppearanceProvider storage={storage}>
+                <HighlightTargetProvider>
+                    <GuidedFlowPresenceProvider>
+                        <StandInFlow />
+                        <Tour />
+                        <HomeAnchoredHintProvider>
+                            {next}
+                        </HomeAnchoredHintProvider>
+                    </GuidedFlowPresenceProvider>
+                </HighlightTargetProvider>
+            </AppAppearanceProvider>
+        </QueryClientProvider>
+    );
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(view(element));
+    });
+    mounted.push(renderer!);
+    return {
+        renderer: renderer!,
+        update: (next: React.ReactElement) =>
+            act(async () => renderer!.update(view(next))),
+        setTour: (id: string | null) => act(async () => setTourTarget?.(id)),
+    };
+}
+
+/** A hint bubble with this testID is up (shown, or still measuring). */
+const hintUp = (renderer: ReactTestRenderer, testID: string) =>
+    renderer.root.findAll(
+        (node) => node.props.testID === testID && typeof node.type === "string",
+    ).length > 0;
+
+const SWITCH_HINT = "home-station-switch-hint";
+const ORB_HINT = "orb-primary-hint";
+
+const thisDeviceOrbs = (live: boolean) =>
+    resolveHomeOrbs({
+        thisDevice: {
+            live,
+            publicConnected: live ? 1 : 0,
+            personalConnected: 0,
+        },
+        cloud: null,
+    });
+
+/** The main orb's hold gesture (an RNGH long press around its button). */
+function orbHold(renderer: ReactTestRenderer) {
+    const detector = renderer.root
+        .findAllByType(GestureDetector)
+        .find((node) =>
+            node.findAll((child) => child.props.testID === "orb-primary"),
+        );
+    if (!detector) throw new Error("no hold gesture on the main orb");
+    return detector.props.gesture;
+}
+
+describe("hold hints during the tour", () => {
+    test("a tap on the LIVE switch shows no hint and is not a use; without a tour it hints", async () => {
+        const onValueChange = jest.fn();
+        const during = await mountOverHome(
+            <StationSwitch value onValueChange={onValueChange} />,
+            HOME_TOUR_TARGET_IDS.stationSwitch,
+        );
+        await act(async () =>
+            pressable(during.renderer, "home-station-switch").props.onPress(),
+        );
+        expect(hintUp(during.renderer, SWITCH_HINT)).toBe(false);
+        expect(onValueChange).not.toHaveBeenCalled();
+        expect(reports).toEqual([]);
+
+        const after = await mountOverHome(
+            <StationSwitch value onValueChange={onValueChange} />,
+            null,
+        );
+        await act(async () =>
+            pressable(after.renderer, "home-station-switch").props.onPress(),
+        );
+        expect(hintUp(after.renderer, SWITCH_HINT)).toBe(true);
+        expect(reports).toEqual([]);
+    });
+
+    test("a tap on the live orb shows no hint, focuses its card and is one use", async () => {
+        const focused: HomeOrbFocusTarget[] = [];
+        const { renderer } = await mountOverHome(
+            <HomeOrbs
+                orbs={thisDeviceOrbs(true)}
+                width={360}
+                frozen
+                layer="targets"
+                onFocusStation={(target) => focused.push(target)}
+                onTurnOff={jest.fn()}
+            />,
+            HOME_TOUR_TARGET_IDS.orb,
+        );
+        await act(async () =>
+            pressable(renderer, "orb-primary").props.onPress(),
+        );
+        expect(hintUp(renderer, ORB_HINT)).toBe(false);
+        expect(focused).toEqual([{ card: "this-device", emphasis: null }]);
+        expect(reports).toEqual([HOME_TOUR_TARGET_IDS.orb]);
+    });
+
+    test("a hint already up (or still measuring) when the tour starts is dropped, and doesn't come back after it", async () => {
+        const { renderer, setTour } = await mountOverHome(
+            <>
+                <StationSwitch value onValueChange={jest.fn()} />
+                <HomeOrbs
+                    orbs={thisDeviceOrbs(true)}
+                    width={360}
+                    frozen
+                    layer="targets"
+                    onFocusStation={() => {}}
+                    onTurnOff={jest.fn()}
+                />
+            </>,
+            null,
+        );
+        await act(async () =>
+            pressable(renderer, "home-station-switch").props.onPress(),
+        );
+        expect(hintUp(renderer, SWITCH_HINT)).toBe(true);
+        await setTour(HOME_TOUR_TARGET_IDS.orb);
+        expect(hintUp(renderer, SWITCH_HINT)).toBe(false);
+        await setTour(null);
+        expect(hintUp(renderer, SWITCH_HINT)).toBe(false);
+
+        await act(async () =>
+            pressable(renderer, "orb-primary").props.onPress(),
+        );
+        expect(hintUp(renderer, ORB_HINT)).toBe(true);
+        await setTour(HOME_TOUR_TARGET_IDS.stationSwitch);
+        expect(hintUp(renderer, ORB_HINT)).toBe(false);
+        await setTour(null);
+        expect(hintUp(renderer, ORB_HINT)).toBe(false);
+    });
+});
+
+describe("the orb's hold to turn off during the tour", () => {
+    const orbs = (props: {
+        live: boolean;
+        onTurnOff: () => void;
+        onFocusStation?: (target: HomeOrbFocusTarget) => void;
+        active?: boolean;
+    }) => (
+        <HomeOrbs
+            orbs={thisDeviceOrbs(props.live)}
+            width={360}
+            frozen
+            layer="targets"
+            active={props.active ?? true}
+            onFocusStation={props.onFocusStation ?? (() => {})}
+            onTurnOn={jest.fn()}
+            onTurnOff={props.onTurnOff}
+        />
+    );
+
+    test("a completed hold is exactly one use; its release reports nothing more", async () => {
+        const onTurnOff = jest.fn();
+        const focused: HomeOrbFocusTarget[] = [];
+        const { renderer, update } = await mountOverHome(
+            orbs({
+                live: true,
+                onTurnOff,
+                onFocusStation: (target) => focused.push(target),
+            }),
+            HOME_TOUR_TARGET_IDS.orb,
+        );
+        const gesture = orbHold(renderer);
+        await act(async () =>
+            pressable(renderer, "orb-primary").props.onPressIn(),
+        );
+        await act(async () => gesture.handlers.onBegin({}));
+        expect(reports).toEqual([]);
+        await act(async () => gesture.handlers.onStart({}));
+        expect(onTurnOff).toHaveBeenCalledTimes(1);
+        expect(reports).toEqual([HOME_TOUR_TARGET_IDS.orb]);
+        // The station goes off; the gesture ends, and its release still
+        // reaches the button (as on web).
+        await update(orbs({ live: false, onTurnOff }));
+        await act(async () => gesture.handlers.onFinalize({}, true));
+        await act(async () =>
+            pressable(renderer, "orb-primary").props.onPress(),
+        );
+        expect(reports).toEqual([HOME_TOUR_TARGET_IDS.orb]);
+        expect(focused).toEqual([]);
+        expect(hintUp(renderer, ORB_HINT)).toBe(false);
+    });
+
+    test("an interrupted hold reports nothing", async () => {
+        const onTurnOff = jest.fn();
+        const { renderer, update } = await mountOverHome(
+            orbs({ live: true, onTurnOff }),
+            HOME_TOUR_TARGET_IDS.orb,
+        );
+        // Cancelled (the finger slid off): the long press fails, no press.
+        const gesture = orbHold(renderer);
+        await act(async () => gesture.handlers.onBegin({}));
+        await act(async () => gesture.handlers.onFinalize({}, false));
+        // Interrupted by Home going inactive: its late completion is stale.
+        await act(async () => orbHold(renderer).handlers.onBegin({}));
+        await update(orbs({ live: true, onTurnOff, active: false }));
+        await update(orbs({ live: true, onTurnOff }));
+        await act(async () => gesture.handlers.onStart({}));
+        await act(async () => gesture.handlers.onFinalize({}, true));
+        expect(onTurnOff).not.toHaveBeenCalled();
+        expect(reports).toEqual([]);
+    });
+
+    test("web: a hold slid off the orb reports nothing, though its release clicks the orb", async () => {
+        const os = Platform.OS;
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "web",
+        });
+        try {
+            const onTurnOff = jest.fn();
+            const focused: HomeOrbFocusTarget[] = [];
+            const { renderer } = await mountOverHome(
+                orbs({
+                    live: true,
+                    onTurnOff,
+                    onFocusStation: (target) => focused.push(target),
+                }),
+                HOME_TOUR_TARGET_IDS.orb,
+            );
+            for (const node of renderer.root.findAll(
+                (candidate) => candidate.props.testID === "orb-primary",
+            )) {
+                const instance = node.instance as {
+                    measureInWindow?: unknown;
+                    getBoundingClientRect?: unknown;
+                } | null;
+                if (instance?.measureInWindow)
+                    instance.getBoundingClientRect = () => ({
+                        left: 113,
+                        top: 125,
+                        right: 289,
+                        bottom: 301,
+                    });
+            }
+            const gesture = orbHold(renderer);
+            await act(async () => gesture.handlers.onBegin({}));
+            await act(async () => gesture.handlers.onFinalize({}, false));
+            await act(async () =>
+                pressable(renderer, "orb-primary").props.onPress({
+                    nativeEvent: { detail: 1, clientX: 200, clientY: 820 },
+                }),
+            );
+            expect(onTurnOff).not.toHaveBeenCalled();
+            expect(focused).toEqual([]);
+            expect(reports).toEqual([]);
+        } finally {
+            Object.defineProperty(Platform, "OS", {
+                configurable: true,
+                value: os,
+            });
+        }
+    });
+});
+
+describe("only the user's actions are uses", () => {
+    test("the switch following the station on and off reports nothing", async () => {
+        const switchOf = (value: boolean) => (
+            <StationSwitch value={value} onValueChange={jest.fn()} />
+        );
+        const { update } = await mountOverHome(
+            switchOf(false),
+            HOME_TOUR_TARGET_IDS.stationSwitch,
+        );
+        await update(switchOf(true));
+        await update(switchOf(false));
+        await update(switchOf(true));
+        expect(reports).toEqual([]);
+    });
+
+    test("the orb following the station, mid-hold too, reports nothing", async () => {
+        const orbOf = (live: boolean) => (
+            <HomeOrbs
+                orbs={thisDeviceOrbs(live)}
+                width={360}
+                frozen
+                layer="targets"
+                onFocusStation={() => {}}
+                onTurnOn={jest.fn()}
+                onTurnOff={jest.fn()}
+            />
+        );
+        const { renderer, update } = await mountOverHome(
+            orbOf(false),
+            HOME_TOUR_TARGET_IDS.orb,
+        );
+        await update(orbOf(true));
+        // The station stops elsewhere during a hold.
+        const gesture = orbHold(renderer);
+        await act(async () => gesture.handlers.onBegin({}));
+        await update(orbOf(false));
+        await act(async () => gesture.handlers.onStart({}));
+        await update(orbOf(true));
+        expect(reports).toEqual([]);
+    });
+
+    test("This Device opening, closing or turning on from elsewhere reports nothing", async () => {
+        const baseline = (() => {
+            const { privateKey: _key, ...values } = {
+                ...getDefaultInproxyParameters(),
+                maxClients: 2,
+                maxPersonalClients: 5,
+            };
+            return values;
+        })();
+        const card = (expanded: boolean, running: boolean) => (
+            <ThisDeviceCard
+                expanded={expanded}
+                onToggle={jest.fn()}
+                onTurnOn={running ? undefined : jest.fn()}
+                capacity={resolveThisDeviceCapacity({
+                    running,
+                    publicConnected: 0,
+                    personalConnected: 0,
+                    configured: baseline,
+                })}
+                metricsPending={false}
+                controls={null}
+                quietHours={null}
+                onOpenQuietHours={() => {}}
+                notice={null}
+                scrollRef={createRef()}
+            />
+        );
+        const { update } = await mountOverHome(
+            card(false, false),
+            HOME_TOUR_TARGET_IDS.thisDevice,
+        );
+        await update(card(true, false));
+        await update(card(true, true));
+        await update(card(false, true));
+        expect(reports).toEqual([]);
+    });
+
+    test("the nav following the route reports nothing", async () => {
+        const navOn = (activeTab: "home" | "settings") => (
+            <FloatingBottomNav
+                activeTab={activeTab}
+                onSelectTab={jest.fn()}
+                onOpenRyve={jest.fn()}
+            />
+        );
+        const { update } = await mountOverHome(
+            navOn("home"),
+            HOME_TOUR_TARGET_IDS.nav,
+        );
+        await update(navOn("settings"));
+        await update(navOn("home"));
+        expect(reports).toEqual([]);
     });
 });

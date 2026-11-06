@@ -29,6 +29,7 @@ import {
     useRemeasureHighlightTargets,
 } from "@/src/components/guidedFlow";
 import { CloudCard } from "@/src/components/home/CloudCard";
+import { HomeAnchoredHintProvider } from "@/src/components/home/HomeAnchoredHintProvider";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
@@ -52,7 +53,6 @@ import {
 } from "@/src/components/home/useOptimisticStationSwitch";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { HomeTour } from "@/src/components/onboarding/HomeTour";
-import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { ToastProvider, useToast } from "@/src/components/ui/Toast";
 import {
@@ -229,13 +229,13 @@ export function HomeStatesPreview({
                                         >
                                             <HighlightTargetProvider>
                                                 <GuidedFlowPresenceProvider>
-                                                    <AnchoredHintProvider>
+                                                    <HomeAnchoredHintProvider>
                                                         <HomeStatesContent
                                                             params={params}
                                                             owner={owner}
                                                             frozen={frozen}
                                                         />
-                                                    </AnchoredHintProvider>
+                                                    </HomeAnchoredHintProvider>
                                                 </GuidedFlowPresenceProvider>
                                             </HighlightTargetProvider>
                                         </GestureHandlerRootView>

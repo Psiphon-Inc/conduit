@@ -258,3 +258,93 @@ test("a new hint replaces the current one and restarts its timer", async () => {
         await act(async () => renderer.unmount());
     }
 });
+
+describe("suppressed (e.g. while a guided tour shows)", () => {
+    async function mountSuppressible(suppressed: boolean) {
+        const view = (next: boolean) => (
+            <AnchoredHintProvider suppressed={next}>
+                <Trigger placement="left" />
+            </AnchoredHintProvider>
+        );
+        let renderer: ReactTestRenderer | undefined;
+        await act(async () => {
+            renderer = create(view(suppressed));
+        });
+        if (!renderer) throw new Error("did not mount");
+        const mounted = renderer;
+        measureAs(mounted, {
+            "anchored-hint-host": [0, 0, 390, 844],
+            anchor: [222, 18, 112, 36],
+        });
+        return {
+            renderer: mounted,
+            suppress: (next: boolean) =>
+                act(async () => mounted.update(view(next))),
+        };
+    }
+
+    test("no hint shows or is announced, and none appears once it ends", async () => {
+        const announce = jest.spyOn(
+            AccessibilityInfo,
+            "announceForAccessibility",
+        );
+        announce.mockClear();
+        const { renderer, suppress } = await mountSuppressible(true);
+        try {
+            await press(renderer);
+            expect(bubble(renderer)).toBeUndefined();
+            expect(announce).not.toHaveBeenCalled();
+            await suppress(false);
+            expect(bubble(renderer)).toBeUndefined();
+            // Hints work again afterwards.
+            await press(renderer);
+            expect(bubble(renderer)).toBeDefined();
+        } finally {
+            await act(async () => renderer.unmount());
+            announce.mockRestore();
+        }
+    });
+
+    test("a hint already shown is dismissed, for good", async () => {
+        const { renderer, suppress } = await mountSuppressible(false);
+        try {
+            await press(renderer);
+            await layoutBubble(renderer, 136, 38);
+            // Placed beside its anchor.
+            expect(flatStyle(bubble(renderer)!).left + 136).toBe(
+                222 - ANCHORED_HINT_GAP,
+            );
+            await suppress(true);
+            expect(bubble(renderer)).toBeUndefined();
+            await suppress(false);
+            expect(bubble(renderer)).toBeUndefined();
+        } finally {
+            await act(async () => renderer.unmount());
+        }
+    });
+
+    test("a hint still measuring its anchor never shows", async () => {
+        const { renderer, suppress } = await mountSuppressible(false);
+        let measured: (() => void) | undefined;
+        for (const node of renderer.root.findAll(
+            (candidate) => candidate.props.testID === "anchor",
+        )) {
+            const instance = node.instance as AnchoredHintAnchor | null;
+            if (instance?.measureInWindow)
+                instance.measureInWindow = (callback) => {
+                    measured = () => callback(222, 18, 112, 36);
+                };
+        }
+        try {
+            await press(renderer);
+            expect(measured).toBeDefined();
+            await suppress(true);
+            await act(async () => measured!());
+            expect(bubble(renderer)).toBeUndefined();
+            await suppress(false);
+            expect(bubble(renderer)).toBeUndefined();
+        } finally {
+            await act(async () => renderer.unmount());
+        }
+    });
+});

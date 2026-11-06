@@ -112,7 +112,8 @@ export function StationSwitch({
     const { t } = useTranslation();
     // Home tour step 2: every on/off request (a tap on, a completed hold
     // off, a screen reader's activate) is a use of the spotlit switch and
-    // moves the tour on. A hint alone is not.
+    // moves the tour on. A tap that only asks for a hold is not (and its
+    // hint doesn't show during the tour: `HomeAnchoredHintProvider`).
     const tourActivated = useHighlightTargetActivation(
         HOME_TOUR_TARGET_IDS.stationSwitch,
     );

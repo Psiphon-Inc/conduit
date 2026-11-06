@@ -53,7 +53,12 @@ import {
 // in the hole works as usual and moves the tour on once (orb turns the
 // station on, switch turns it on, This Device's header closes the card, a
 // nav tab on the last step finishes the tour), a click on the scrim still
-// does nothing, and a double click advances once; the touchable hole never
+// does nothing, and a double click advances once; a click on the LIVE
+// switch only asks for a hold (no move) and no “Hold to turn off” hint shows
+// during the tour or after it, nor above the live orb, whose click focuses
+// its card and moves on; a completed hold on the live orb turns the station
+// off and moves on once (its release neither turns it back on nor moves on),
+// and a hold slid off the orb does nothing; the touchable hole never
 // reaches past the drawn one (the orb box's corners and a neighbouring orb
 // there are blocked; a drag from a corner doesn't scroll Home). Evidence:
 // artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
@@ -1504,14 +1509,17 @@ try {
     //        the control does and moves the tour on, once; the scrim and
     //        the rest of Home stay blocked.
     report.usable = [];
-    const openTour = async (page, { width, height, skin }) => {
+    const openTour = async (
+        page,
+        { width, height, skin, homeStation = "off" },
+    ) => {
         await page.goto(
             labUrl({
                 scenario: "home-states",
                 viewport: "fit",
                 chrome: "0",
                 skin,
-                homeStation: "off",
+                homeStation,
                 homeTour: "1",
             }),
         );
@@ -1521,6 +1529,11 @@ try {
     };
     const stepIs = async (page, step, label) =>
         assert.equal((await calloutState(page)).step, step, label);
+    const hintCount = (page, testID) => page.getByTestId(testID).count();
+    const orbCentre = async (page) => {
+        const orb = await page.getByTestId("orb-primary").first().boundingBox();
+        return { x: orb.x + orb.width / 2, y: orb.y + orb.height / 2 };
+    };
     for (const { width, height, skin } of [
         { width: 390, height: 844, skin: "current" },
         { width: 320, height: 568, skin: "classic-dark" },
@@ -1597,8 +1610,13 @@ try {
         );
         await clickCentre(page, "home-station-switch");
         await page.waitForTimeout(700);
-        await stepIs(page, "switch", `${tag}: LIVE tap only hints`);
+        await stepIs(page, "switch", `${tag}: LIVE tap only asks for a hold`);
         assert.equal(await switchChecked(page), "true", `${tag}: still LIVE`);
+        assert.equal(
+            await hintCount(page, "home-station-switch-hint"),
+            0,
+            `${tag}: no hold hint beside the switch during the tour`,
+        );
         assert.equal(
             await page.getByTestId("toast-message").count(),
             0,
@@ -1612,6 +1630,56 @@ try {
             0,
             `${tag}: no stale hint after the tour`,
         );
+        assert.equal(
+            await hintCount(page, "home-station-switch-hint"),
+            0,
+            `${tag}: no hold hint after the tour`,
+        );
+
+        // The LIVE orb, on step 1: a click focuses its card and moves on
+        // (no hold hint); a completed hold turns the station off and moves
+        // on once, and its release neither turns it back on nor moves on
+        // again; a hold that slides off the orb does nothing.
+        await openTour(page, { width, height, skin, homeStation: "on" });
+        await clickCentre(page, "orb-primary");
+        await waitForStep(page, "switch");
+        assert.equal(await switchChecked(page), "true", `${tag}: orb tap`);
+        assert.equal(
+            await hintCount(page, "orb-primary-hint"),
+            0,
+            `${tag}: no hold hint above the orb during the tour`,
+        );
+        await openTour(page, { width, height, skin, homeStation: "on" });
+        const centre = await orbCentre(page);
+        await page.mouse.move(centre.x, centre.y);
+        await page.mouse.down();
+        await page.waitForTimeout(400);
+        await page.mouse.move(centre.x, height - 4, { steps: 4 });
+        await page.waitForTimeout(1200);
+        await page.mouse.up();
+        await page.waitForTimeout(500);
+        await stepIs(page, "orb", `${tag}: an interrupted orb hold`);
+        assert.equal(await switchChecked(page), "true", `${tag}: still LIVE`);
+        await page.mouse.move(centre.x, centre.y);
+        await page.mouse.down();
+        await waitForStep(page, "switch");
+        assert.equal(await switchChecked(page), "false", `${tag}: orb held`);
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        await stepIs(page, "switch", `${tag}: the release moves on no more`);
+        assert.equal(
+            await switchChecked(page),
+            "false",
+            `${tag}: the release doesn't turn it back on`,
+        );
+        assert.equal(
+            await hintCount(page, "orb-primary-hint"),
+            0,
+            `${tag}: no hold hint after the orb hold`,
+        );
+        await page.screenshot({ path: join(output, `${tag}-orb-hold.png`) });
+        await page.keyboard.press("Escape");
+        await overlayGone(page, `${tag} orb escape`);
 
         assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
         report.usable.push({ tag, header: spot.ring });
@@ -1775,5 +1843,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlit orb, switch, This Device header and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, no corner drag scrolls Home); a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlit orb, switch, This Device header and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, no corner drag scrolls Home); no hold hint during or after the tour (LIVE switch, live orb); a completed orb hold moves on once and its release does nothing, a hold slid off the orb nothing; a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

@@ -43,6 +43,7 @@ import {
     useRemeasureHighlightTargets,
 } from "@/src/components/guidedFlow";
 import { CloudCard } from "@/src/components/home/CloudCard";
+import { HomeAnchoredHintProvider } from "@/src/components/home/HomeAnchoredHintProvider";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
@@ -72,7 +73,6 @@ import { HomeTour } from "@/src/components/onboarding/HomeTour";
 import { useFirstStationOnToast } from "@/src/components/onboarding/useFirstStationOnToast";
 import { PERSONAL_PAIRING_FROM_HOME_HREF } from "@/src/components/pairing/pairingRoutes";
 import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
-import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import {
@@ -125,11 +125,12 @@ function useLocalPersonalCap(): number | null {
 }
 
 export default function HomeScreen() {
-    // “Hold to turn off” hints beside the switch and above the orb.
+    // “Hold to turn off” hints beside the switch and above the orb (none
+    // while the Home tour shows).
     return (
-        <AnchoredHintProvider>
+        <HomeAnchoredHintProvider>
             <HomeScreenContent />
-        </AnchoredHintProvider>
+        </HomeAnchoredHintProvider>
     );
 }
 

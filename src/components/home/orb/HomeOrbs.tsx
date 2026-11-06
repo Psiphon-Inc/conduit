@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import {
     type AccessibilityActionEvent,
+    type GestureResponderEvent,
     Platform,
     Pressable,
     StyleSheet,
@@ -508,6 +509,44 @@ function OrbRipple({
 }
 
 /**
+ * Web: the orb's hold gesture captures the pointer, so the release of a hold
+ * slid off the orb still clicks it. A pointer click (`detail` > 0) outside
+ * the button and its hit slop is that release, no tap; keyboard and
+ * assistive-technology clicks carry no position and always count.
+ */
+function webReleaseOutside(
+    event: GestureResponderEvent | undefined,
+    button: unknown,
+    slop: number,
+): boolean {
+    const click = event?.nativeEvent as unknown as
+        | { detail?: number; clientX?: number; clientY?: number }
+        | undefined;
+    const element = button as {
+        getBoundingClientRect?: () => {
+            left: number;
+            top: number;
+            right: number;
+            bottom: number;
+        };
+    } | null;
+    if (
+        !click?.detail ||
+        click.clientX == null ||
+        click.clientY == null ||
+        !element?.getBoundingClientRect
+    )
+        return false;
+    const box = element.getBoundingClientRect();
+    return (
+        click.clientX < box.left - slop ||
+        click.clientX > box.right + slop ||
+        click.clientY < box.top - slop ||
+        click.clientY > box.bottom + slop
+    );
+}
+
+/**
  * The orb's button (station orbs) or inert test anchor (decorative orbs),
  * floating with its visual. Hover/focus paint is drawn here, over the orb.
  *
@@ -518,7 +557,8 @@ function OrbRipple({
  * held, a ring fills around the orb and the orb shrinks a little (Reduce
  * Motion: the ring shows full at once, no shrink); completion plays the
  * switch's haptic. Releasing early is a tap: it shines, shows “Hold to turn
- * off” above the orb and focuses the card. Web keyboard: holding Enter/Space
+ * off” above the orb and focuses the card; a hold slid off the orb is no
+ * tap (`webReleaseOutside` on web). Web keyboard: holding Enter/Space
  * works the same way (`useStationSwitchKeyHold`). Screen readers: activate
  * focuses the card; a “Turn off” custom action (and Android's long-press
  * action, TalkBack's double-tap and hold) turns the station off.
@@ -566,7 +606,10 @@ function HomeOrbTarget({
     const buttonRef = React.useRef<View>(null);
 
     const focus = orb.focus;
-    // Home tour step 1 spotlights the main orb: using it moves the tour on.
+    // Home tour step 1 spotlights the main orb. Using it moves the tour on:
+    // turning the station on, focusing its card, or a completed hold to turn
+    // off. Asking for a hold is not a use by itself (and its hint doesn't
+    // show during the tour: `HomeAnchoredHintProvider`).
     const tourActivated = useHighlightTargetActivation(
         orb.slot === "centre" ? HOME_TOUR_TARGET_IDS.orb : null,
     );
@@ -664,10 +707,15 @@ function HomeOrbTarget({
             ? 0
             : withTiming(0, { duration: HOLD_SHRINK_MS });
     };
+    /** A completed hold (or the screen reader's “Turn off”) turns off. */
     const turnOff = () => {
         endHold();
         playStationHoldCompleteHaptic();
         latestTurnOff.current?.();
+        // A use of the spotlit orb, once per hold: the release that follows
+        // is no tap (`holdCompleted`), and an interrupted hold never gets
+        // here.
+        tourActivated();
     };
     /** A hold ran its full time (pointer: RNGH activation; keyboard: timer). */
     const completeHold = (pointer: boolean) => {
@@ -730,12 +778,18 @@ function HomeOrbTarget({
         if (!holdEnabled || !active) handlers.current.interruptHolds();
     }, [holdEnabled, active]);
 
+    const hitSlop = Math.max(0, (44 - size) / 2);
     const onPress = focus
-        ? () => {
+        ? (event?: GestureResponderEvent) => {
               if (holdCompleted.current) {
                   holdCompleted.current = false;
                   return;
               }
+              if (
+                  Platform.OS === "web" &&
+                  webReleaseOutside(event, buttonRef.current, hitSlop)
+              )
+                  return;
               if (keyHold.keyDriven()) return;
               if (Date.now() - activatedAt.current < 600) return;
               tap(!screenReader);
@@ -892,7 +946,7 @@ function HomeOrbTarget({
                         {...(Platform.OS === "web" && holdEnabled
                             ? { onKeyDown: keyHold.onKeyDown }
                             : null)}
-                        hitSlop={Math.max(0, (44 - size) / 2)}
+                        hitSlop={hitSlop}
                         style={[
                             StyleSheet.absoluteFill,
                             {

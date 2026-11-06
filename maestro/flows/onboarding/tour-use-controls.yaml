@@ -8,7 +8,8 @@
 #   card and moves to step 4.
 # - Settings › Support › Home tour with the station OFF, step 1: a tap on
 #   the spotlit orb turns the station on and moves to step 2. There a tap on
-#   the now LIVE switch only asks for a hold: no move, and no hint later.
+#   the now LIVE switch only asks for a hold: no move, and no “Hold to turn
+#   off” hint beside it, during the tour or after it.
 #
 # Home is hidden from assistive technology while the tour shows, so taps go
 # through the hole anchored on the overlay's spotlight ring (centred on the
@@ -112,12 +113,16 @@ tags:
       id: "home-tour-step-switch"
 - assertVisible:
       id: "conduit-running"
+- assertNotVisible:
+      id: "home-station-switch-hint"
 - tapOn:
       id: "home-tour-skip"
 - extendedWaitUntil:
       notVisible:
           id: "home-tour-overlay"
       timeout: 10000
+- assertNotVisible:
+      id: "home-station-switch-hint"
 - assertNotVisible:
       text: "Hold to turn off"
 - longPressOn:

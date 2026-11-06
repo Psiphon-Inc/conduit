@@ -10,7 +10,7 @@
 # - Home tour goes Home and runs the same four tour steps, starting from the
 #   first-launch layout: This Device open, Station settings closed (they
 #   were left open). A tap on the spotlit LIVE switch only asks for a hold
-#   (no move, no hint queued), and after Done the station is still LIVE
+#   (no move, no hint beside it then or after), and after Done the station is still LIVE
 #   (Next and Done never start or stop it).
 appId: ca.psiphon.conduit
 tags:
@@ -122,13 +122,15 @@ tags:
 # The spotlit switch is usable, and while LIVE a tap only asks for a hold:
 # a tap through the hole (anchored on the spotlight ring, Home being hidden
 # from assistive technology) neither stops the station nor moves the tour
-# on, and its hint is not queued for after the tour.
+# on, and no hint shows beside it, then or after the tour.
 - tapOn:
       id: "guided-flow-spotlight-ring"
 - assertVisible:
       id: "home-tour-step-switch"
 - assertVisible:
       id: "conduit-running"
+- assertNotVisible:
+      id: "home-station-switch-hint"
 - tapOn:
       id: "home-tour-continue"
 - extendedWaitUntil:
@@ -159,8 +161,8 @@ tags:
       id: "home-station-settings-toggle"
 - assertNotVisible:
       id: "home-station-settings"
-# ON stays ON, and no “Hold to turn off” hint shows now (toasts requested
-# during the tour would show now; the tour drops that hint).
+# ON stays ON, and no “Hold to turn off” hint shows now (hints are dropped
+# during the tour, not kept for after it).
 - assertVisible:
       id: "conduit-running"
 - assertNotVisible:
