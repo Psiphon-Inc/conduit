@@ -22,8 +22,12 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Parcel
 import android.os.Parcelable
+import android.os.SystemClock
 
-class ProxyActivityStats private constructor(initializeCollections: Boolean) : DataStats(), Parcelable {
+class ProxyActivityStats private constructor(
+    initializeCollections: Boolean,
+    clock: () -> Long = { SystemClock.elapsedRealtime() },
+) : DataStats(clock), Parcelable {
     var totalBytesUp = 0L
         private set
     var totalBytesDown = 0L
@@ -41,6 +45,9 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
 
     constructor() : this(true)
 
+    /** Stats on `clock` (milliseconds, monotonic); for tests. */
+    internal constructor(clock: () -> Long) : this(true, clock)
+
     init {
         if (initializeCollections) {
             val now = now()
@@ -52,7 +59,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
                     MAX_BUCKETS_1000MS,
                     BUCKET_PERIOD_MILLISECONDS_1000MS,
                     now,
-                    ProxyActivityDataItem(0, 0, 0, 0, 0),
+                    ProxyActivityDataItem(0, 0, 0, 0, 0, 0),
                 ),
             )
             addBucketCollection(
@@ -61,7 +68,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
                     MAX_BUCKETS_3600000MS,
                     BUCKET_PERIOD_MILLISECONDS_3600000MS,
                     now,
-                    ProxyActivityDataItem(0, 0, 0, 0, 0),
+                    ProxyActivityDataItem(0, 0, 0, 0, 0, 0),
                 ),
             )
         }
@@ -91,23 +98,28 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
     }
 
     fun getBytesUpSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(0)
+        return getBucketCollection(bucketCollectionIndex).getSeries(0, now())
     }
 
     fun getBytesDownSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(1)
+        return getBucketCollection(bucketCollectionIndex).getSeries(1, now())
     }
 
     fun getAnnouncingWorkersSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(2)
+        return getBucketCollection(bucketCollectionIndex).getSeries(2, now())
     }
 
     fun getConnectingClientsSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(3)
+        return getBucketCollection(bucketCollectionIndex).getSeries(3, now())
     }
 
     fun getConnectedClientsSeries(bucketCollectionIndex: Int): List<Long> {
-        return getBucketCollection(bucketCollectionIndex).getSeries(4)
+        return getBucketCollection(bucketCollectionIndex).getSeries(4, now())
+    }
+
+    /** Running ticks (seconds the station was running) per bucket. */
+    fun getRunningSeries(bucketCollectionIndex: Int): List<Long> {
+        return getBucketCollection(bucketCollectionIndex).getSeries(5, now())
     }
 
     override fun writeToParcel(dest: Parcel, flags: Int) {
@@ -131,6 +143,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
         announcingWorkers: Int,
         connectingClients: Int,
         connectedClients: Int,
+        runningTicks: Int = 0,
     ) {
         totalBytesUp += bytesUp
         totalBytesDown += bytesDown
@@ -144,6 +157,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
                 announcingWorkers,
                 connectingClients,
                 connectedClients,
+                runningTicks,
             ),
         )
     }
@@ -154,12 +168,18 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
         }
     }
 
+    /**
+     * One bucket's activity. `runningTicks` (summed) counts the seconds the
+     * station was running; it is not written to the parcel, so persisted
+     * stats keep their format and restore with no running coverage.
+     */
     private class ProxyActivityDataItem(
         private var bytesUp: Long,
         private var bytesDown: Long,
         private var announcingWorkers: Int,
         private var connectingClients: Int,
         private var connectedClients: Int,
+        private var runningTicks: Int,
     ) : DataItem {
         private constructor(parcel: Parcel) : this(
             parcel.readLong(),
@@ -167,6 +187,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
             parcel.readInt(),
             parcel.readInt(),
             parcel.readInt(),
+            0,
         )
 
         override fun writeToParcel(dest: Parcel, flags: Int) {
@@ -186,6 +207,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
             announcingWorkers = maxOf(announcingWorkers, other.announcingWorkers)
             connectingClients = maxOf(connectingClients, other.connectingClients)
             connectedClients = maxOf(connectedClients, other.connectedClients)
+            runningTicks += other.runningTicks
         }
 
         override fun reset() {
@@ -194,6 +216,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
             announcingWorkers = 0
             connectingClients = 0
             connectedClients = 0
+            runningTicks = 0
         }
 
         override fun getValue(index: Int): Long {
@@ -203,6 +226,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
                 2 -> announcingWorkers.toLong()
                 3 -> connectingClients.toLong()
                 4 -> connectedClients.toLong()
+                5 -> runningTicks.toLong()
                 else -> throw IllegalArgumentException("Invalid index")
             }
         }
@@ -214,6 +238,7 @@ class ProxyActivityStats private constructor(initializeCollections: Boolean) : D
                 announcingWorkers,
                 connectingClients,
                 connectedClients,
+                runningTicks,
             )
         }
 

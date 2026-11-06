@@ -60,8 +60,8 @@ function parseCssColor(value) {
 }
 
 // Dashboard v1. The real web route is verified directly (truthful
-// browser states: no Cloud, This Device unsupported, 600 clamp, hidden
-// country/impact sections). Station × window × metric, empty/loading/error/stale states,
+// browser states: no Cloud, This Device unsupported, 600 clamp, no map,
+// hidden countries page / impact sharing). Station × window × metric, empty/loading/error/stale states,
 // gaps/dots/partial history and 320px label collisions render the real
 // Dashboard content and data pipeline in `/orb-lab?scenario=dashboard-states`
 // against deterministic fixture reports (render fixtures, not live data).
@@ -118,11 +118,7 @@ const SKELETON_ROWS = [
 ];
 /** Geometry tolerance (px) between a placeholder and its content. */
 const SKELETON_TOLERANCE = 1;
-const GATED_TEXT = [
-    /who you.?re helping/i,
-    /see all countries/i,
-    /share your impact/i,
-];
+const GATED_TEXT = [/see all countries/i, /share your impact/i];
 
 function medianColor(png) {
     const channels = [[], [], []];
@@ -285,9 +281,74 @@ async function assertGatedSectionsHidden(page, label) {
     for (const pattern of GATED_TEXT) {
         assert(
             !pattern.test(body),
-            `${label}: country/impact section must stay hidden (${pattern})`,
+            `${label}: countries page / impact sharing must stay hidden (${pattern})`,
         );
     }
+}
+
+/**
+ * The “Who are you helping?” map fixture (`dashRegions=on`): the regions
+ * the map can draw, largest first (the lab's undrawable `XZ` is left out).
+ * Live shows the 48h breakdown.
+ */
+const REGIONAL_EXPECTED = {
+    "this-device": ["CA", "AU", "IS"],
+    cloud: ["GL", "AU", "NZ"],
+};
+
+/** Region codes and texts listed in the open breakdown modal. */
+async function regionalModalRows(page) {
+    await page.getByTestId("dash-regional-list").waitFor();
+    return page
+        .getByTestId("dash-regional-list")
+        .locator('[data-testid^="dash-regional-row-"]')
+        .evaluateAll((rows) =>
+            rows.map((row) => ({
+                region: row.dataset.testid.replace("dash-regional-row-", ""),
+                text: row.innerText.replace(/\s+/g, " ").trim(),
+            })),
+        );
+}
+
+/** The map card is drawn between Data shared and YOUR CONDUITS. */
+async function assertRegionalCard(page, label) {
+    const card = page.getByTestId("dash-regional");
+    await card.waitFor({ timeout: 10_000 });
+    const [data, map, conduits] = await Promise.all(
+        ["dash-data-card", "dash-regional", "dash-your-conduits"].map((id) =>
+            page.getByTestId(id).boundingBox(),
+        ),
+    );
+    assert(
+        data.y + data.height <= map.y + 0.5,
+        `${label}: map below Data shared`,
+    );
+    assert(
+        map.y + map.height <= conduits.y + 0.5,
+        `${label}: map above YOUR CONDUITS`,
+    );
+    assert.equal(
+        await card.getAttribute("data-glass-card"),
+        await page
+            .getByTestId("dash-data-card")
+            .getAttribute("data-glass-card"),
+        `${label}: map in the same glass card as Data shared`,
+    );
+    const textContent = (await card.innerText()).replace(/\s+/g, " ");
+    assert.match(textContent, /Who are you helping\?/, `${label}: title`);
+    assert.match(
+        textContent,
+        /Tap the map for country details/,
+        `${label}: hint`,
+    );
+    const map0 = page.getByTestId("dash-regional-map");
+    assert.equal(
+        await map0.getAttribute("aria-label"),
+        "Open regional breakdown",
+        `${label}: map button label`,
+    );
+    const paths = await map0.locator("path").count();
+    assert(paths > 100, `${label}: world map drawn (${paths} paths)`);
 }
 
 /**
@@ -436,6 +497,7 @@ const EXPECTED_CONDUIT_ROWS = [
         kind: "LOCAL",
         connected: "22",
         scopes: "Personal 4 · Public 18",
+        scope: null,
         label: /^Local, ID LABD, 22 connected: Personal 4, Public 18$/,
     },
     {
@@ -443,14 +505,16 @@ const EXPECTED_CONDUIT_ROWS = [
         kind: "CLOUD",
         connected: "35",
         scopes: null,
-        label: /^Cloud, ID OBGE, 35 connected$/,
+        scope: "Personal",
+        label: /^Cloud, Personal, ID OBGE, 35 connected$/,
     },
     {
         testId: "dash-conduit-hosted-2",
         kind: "CLOUD",
         connected: "52",
         scopes: null,
-        label: /^Cloud, ID TTAZ, 52 connected$/,
+        scope: "Public",
+        label: /^Cloud, Public, ID TTAZ, 52 connected$/,
     },
 ];
 
@@ -561,6 +625,40 @@ async function assertConduitRows(page, label) {
                         element.scrollWidth <= element.clientWidth + 0.5,
                 ),
                 `${label}: ${row.testId} scope split not cut off`,
+            );
+        }
+        // Cloud rows: the Personal / Public pill on the line where LOCAL
+        // shows its split (below the ID), as tall as that line.
+        const pill = page.getByTestId(`${row.testId}-scope`);
+        if (row.scope === null) {
+            assert.equal(
+                await pill.count(),
+                0,
+                `${label}: ${row.testId} has no scope pill`,
+            );
+        } else {
+            assert.equal(
+                await text(page, `${row.testId}-scope`),
+                row.scope,
+                `${label}: ${row.testId} scope pill`,
+            );
+            // (Row height against its placeholder: the skeleton checks.)
+            const [pillBox, kindBox] = await Promise.all([
+                pill.boundingBox(),
+                page.getByTestId(`${row.testId}-kind`).boundingBox(),
+            ]);
+            assert(
+                pillBox.height <= 16.5 &&
+                    pillBox.y > kindBox.y + kindBox.height,
+                `${label}: ${row.testId} pill below the label, one line tall`,
+            );
+            assert(
+                await pill.evaluate((element) =>
+                    [element, ...element.querySelectorAll("*")].every(
+                        (node) => node.scrollWidth <= node.clientWidth + 0.5,
+                    ),
+                ),
+                `${label}: ${row.testId} pill not cut off`,
             );
         }
         const name = await page
@@ -1066,8 +1164,8 @@ try {
                 // rows read “–” until the Cloud live response arrives.
                 await page.getByTestId("dash-your-conduits").waitFor();
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, – connected",
-                    "Cloud, ID TTAZ, – connected",
+                    "Cloud, Personal, ID OBGE, – connected",
+                    "Cloud, Public, ID TTAZ, – connected",
                 ]);
             },
         },
@@ -1143,8 +1241,8 @@ try {
             params: { dashStation: "cloud", dashRows: "unknown" },
             check: async (page) => {
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, – connected",
-                    "Cloud, ID TTAZ, – connected",
+                    "Cloud, Personal, ID OBGE, – connected",
+                    "Cloud, Public, ID TTAZ, – connected",
                 ]);
                 assert.equal(
                     await page
@@ -1172,9 +1270,9 @@ try {
             params: { dashStation: "cloud", dashRows: "shared-scope" },
             check: async (page) => {
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, 35 connected",
-                    "Cloud, ID TTAZ, connected count not available for each Cloud station separately",
-                    "Cloud, ID Q7NX, connected count not available for each Cloud station separately",
+                    "Cloud, Personal, ID OBGE, 35 connected",
+                    "Cloud, Public, ID TTAZ, connected count not available for each Cloud station separately",
+                    "Cloud, Public, ID Q7NX, connected count not available for each Cloud station separately",
                 ]);
                 for (const [row, count] of [
                     [1, "35"],
@@ -1192,14 +1290,36 @@ try {
         },
         {
             // One ID active under both scopes: HCB answers per proxy, so each
-            // row has its own response (the other one has none: “–”).
+            // row has its own response (the other one has none: “–”). That
+            // ID serves both scopes: both pills.
             id: "cloud-rows-per-proxy",
             params: { dashStation: "cloud", dashRows: "per-proxy" },
             check: async (page) => {
                 assert.deepEqual(await cloudRowLabels(page), [
-                    "Cloud, ID OBGE, 35 connected",
-                    "Cloud, ID TTAZ, – connected",
+                    "Cloud, Personal, Public, ID OBGE, 35 connected",
+                    "Cloud, Public, ID TTAZ, – connected",
                 ]);
+                assert.equal(
+                    await text(page, "dash-conduit-hosted-1-scope"),
+                    "Personal Public",
+                );
+                // Both pills and the label are whole (they wrap, never
+                // truncate).
+                assert(
+                    await page
+                        .getByTestId("dash-conduit-hosted-1")
+                        .evaluate((row) =>
+                            [
+                                ...row.querySelectorAll(
+                                    '[data-testid$="-kind"], [data-testid$="-scope"] *',
+                                ),
+                            ].every(
+                                (node) =>
+                                    node.scrollWidth <= node.clientWidth + 0.5,
+                            ),
+                        ),
+                    "cloud-rows-per-proxy: label and pills not cut off",
+                );
             },
         },
     ];
@@ -1223,6 +1343,221 @@ try {
             report.states.push({ id: state.id, skin });
             await context.close();
         }
+    }
+
+    // --- “Who are you helping?” map: placement, modal, Live → 48h ----------
+    report.regional = [];
+    for (const skin of SKINS) {
+        for (const station of ["cloud", "this-device"]) {
+            const tag = `regional-${skin}-${station}`;
+            const { page, context, errors } = await open(browser, {
+                skin,
+                height: 1300,
+                params: {
+                    dashStation: station,
+                    dashWindow: "48h",
+                    dashRegions: "on",
+                },
+            });
+            await assertRegionalCard(page, tag);
+            await measureApca(page, '[data-testid="dashboard-content"]', tag);
+            await page.screenshot({ path: join(output, `${tag}-48h.png`) });
+
+            // Open from the map; the list follows the spinner.
+            await page.getByTestId("dash-regional-map").click();
+            await page.getByTestId("dash-regional-modal").waitFor();
+            const rows48h = await regionalModalRows(page);
+            assert.deepEqual(
+                rows48h.map((row) => row.region),
+                REGIONAL_EXPECTED[station],
+                `${tag}: drawable regions by data shared`,
+            );
+            for (const row of rows48h) {
+                assert.match(
+                    row.text,
+                    /^\S.* \d+(\.\d+)? (B|KB|MB|GB)$/,
+                    `${tag}: name and amount (${row.text})`,
+                );
+            }
+            const close = await page
+                .getByTestId("dash-regional-close")
+                .boundingBox();
+            assert(
+                close.width >= 44 && close.height >= 44,
+                `${tag}: close target ≥44`,
+            );
+            // After the fade-in (opaque text only).
+            await page.waitForFunction(() => {
+                let opacity = 1;
+                for (
+                    let node = document.querySelector(
+                        '[data-testid="dash-regional-modal"]',
+                    );
+                    node;
+                    node = node.parentElement
+                )
+                    opacity *= Number(getComputedStyle(node).opacity);
+                return opacity === 1;
+            });
+            await measureApca(
+                page,
+                '[data-testid="dash-regional-modal"]',
+                `${tag}-modal`,
+            );
+            await page.screenshot({ path: join(output, `${tag}-modal.png`) });
+            // × closes it.
+            await page.getByTestId("dash-regional-close").click();
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            // Escape (web Back) closes it.
+            await page.getByTestId("dash-regional-map").click();
+            await page.getByTestId("dash-regional-list").waitFor();
+            await page.keyboard.press("Escape");
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            // A tap on the backdrop closes it; a tap on the card does not.
+            await page.getByTestId("dash-regional-map").click();
+            await page.getByTestId("dash-regional-list").waitFor();
+            await page.getByTestId("dash-regional-list").click();
+            assert.equal(
+                await page.getByTestId("dash-regional-modal").count(),
+                1,
+                `${tag}: a tap inside keeps it open`,
+            );
+            await page.mouse.click(4, 4);
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+
+            // Day windows have their own breakdown; Live shows the 48h one.
+            await page.getByTestId("dash-window-7d").click();
+            await page.getByTestId("dash-regional-map").click();
+            const rows7d = await regionalModalRows(page);
+            assert.notDeepEqual(
+                rows7d.map((row) => row.text),
+                rows48h.map((row) => row.text),
+                `${tag}: 7d shows its own amounts`,
+            );
+            await page.keyboard.press("Escape");
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            await page.getByTestId("dash-window-5m").click();
+            await assertRegionalCard(page, `${tag}-live`);
+            await page.screenshot({ path: join(output, `${tag}-live.png`) });
+            await page.getByTestId("dash-regional-map").click();
+            assert.deepEqual(
+                (await regionalModalRows(page)).map((row) => row.text),
+                rows48h.map((row) => row.text),
+                `${tag}: Live shows the 48h breakdown`,
+            );
+            await page.keyboard.press("Escape");
+            await page
+                .getByTestId("dash-regional-modal")
+                .waitFor({ state: "detached" });
+            assert.deepEqual(errors, [], `${tag}: no page errors`);
+            report.regional.push({ tag, rows48h, rows7d });
+            await context.close();
+        }
+    }
+    // Delayed Cloud window switch: the previous window's map stays in place,
+    // dimmed and not openable (never shown as the new window's), until the
+    // new window's breakdown arrives.
+    for (const skin of SKINS) {
+        const tag = `regional-${skin}-delayed-switch`;
+        const { page, context, errors } = await open(browser, {
+            skin,
+            height: 1300,
+            params: {
+                dashStation: "cloud",
+                dashWindow: "48h",
+                dashRegions: "on",
+                dashWindowLoad: "manual",
+            },
+        });
+        await assertRegionalCard(page, tag);
+        await page.getByTestId("dash-regional-map").click();
+        const rows48h = await regionalModalRows(page);
+        await page.keyboard.press("Escape");
+        await page
+            .getByTestId("dash-regional-modal")
+            .waitFor({ state: "detached" });
+        const before = await page
+            .getByTestId("dash-your-conduits")
+            .boundingBox();
+        await page.getByTestId("dash-window-7d").click();
+        await page.getByTestId("dash-regional-pending").waitFor();
+        assert.equal(
+            await page
+                .getByTestId("dash-regional-pending")
+                .getAttribute("aria-label"),
+            "Loading activity…",
+            `${tag}: pending map reads as loading`,
+        );
+        const after = await page
+            .getByTestId("dash-your-conduits")
+            .boundingBox();
+        assert(
+            Math.abs(after.y - before.y) <= 0.5,
+            `${tag}: the map stays in place while 7d loads`,
+        );
+        await page.getByTestId("dash-regional-map").click({ force: true });
+        assert.equal(
+            await page.getByTestId("dash-regional-modal").count(),
+            0,
+            `${tag}: the pending map does not open`,
+        );
+        await page.screenshot({ path: join(output, `${tag}-pending.png`) });
+        await page.evaluate(() => window.__dashboardLabResolve());
+        await page
+            .getByTestId("dash-regional-pending")
+            .waitFor({ state: "detached" });
+        await page.getByTestId("dash-regional-map").click();
+        const rows7d = await regionalModalRows(page);
+        assert.notDeepEqual(
+            rows7d.map((row) => row.text),
+            rows48h.map((row) => row.text),
+            `${tag}: 7d's own breakdown once it arrives`,
+        );
+        await page.keyboard.press("Escape");
+        assert.deepEqual(errors, [], `${tag}: no page errors`);
+        report.regional.push({ tag, rows48h, rows7d });
+        await context.close();
+    }
+
+    // No rows (the default fixture), This Device unsupported, the empty
+    // Cloud states and the loading skeleton: no map and no placeholder.
+    for (const [id, params] of [
+        ["no-rows", { dashStation: "cloud" }],
+        [
+            "device-unsupported",
+            {
+                dashStation: "this-device",
+                dashDevice: "unsupported",
+                dashRegions: "on",
+            },
+        ],
+        [
+            "no-cloud",
+            { dashStation: "cloud", dashCloud: "none", dashRegions: "on" },
+        ],
+        [
+            "loading",
+            { dashStation: "cloud", dashCloud: "loading", dashRegions: "on" },
+        ],
+    ]) {
+        const { page, context } = await open(browser, { params });
+        // Past the heavy-content fallback, so a map would have appeared.
+        await page.waitForTimeout(1500);
+        assert.equal(
+            await page.getByTestId("dash-regional").count(),
+            0,
+            `regional-${id}: no map`,
+        );
+        report.regional.push({ tag: `regional-${id}`, map: false });
+        await context.close();
     }
 
     // --- YOUR CONDUITS at 320px: rows fit, split readable ------------------
@@ -1306,6 +1641,39 @@ try {
             path: join(output, `partial-${window}.png`),
         });
         await partial.context.close();
+    }
+
+    // --- Idle running station: zeros, one unbroken line per series ---------
+    // Running coverage marks idle periods as measured (zeros), so the line
+    // never breaks into separate points around them.
+    for (const window of ["5m", "48h"]) {
+        for (const metric of METRICS) {
+            const tag = `idle-${window}-${metric}`;
+            const idle = await open(browser, {
+                params: {
+                    dashStation: "this-device",
+                    dashDevice: "idle",
+                    dashWindow: window,
+                    dashMetric: metric,
+                },
+            });
+            const g = await assertChartLabels(idle.page, {
+                window,
+                metric,
+                label: tag,
+            });
+            assert.equal(g.dots, 0, `${tag}: no lone points`);
+            assert.equal(g.paths, 2, `${tag}: one line per series`);
+            assert.doesNotMatch(
+                (await idle.page
+                    .getByTestId("dash-chart")
+                    .getAttribute("aria-label")) ?? "",
+                /No data for part of this period/,
+                `${tag}: idle time is not missing data`,
+            );
+            await idle.page.screenshot({ path: join(output, `${tag}.png`) });
+            await idle.context.close();
+        }
     }
 
     // --- 320px label collisions: locales, year crossing, both skins ----------
@@ -1826,6 +2194,11 @@ try {
                 `${tag}: centred`,
             );
             await assertGatedSectionsHidden(page, tag);
+            assert.equal(
+                await page.getByTestId("dash-regional").count(),
+                0,
+                `${tag}: no map without a station`,
+            );
             await measureApca(page, '[data-testid="dashboard-content"]', tag);
             await page.screenshot({
                 path: join(output, `${tag}-no-cloud.png`),
@@ -1834,6 +2207,11 @@ try {
             await page.getByTestId("dash-station-local").click();
             await page.getByTestId("dash-empty-device-unsupported").waitFor();
             assert.equal(await page.getByTestId("dash-chart").count(), 0);
+            assert.equal(
+                await page.getByTestId("dash-regional").count(),
+                0,
+                `${tag}: no This Device map in a browser`,
+            );
             await page.screenshot({
                 path: join(output, `${tag}-unsupported.png`),
             });
@@ -1858,5 +2236,5 @@ try {
     );
 }
 console.log(
-    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, ${report.skeleton.length} skeleton checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,
+    `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, ${report.regional.length} map checks, ${report.skeleton.length} skeleton checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,
 );

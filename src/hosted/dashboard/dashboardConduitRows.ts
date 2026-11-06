@@ -27,6 +27,14 @@ export interface DashboardConduitScopeCounts {
 }
 
 /**
+ * Traffic a Cloud row's Conduit ID serves (its conduits' `traffic_scope`):
+ * `personal` or `public`, or `mixed` when the one ID has conduits of both
+ * scopes. Each Cloud conduit normally has its own ID and one scope, so a
+ * Cloud station (a Personal and a Public conduit) is two rows, one of each.
+ */
+export type DashboardConduitScope = "personal" | "public" | "mixed";
+
+/**
  * One YOUR CONDUITS row: one Conduit ID (proxy ID) with its Personal and
  * Public scopes merged. This Device is one row;
  * each Cloud conduit is one row. Rows carry no station name: the UI labels them LOCAL / CLOUD by `station`.
@@ -46,6 +54,12 @@ export interface DashboardConduitRow {
     readonly connected: number | null;
     /** The per-scope split behind `connected`; `null` while unknown. */
     readonly scopes: DashboardConduitScopeCounts | null;
+    /**
+     * Cloud rows: the scope the ID serves (`cloudConduitScopes`); `null`
+     * when the snapshot gives none, and for This Device (it always serves
+     * both scopes and shows the split instead).
+     */
+    readonly scope: DashboardConduitScope | null;
     /**
      * Why `connected` is unknown when the cause is permanent, not loading:
      * `shared-scope` = the hosted stats API only reports this Cloud ID's
@@ -95,6 +109,7 @@ export function buildThisDeviceConduitRows(input: {
             id: input.id,
             connected: scopes.personal + scopes.public,
             scopes,
+            scope: null,
             unavailable: null,
         },
     ];
@@ -157,6 +172,34 @@ export function resolveCloudLiveAttribution(
 }
 
 /**
+ * The scope each Cloud Conduit ID serves: its active conduits' known
+ * `traffic_scope`s (all of its conduits when none is active), `mixed`
+ * when they differ, `null` when none is known.
+ */
+export function cloudConduitScopes(
+    conduits: readonly ConduitView[],
+): ReadonlyMap<string, DashboardConduitScope | null> {
+    const active = new Set(
+        conduits
+            .filter((conduit) => conduit.status === "active")
+            .map((conduit) => conduit.proxy_id),
+    );
+    const known = new Map<string, Set<"personal" | "public">>();
+    for (const conduit of conduits) {
+        const scopes = known.get(conduit.proxy_id) ?? new Set();
+        known.set(conduit.proxy_id, scopes);
+        if (active.has(conduit.proxy_id) && conduit.status !== "active")
+            continue;
+        if (conduit.traffic_scope) scopes.add(conduit.traffic_scope);
+    }
+    const result = new Map<string, DashboardConduitScope | null>();
+    for (const [id, scopes] of known) {
+        result.set(id, scopes.size > 1 ? "mixed" : ([...scopes][0] ?? null));
+    }
+    return result;
+}
+
+/**
  * Cloud: one row per distinct conduit `proxy_id`, in the snapshot's display
  * order (first occurrence wins). Conduits without a `traffic_scope` are rows
  * too. Counts never invent per-station numbers
@@ -180,6 +223,7 @@ export function buildCloudConduitRows(input: {
     readonly liveByProxyId: ReadonlyMap<string, DashboardLiveData>;
 }): DashboardConduitRow[] {
     const attribution = resolveCloudLiveAttribution(input.conduits);
+    const scopeById = cloudConduitScopes(input.conduits);
     const rows: DashboardConduitRow[] = [];
     const seen = new Set<string>();
     for (const conduit of input.conduits) {
@@ -192,6 +236,7 @@ export function buildCloudConduitRows(input: {
             testID: dashboardHostedConduitTestId(rows.length + 1),
             station: "cloud" as const,
             id,
+            scope: scopeById.get(id) ?? null,
         };
         if (attribution.mode === "account") {
             const scope = attribution.scopeById.get(id);

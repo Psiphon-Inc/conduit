@@ -20,6 +20,7 @@ import {
     buildDashboardBuckets,
     createLocalCalendar,
     seriesHasCoverableGaps,
+    toLineRuns,
 } from "@/src/hosted/dashboard/dashboardChart";
 import {
     hostedStationSeries,
@@ -28,7 +29,10 @@ import {
     localStationSeries,
 } from "@/src/hosted/dashboard/dashboardSources";
 import { toDashboardRecentData } from "@/src/hosted/dashboard/transforms";
-import type { InproxyActivitySegments } from "@/src/inproxy/types";
+import type {
+    InproxyActivityByPeriod,
+    InproxyActivitySegments,
+} from "@/src/inproxy/types";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 const UTC = createLocalCalendar("UTC");
@@ -422,6 +426,146 @@ describe("localLiveStationSeries (Live, native one-second samples)", () => {
         );
         expect(series.hasHistory).toBe(false);
         expect(series.totalBytes).toBe(0);
+    });
+});
+
+/**
+ * An idle running station, as the native service reports it: tunnel-core
+ * sends no activity callback while nothing changes and no bytes move, so
+ * the held gauges and the bytes are zero for most periods; only the
+ * running coverage (`running`, seconds the station ran) says the station
+ * was on. `active` periods carry one short announcement and a little
+ * traffic, as an occasional match would.
+ */
+function idleSegments(
+    period: "1000ms" | "3600000ms",
+    running: (ago: number) => boolean,
+    active: (ago: number) => boolean,
+): InproxyActivitySegments {
+    const segments = getZeroedInproxyActivityStats().segments;
+    const total: InproxyActivityByPeriod = segments.total.dataByPeriod[period]!;
+    const common = segments.common.dataByPeriod[period]!;
+    const n = total.numBuckets;
+    const seconds = period === "1000ms" ? 1 : 3600;
+    total.running = new Array(n).fill(0);
+    for (let index = 0; index < n; index++) {
+        const ago = n - 1 - index;
+        if (!running(ago)) continue;
+        total.running[index] = seconds;
+        if (!active(ago)) continue;
+        total.announcingWorkers[index] = 1;
+        common.connectedClients[index] = 1;
+        common.bytesUp[index] = 40;
+        common.bytesDown[index] = 60;
+    }
+    return segments;
+}
+
+describe("an idle running station (running coverage)", () => {
+    const anchor = NOW + 500;
+
+    test("Live: idle seconds are measured zeros, so the line never breaks into dots", () => {
+        const buckets = localLiveBuckets(anchor, UTC);
+        // Running for the whole native window; active once a minute.
+        const series = localLiveStationSeries(
+            idleSegments(
+                "1000ms",
+                () => true,
+                (ago) => ago % 60 === 0,
+            ),
+            anchor,
+            buckets,
+        );
+        const covered = series.coverageStartIndex ?? 0;
+        for (const values of [
+            series.data.personal,
+            series.data.public,
+            series.connected.personal,
+            series.connected.public,
+        ]) {
+            expect(values.slice(covered)).not.toContain(null);
+            // One unbroken line, not separate points.
+            expect(toLineRuns(values.slice(covered))).toHaveLength(1);
+        }
+        expect(series.data.personal.slice(covered).every((v) => v === 0)).toBe(
+            true,
+        );
+        expect(
+            series.data.public.slice(covered).filter((v) => v !== 0).length,
+        ).toBeGreaterThan(0);
+        expect(series.hasHistory).toBe(true);
+        expect(
+            seriesHasCoverableGaps(series.data, series.coverageStartIndex),
+        ).toBe(false);
+    });
+
+    test("Live: seconds the station was off stay gaps", () => {
+        const buckets = localLiveBuckets(anchor, UTC);
+        // Started 95 s ago, idle the whole time.
+        const series = localLiveStationSeries(
+            idleSegments(
+                "1000ms",
+                (ago) => ago < 95,
+                () => false,
+            ),
+            anchor,
+            buckets,
+        );
+        const measured = series.data.public.flatMap((value, index) =>
+            value === null ? [] : [index],
+        );
+        // The grid ends at 13:28:00: seconds 1–94 ago fill buckets 21–29
+        // and part of bucket 20.
+        expect(measured).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+        expect(series.data.public[29]).toBe(0);
+        expect(series.data.public[19]).toBeNull();
+    });
+
+    test("hourly: idle running hours are zeros; hours off are gaps", () => {
+        const series = localStationSeries(
+            idleSegments(
+                "3600000ms",
+                (ago) => ago < 10,
+                (ago) => ago === 4,
+            ),
+            NOW,
+            buildDashboardBuckets("48h", NOW, UTC),
+        );
+        expect(series.data.public.slice(-11)).toEqual([
+            null,
+            0,
+            0,
+            0,
+            0,
+            0,
+            100,
+            0,
+            0,
+            0,
+            0,
+        ]);
+        expect(series.connected.public.slice(-6, -4)).toEqual([0, 1]);
+        expect(series.connected.personal.slice(-10)).toEqual(
+            new Array(10).fill(0),
+        );
+        expect(series.totalBytes).toBe(100);
+    });
+
+    test("without running coverage (older native data) only live signals count", () => {
+        const segments = idleSegments(
+            "3600000ms",
+            () => true,
+            (ago) => ago === 0,
+        );
+        delete (
+            segments.total.dataByPeriod["3600000ms"] as InproxyActivityByPeriod
+        ).running;
+        const series = localStationSeries(
+            segments,
+            NOW,
+            buildDashboardBuckets("48h", NOW, UTC),
+        );
+        expect(series.data.public.slice(-2)).toEqual([null, 100]);
     });
 });
 

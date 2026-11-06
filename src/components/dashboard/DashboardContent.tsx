@@ -27,6 +27,7 @@ import {
     DashboardActionButton,
     DashboardConduitBadge,
     DashboardConduitRowLayout,
+    DashboardConduitScopePills,
     DashboardConduitsCard,
     DashboardEmptyPanel,
     DashboardGlassCard,
@@ -69,7 +70,10 @@ import {
     seriesHasCoverableGaps,
     seriesStats,
 } from "@/src/hosted/dashboard/dashboardChart";
-import type { DashboardConduitRow } from "@/src/hosted/dashboard/dashboardConduitRows";
+import type {
+    DashboardConduitRow,
+    DashboardConduitScope,
+} from "@/src/hosted/dashboard/dashboardConduitRows";
 import {
     type DashboardLoadState,
     type DashboardRetainedChart,
@@ -82,6 +86,7 @@ import {
     type DashboardViewState,
     shortConduitId,
 } from "@/src/hosted/dashboard/dashboardViewState";
+import type { DashboardRegionalState } from "@/src/hosted/dashboard/useDashboardRegional";
 
 export interface DashboardContentProps {
     readonly station: DashboardStation;
@@ -101,6 +106,13 @@ export interface DashboardContentProps {
      * Independent of the selected station's load state.
      */
     readonly conduitsSkeleton: readonly DashboardStation[] | null;
+    /**
+     * The world map card between Data shared and YOUR CONDUITS; hidden
+     * when absent or without rows, and while the Data card is a skeleton
+     * or not shown. The route passes rows only once its heavy content gate
+     * has opened.
+     */
+    readonly regional?: DashboardRegionalState | null;
     readonly nowMs: number;
     readonly calendar: LocalCalendar;
     readonly locale: string;
@@ -111,6 +123,28 @@ export interface DashboardContentProps {
     readonly onSetUpCloud: () => void;
     readonly onSignIn: () => void;
     readonly onRetry: () => void;
+}
+
+type RegionalBreakdownModule =
+    typeof import("@/src/components/dashboard/DashboardRegionalBreakdown");
+let regionalBreakdownModule: RegionalBreakdownModule | null = null;
+
+/**
+ * The world map card, loaded on first use: its module holds the world map
+ * shapes and the lookup tables built from them, so requiring it lazily
+ * (only once the route's heavy content gate has passed rows) keeps that
+ * work out of the Dashboard's first paint. Metro bundles it as usual; only
+ * its evaluation is deferred.
+ */
+function LazyRegionalBreakdownPanel(
+    props: React.ComponentProps<
+        RegionalBreakdownModule["RegionalBreakdownPanel"]
+    >,
+) {
+    regionalBreakdownModule ??=
+        require("@/src/components/dashboard/DashboardRegionalBreakdown") as RegionalBreakdownModule;
+    const { RegionalBreakdownPanel } = regionalBreakdownModule;
+    return <RegionalBreakdownPanel {...props} />;
 }
 
 const PERIOD_KEYS: Record<DashboardWindow, string> = {
@@ -154,6 +188,10 @@ export function DashboardContent(props: DashboardContentProps) {
     const showConduits = conduitsSkeleton
         ? conduitsSkeleton.length > 0
         : props.conduits.length > 0;
+    const regional =
+        view.showDataCard && !skeleton && props.regional?.rows.length
+            ? props.regional
+            : null;
     return (
         <SkeletonPulse active={skeleton || conduitsSkeleton !== null}>
             <View
@@ -201,6 +239,13 @@ export function DashboardContent(props: DashboardContentProps) {
                         empty={view.body.empty}
                         onSetUpCloud={props.onSetUpCloud}
                         onSignIn={props.onSignIn}
+                    />
+                ) : null}
+                {regional ? (
+                    <LazyRegionalBreakdownPanel
+                        rows={regional.rows}
+                        window={regional.window}
+                        pending={regional.pending}
                     />
                 ) : null}
                 {showConduits ? (
@@ -656,12 +701,20 @@ function formatConduitCount(count: number | null): string {
         : String(Math.max(0, Math.round(count)));
 }
 
+const SCOPE_LABEL_KEYS: Record<DashboardConduitScope, readonly string[]> = {
+    personal: ["SCOPE_PERSONAL_I18N.string"],
+    public: ["SCOPE_COMMON_I18N.string"],
+    mixed: ["SCOPE_PERSONAL_I18N.string", "SCOPE_COMMON_I18N.string"],
+};
+
 /**
  * YOUR CONDUITS: one row per Conduit ID — This
  * Device is one row, each Cloud conduit one row — with its Identicon badge,
  * a LOCAL / CLOUD label (no station name), the short ID and the merged
  * “N connected”. Only the LOCAL row (it runs both scopes) adds the
- * “Personal p · Public q” line; CLOUD rows have none.
+ * “Personal p · Public q” line; CLOUD rows show on that line the scope
+ * their ID serves instead, as a Personal or Public pill (both for an ID
+ * with conduits of each scope).
  */
 export function DashboardYourConduits({
     rows,
@@ -684,6 +737,12 @@ export function DashboardYourConduits({
                             ? "DASHBOARD_CONDUIT_LOCAL_I18N.string"
                             : "DASHBOARD_CONDUIT_CLOUD_I18N.string",
                     );
+                    const scopeLabels =
+                        !local && row.scope
+                            ? SCOPE_LABEL_KEYS[row.scope].map((key) => t(key))
+                            : [];
+                    // Screen readers hear the scope with the label.
+                    const name = [kind, ...scopeLabels].join(", ");
                     const id = row.id ? shortConduitId(row.id) : PLACEHOLDER;
                     const count = formatConduitCount(row.connected);
                     const scopes =
@@ -703,13 +762,13 @@ export function DashboardYourConduits({
                                 row.unavailable === "shared-scope"
                                     ? t(
                                           "DASHBOARD_CONDUIT_ROW_LABEL_UNAVAILABLE_I18N.string",
-                                          { name: kind, id },
+                                          { name, id },
                                       )
                                     : scopes
                                       ? t(
                                             "DASHBOARD_CONDUIT_ROW_LABEL_SCOPES_I18N.string",
                                             {
-                                                name: kind,
+                                                name,
                                                 id,
                                                 connected: count,
                                                 ...scopes,
@@ -718,7 +777,7 @@ export function DashboardYourConduits({
                                       : t(
                                             "DASHBOARD_CONDUIT_ROW_LABEL_I18N.string",
                                             {
-                                                name: kind,
+                                                name,
                                                 id,
                                                 connected: count,
                                             },
@@ -769,6 +828,11 @@ export function DashboardYourConduits({
                                             scopes,
                                         )}
                                     </Text>
+                                ) : scopeLabels.length > 0 ? (
+                                    <DashboardConduitScopePills
+                                        labels={scopeLabels}
+                                        testID={`${row.testID}-scope`}
+                                    />
                                 ) : null
                             }
                             trailing={

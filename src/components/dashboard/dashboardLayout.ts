@@ -84,6 +84,27 @@ export const DASHBOARD_CONDUIT_KIND_TEXT: TextStyle = {
     letterSpacing: 0.96,
     textTransform: "uppercase",
 };
+/**
+ * Cloud rows' scope pill(s), on the line where the LOCAL row shows its
+ * Personal · Public split; both pills wrap rather than truncate.
+ */
+export const DASHBOARD_CONDUIT_SCOPE_PILLS: ViewStyle = {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 4,
+};
+/** 16pt tall: the split line's height, so every row is as tall as LOCAL. */
+export const DASHBOARD_CONDUIT_SCOPE_PILL: ViewStyle = {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+};
+export const DASHBOARD_CONDUIT_SCOPE_PILL_TEXT: TextStyle = {
+    fontFamily: "JuraBold",
+    fontSize: 11,
+    lineHeight: 14,
+    letterSpacing: 0.2,
+};
 export const DASHBOARD_CONDUIT_ID_TEXT: TextStyle = {
     fontFamily: "JuraMedium",
     fontSize: 14,

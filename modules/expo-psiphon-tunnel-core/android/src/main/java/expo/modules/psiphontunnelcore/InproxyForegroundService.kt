@@ -40,6 +40,9 @@ import androidx.core.content.ContextCompat
 import ca.psiphon.conduit.nativemodule.IConduitClientCallback
 import ca.psiphon.conduit.nativemodule.IConduitService
 import ca.psiphon.PsiphonTunnel
+import expo.modules.psiphontunnelcore.stats.ActivityTickGate
+import expo.modules.psiphontunnelcore.stats.HourlyActivityAccumulator
+import expo.modules.psiphontunnelcore.stats.HourlyActivityPeriodSnapshot
 import expo.modules.psiphontunnelcore.stats.ProxyActivityStats
 import org.json.JSONArray
 import org.json.JSONObject
@@ -89,6 +92,9 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
         val hourlyAnnouncingWorkersSeries: List<Int>,
         val hourlyConnectingClientsSeries: List<Int>,
         val hourlyConnectedClientsSeries: List<Int>,
+        /** Seconds the station was running per period (total only). */
+        val runningSeries: List<Int>,
+        val hourlyRunningSeries: List<Int>,
         val segments: ActivitySegments,
         val personalRegionActivity: List<RegionActivity>,
         val commonRegionActivity: List<RegionActivity>,
@@ -128,6 +134,8 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
         val hourlyAnnouncingWorkersSeries: List<Int>,
         val hourlyConnectingClientsSeries: List<Int>,
         val hourlyConnectedClientsSeries: List<Int>,
+        val runningSeries: List<Int>,
+        val hourlyRunningSeries: List<Int>,
     )
 
     data class RegionActivity(
@@ -193,6 +201,8 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 hourlyAnnouncingWorkersSeries = List(ACTIVITY_NUM_BUCKETS_3600000MS) { 0 },
                 hourlyConnectingClientsSeries = List(ACTIVITY_NUM_BUCKETS_3600000MS) { 0 },
                 hourlyConnectedClientsSeries = List(ACTIVITY_NUM_BUCKETS_3600000MS) { 0 },
+                runningSeries = List(bucketCount) { 0 },
+                hourlyRunningSeries = List(ACTIVITY_NUM_BUCKETS_3600000MS) { 0 },
             )
         }
 
@@ -215,6 +225,8 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 hourlyAnnouncingWorkersSeries = zeroTotal.hourlyAnnouncingWorkersSeries,
                 hourlyConnectingClientsSeries = zeroTotal.hourlyConnectingClientsSeries,
                 hourlyConnectedClientsSeries = zeroTotal.hourlyConnectedClientsSeries,
+                runningSeries = zeroTotal.runningSeries,
+                hourlyRunningSeries = zeroTotal.hourlyRunningSeries,
                 segments = ActivitySegments(
                     personal = zeroSeries(ACTIVITY_NUM_BUCKETS_1000MS),
                     common = zeroSeries(ACTIVITY_NUM_BUCKETS_1000MS),
@@ -343,6 +355,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 announcingWorkersSeries = stats.announcingWorkersSeries,
                 connectingClientsSeries = stats.connectingClientsSeries,
                 connectedClientsSeries = stats.connectedClientsSeries,
+                runningSeries = stats.runningSeries,
                 numBuckets = ACTIVITY_NUM_BUCKETS_1000MS,
             )
             val hourlyBucket = activityPeriodBundle(
@@ -351,6 +364,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 announcingWorkersSeries = stats.hourlyAnnouncingWorkersSeries,
                 connectingClientsSeries = stats.hourlyConnectingClientsSeries,
                 connectedClientsSeries = stats.hourlyConnectedClientsSeries,
+                runningSeries = stats.hourlyRunningSeries,
                 numBuckets = ACTIVITY_NUM_BUCKETS_3600000MS,
             )
             val dataByPeriod = android.os.Bundle().apply {
@@ -405,6 +419,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
             connectingClientsSeries: List<Int>,
             connectedClientsSeries: List<Int>,
             numBuckets: Int,
+            runningSeries: List<Int>? = null,
         ): android.os.Bundle {
             return android.os.Bundle().apply {
                 putDoubleArray("bytesUp", bytesUpSeries.toDoubleArray())
@@ -412,6 +427,10 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 putIntArray("announcingWorkers", announcingWorkersSeries.toIntArray())
                 putIntArray("connectingClients", connectingClientsSeries.toIntArray())
                 putIntArray("connectedClients", connectedClientsSeries.toIntArray())
+                // Seconds the station was running in each period; with no
+                // clients and no bytes tunnel-core reports nothing, so this
+                // is what tells an idle running period from an off one.
+                runningSeries?.let { putIntArray("running", it.toIntArray()) }
                 putInt("numBuckets", numBuckets)
             }
         }
@@ -500,6 +519,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
     private val clients = ConcurrentHashMap<IBinder, IConduitClientCallback>()
     private val clientsLock = Any()
     private val statsLock = Any()
+    private val activityTickGate = ActivityTickGate(statsLock)
     @Volatile
     private var stopLatch: CountDownLatch? = null
     private var proxyActivityStats = ProxyActivityStats()
@@ -833,6 +853,9 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
         }
         pairingConfiguration.applying()
         synchronized(statsLock) {
+            // From here the station is stopping: no tick records running
+            // time any more, even one already past its `isRunning` check.
+            activityTickGate.close()
             latestAnnouncingWorkers = 0
             latestConnectingClients = 0
             latestConnectedClients = 0
@@ -933,9 +956,11 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
 
     private fun startActivityEmitter() {
         stopActivityEmitter()
+        // This emitter's ticks record only while its generation is open.
+        val token = activityTickGate.open()
         activityEmitter = Executors.newSingleThreadScheduledExecutor()
         activityEmitter?.scheduleAtFixedRate(
-            { emitActivityTick() },
+            { emitActivityTick(token) },
             0,
             ProxyActivityStats.BUCKET_PERIOD_MILLISECONDS,
             TimeUnit.MILLISECONDS,
@@ -943,25 +968,32 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
     }
 
     private fun stopActivityEmitter() {
+        // `shutdownNow` does not stop a tick already running: close its
+        // generation first so it records nothing.
+        activityTickGate.close()
         activityEmitter?.shutdownNow()
         activityEmitter = null
     }
 
-    private fun emitActivityTick() {
+    private fun emitActivityTick(token: Long) {
         if (!isRunning.get()) {
             return
         }
 
-        val snapshot = synchronized(statsLock) {
+        // Checked and recorded under `statsLock`, the lock stop takes: a
+        // stale tick (stopped, or an earlier emitter's) records nothing.
+        val snapshot = activityTickGate.recordIfCurrent(token) {
             val timestampMs = System.currentTimeMillis()
             // Keep occupancy metrics represented in every bucket even when
-            // the core emits activity callbacks only on changes.
+            // the core emits activity callbacks only on changes, and count
+            // the second as running (covered even when it is all zeros).
             proxyActivityStats.add(
                 0,
                 0,
                 latestAnnouncingWorkers,
                 latestConnectingClients,
                 latestConnectedClients,
+                runningTicks = 1,
             )
             personalProxyActivityStats.add(
                 0,
@@ -984,6 +1016,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 latestConnectingClients,
                 latestConnectedClients,
                 timestampMs,
+                runningSeconds = 1,
             )
             personalHourlyActivityAccumulator.ingest(
                 0,
@@ -1011,7 +1044,7 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                 .also {
                     statsPersistenceDirty = true
                 }
-        }
+        } ?: return
 
         stats = snapshot
         latestStats = snapshot
@@ -1070,6 +1103,8 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
             hourlyAnnouncingWorkersSeries = totalSegment.hourlyAnnouncingWorkersSeries,
             hourlyConnectingClientsSeries = totalSegment.hourlyConnectingClientsSeries,
             hourlyConnectedClientsSeries = totalSegment.hourlyConnectedClientsSeries,
+            runningSeries = totalSegment.runningSeries,
+            hourlyRunningSeries = totalSegment.hourlyRunningSeries,
             segments = ActivitySegments(
                 personal = personalSegment,
                 common = commonSegment,
@@ -1126,6 +1161,12 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
                     .map { it.toInt() },
             hourlyConnectedClientsSeries = hourlyOverride?.connectedClientsSeries
                 ?: source.getConnectedClientsSeries(ProxyActivityStats.BUCKET_COLLECTION_3600000MS)
+                    .map { it.toInt() },
+            runningSeries =
+                source.getRunningSeries(ProxyActivityStats.BUCKET_COLLECTION_1000MS)
+                    .map { it.toInt() },
+            hourlyRunningSeries = hourlyOverride?.runningSeries
+                ?: source.getRunningSeries(ProxyActivityStats.BUCKET_COLLECTION_3600000MS)
                     .map { it.toInt() },
         )
     }
@@ -1375,230 +1416,6 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
         val hourStartMs: Long,
         val bytesByRegion: MutableMap<String, Long>,
     )
-
-    private data class HourlyActivityPeriodSnapshot(
-        val totalBytesUp: Long,
-        val totalBytesDown: Long,
-        val bytesUpSeries: List<Double>,
-        val bytesDownSeries: List<Double>,
-        val announcingWorkersSeries: List<Int>,
-        val connectingClientsSeries: List<Int>,
-        val connectedClientsSeries: List<Int>,
-    )
-
-    private data class HourlyActivityBucket(
-        val hourStartMs: Long,
-        var bytesUp: Long,
-        var bytesDown: Long,
-        var announcingWorkers: Int,
-        var connectingClients: Int,
-        var connectedClients: Int,
-    )
-
-    private class HourlyActivityAccumulator {
-        private val buckets = mutableListOf<HourlyActivityBucket>()
-
-        fun ingest(
-            bytesUp: Long,
-            bytesDown: Long,
-            announcingWorkers: Int,
-            connectingClients: Int,
-            connectedClients: Int,
-            timestampMs: Long,
-        ) {
-            val bucket = ensureBucket(hourStartMs(timestampMs))
-            bucket.bytesUp += maxOf(0L, bytesUp)
-            bucket.bytesDown += maxOf(0L, bytesDown)
-            bucket.announcingWorkers = maxOf(bucket.announcingWorkers, announcingWorkers)
-            bucket.connectingClients = maxOf(bucket.connectingClients, connectingClients)
-            bucket.connectedClients = maxOf(bucket.connectedClients, connectedClients)
-        }
-
-        fun toPeriodSnapshot(
-            hours: Int = ACTIVITY_NUM_BUCKETS_3600000MS,
-            nowMs: Long = System.currentTimeMillis(),
-        ): HourlyActivityPeriodSnapshot? {
-            if (hours <= 0 || buckets.isEmpty()) {
-                return null
-            }
-
-            val hourMs = TimeUnit.HOURS.toMillis(1)
-            val latestHourStartMs = hourStartMs(nowMs)
-            val firstHourStartMs = latestHourStartMs - (hours - 1) * hourMs
-            val bucketsByHour = buckets.associateBy { bucket -> bucket.hourStartMs }
-            val bytesUpSeries = ArrayList<Double>(hours)
-            val bytesDownSeries = ArrayList<Double>(hours)
-            val announcingWorkersSeries = ArrayList<Int>(hours)
-            val connectingClientsSeries = ArrayList<Int>(hours)
-            val connectedClientsSeries = ArrayList<Int>(hours)
-            var totalBytesUp = 0L
-            var totalBytesDown = 0L
-
-            for (index in 0 until hours) {
-                val bucket = bucketsByHour[firstHourStartMs + index * hourMs]
-                if (bucket == null) {
-                    bytesUpSeries.add(0.0)
-                    bytesDownSeries.add(0.0)
-                    announcingWorkersSeries.add(0)
-                    connectingClientsSeries.add(0)
-                    connectedClientsSeries.add(0)
-                } else {
-                    totalBytesUp += bucket.bytesUp
-                    totalBytesDown += bucket.bytesDown
-                    bytesUpSeries.add(bucket.bytesUp.toDouble())
-                    bytesDownSeries.add(bucket.bytesDown.toDouble())
-                    announcingWorkersSeries.add(bucket.announcingWorkers)
-                    connectingClientsSeries.add(bucket.connectingClients)
-                    connectedClientsSeries.add(bucket.connectedClients)
-                }
-            }
-
-            return HourlyActivityPeriodSnapshot(
-                totalBytesUp = totalBytesUp,
-                totalBytesDown = totalBytesDown,
-                bytesUpSeries = bytesUpSeries,
-                bytesDownSeries = bytesDownSeries,
-                announcingWorkersSeries = announcingWorkersSeries,
-                connectingClientsSeries = connectingClientsSeries,
-                connectedClientsSeries = connectedClientsSeries,
-            )
-        }
-
-        fun toPersistedJson(): JSONObject {
-            val bucketsJson = JSONArray()
-            for (bucket in buckets) {
-                bucketsJson.put(
-                    JSONObject()
-                        .put("hourStartMs", bucket.hourStartMs)
-                        .put("bytesUp", bucket.bytesUp)
-                        .put("bytesDown", bucket.bytesDown)
-                        .put("announcingWorkers", bucket.announcingWorkers)
-                        .put("connectingClients", bucket.connectingClients)
-                        .put("connectedClients", bucket.connectedClients),
-                )
-            }
-            return JSONObject().put("buckets", bucketsJson)
-        }
-
-        fun restoreFromPersistedJson(json: JSONObject?) {
-            buckets.clear()
-            val bucketsJson = json?.optJSONArray("buckets") ?: JSONArray()
-            for (index in 0 until bucketsJson.length()) {
-                val bucketJson = bucketsJson.optJSONObject(index) ?: continue
-                val hourStartMs = bucketJson.optLong("hourStartMs", Long.MIN_VALUE)
-                if (hourStartMs == Long.MIN_VALUE) {
-                    continue
-                }
-                buckets.add(
-                    HourlyActivityBucket(
-                        hourStartMs = hourStartMs,
-                        bytesUp = maxOf(0L, bucketJson.optLong("bytesUp", 0L)),
-                        bytesDown = maxOf(0L, bucketJson.optLong("bytesDown", 0L)),
-                        announcingWorkers = maxOf(0, bucketJson.optInt("announcingWorkers", 0)),
-                        connectingClients = maxOf(0, bucketJson.optInt("connectingClients", 0)),
-                        connectedClients = maxOf(0, bucketJson.optInt("connectedClients", 0)),
-                    ),
-                )
-            }
-            buckets.sortBy { bucket -> bucket.hourStartMs }
-            pruneOldBuckets()
-        }
-
-        fun restoreFromProxyActivityStats(source: ProxyActivityStats, nowMs: Long) {
-            val bytesUpSeries = source.getBytesUpSeries(
-                ProxyActivityStats.BUCKET_COLLECTION_3600000MS,
-            )
-            val bytesDownSeries = source.getBytesDownSeries(
-                ProxyActivityStats.BUCKET_COLLECTION_3600000MS,
-            )
-            val announcingWorkersSeries = source.getAnnouncingWorkersSeries(
-                ProxyActivityStats.BUCKET_COLLECTION_3600000MS,
-            )
-            val connectingClientsSeries = source.getConnectingClientsSeries(
-                ProxyActivityStats.BUCKET_COLLECTION_3600000MS,
-            )
-            val connectedClientsSeries = source.getConnectedClientsSeries(
-                ProxyActivityStats.BUCKET_COLLECTION_3600000MS,
-            )
-            val size = listOf(
-                bytesUpSeries.size,
-                bytesDownSeries.size,
-                announcingWorkersSeries.size,
-                connectingClientsSeries.size,
-                connectedClientsSeries.size,
-                ACTIVITY_NUM_BUCKETS_3600000MS,
-            ).minOrNull() ?: return
-            if (size <= 0) {
-                return
-            }
-
-            buckets.clear()
-            val hourMs = TimeUnit.HOURS.toMillis(1)
-            val firstHourStartMs = hourStartMs(nowMs) - (size - 1) * hourMs
-            for (index in 0 until size) {
-                val bytesUp = maxOf(0L, bytesUpSeries[index])
-                val bytesDown = maxOf(0L, bytesDownSeries[index])
-                val announcingWorkers = maxOf(0, announcingWorkersSeries[index].toInt())
-                val connectingClients = maxOf(0, connectingClientsSeries[index].toInt())
-                val connectedClients = maxOf(0, connectedClientsSeries[index].toInt())
-                if (
-                    bytesUp == 0L &&
-                        bytesDown == 0L &&
-                        announcingWorkers == 0 &&
-                        connectingClients == 0 &&
-                        connectedClients == 0
-                ) {
-                    continue
-                }
-                buckets.add(
-                    HourlyActivityBucket(
-                        hourStartMs = firstHourStartMs + index * hourMs,
-                        bytesUp = bytesUp,
-                        bytesDown = bytesDown,
-                        announcingWorkers = announcingWorkers,
-                        connectingClients = connectingClients,
-                        connectedClients = connectedClients,
-                    ),
-                )
-            }
-            pruneOldBuckets()
-        }
-
-        private fun ensureBucket(hourStartMs: Long): HourlyActivityBucket {
-            val latest = buckets.lastOrNull()
-            if (latest != null && latest.hourStartMs == hourStartMs) {
-                return latest
-            }
-
-            buckets.firstOrNull { bucket -> bucket.hourStartMs == hourStartMs }?.let {
-                return it
-            }
-
-            val created = HourlyActivityBucket(
-                hourStartMs = hourStartMs,
-                bytesUp = 0,
-                bytesDown = 0,
-                announcingWorkers = 0,
-                connectingClients = 0,
-                connectedClients = 0,
-            )
-            buckets.add(created)
-            buckets.sortBy { bucket -> bucket.hourStartMs }
-            pruneOldBuckets()
-            return created
-        }
-
-        private fun pruneOldBuckets() {
-            while (buckets.size > ACTIVITY_NUM_BUCKETS_3600000MS) {
-                buckets.removeAt(0)
-            }
-        }
-
-        private fun hourStartMs(timestampMs: Long): Long {
-            val hourMs = TimeUnit.HOURS.toMillis(1)
-            return timestampMs - (timestampMs % hourMs)
-        }
-    }
 
     private class RegionalByteAccumulator {
         private val buckets = mutableListOf<RegionalHourBucket>()

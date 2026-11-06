@@ -23,7 +23,13 @@ import android.os.Parcel
 import android.os.Parcelable
 import android.os.SystemClock
 
-abstract class DataStats {
+/**
+ * Rolling activity buckets on the monotonic clock. `clock` is
+ * `SystemClock.elapsedRealtime` in the app; tests pass their own.
+ */
+abstract class DataStats(
+    protected val clock: () -> Long = { SystemClock.elapsedRealtime() },
+) {
     protected var bucketCollections: MutableList<BucketCollection?> = ArrayList()
 
     abstract fun toBundle(): Bundle
@@ -47,7 +53,7 @@ abstract class DataStats {
 
     fun getNumBuckets(index: Int): Int = getBucketCollection(index).buckets.size
 
-    protected fun now(): Long = SystemClock.elapsedRealtime()
+    protected fun now(): Long = clock()
 
     protected fun addData(data: DataItem) {
         val now = now()
@@ -121,8 +127,8 @@ abstract class DataStats {
             }
         }
 
-        fun getSeries(dataTypeIndex: Int): List<Long> {
-            val now = SystemClock.elapsedRealtime()
+        /** Oldest to newest; the newest bucket is the one containing `now`. */
+        fun getSeries(dataTypeIndex: Int, now: Long): List<Long> {
             val elapsed = now - lastUpdateTime
             val size = buckets.size
             val numBucketsToSkip = (elapsed / durationMillis).toInt()

@@ -25,6 +25,7 @@ import { type AppSkinId } from "@/src/appearance/appSkins";
 import { DashboardContent } from "@/src/components/dashboard/DashboardContent";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
+import type { RecentWindow } from "@/src/hosted/contracts";
 import {
     DASHBOARD_HOUR_MS,
     DASHBOARD_WINDOWS,
@@ -42,6 +43,10 @@ import {
     skeletonConduitRowKinds,
 } from "@/src/hosted/dashboard/dashboardConduitRows";
 import { DASHBOARD_SKELETON_TIMEOUT_MS } from "@/src/hosted/dashboard/dashboardLoadState";
+import {
+    dashboardRegionalWindow,
+    selectDashboardRegionalRows,
+} from "@/src/hosted/dashboard/dashboardRegionalRows";
 import {
     type DashboardStationSeries,
     hostedStationSeries,
@@ -63,6 +68,15 @@ import {
 } from "@/src/hosted/dashboard/transforms";
 import { useConduitRowsSkeleton } from "@/src/hosted/dashboard/useConduitRowsSkeleton";
 import { useDashboardLoad } from "@/src/hosted/dashboard/useDashboardLoad";
+import { useDashboardRegional } from "@/src/hosted/dashboard/useDashboardRegional";
+import {
+    DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
+    useInteractionGate,
+} from "@/src/hosted/dashboard/useInteractionGate";
+import type {
+    InproxyActivityByPeriod,
+    InproxyRegionalBreakdownByWindow,
+} from "@/src/inproxy/types";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
 
 /** Lab route id: `/orb-lab?scenario=dashboard-states`. */
@@ -76,13 +90,17 @@ export const DASHBOARD_STATES_SCENARIO_ID = "dashboard-states";
  * Query parameters: `dashStation=this-device|cloud`,
  * `dashWindow=5m|48h|7d|30d` (`5m` is Live),
  * `dashMetric=connected|data`,
- * `dashDevice=live|partial|gaps|off|off-history|no-data|unsupported|loading`,
+ * `dashDevice=live|partial|gaps|idle|off|off-history|no-data|unsupported|loading`
+ * (`idle`: running throughout, with clients only now and then, as an idle
+ * station reports it: zeros plus the native running coverage),
  * `dashCloud=live|partial|gaps|no-data|none|signed-out|loading|error|stale`,
  * `dashRows=live|unknown|shared-scope|per-proxy` (YOUR CONDUITS: `unknown` =
  * This Device ID not yet known, no Cloud live response yet; see
  * `labCloudConduits` for the Cloud attribution fixtures),
  * `dashNow=YYYY-MM-DDTHH` (local wall clock), `dashTz=<IANA zone>`,
- * `dashLocale=<BCP 47>`.
+ * `dashLocale=<BCP 47>`, `dashRegions=on` (the “Who are you helping?” map
+ * with the synthetic regions of `labLocalRegions` / `labCloudRegions`;
+ * absent = no regional rows, the map is hidden).
  *
  * Loading: `dashDevice=loading` / `dashCloud=loading` show the
  * skeleton until the verifier calls `window.__dashboardLabResolve()`, which
@@ -126,6 +144,7 @@ interface LabParams {
     readonly locale: string | null;
     readonly manualWindowLoad: boolean;
     readonly skeletonTimeoutMs: number;
+    readonly regions: boolean;
 }
 
 function readParams(): LabParams {
@@ -149,6 +168,7 @@ function readParams(): LabParams {
         skeletonTimeoutMs:
             Number(search.get("dashSkeletonTimeout")) ||
             DASHBOARD_SKELETON_TIMEOUT_MS,
+        regions: search.get("dashRegions") === "on",
     };
 }
 
@@ -242,6 +262,73 @@ function labCloudLiveById(rows: string, nowMs: number) {
         : liveDataByProxyId([]);
 }
 
+/**
+ * Regional fixture. Presentation-only: the region codes are a handful of
+ * large, easy-to-see shapes picked only so the map has something to draw,
+ * with invented amounts. They say nothing about where Conduit is used or
+ * by whom; the real breakdown comes from each station's own data. `XZ` is
+ * a user-assigned code the map cannot place (left out of the map and the
+ * list). Each window and station has its own amounts, so a check can tell
+ * which breakdown is shown.
+ */
+const LAB_REGION_WINDOW_SCALE: Record<RecentWindow, number> = {
+    "5m": 0,
+    "48h": 1,
+    "7d": 4,
+    "30d": 15,
+};
+
+function labLocalRegions(): InproxyRegionalBreakdownByWindow {
+    const region = (code: string, bytes: number) => ({
+        region: code,
+        connectingClients: 0,
+        connectedClients: 1,
+        bytesUp: Math.round(bytes / 3),
+        bytesDown: bytes - Math.round(bytes / 3),
+    });
+    const window = (scale: number) => ({
+        personal: [region("IS", 2_400_000 * scale), region("CA", 900_000)],
+        common: [
+            region("CA", 31_000_000 * scale),
+            region("AU", 7_500_000 * scale),
+            region("XZ", 5_000_000 * scale),
+        ],
+    });
+    return {
+        "48h": window(LAB_REGION_WINDOW_SCALE["48h"]),
+        "7d": window(LAB_REGION_WINDOW_SCALE["7d"]),
+        "30d": window(LAB_REGION_WINDOW_SCALE["30d"]),
+    };
+}
+
+/** The hosted recent response's regional fields for `window`. */
+function labCloudRegions(window: RecentWindow, nowMs: number) {
+    const scale = LAB_REGION_WINDOW_SCALE[window];
+    const region = (code: string, bytes: number) => ({
+        region: code,
+        connected_users: 1,
+        connecting_users: 0,
+        bytes_up_total: Math.round(bytes / 2),
+        bytes_down_total: bytes - Math.round(bytes / 2),
+    });
+    return toDashboardRecentData({
+        window,
+        bucket_seconds: LAB_CLOUD_BUCKET_SECONDS[window],
+        generated_at: new Date(nowMs).toISOString(),
+        proxy_id: LAB_PROXY_IDS.personal,
+        series: [],
+        personal_region_activity: [
+            region("GL", 64_000_000 * scale),
+            region("NZ", 3_200_000 * scale),
+        ],
+        public_region_activity: [
+            region("GL", 6_000_000 * scale),
+            region("AU", 18_000_000 * scale),
+            region("XZ", 9_000_000 * scale),
+        ],
+    });
+}
+
 const LAB_CLOUD_BUCKET_SECONDS: Record<DashboardWindow, number> = {
     "5m": 60,
     "48h": 3600,
@@ -283,6 +370,10 @@ function labLocalLiveSeries(
     const personal = segments.personal.dataByPeriod["1000ms"];
     const common = segments.common.dataByPeriod["1000ms"];
     const n = total.numBuckets;
+    if (mode === "idle") {
+        labIdle(segments, "1000ms", 1, (secondsAgo) => secondsAgo % 60 < 4);
+        return localLiveStationSeries(segments, nowMs, buckets);
+    }
     for (let index = 0; index < n; index++) {
         const secondsAgo = n - 1 - index;
         const live =
@@ -307,6 +398,30 @@ function labLocalLiveSeries(
     return localLiveStationSeries(segments, nowMs, buckets);
 }
 
+/**
+ * `idle`: the station ran for the whole native history (`running`
+ * coverage) but had clients and traffic only in `active` periods; every
+ * other period is all zeros, as tunnel-core reports an idle station.
+ */
+function labIdle(
+    segments: ReturnType<typeof getZeroedInproxyActivityStats>["segments"],
+    period: "1000ms" | "3600000ms",
+    secondsPerPeriod: number,
+    active: (ago: number) => boolean,
+) {
+    const total: InproxyActivityByPeriod = segments.total.dataByPeriod[period]!;
+    const common = segments.common.dataByPeriod[period]!;
+    const n = total.numBuckets;
+    total.running = new Array(n).fill(secondsPerPeriod);
+    for (let index = 0; index < n; index++) {
+        if (!active(n - 1 - index)) continue;
+        total.announcingWorkers[index] = 1;
+        common.connectedClients[index] = 1;
+        common.bytesUp[index] = 30_000 * secondsPerPeriod;
+        common.bytesDown[index] = 90_000 * secondsPerPeriod;
+    }
+}
+
 function labLocalSeries(
     mode: string,
     window: DashboardWindow,
@@ -321,6 +436,10 @@ function labLocalSeries(
     const personal = segments.personal.dataByPeriod["3600000ms"]!;
     const common = segments.common.dataByPeriod["3600000ms"]!;
     const n = total.numBuckets;
+    if (mode === "idle") {
+        labIdle(segments, "3600000ms", 3600, (hoursAgo) => hoursAgo % 9 === 0);
+        return localStationSeries(segments, nowMs, buckets);
+    }
     for (let index = 0; index < n; index++) {
         const hoursAgo = n - 1 - index;
         // `gaps`: measured now…29h ago and before 61h ago, plus one lone hour
@@ -480,9 +599,13 @@ export function DashboardStatesPreview() {
         [cloudBuckets, cloudMode, nowMs, window],
     );
 
-    const deviceRunning = ["live", "partial", "gaps", "no-data"].includes(
-        deviceMode,
-    );
+    const deviceRunning = [
+        "live",
+        "partial",
+        "gaps",
+        "idle",
+        "no-data",
+    ].includes(deviceMode);
     const cloud: CloudInput =
         cloudMode === "none"
             ? { kind: "none" }
@@ -589,6 +712,46 @@ export function DashboardStatesPreview() {
         }),
         params.skeletonTimeoutMs,
     );
+    // The map, as the route builds it: rows only once the heavy content
+    // gate opens; Live shows the 48h breakdown (Cloud: its own 48h
+    // response).
+    const heavyContentReady = useInteractionGate(
+        true,
+        DASHBOARD_HEAVY_CONTENT_FALLBACK_MS,
+    );
+    const regionalWindow = dashboardRegionalWindow(window);
+    // Cloud's breakdown arrives with the window's Cloud load (manual
+    // window loads: pending until resolved, the previous map kept dimmed).
+    const regionalRows = React.useMemo(
+        () =>
+            params.regions && heavyContentReady
+                ? selectDashboardRegionalRows({
+                      station,
+                      window,
+                      thisDeviceSupported: params.device !== "unsupported",
+                      localBreakdown: labLocalRegions(),
+                      cloudRecent: cloudLoading
+                          ? null
+                          : labCloudRegions(regionalWindow, nowMs),
+                  })
+                : null,
+        [
+            cloudLoading,
+            heavyContentReady,
+            nowMs,
+            params.device,
+            params.regions,
+            regionalWindow,
+            station,
+            window,
+        ],
+    );
+    const regional = useDashboardRegional({
+        station,
+        window: regionalWindow,
+        rows: regionalRows,
+        pending: station === "cloud" && cloudLoading,
+    });
     const onRetry = React.useCallback(() => setLastAction("retry"), []);
     const load = useDashboardLoad({
         station,
@@ -619,6 +782,7 @@ export function DashboardStatesPreview() {
                     load={load.state}
                     previousChart={load.previousChart}
                     conduits={conduits}
+                    regional={regional}
                     conduitsSkeleton={
                         conduitsSkeleton
                             ? skeletonConduitRowKinds({

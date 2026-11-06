@@ -116,6 +116,16 @@ function chartView(station: DashboardStation): DashboardViewState {
 
 const ALL_SKELETON_ROWS = ["this-device", "cloud", "cloud"] as const;
 
+/** Map rows (synthetic codes; the map draws none of them). */
+const REGIONAL: DashboardContentProps["regional"] = {
+    rows: [
+        { region: "XA", connectedUsers: 1, bytesTransferred: 2_000 },
+        { region: "XB", connectedUsers: 1, bytesTransferred: 1_000 },
+    ],
+    window: "48h",
+    pending: false,
+};
+
 const LOADING = resolveCloudView(
     { kind: "owned", running: true, stats: { kind: "loading" } },
     NOW,
@@ -127,6 +137,7 @@ function render(input: {
     readonly timedOut?: boolean;
     readonly retained?: boolean;
     readonly conduitsSkeleton?: readonly DashboardStation[] | null;
+    readonly regional?: DashboardContentProps["regional"];
 }) {
     const station = input.station ?? "cloud";
     const load = resolveDashboardLoad({
@@ -173,6 +184,7 @@ function render(input: {
             },
         }),
         conduitsSkeleton: input.conduitsSkeleton ?? null,
+        regional: input.regional ?? null,
         nowMs: NOW,
         calendar: createLocalCalendar("America/Toronto"),
         locale: "en",
@@ -298,6 +310,9 @@ describe("loading skeleton (load state `loading`)", () => {
         const { renderer } = render({
             view: LOADING,
             conduitsSkeleton: ALL_SKELETON_ROWS,
+            // Rows the map could show: the skeleton still has no map
+            // (and no placeholder for it).
+            regional: REGIONAL,
         });
         const ids = hostTestIDs(renderer);
         for (const id of [
@@ -317,6 +332,7 @@ describe("loading skeleton (load state `loading`)", () => {
             "dash-chart",
             "dash-your-conduits",
             "dash-loading",
+            "dash-regional",
         ]) {
             expect(ids).not.toContain(id);
         }
@@ -327,14 +343,13 @@ describe("loading skeleton (load state `loading`)", () => {
             "dash-skeleton-conduit-2",
             "dash-skeleton-conduit-3",
         ]);
-        // No country / impact placeholders (hidden country/impact sections).
+        // No country / impact placeholders (the map waits for content; the
+        // countries page and impact sharing stay hidden).
         const text = JSON.stringify(renderer.toJSON());
-        expect(text).not.toMatch(
-            /who you.?re helping|countries|share your impact/i,
-        );
+        expect(text).not.toMatch(/countries|share your impact/i);
     });
 
-    test("placeholder rows follow the real order: LOCAL (with the scope line), then CLOUD", () => {
+    test("placeholder rows follow the real order: LOCAL (with the scope line), then CLOUD (with the scope pill line)", () => {
         const view = resolveThisDeviceView({
             kind: "supported",
             status: "UNKNOWN",
@@ -355,10 +370,10 @@ describe("loading skeleton (load state `loading`)", () => {
                         "flex-start",
             ).length;
         // kind, ID and the Personal · Public line, as the real LOCAL row;
-        // CLOUD rows have kind and ID only.
+        // CLOUD rows: kind, ID and the scope pill's line.
         expect(ghostLines("dash-skeleton-conduit-1")).toBe(3);
-        expect(ghostLines("dash-skeleton-conduit-2")).toBe(2);
-        expect(ghostLines("dash-skeleton-conduit-3")).toBe(2);
+        expect(ghostLines("dash-skeleton-conduit-2")).toBe(3);
+        expect(ghostLines("dash-skeleton-conduit-3")).toBe(3);
         expect(byTestID(renderer, "dash-skeleton-conduit-4")).toHaveLength(0);
     });
 
@@ -383,12 +398,12 @@ describe("YOUR CONDUITS lists every conduit, whatever the selector (2026-10-29)"
             const { renderer } = render({ station, view: chartView(station) });
             expect(
                 accessibleLabels(renderer).filter((label) =>
-                    /^(Local|Cloud), ID/.test(label),
+                    /^(Local|Cloud), (Personal, |Public, )?ID/.test(label),
                 ),
             ).toEqual([
                 "Local, ID LABD, 22 connected: Personal 4, Public 18",
-                "Cloud, ID OBGE, 35 connected",
-                "Cloud, ID TTAZ, 52 connected",
+                "Cloud, Personal, ID OBGE, 35 connected",
+                "Cloud, Public, ID TTAZ, 52 connected",
             ]);
         },
     );
@@ -470,5 +485,54 @@ describe("hand-offs", () => {
         const ids = hostTestIDs(renderer);
         expect(ids).toContain("dash-empty-no-cloud");
         expect(ids.some((id) => id.startsWith("dash-skeleton"))).toBe(false);
+    });
+});
+
+describe("“Who are you helping?” map", () => {
+    test.each(["this-device", "cloud"] as const)(
+        "%s: sits between Data shared and YOUR CONDUITS once loaded",
+        (station) => {
+            const { renderer } = render({
+                station,
+                view: chartView(station),
+                regional: REGIONAL,
+            });
+            const ids = hostTestIDs(renderer);
+            const at = (id: string) => ids.indexOf(id);
+            expect(at("dash-regional")).toBeGreaterThan(at("dash-data-card"));
+            expect(at("dash-your-conduits")).toBeGreaterThan(
+                at("dash-regional"),
+            );
+            expect(JSON.stringify(renderer.toJSON())).toMatch(
+                /Who are you helping\?/,
+            );
+            const map = byTestID(renderer, "dash-regional-map")[0];
+            expect(map.props.accessibilityLabel).toBe(
+                "Open regional breakdown",
+            );
+        },
+    );
+
+    test("hidden without rows", () => {
+        for (const regional of [
+            null,
+            { rows: [], window: "48h" as const, pending: false },
+        ]) {
+            const { renderer } = render({
+                station: "cloud",
+                view: chartView("cloud"),
+                regional,
+            });
+            expect(hostTestIDs(renderer)).not.toContain("dash-regional");
+        }
+    });
+
+    test("hidden when the station has no Data card (no Cloud)", () => {
+        const { renderer } = render({
+            station: "cloud",
+            view: resolveCloudView({ kind: "none" }, NOW),
+            regional: REGIONAL,
+        });
+        expect(hostTestIDs(renderer)).not.toContain("dash-regional");
     });
 });

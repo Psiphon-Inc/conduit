@@ -121,13 +121,25 @@ describe("useHostedDashboardStatsQueries", () => {
             });
             const session = { statsToken: "stats-token", proxyId: "proxy-1" };
             expect(useHostedStatsSessionQuery).toHaveBeenCalledWith(deps, true);
-            expect(useHostedStatsRecentQuery).toHaveBeenCalledTimes(1);
-            expect(useHostedStatsRecentQuery).toHaveBeenCalledWith(
+            // The chart's recent series, then the regional (Live → 48h)
+            // series, which only runs for Live.
+            expect(useHostedStatsRecentQuery).toHaveBeenCalledTimes(2);
+            expect(useHostedStatsRecentQuery).toHaveBeenNthCalledWith(
+                1,
                 deps,
                 session,
                 window,
                 true,
                 recentPollMs,
+            );
+            const live = window === "5m";
+            expect(useHostedStatsRecentQuery).toHaveBeenNthCalledWith(
+                2,
+                deps,
+                session,
+                "48h",
+                live,
+                live ? 60_000 : false,
             );
             expect(useHostedStatsLiveQuery).toHaveBeenCalledWith(
                 deps,
@@ -143,6 +155,113 @@ describe("useHostedDashboardStatsQueries", () => {
             act(() => renderer!.unmount());
         },
     );
+
+    it.each([
+        ["5m", "48h"],
+        ["48h", "48h"],
+        ["7d", "7d"],
+        ["30d", "30d"],
+    ] as const)(
+        "regional breakdown for %s comes from the %s recent response",
+        (window, regionalWindow) => {
+            const recent = (w: string) => ({ data: { window: w } });
+            (useHostedStatsRecentQuery as jest.Mock).mockImplementation(
+                (_deps, _session, w: string) => recent(w),
+            );
+            let result: ReturnType<
+                typeof useHostedDashboardStatsQueries
+            > | null = null;
+            function Probe(props: { polling: boolean }) {
+                result = useHostedDashboardStatsQueries({
+                    enabled: true,
+                    isFocused: true,
+                    polling: props.polling,
+                    window,
+                });
+                return null;
+            }
+            let renderer: ReturnType<typeof create>;
+            act(() => {
+                renderer = create(withClient(<Probe polling />));
+            });
+            expect(result!.regionalRecent).toEqual({ window: regionalWindow });
+            // This Device selected: no Live regional query result is used.
+            act(() => renderer!.update(withClient(<Probe polling={false} />)));
+            if (window === "5m") {
+                expect(result!.regionalRecent).toBeNull();
+                expect(useHostedStatsRecentQuery).toHaveBeenLastCalledWith(
+                    expect.any(Object),
+                    expect.any(Object),
+                    "48h",
+                    false,
+                    false,
+                );
+            }
+            act(() => renderer!.unmount());
+        },
+    );
+
+    it("a delayed window switch never shows the previous window's regions as the new one", () => {
+        const response = (window: string) => ({ window, series: [] });
+        // 48h fetched; then 7d is selected and its request is in flight:
+        // react-query keeps the 48h response as a placeholder.
+        let recent: Record<string, unknown> = {
+            data: response("48h"),
+            isPlaceholderData: false,
+            isFetching: false,
+        };
+        (useHostedStatsRecentQuery as jest.Mock).mockImplementation(
+            () => recent,
+        );
+        let result: ReturnType<typeof useHostedDashboardStatsQueries> | null =
+            null;
+        function Probe(props: { window: "48h" | "7d" }) {
+            result = useHostedDashboardStatsQueries({
+                enabled: true,
+                isFocused: true,
+                polling: true,
+                window: props.window,
+            });
+            return null;
+        }
+        let renderer: ReturnType<typeof create>;
+        act(() => {
+            renderer = create(withClient(<Probe window="48h" />));
+        });
+        expect(result!.regionalRecent).toEqual(response("48h"));
+        expect(result!.regionalPending).toBe(false);
+
+        recent = {
+            data: response("48h"),
+            isPlaceholderData: true,
+            isFetching: true,
+        };
+        act(() => renderer!.update(withClient(<Probe window="7d" />)));
+        expect(result!.regionalRecent).toBeNull();
+        expect(result!.regionalPending).toBe(true);
+
+        // The 7d response arrives.
+        recent = {
+            data: response("7d"),
+            isPlaceholderData: false,
+            isFetching: false,
+        };
+        act(() => renderer!.update(withClient(<Probe window="7d" />)));
+        expect(result!.regionalRecent).toEqual(response("7d"));
+        expect(result!.regionalPending).toBe(false);
+
+        // A failed 7d request: no breakdown, and nothing pending.
+        recent = {
+            data: response("48h"),
+            isPlaceholderData: true,
+            isFetching: false,
+            isError: true,
+        };
+        act(() => renderer!.update(withClient(<Probe window="7d" />)));
+        expect(result!.regionalRecent).toBeNull();
+        expect(result!.regionalPending).toBe(false);
+        act(() => renderer!.unmount());
+    });
 
     it.each(["30d", "5m"] as const)(
         "does not poll %s while This Device is the selected station",
