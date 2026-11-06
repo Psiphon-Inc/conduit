@@ -7,7 +7,9 @@
 # no-data message). YOUR CONDUITS lists every conduit whatever the selector:
 # the LOCAL row, then one row per Cloud Conduit ID
 # (Personal and Public merged; a purchase deploys two Cloud conduits), each
-# with its Identicon badge — also with This Device selected.
+# with its Identicon badge — also with This Device selected. Finally,
+# Settings › General › Conduit Cloud (an active plan) opens the Dashboard on
+# the Cloud view even though This Device was the last selection.
 appId: ca.psiphon.conduit
 tags:
     - hosted
@@ -69,3 +71,15 @@ tags:
       id: "dash-station-local"
 - runFlow:
       file: ../../subflows/dashboard-all-conduits.yaml
+# Settings › Conduit Cloud with an active plan: the Dashboard, Cloud selected.
+- runFlow: ../../subflows/open-settings-root.yaml
+- tapOn:
+      id: "settings-conduit-cloud"
+- extendedWaitUntil:
+      visible:
+          id: "dash-station-hosted"
+          checked: true
+      timeout: 30000
+- assertVisible:
+      id: "dash-station-local"
+      checked: false

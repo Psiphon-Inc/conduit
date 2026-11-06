@@ -1,6 +1,7 @@
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
-import { useRef } from "react";
+import { useIsFocused } from "expo-router/react-navigation";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Text, View } from "react-native";
 
@@ -14,12 +15,20 @@ import { SettingsRow } from "@/src/components/settings/SettingsRows";
 import {
     ACCOUNT_HREF,
     APPEARANCE_HREF,
+    CONDUIT_CLOUD_RESOLVE_TIMEOUT_MS,
+    HOSTED_SETUP_HREF,
     PERSONAL_PAIRING_HREF,
     STATION_NAME_HREF,
+    resolveConduitCloudSettingsTarget,
 } from "@/src/components/settings/settingsRoutes";
 import { SwitchControl } from "@/src/components/ui/SwitchControl";
 import { PRIVACY_POLICY_URL } from "@/src/constants";
 import { useConduitName } from "@/src/hooks";
+import {
+    useHostedExperienceInitialSessionResolved,
+    useHostedExperienceSnapshotBootstrapPending,
+    useHostedExperienceState,
+} from "@/src/hosted/experience/hooks";
 import { playSound, setSoundEnabled, useSoundEnabled } from "@/src/sound";
 
 /** General › Station name: shows the saved name or the “Conduit Station” fallback. */
@@ -39,6 +48,56 @@ export function StationNameRow() {
             value={value}
             chevron
             onPress={() => router.push(STATION_NAME_HREF)}
+        />
+    );
+}
+
+/**
+ * General › Conduit Cloud: an active plan opens the Dashboard's Cloud view;
+ * signed out or without a plan, Cloud setup (`conduitCloudSettingsHref`).
+ * A tap while the session or plan is still loading shows the row busy and
+ * goes once it resolves (setup after `CONDUIT_CLOUD_RESOLVE_TIMEOUT_MS`);
+ * leaving Settings meanwhile cancels it.
+ */
+export function ConduitCloudRow() {
+    const { t } = useTranslation();
+    const router = useRouter();
+    const focused = useIsFocused();
+    const target = resolveConduitCloudSettingsTarget({
+        state: useHostedExperienceState(),
+        initialSessionResolved: useHostedExperienceInitialSessionResolved(),
+        snapshotBootstrapPending: useHostedExperienceSnapshotBootstrapPending(),
+    });
+    const targetHref = target.kind === "ready" ? target.href : null;
+    const [waiting, setWaiting] = useState(false);
+    useEffect(() => {
+        if (!focused) setWaiting(false);
+    }, [focused]);
+    useEffect(() => {
+        if (!waiting) return;
+        if (targetHref != null) {
+            setWaiting(false);
+            router.push(targetHref);
+            return;
+        }
+        const timer = setTimeout(() => {
+            setWaiting(false);
+            router.push(HOSTED_SETUP_HREF);
+        }, CONDUIT_CLOUD_RESOLVE_TIMEOUT_MS);
+        return () => clearTimeout(timer);
+    }, [router, targetHref, waiting]);
+    return (
+        <SettingsRow
+            testID="settings-conduit-cloud"
+            icon="cloud"
+            label={t("ACCOUNT_CONDUIT_CLOUD_I18N.string")}
+            chevron
+            divider
+            loading={waiting}
+            onPress={() => {
+                if (targetHref != null) router.push(targetHref);
+                else setWaiting(true);
+            }}
         />
     );
 }

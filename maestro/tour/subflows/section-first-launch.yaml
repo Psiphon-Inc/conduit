@@ -1,8 +1,10 @@
 # Tour section 1 (000–060): cold start, first launch and the Home tour.
-# Classic Light captures the real first launch of a fresh install. Classic
-# Dark can only pick its appearance after the first launch, so it completes
-# it silently, selects Classic Dark, cold-starts again for the startup
-# captures and replays the pages and the tour from Settings › More Info
+# A fresh install follows the system appearance. Classic Light captures the
+# real first launch when the phone is in light theme. Otherwise (Classic
+# Dark, or Classic Light on a phone in dark theme) the appearance can only
+# be picked after the first launch, so the pass completes it silently,
+# selects its appearance, cold-starts again for the startup captures and
+# replays the pages and the tour from Settings › More Info
 # (prepare-appearance.yaml, replay-onboarding.yaml). Requires TOUR_SKIN.
 appId: ca.psiphon.conduit
 ---
@@ -10,9 +12,22 @@ appId: ca.psiphon.conduit
 # Fresh install with notifications not yet allowed, so the first launch
 # shows Stay up to date.
 - runFlow: fresh-install.yaml
+# Classic Light pass: record whether the phone is in dark theme, which the
+# fresh install is now following.
+- evalScript: ${output.tourOsDark = false}
 - runFlow:
       when:
-          true: ${TOUR_SKIN == "classic-dark"}
+          true: ${TOUR_SKIN == "current"}
+      commands:
+          - runFlow:
+                optional: true
+                label: "Record whether the OS is in dark theme"
+                commands:
+                    - assertDarkMode
+                    - evalScript: ${output.tourOsDark = true}
+- runFlow:
+      when:
+          true: ${TOUR_SKIN == "classic-dark" || output.tourOsDark == true}
       file: prepare-appearance.yaml
 # Startup (000, 005): right after the cold launch above. Meaningful on the
 # real E2E build only; see startup-shots.yaml.
@@ -22,7 +37,7 @@ appId: ca.psiphon.conduit
       file: startup-shots.yaml
 - runFlow:
       when:
-          true: ${output.tourStopped != "1" && TOUR_SKIN == "classic-dark"}
+          true: ${output.tourStopped != "1" && (TOUR_SKIN == "classic-dark" || output.tourOsDark == true)}
       file: replay-onboarding.yaml
 - runFlow:
       when:

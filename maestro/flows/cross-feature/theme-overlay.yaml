@@ -3,8 +3,9 @@
 # inside overlays”, the app's own control). Settings › Appearance
 # (`AppearancePage.tsx`): three radios applied at once, no Save, native
 # fade-through overlay (`AppearanceCrossfade`, pointerEvents none, 300 ms).
-#   1. Classic Light (fresh default) → Classic Dark; the back row is tapped
-#      straight after the radio, so the fade overlay must not swallow it;
+#   1. Match system (the fresh default, never saved) → Classic Dark; the
+#      back row is tapped straight after the radio, so the fade overlay must
+#      not swallow it;
 #   2. in Classic Dark, every reachable app overlay opens, renders and closes
 #      normally: the Send Diagnostic confirm (Cancel), the Ryve claim modal
 #      (Get Ryve or, with Ryve installed, Open in Ryve; never the failure
@@ -34,11 +35,11 @@ tags:
 - runFlow: ../../subflows/reset-app.yaml
 - runFlow: ../../subflows/onboarding-complete.yaml
 - runFlow: ../../subflows/wait-for-ready.yaml
-# --- 1. Classic Light → Classic Dark ------------------------------------------
+# --- 1. Match system (fresh default) → Classic Dark ----------------------------
 - runFlow: ../../subflows/open-settings-root.yaml
 - assertVisible:
       id: "skin-picker"
-      text: ".*Classic Light.*"
+      text: ".*Match system.*"
 - evalScript: ${output.appearanceId = "classic-dark"; output.appearanceLabel = "Classic Dark"}
 - runFlow: ../../subflows/select-appearance.yaml
 # --- 2. Overlays in Classic Dark ----------------------------------------------

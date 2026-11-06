@@ -575,10 +575,6 @@
         "string": "Conduit محلی را شروع کنید تا تاریخچه بارگذاری شود.",
         "developer_comment": "Chart notice shown when the local dashboard has no cached history because the local conduit is stopped."
     },
-    "HOST_A_STATION_I18N": {
-        "string": "راه‌اندازی Conduit Cloud",
-        "developer_comment": "Web Home button that opens Conduit Cloud setup after the promotion card was dismissed. Conduit Cloud is the product name."
-    },
     "HOST_A_STATION_IOS_I18N": {
         "string": "ایجاد Conduit میزبانی‌شده",
         "developer_comment": "Title for the iOS hosted conduit setup CTA."
@@ -708,7 +704,7 @@
     },
     "ACCOUNT_CONDUIT_CLOUD_I18N": {
         "string": "Conduit Cloud",
-        "developer_comment": "Subscription row title on the Account page; Conduit Cloud is the product name."
+        "developer_comment": "Subscription row title on the Account page, and the Settings › General row that opens Conduit Cloud (its Dashboard view, or setup). Conduit Cloud is the product name."
     },
     "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
         "string": "بدون تمدید",
@@ -1389,6 +1385,10 @@
     "HOME_SIGN_IN_CLOUD_BODY_I18N": {
         "string": "از حساب خارج شده‌اید. برای دیدن حساب و هر ایستگاه ابری، دوباره وارد شوید.",
         "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SIGN_IN_CLOUD_REASON_I18N": {
+        "string": "قبلاً در این دستگاه وارد حساب شده بودید.",
+        "developer_comment": "Note on the Home card “Sign in to Conduit Cloud”, under its body, explaining why the card appears: this phone (or, on the web, this browser) remembers an earlier Conduit Cloud sign-in. The card can be dismissed."
     },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {
         "string": "ایستگاهتان را شبانه‌روز روشن نگه دارید",

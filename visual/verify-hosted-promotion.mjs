@@ -4,39 +4,38 @@ import { chromium } from "playwright";
 
 import { BASE_URL, PACKAGE_EVIDENCE_ROOT, ensureDir } from "./lib.mjs";
 
-// Real app placements, local preference storage and lifecycle events; no backend
-// credentials or account mutations. Keep this separate from skin visual state.
+// Real app placements and local preference storage; no backend credentials or
+// account mutations. Keep this separate from skin visual state.
+//
+// Web has no local station, so Conduit Cloud is its whole purpose: Home's
+// Cloud card has no X, and a dismissal stored by an earlier version is ignored
+// (and left untouched). Native's 60-day dismissal is covered by the unit tests
+// and the Android Maestro flows.
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "hosted-promotion"));
 const key = "hostedPromotionDismissedAt";
 const start = Date.UTC(2026, 8, 14);
-const cooldown = 60 * 24 * 60 * 60 * 1000;
 
-async function assertHomeActionUsable(page, { plain = true } = {}) {
-    const action = page.getByTestId("hosted-cta");
-    if (plain) {
+/** Home's Set up Conduit Cloud card: shown, no X, its action opens setup. */
+async function assertHomePromotionUsable(page) {
+    const card = page.getByTestId("home-hosted-promotion");
+    await card.waitFor();
+    assert.equal(
+        await page.getByTestId("dismiss-hosted-promotion").count(),
+        0,
+        "Web's Cloud card has no X",
+    );
+    assert.equal(
         await page
-            .getByTestId("home-hosted-promotion")
-            .waitFor({ state: "detached" });
-    } else {
-        // While the preference hydrates, web shows the plain fallback first;
-        // measure the promotion's action only once the card has replaced it.
-        await page.getByTestId("home-hosted-promotion").waitFor();
-    }
+            .getByRole("button", {
+                name: "Dismiss Conduit Cloud promotion for 60 days",
+            })
+            .count(),
+        0,
+    );
+    const action = card.getByTestId("hosted-cta");
     await action.waitFor();
     assert.equal(await action.getAttribute("role"), "button");
     assert.equal(await action.isEnabled(), true);
-    if (plain) {
-        assert.equal(await action.innerText(), "Set up Conduit Cloud");
-        assert.equal(
-            await page.getByTestId("home-hosted-promotion").count(),
-            0,
-        );
-        assert.equal(
-            await page.getByTestId("dismiss-hosted-promotion").count(),
-            0,
-            "The replacement primary action must not look dismissible",
-        );
-    }
     const bounds = await action.boundingBox();
     const viewport = page.viewportSize();
     assert.ok(
@@ -55,8 +54,8 @@ async function assertHomeActionUsable(page, { plain = true } = {}) {
     // Exercise the actual home action, not a direct URL or dashboard recovery path.
     await action.click();
     await page.getByTestId("signin-google").waitFor();
-    // S3 sign in (Figma `1453:6029`) is never promotional: same screen
-    // whatever the preference, with no dismissal control.
+    // S3 sign in (Figma `1453:6029`) is never promotional: no hero and no
+    // dismissal control.
     await page.getByTestId("hosted-setup-explanation").waitFor();
     assert.equal(await page.getByTestId("hosted-setup-promotion").count(), 0);
     assert.equal(
@@ -67,163 +66,47 @@ async function assertHomeActionUsable(page, { plain = true } = {}) {
         0,
     );
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await action.waitFor();
+    await card.waitFor();
     await page.getByTestId("orb-primary").waitFor();
 }
 
 const browser = await chromium.launch();
 try {
-    const context = await browser.newContext({
-        viewport: { width: 390, height: 844 },
-        serviceWorkers: "block",
-    });
-    const page = await context.newPage();
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.clock.setFixedTime(start);
-    const home = page.getByTestId("home-hosted-promotion");
-    const hero = page.getByTestId("hosted-setup-promotion");
-    const close = page.getByRole("button", {
-        name: "Dismiss Conduit Cloud promotion for 60 days",
-    });
-    const setupAction = page.getByTestId("signin-google");
-    async function navigate(path) {
-        await page.goto(new URL(path, BASE_URL).toString());
-    }
-    async function resumeAt(time) {
-        await page.clock.setFixedTime(time);
-        // Drive the real web useAppIsActive subscription (the native equivalent
-        // listens to AppState change). No provider hooks or cached state are stubbed.
-        await page.evaluate(() => {
-            Object.defineProperty(document, "visibilityState", {
-                configurable: true,
-                value: "hidden",
-            });
-            document.dispatchEvent(new Event("visibilitychange"));
-        });
-        await page.evaluate(() => {
-            Object.defineProperty(document, "visibilityState", {
-                configurable: true,
-                value: "visible",
-            });
-            document.dispatchEvent(new Event("visibilitychange"));
-        });
-    }
-    await navigate("/");
-    await home.waitFor();
-    await page.screenshot({ path: join(output, "home-before-dismiss.png") });
-    const homeUrl = page.url();
-    await close.click();
-    await home.waitFor({ state: "detached" });
-    assert.equal(
-        page.url(),
-        homeUrl,
-        "Dismiss must not activate promo navigation",
-    );
-    await page.waitForFunction(
-        (key) => localStorage.getItem(key) !== null,
-        key,
-    );
-    assert.equal(
-        await page.evaluate((key) => localStorage.getItem(key), key),
-        String(start),
-    );
-    await assertHomeActionUsable(page);
-    await page.reload();
-    await assertHomeActionUsable(page);
-
-    // Setup keeps every sign-in control and shows no promotion either way.
-    await page.getByTestId("hosted-cta").click();
-    await setupAction.waitFor();
-    await page.getByTestId("hosted-setup-explanation").waitFor();
-    assert.equal(await hero.count(), 0, "Setup has no promotional content");
-    await page.screenshot({
-        path: join(output, "setup-dismissed-action-retained.png"),
-    });
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByTestId("nav-home").waitFor();
-    await page.reload();
-    await assertHomeActionUsable(page);
-
-    // 60-day boundary on resume (Home is the only placement).
-    await resumeAt(start + cooldown - 1);
-    assert.equal(
-        await home.count(),
-        0,
-        "Must remain suppressed until the full 60 days",
-    );
-    await resumeAt(start + cooldown);
-    await home.waitFor();
-    await page.screenshot({
-        path: join(output, "home-promotion-returned.png"),
-    });
-    await close.click();
-    await home.waitFor({ state: "detached" });
-    await page.waitForFunction(
-        ({ key, timestamp }) => localStorage.getItem(key) === String(timestamp),
-        { key, timestamp: start + cooldown },
-    );
-    await assertHomeActionUsable(page);
-    await page.reload();
-    await assertHomeActionUsable(page);
-
-    // Navigation stays available after the promotion disappears.
-    await page.getByTestId("nav-dashboard").click();
-    // Web without a station shows the Dashboard's No Cloud card, whose
-    // Outline action opens the existing setup owner.
-    await page.getByTestId("dash-empty-no-cloud").waitFor();
-    await page.getByTestId("dash-set-up-cloud").click();
-    await setupAction.waitFor();
-    assert.equal(await hero.count(), 0);
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByTestId("dash-empty-no-cloud").waitFor();
-    await page.getByTestId("nav-home").click();
-    await resumeAt(start + 2 * cooldown);
-    await home.waitFor();
-    await page.evaluate((key) => {
-        const original = Storage.prototype.setItem;
-        Storage.prototype.setItem = function (name, value) {
-            if (name === key) throw new Error("Preference write unavailable");
-            original.call(this, name, value);
-        };
-    }, key);
-    await close.click();
-    await home.waitFor({ state: "detached" });
-    assert.equal(
-        await page.evaluate((key) => localStorage.getItem(key), key),
-        String(start + cooldown),
-    );
-    await page.getByTestId("hosted-cta").waitFor();
-    assert.deepEqual(errors, [], "No uncaught app errors");
-    await context.close();
-
-    // Independent fresh sessions cover both dismissal entry points and the
-    // original setup × -> Back reproduction, including a narrow phone viewport.
+    // Fresh sessions at desktop, mobile and narrow widths, with no stored
+    // preference, a stored dismissal, a failing preference read, and invalid
+    // or future data: web shows the card every time.
     for (const viewport of [
         { width: 1280, height: 800 },
         { width: 390, height: 844 },
         { width: 320, height: 740 },
     ]) {
         for (const scenario of [
-            "plain-close",
-            "dismiss-home",
+            "fresh",
             "saved-dismissal",
             "read-failure",
+            "invalid-data",
+            "future-data",
         ]) {
+            const stored = {
+                fresh: null,
+                "saved-dismissal": String(start),
+                "read-failure": String(start),
+                "invalid-data": "Infinity",
+                "future-data": String(start + 1),
+            }[scenario];
             const fresh = await browser.newContext({
                 viewport,
                 serviceWorkers: "block",
             });
             try {
                 await fresh.addInitScript(
-                    ({ key, start, scenario }) => {
+                    ({ key, stored, scenario }) => {
                         if (
-                            (scenario === "saved-dismissal" ||
-                                scenario === "read-failure") &&
+                            stored !== null &&
                             sessionStorage.getItem("promotion-test-seeded") ===
                                 null
                         ) {
-                            localStorage.setItem(key, String(start));
+                            localStorage.setItem(key, stored);
                             sessionStorage.setItem(
                                 "promotion-test-seeded",
                                 "true",
@@ -240,57 +123,38 @@ try {
                             };
                         }
                     },
-                    { key, start, scenario },
+                    { key, stored, scenario },
                 );
                 const p = await fresh.newPage();
                 const errors = [];
                 p.on("pageerror", (error) => errors.push(error.message));
                 await p.clock.setFixedTime(start);
-                await p.goto(new URL("/", BASE_URL).toString());
-                await p.getByTestId("nav-home").waitFor();
-                if (scenario === "read-failure") {
+                const hideInjectedErrorToast = async () => {
                     // Only hide Expo's development diagnostic overlay for the
                     // deliberately injected storage error, not application UI.
-                    await p.addStyleTag({
-                        content: "#error-toast { display: none !important; }",
-                    });
-                }
-                if (scenario === "dismiss-home") {
-                    await p.getByTestId("dismiss-hosted-promotion").click();
-                } else if (scenario === "plain-close") {
-                    await p.getByTestId("home-hosted-promotion").waitFor();
-                    await p.getByTestId("hosted-cta").click();
-                    await p.getByTestId("signin-google").waitFor();
-                    await p
-                        .getByRole("button", { name: "Close", exact: true })
-                        .click();
-                }
-                const plain = scenario !== "plain-close";
-                await assertHomeActionUsable(p, { plain });
-                if (scenario === "dismiss-home") {
-                    await p.waitForFunction(
-                        ({ key, start }) =>
-                            localStorage.getItem(key) === String(start),
-                        { key, start },
-                    );
-                }
+                    if (scenario === "read-failure")
+                        await p.addStyleTag({
+                            content:
+                                "#error-toast { display: none !important; }",
+                        });
+                };
+                await p.goto(new URL("/", BASE_URL).toString());
+                await p.getByTestId("nav-home").waitFor();
+                await hideInjectedErrorToast();
+                await assertHomePromotionUsable(p);
                 await p.reload();
-                if (scenario === "read-failure") {
-                    await p.addStyleTag({
-                        content: "#error-toast { display: none !important; }",
-                    });
-                }
-                await assertHomeActionUsable(p, { plain });
+                await hideInjectedErrorToast();
+                await assertHomePromotionUsable(p);
                 // Inspect the stored bytes even when the public read is failing.
                 assert.equal(
                     await p.evaluate((key) => localStorage[key] ?? null, key),
-                    plain ? String(start) : null,
-                    "Fallback must not erase or replace the saved preference",
+                    stored,
+                    "Web must not write, erase or replace the saved preference",
                 );
                 await p.screenshot({
                     path: join(
                         output,
-                        `${viewport.width}-${scenario}-home-action.png`,
+                        `${viewport.width}-${scenario}-home-promotion.png`,
                     ),
                 });
                 assert.deepEqual(errors, [], "No uncaught app errors");
@@ -300,48 +164,38 @@ try {
         }
     }
 
-    for (const raw of [String(start), "Infinity", String(start + 1)]) {
-        const fresh = await browser.newContext({
-            viewport: { width: 390, height: 844 },
-            serviceWorkers: "block",
-        });
-        await fresh.addInitScript(
-            ({ key, raw }) => {
-                localStorage.setItem(key, raw);
-                window.promotionPaints = 0;
-                new MutationObserver(() => {
-                    if (
-                        document.querySelector(
-                            '[data-testid="home-hosted-promotion"]',
-                        )
-                    )
-                        window.promotionPaints++;
-                }).observe(document, { subtree: true, childList: true });
-            },
-            { key, raw },
-        );
-        const p = await fresh.newPage();
-        await p.clock.setFixedTime(start);
-        await p.goto(new URL("/", BASE_URL).toString());
-        await p.getByTestId("hosted-cta").waitFor();
-        if (raw === String(start)) {
-            assert.equal(
-                await p.getByTestId("home-hosted-promotion").count(),
-                0,
-            );
-            assert.equal(
-                await p.evaluate(() => window.promotionPaints),
-                0,
-                "Hydration must not flash a previously dismissed promo",
-            );
-        } else {
-            // Invalid or future data counts as no dismissal.
-            await p.getByTestId("home-hosted-promotion").waitFor();
-        }
-        await fresh.close();
-    }
+    // Navigation keeps its own setup entry alongside the Home card.
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        serviceWorkers: "block",
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.clock.setFixedTime(start);
+    await page.goto(new URL("/", BASE_URL).toString());
+    await assertHomePromotionUsable(page);
+    await page.getByTestId("nav-dashboard").click();
+    // Web without a station shows the Dashboard's No Cloud card, whose
+    // Outline action opens the existing setup owner.
+    await page.getByTestId("dash-empty-no-cloud").waitFor();
+    await page.getByTestId("dash-set-up-cloud").click();
+    await page.getByTestId("signin-google").waitFor();
+    assert.equal(await page.getByTestId("hosted-setup-promotion").count(), 0);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByTestId("dash-empty-no-cloud").waitFor();
+    await page.getByTestId("nav-home").click();
+    await assertHomePromotionUsable(page);
+    assert.equal(
+        await page.evaluate((key) => localStorage.getItem(key), key),
+        null,
+        "Web never stores a dismissal",
+    );
+    assert.deepEqual(errors, [], "No uncaught app errors");
+    await context.close();
+
     console.log(
-        `Hosted promotion verification passed: Home dismissal, persistence, 60-day boundary/resume, repeat dismissal, actionable Home after dismissal/setup close/reload/read failure at desktop/mobile/narrow widths, S3 setup never promotional, retained setup/navigation, failed-write suppression, invalid data and no hydration flash. Captures: ${output}`,
+        `Hosted promotion verification passed: web Home shows the Set up Conduit Cloud card without an X at desktop/mobile/narrow widths with no, saved, unreadable, invalid or future preference, across reload and setup close; the stored preference is never written or erased; S3 setup never promotional; Dashboard setup entry retained. Captures: ${output}`,
     );
 } finally {
     await browser.close();

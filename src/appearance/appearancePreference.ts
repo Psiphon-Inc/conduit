@@ -14,12 +14,16 @@ export type AppAppearancePreference = z.infer<
     typeof AppAppearancePreferenceSchema
 >;
 
-/** Missing, invalid and legacy serialized values retain the Classic Light fallback. */
+/** Used until the user picks an appearance; it is never written to storage. */
+export const DEFAULT_APP_APPEARANCE_PREFERENCE: AppAppearancePreference =
+    "match-system";
+
+/** Missing, invalid and legacy serialized values follow the system appearance. */
 export function parseAppAppearancePreference(
     value: unknown,
 ): AppAppearancePreference {
     const parsed = AppAppearancePreferenceSchema.safeParse(value);
-    return parsed.success ? parsed.data : "current";
+    return parsed.success ? parsed.data : DEFAULT_APP_APPEARANCE_PREFERENCE;
 }
 
 /** Unknown system schemes resolve to light; explicit choices ignore the system. */

@@ -1,8 +1,8 @@
-# Classic Dark pass only (no screenshots): after the cold start in Classic
-# Dark (prepare-appearance.yaml, startup-shots.yaml), reopen the first-launch
-# pages from Settings › Support › More Info, which on native replays them
-# (`/(app)/onboarding?replay=1`, src/components/onboarding/useReplayOnboarding.ts)
-# and opens on Welcome. first-launch.yaml then captures them; at their end
+# Passes that picked their appearance first (no screenshots): after the
+# cold start in TOUR_SKIN (prepare-appearance.yaml, startup-shots.yaml),
+# reopen the first-launch pages from Settings › Support › More Info, which
+# on native replays them (`/(app)/onboarding?replay=1`,
+# src/components/onboarding/useReplayOnboarding.ts) and opens on Welcome. first-launch.yaml then captures them; at their end
 # the app returns to Home and replays the Home tour (home-tour.yaml). The
 # bootstrap's Skip tour completed the automatic tour, so nothing starts by
 # itself on the way to Settings.

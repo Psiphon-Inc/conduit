@@ -106,6 +106,7 @@ try {
             );
             for (const [testID, height] of [
                 ["settings-station-name", 56],
+                ["settings-conduit-cloud", 56],
                 ["settings-account", 56],
                 ["skin-picker", 56],
                 ["settings-rewards", 72],
@@ -129,6 +130,28 @@ try {
                     );
                 assert(box.height >= 44, `${tag}: ${testID} target ≥ 44`);
             }
+            // General: Station name, Conduit Cloud, Account, in that order.
+            const generalOrder = await page.evaluate(() =>
+                [
+                    "settings-station-name",
+                    "settings-conduit-cloud",
+                    "settings-account",
+                ].map(
+                    (id) =>
+                        document
+                            .querySelector(`[data-testid="${id}"]`)
+                            .getBoundingClientRect().top,
+                ),
+            );
+            assert(
+                generalOrder[0] < generalOrder[1] &&
+                    generalOrder[1] < generalOrder[2],
+                `${tag}: Conduit Cloud sits between Station name and Account`,
+            );
+            await page
+                .getByTestId("settings-conduit-cloud")
+                .getByText("Conduit Cloud", { exact: true })
+                .waitFor();
             // More Info on web stays a link to Learn more (the onboarding
             // replay and the Home tour are native only; verify-onboarding
             // clicks it).
@@ -224,6 +247,28 @@ try {
         }
     }
     console.log("PASS: Settings structure, 56/72 rows, web diagnostics, APCA");
+
+    // --- Conduit Cloud row: signed out it opens Cloud setup; × returns ----
+    // (an active plan opens the Dashboard's Cloud view: unit-tested, it
+    // needs an account).
+    {
+        const { context, page, errors } = await newPage(browser, {
+            width: 390,
+            skin: "current",
+        });
+        await openSettings(page);
+        await vis(page, "settings-conduit-cloud").click();
+        await page.waitForURL("**/hosted-setup");
+        await page.getByTestId("hosted-setup-ready").waitFor();
+        await page.getByTestId("signin-google").waitFor();
+        await page.getByRole("button", { name: "Close", exact: true }).click();
+        await page.waitForURL("**/settings");
+        await vis(page, "settings-conduit-cloud").waitFor();
+        assert.deepEqual(errors, [], "Conduit Cloud row: no page errors");
+        report.states.push({ conduitCloud: "signed out → setup → Settings" });
+        await context.close();
+    }
+    console.log("PASS: Conduit Cloud row opens Cloud setup signed out");
 
     // --- Station name: save on leave, never per keystroke -----------------
     for (const skin of SKINS) {

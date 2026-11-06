@@ -103,7 +103,7 @@ test("Skin option selection updates renderer paint and survives a new query clie
     const first = await mountAppearance(storage);
     await settleQueryUpdates();
     expect(
-        first.renderer.root.findByProps({ testID: "skin-current" }).props
+        first.renderer.root.findByProps({ testID: "skin-match-system" }).props
             .accessibilityState.checked,
     ).toBe(true);
     await act(async () => {
@@ -202,6 +202,60 @@ test("Match system follows live appearance events and retains stored intent", as
     client.clear();
 });
 
+test.each(["light", "dark"])(
+    "with no stored choice the app follows a %s system without saving anything",
+    async (scheme) => {
+        const storage = new MemorySkinStorage();
+        const systemAppearance: SystemAppearance = {
+            getColorScheme: () => scheme,
+            addChangeListener: () => ({ remove: () => {} }),
+        };
+        const { renderer, client } = await mountAppearance(
+            storage,
+            systemAppearance,
+        );
+        await settleQueryUpdates();
+        expect(
+            renderer.root.findByProps({ testID: "skin-preference" }).props
+                .children,
+        ).toBe("match-system");
+        expect(
+            renderer.root.findByProps({ testID: "renderer-paint" }).props
+                .children,
+        ).toBe(scheme === "dark" ? "classic-dark" : "current");
+        expect(storage.values.has(ASYNCSTORAGE_APP_SKIN_KEY)).toBe(false);
+        await act(async () => renderer.unmount());
+        client.clear();
+    },
+);
+
+test.each(["current", "classic-dark"] as const)(
+    "an explicit %s choice is kept regardless of the system appearance",
+    async (stored) => {
+        const storage = new MemorySkinStorage();
+        storage.values.set(ASYNCSTORAGE_APP_SKIN_KEY, stored);
+        const systemAppearance: SystemAppearance = {
+            getColorScheme: () => (stored === "current" ? "dark" : "light"),
+            addChangeListener: () => ({ remove: () => {} }),
+        };
+        const { renderer, client } = await mountAppearance(
+            storage,
+            systemAppearance,
+        );
+        await settleQueryUpdates();
+        expect(
+            renderer.root.findByProps({ testID: "skin-preference" }).props
+                .children,
+        ).toBe(stored);
+        expect(
+            renderer.root.findByProps({ testID: "renderer-paint" }).props
+                .children,
+        ).toBe(stored);
+        await act(async () => renderer.unmount());
+        client.clear();
+    },
+);
+
 test("a late hydration read cannot overwrite a selection; rapid writes preserve tap order", async () => {
     let finishRead: (value: string) => void = () => {};
     let finishWrite: () => void = () => {};
@@ -262,7 +316,7 @@ test.each(["classic-dark", "match-system"] as const)(
             },
         };
         const readResult = await loadAppSkinPreference(storage);
-        expect(readResult.skinId).toBe("current");
+        expect(readResult.skinId).toBe("match-system");
         expect(readResult.status).toBe("unavailable");
         if (readResult.status === "unavailable")
             expect(readResult.error.cause).toBe(cause);
@@ -305,7 +359,7 @@ test.each([
     "__proto__",
     "future-skin",
 ])(
-    "stored invalid skin %p falls back without deleting other preferences",
+    "stored invalid skin %p falls back to the system without deleting other preferences",
     async (stored) => {
         const storage = new MemorySkinStorage();
         storage.values.set("unrelated", "keep");
@@ -313,7 +367,7 @@ test.each([
             storage.values.set(ASYNCSTORAGE_APP_SKIN_KEY, stored);
         expect(await loadAppSkinPreference(storage)).toEqual({
             status: "loaded",
-            skinId: "current",
+            skinId: "match-system",
         });
         expect(storage.values.get("unrelated")).toBe("keep");
     },
@@ -334,7 +388,7 @@ test("default adapter uses the app's AsyncStorage preference convention", async 
     await AsyncStorage.setItem(ASYNCSTORAGE_APP_SKIN_KEY, '"classic-dark"');
     expect(await loadAppSkinPreference()).toEqual({
         status: "loaded",
-        skinId: "current",
+        skinId: "match-system",
     });
     await AsyncStorage.removeItem(ASYNCSTORAGE_APP_SKIN_KEY);
 });

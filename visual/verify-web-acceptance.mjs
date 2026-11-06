@@ -1055,11 +1055,7 @@ async function auditHover(browser, skin) {
             "settings-title",
             ["settings-station-name", "settings-rewards", "nav-dashboard"],
         ],
-        [
-            "/",
-            "home-cards",
-            ["hosted-cta", "dismiss-hosted-promotion", "nav-settings"],
-        ],
+        ["/", "home-cards", ["hosted-cta", "nav-settings"]],
         [
             "/appearance",
             "appearance-options",

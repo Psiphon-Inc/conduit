@@ -420,6 +420,24 @@ async function holdSwitch(page, ms, label = null) {
     await page.waitForTimeout(150);
 }
 
+/**
+ * Web's Home Cloud cards are not dismissible: no X, and the title spans the
+ * card with no space reserved for one.
+ */
+async function assertUndismissibleCloudCard(page, cardTestID, label) {
+    const card = page.getByTestId(cardTestID);
+    await card.waitFor();
+    assert.equal(
+        await page.getByTestId("dismiss-hosted-promotion").count(),
+        0,
+        `${label}: web Cloud card has no X`,
+    );
+    const titlePadding = await card
+        .getByRole("heading")
+        .evaluate((node) => getComputedStyle(node).paddingRight);
+    assert.equal(titlePadding, "0px", `${label}: no space reserved for an X`);
+}
+
 async function openModalCount(page) {
     return page.locator('[aria-modal="true"], [role="dialog"]').count();
 }
@@ -439,15 +457,18 @@ try {
         for (const skin of SKINS) {
             const tag = `${width}-${skin}`;
             // Default: station OFF, dim orb, This Device 0/configured, no Cloud,
-            // dismissable Set up card, nav present.
+            // Set up card without an X, nav present.
             const off = await labPage(browser, { width, skin, params: {} });
             const { page } = off;
             assert.equal(await switchChecked(page), "false");
             await page.getByText("OFF", { exact: true }).waitFor();
             assert.equal(await page.getByTestId("home-card-cloud").count(), 0);
             assert.equal(await page.getByTestId("home-stats-sync").count(), 0);
-            await page.getByTestId("home-hosted-promotion").waitFor();
-            await page.getByTestId("dismiss-hosted-promotion").waitFor();
+            await assertUndismissibleCloudCard(
+                page,
+                "home-hosted-promotion",
+                `promotion-${tag}`,
+            );
             await page.getByTestId("floating-bottom-nav").waitFor();
             // Global Personal Pairing card: only with
             // personal peers connected, so none while the station is off.
@@ -1002,7 +1023,8 @@ try {
                 await collapsed.context.close();
             }
 
-            // Signed out with Cloud history: Primary Sign in card, no X, no Cloud card.
+            // Signed out with Cloud history: Primary Sign in card that says
+            // why it appears, without an X on web; no Cloud card.
             const signedOut = await labPage(browser, {
                 width,
                 skin,
@@ -1012,11 +1034,15 @@ try {
             await signedOut.page
                 .getByText("Sign in to Conduit Cloud")
                 .waitFor();
-            assert.equal(
-                await signedOut.page
-                    .getByTestId("dismiss-hosted-promotion")
-                    .count(),
-                0,
+            await signedOut.page
+                .getByText("You were signed in on this device before.", {
+                    exact: true,
+                })
+                .waitFor();
+            await assertUndismissibleCloudCard(
+                signedOut.page,
+                "home-cloud-sign-in",
+                `signed-out-${tag}`,
             );
             assert.equal(
                 await signedOut.page.getByTestId("home-card-cloud").count(),
@@ -1037,20 +1063,33 @@ try {
             });
             await signedOut.context.close();
 
-            // Promotion dismissed: web keeps the plain hosting action, no X.
-            const dismissed = await labPage(browser, {
-                width,
-                skin,
-                params: { homePromotion: "dismissed" },
-            });
-            await dismissed.page
-                .getByTestId("home-hosted-promotion")
-                .waitFor({ state: "detached" });
-            await dismissed.page.getByText("Set up Conduit Cloud").waitFor();
-            await dismissed.page.screenshot({
-                path: join(output, `lab-promotion-dismissed-${tag}.png`),
-            });
-            await dismissed.context.close();
+            // A stored dismissal (from native, or saved before web's cards
+            // lost the X) is ignored on web: both cards still show, no X.
+            for (const [cardTestID, params] of [
+                ["home-hosted-promotion", { homePromotion: "dismissed" }],
+                [
+                    "home-cloud-sign-in",
+                    { homePromotion: "dismissed", homeCloud: "signed-out" },
+                ],
+            ]) {
+                const dismissed = await labPage(browser, {
+                    width,
+                    skin,
+                    params,
+                });
+                await assertUndismissibleCloudCard(
+                    dismissed.page,
+                    cardTestID,
+                    `stored-dismissal-${cardTestID}-${tag}`,
+                );
+                await dismissed.page.screenshot({
+                    path: join(
+                        output,
+                        `lab-stored-dismissal-${cardTestID}-${tag}.png`,
+                    ),
+                });
+                await dismissed.context.close();
+            }
 
             // Pairing modal: centred, copy toast above the modal, Escape closes
             // and focus returns to the PP button.
@@ -1595,7 +1634,7 @@ try {
         JSON.stringify(report, null, 2),
     );
     console.log(
-        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”, connection lights 0 / n / 12 per orb, flying, still under Reduce Motion), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, promotion dismissed, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow in the expanded Cloud card ${report.syncRow.length} samples (Updated/Syncing; none collapsed/absent/signed out), Lc ${SKINS.map(
+        `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”, connection lights 0 / n / 12 per orb, flying, still under Reduce Motion), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, Cloud cards without an X even after a stored dismissal, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow in the expanded Cloud card ${report.syncRow.length} samples (Updated/Syncing; none collapsed/absent/signed out), Lc ${SKINS.map(
             (skin) => {
                 const values = report.syncRow
                     .filter((entry) => entry.skin === skin)

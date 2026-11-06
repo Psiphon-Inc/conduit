@@ -90,7 +90,8 @@ import {
  * failure report → immediate rollback), `homeFailure=stall` (no report →
  * 1.5s deadline backstop), `homeFailure=late` (success after the deadline →
  * reconciles to LIVE), `homeCloud=none|owned|signed-out`,
- * `homePromotion=visible|dismissed`, `homeExpanded=this-device|cloud|none`,
+ * `homePromotion=visible|dismissed` (a stored dismissal; web ignores it),
+ * `homeExpanded=this-device|cloud|none`,
  * `homeSettings=1`, `homeQuietHours=1`, `homeRunningHint=1`,
  * `homeLoadFailed=1`, `homePeers=<n>` (running fixture's connected peers,
  * default 22 = 18 Public + 4 Personal; `0` releases restart without a prompt).

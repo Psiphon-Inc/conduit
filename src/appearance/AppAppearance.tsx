@@ -10,6 +10,7 @@ import {
 } from "@/src/appearance/appSkins";
 import {
     type AppAppearancePreference,
+    DEFAULT_APP_APPEARANCE_PREFERENCE,
     resolveAppAppearanceSkin,
 } from "@/src/appearance/appearancePreference";
 import { notifyAppearanceCommitted } from "@/src/appearance/appearanceTransition";
@@ -102,19 +103,19 @@ export function AppAppearanceProvider({
         },
         [queryClient, storage],
     );
+    // Until the stored choice loads (or when none exists), follow the system.
+    const preference = query.data ?? DEFAULT_APP_APPEARANCE_PREFERENCE;
     const value = React.useMemo<AppAppearanceValue>(
         () => ({
-            preference: query.data ?? "current",
+            preference,
             selectPreference,
-            skin: APP_SKINS[
-                resolveAppAppearanceSkin(query.data ?? "current", colorScheme)
-            ],
+            skin: APP_SKINS[resolveAppAppearanceSkin(preference, colorScheme)],
             hydrated: !query.isPending,
             persistence,
             selectSkin: selectPreference,
         }),
         [
-            query.data,
+            preference,
             query.isPending,
             persistence,
             selectPreference,

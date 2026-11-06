@@ -23,6 +23,8 @@ try {
     const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
         serviceWorkers: "block",
+        // The default (no saved choice) follows the system; start from light.
+        colorScheme: "light",
     });
     const page = await context.newPage();
     const errors = [];
@@ -78,8 +80,9 @@ try {
         0,
         "No options or carousel inside Settings itself",
     );
-    await expectRow("Classic Light");
-    await page.screenshot({ path: join(output, "settings-current.png") });
+    await expectRow("Match system");
+    assert.equal(await stored(), null, "The default is never written");
+    await page.screenshot({ path: join(output, "settings-default.png") });
 
     // The sub-page: back row, title, one card with three radios, no Save.
     await openAppearance();
@@ -93,9 +96,27 @@ try {
         0,
         "No Save",
     );
-    assert(await current.isChecked(), "Classic Light is the initial skin");
+    assert(await system.isChecked(), "Match system is the initial choice");
     assert.equal(await titleColor(), LIGHT_TEXT);
-    await page.screenshot({ path: join(output, "appearance-current.png") });
+    await page.screenshot({ path: join(output, "appearance-default.png") });
+    // With no saved choice a dark system paints Classic Dark at once.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(
+        (color) =>
+            getComputedStyle(
+                document.querySelector('[data-testid="appearance-title"]'),
+            ).color === color,
+        DARK_TEXT,
+    );
+    assert.equal(await stored(), null, "Following the system writes nothing");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForFunction(
+        (color) =>
+            getComputedStyle(
+                document.querySelector('[data-testid="appearance-title"]'),
+            ).color === color,
+        LIGHT_TEXT,
+    );
 
     // Selecting applies at once with a 300ms whole-app crossfade.
     await classic.click();
@@ -251,13 +272,13 @@ try {
     await page.waitForTimeout(1200);
     await page.screenshot({ path: join(output, "home-classic-dark.png") });
 
-    // Unknown stored values fall back to Classic Light.
+    // Unknown stored values fall back to the default, Match system.
     await page.evaluate(() =>
         localStorage.setItem("appSkin", "unknown-future-skin"),
     );
     await page.goto(new URL("/appearance", BASE_URL).toString());
     await page.getByTestId("appearance-options").waitFor();
-    assert(await current.isChecked());
+    assert(await system.isChecked());
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.screenshot({ path: join(output, "appearance-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -333,7 +354,7 @@ try {
     );
     assert.deepEqual(errors, [], "No uncaught browser errors");
     console.log(
-        `Skin verification passed: Settings Appearance row, three-radio sub-page (no Save/carousel), immediate apply with ${hasViewTransitions ? "View Transition 300/150ms" : "backdrop"} crossfade, reload persistence, keyboard radios, live Match system, failed-write retry, invalid storage, control gradient paint, isolated previews and 18 scene captures in ${output}`,
+        `Skin verification passed: Settings Appearance row, three-radio sub-page (no Save/carousel), immediate apply with ${hasViewTransitions ? "View Transition 300/150ms" : "backdrop"} crossfade, reload persistence, keyboard radios, Match system default, live Match system, failed-write retry, invalid storage, control gradient paint, isolated previews and 18 scene captures in ${output}`,
     );
 } finally {
     await browser.close();

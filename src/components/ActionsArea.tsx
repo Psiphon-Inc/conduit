@@ -50,8 +50,19 @@ export type HomeActionCard =
     | "loading"
     | "restore"
     | "sign-in"
-    | "promotion"
-    | "host";
+    | "promotion";
+
+/**
+ * Whether Home's Cloud cards (Set up Cloud, Restore, Sign in) carry the ×
+ * and honour the shared 60-day dismissal. Web has no local station, so Cloud
+ * is its whole purpose: web always shows the card for its state and ignores
+ * any stored dismissal.
+ */
+export function isHomeCloudCardDismissible(
+    platform: string = Platform.OS,
+): boolean {
+    return platform !== "web";
+}
 
 /** Pure precedence behind `ActionsArea` (which Home card, if any). */
 export function resolveHomeActionCard({
@@ -74,11 +85,13 @@ export function resolveHomeActionCard({
     if (showProvisioning) return "provisioning";
     if (showRenew) return canRenew ? "renew" : null;
     if (mode === "loading" || mode === "preparing") return "loading";
-    // Restore shares the Set up Cloud promotion's 60-day dismissal.
-    if (mode === "restore") return promotionVisible ? "restore" : null;
-    if (mode === "setup" && hasRecentHostedSignIn) return "sign-in";
-    if (mode === "setup" && promotionVisible) return "promotion";
-    if (mode === "setup" && platform === "web") return "host";
+    // On native, Restore, Sign in and Set up Cloud share one 60-day
+    // dismissal that leaves no card; web's Cloud cards are never dismissed.
+    const cloudCardVisible =
+        !isHomeCloudCardDismissible(platform) || promotionVisible;
+    if (mode === "restore") return cloudCardVisible ? "restore" : null;
+    if (mode === "setup" && cloudCardVisible)
+        return hasRecentHostedSignIn ? "sign-in" : "promotion";
     return null;
 }
 
@@ -86,13 +99,14 @@ export function resolveHomeActionCard({
  * Home cards (Figma `1458:6589`) in the top slot of Home's scrolling feed,
  * above the Personal Pairing and station cards; never overlaid. Provisioning and
  * renewal take precedence over the hosted call to action. Without a Cloud
- * station: dismissable “Set up Conduit Cloud” promotion (60-day suppression;
- * web keeps a plain hosting action). An expired Cloud station: dismissable
- * “Restore your Cloud station” (Primary), sharing that 60-day suppression and
- * leaving no card once dismissed. Signed out after a previous hosted sign-in:
- * “Sign in to Conduit Cloud” (Primary, not dismissible) — never a fabricated
- * live Cloud card. Signed out, Cloud ownership is unknown (only the remembered
- * sign-in provider is), so the copy promises the account, not a station.
+ * station: “Set up Conduit Cloud” promotion. An expired Cloud station:
+ * “Restore your Cloud station” (Primary). Signed out after a previous hosted
+ * sign-in: “Sign in to Conduit Cloud” (Primary), with a note saying why it
+ * appears — never a fabricated live Cloud card. Signed out, Cloud ownership is
+ * unknown (only the remembered sign-in provider is), so the copy promises the
+ * account, not a station. On native these three cards carry the × and share
+ * one 60-day suppression that leaves no card; on web they have no × and
+ * always show (`isHomeCloudCardDismissible`).
  * Pairing (`share` mode) lives on the header PP button, so it adds no card here.
  */
 export function ActionsArea({
@@ -118,6 +132,7 @@ export function ActionsArea({
     const promotion = useHostedPromotion();
     const mode = hostedCallToActionMode;
     const press = () => onHostedCallToActionPress?.();
+    const dismissible = isHomeCloudCardDismissible();
 
     const card = resolveHomeActionCard({
         mode,
@@ -165,7 +180,7 @@ export function ActionsArea({
                 testID="home-cloud-restore"
                 title={t("RESTORE_YOUR_CONDUIT_I18N.string")}
                 body={t("RESTORE_CONDUIT_DESCRIPTION_I18N.string")}
-                dismissible
+                dismissible={dismissible}
             >
                 <Button
                     testID="hosted-cta"
@@ -180,6 +195,8 @@ export function ActionsArea({
                 testID="home-cloud-sign-in"
                 title={t("HOME_SIGN_IN_CLOUD_TITLE_I18N.string")}
                 body={t("HOME_SIGN_IN_CLOUD_BODY_I18N.string")}
+                note={t("HOME_SIGN_IN_CLOUD_REASON_I18N.string")}
+                dismissible={dismissible}
             >
                 <Button
                     testID="hosted-cta"
@@ -194,7 +211,7 @@ export function ActionsArea({
                 testID="home-hosted-promotion"
                 title={t("HOME_SET_UP_CLOUD_TITLE_I18N.string")}
                 body={t("HOME_SET_UP_CLOUD_BODY_I18N.string")}
-                dismissible
+                dismissible={dismissible}
                 gap={6}
             >
                 <HomeCardOutlineButton
@@ -203,15 +220,6 @@ export function ActionsArea({
                     onPress={press}
                 />
             </HomeCard>
-        );
-    } else if (card === "host") {
-        // Web must never lose its hosting entry point; native may omit it.
-        content = (
-            <HomeCardOutlineButton
-                testID="hosted-cta"
-                label={t("HOST_A_STATION_I18N.string")}
-                onPress={press}
-            />
         );
     }
 
@@ -223,10 +231,11 @@ export function ActionsArea({
     );
 }
 
-/** Glass Home card with title, body and full-width action; optional promotional X. */
+/** Glass Home card with title, body, optional note and full-width action; optional promotional X. */
 function HomeCard({
     title,
     body,
+    note,
     dismissible = false,
     gap = 8,
     testID,
@@ -234,6 +243,8 @@ function HomeCard({
 }: {
     readonly title: string;
     readonly body: string;
+    /** A second paragraph under the body, e.g. why the card appears. */
+    readonly note?: string;
     readonly dismissible?: boolean;
     readonly gap?: 6 | 8;
     readonly testID?: string;
@@ -280,6 +291,19 @@ function HomeCard({
             >
                 {body}
             </Text>
+            {note ? (
+                <Text
+                    testID={testID ? `${testID}-note` : undefined}
+                    style={{
+                        fontFamily: "JuraMedium",
+                        fontSize: 14,
+                        lineHeight: 20,
+                        color: skin.home.text,
+                    }}
+                >
+                    {note}
+                </Text>
+            ) : null}
             {children}
             {dismissible ? <HostedPromotionCloseButton /> : null}
         </View>

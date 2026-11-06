@@ -1,11 +1,12 @@
-# Classic Dark pass only: select Classic Dark, then cold-start the app again
-# (the More Info replay of the first-launch pages follows startup-shots.yaml
-# in replay-onboarding.yaml).
+# Classic Dark pass, or Classic Light on a phone in dark theme (a fresh
+# install follows the system): select the pass's appearance, then cold-start
+# the app again (the More Info replay of the first-launch pages follows
+# startup-shots.yaml in replay-onboarding.yaml).
 #
 # The appearance is chosen in Settings, which exists only after the first
 # launch. So: complete the first launch without screenshots
 # (onboarding-complete: Accept and continue → Not now → Skip tour), select
-# Classic Dark on Settings › Appearance (select-appearance: radio, back
+# TOUR_SKIN on Settings › Appearance (select-appearance: radio, back
 # row, row label check), cold-start again (stopApp + launchApp) for the
 # startup captures, then reopen the first-launch pages from Settings ›
 # Support › More Info (replay-onboarding.yaml), the product's native replay.
@@ -23,7 +24,7 @@ appId: ca.psiphon.conduit
 - runFlow: ../../subflows/open-settings-root.yaml
 - evalScript: '${output.appearanceId = TOUR_SKIN; output.appearanceLabel = TOUR_SKIN == "classic-dark" ? "Classic Dark" : "Classic Light"}'
 - runFlow: ../../subflows/select-appearance.yaml
-# Cold start of the now onboarded app in Classic Dark, so startup-shots.yaml
+# Cold start of the now onboarded app in TOUR_SKIN, so startup-shots.yaml
 # (000/005) captures the splash and loader in this pass's appearance. Keep
 # notifications not allowed: a launch without `permissions` grants them all,
 # which would skip Stay up to date on the replayed pages.

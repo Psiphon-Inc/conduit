@@ -1,16 +1,18 @@
 # Flow: tour (Android only)
 #
-# Repeat the same journey in the default appearance (Classic Light, id
-# `current`) and Classic Dark for design review, on the Conduit 2.6 UI.
+# Repeat the same journey in Classic Light (id `current`) and Classic Dark
+# for design review, on the Conduit 2.6 UI.
 # Each appearance pass runs the seven tour sections in order (subflows/
 # section-*.yaml); every section starts from a fresh install and sets up its
 # own state, so each can also run alone. Maestro Cloud runs them as
 # separate flows (maestro/tour/sections/, one file per skin and section), so
 # no flow comes near Cloud's 20-minute limit and they run in parallel. The
 # first section captures the first launch (Your privacy, Stay up to date,
-# the four-step Home tour): Classic Light on the real first launch; Classic
-# Dark after selecting it on Settings › Appearance, replaying the pages and
-# the tour from Settings › Support › More Info. The two Cloud sections each
+# the four-step Home tour): Classic Light on the real first launch when the
+# phone is in light theme (a fresh install follows the system); Classic
+# Dark, and Classic Light on a dark phone, after selecting it on Settings ›
+# Appearance, replaying the pages and the tour from Settings › Support ›
+# More Info. The two Cloud sections each
 # sign in with their own Clerk test account and delete it at the end.
 # Early failures can leave an account.
 # All screenshot names start with current- or classic-dark-.

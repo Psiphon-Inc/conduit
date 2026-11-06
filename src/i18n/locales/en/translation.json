@@ -584,10 +584,6 @@
         "string": "Start Local Conduit to load history.",
         "developer_comment": "Chart notice shown when the local dashboard has no cached history because the local conduit is stopped."
     },
-    "HOST_A_STATION_I18N": {
-        "string": "Set up Conduit Cloud",
-        "developer_comment": "Web Home button that opens Conduit Cloud setup after the promotion card was dismissed. Conduit Cloud is the product name."
-    },
     "HOST_A_STATION_IOS_I18N": {
         "string": "Create a Hosted Conduit",
         "developer_comment": "Title for the iOS hosted conduit setup CTA."
@@ -741,7 +737,7 @@
     },
     "ACCOUNT_CONDUIT_CLOUD_I18N": {
         "string": "Conduit Cloud",
-        "developer_comment": "Subscription row title on the Account page; Conduit Cloud is the product name."
+        "developer_comment": "Subscription row title on the Account page, and the Settings › General row that opens Conduit Cloud (its Dashboard view, or setup). Conduit Cloud is the product name."
     },
     "ACCOUNT_STATUS_NOT_RENEWING_I18N": {
         "string": "Not renewing",
@@ -1430,6 +1426,10 @@
     "HOME_SIGN_IN_CLOUD_BODY_I18N": {
         "string": "You’re signed out. Sign in again to see your account and any Cloud station.",
         "developer_comment": "Home card body for people who are signed out but previously used Conduit Cloud."
+    },
+    "HOME_SIGN_IN_CLOUD_REASON_I18N": {
+        "string": "You were signed in on this device before.",
+        "developer_comment": "Note on the Home card “Sign in to Conduit Cloud”, under its body, explaining why the card appears: this phone (or, on the web, this browser) remembers an earlier Conduit Cloud sign-in. The card can be dismissed."
     },
     "HOME_SET_UP_CLOUD_TITLE_I18N": {
         "string": "Keep your station on 24/7",
