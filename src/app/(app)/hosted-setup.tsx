@@ -20,7 +20,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import * as Network from "expo-network";
 import {
-    useFocusEffect,
     useLocalSearchParams,
     useRootNavigationState,
     useRouter,
@@ -60,13 +59,11 @@ import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { readHostedClerkPublishableKey } from "@/src/hosted/auth/clerk";
-import { HostedAuthServiceError } from "@/src/hosted/auth/types";
 import {
     formatConduitScope,
     orderedConduitsForDisplay,
 } from "@/src/hosted/conduitDisplay";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
-import { OAuthProvider } from "@/src/hosted/contracts";
 import { useHostedExperienceContext } from "@/src/hosted/experience/context";
 import {
     useHostedExperienceActions,
@@ -77,6 +74,7 @@ import {
 } from "@/src/hosted/experience/hooks";
 import { shouldRouteToHostedActiveExperience } from "@/src/hosted/experience/navigation";
 import { createHostedOnboardingViewModel } from "@/src/hosted/experience/onboarding";
+import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
 import { useHostedPlanOptionsQuery } from "@/src/hosted/planCatalogQueries";
 import {
     HostedPlanOption,
@@ -123,16 +121,6 @@ function HostedSetupScreen() {
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
     const actions = useHostedExperienceActions();
     const { authReadiness } = useHostedExperienceContext();
-    const signInOwner = React.useRef<AbortController | null>(null);
-    useFocusEffect(
-        React.useCallback(
-            () => () => {
-                signInOwner.current?.abort();
-                signInOwner.current = null;
-            },
-            [],
-        ),
-    );
     const revenueCat = useRevenueCatContext();
     const hostedClient = React.useMemo(
         () => createHostedApiClient({ baseUrl: config.baseUrl }),
@@ -156,7 +144,7 @@ function HostedSetupScreen() {
         React.useState<HostedPlanSelectionDescriptor | null>(null);
 
     function goBackFromHostedSetup() {
-        signInOwner.current?.abort();
+        setupSignIn.abandonSignIn();
         if (router.canGoBack()) {
             router.back();
             return;
@@ -171,7 +159,7 @@ function HostedSetupScreen() {
      * cancelled here.
      */
     function goToHomeTab() {
-        signInOwner.current?.abort();
+        setupSignIn.abandonSignIn();
         for (const step of planTabSwitch(
             appStackRouteNames(rootNavigationState),
             "home",
@@ -328,50 +316,12 @@ function HostedSetupScreen() {
         }
     }, [selectedPlan, selectedPlanKey]);
 
-    const signInMutation = useMutation({
-        mutationFn: async (provider: OAuthProvider) => {
-            if (Platform.OS !== "web") return actions.signIn(provider);
-            signInOwner.current?.abort();
-            const owner = new AbortController();
-            signInOwner.current = owner;
-            try {
-                await actions.signIn(provider, { signal: owner.signal });
-            } finally {
-                if (signInOwner.current === owner) signInOwner.current = null;
-            }
-        },
-        onMutate: () => {
+    const setupSignIn = useHostedSetupSignIn({
+        onStart: () => {
             setActionError(null);
             setActionNotice(null);
         },
-        onError: (error) => {
-            // Auth failures render once through experience state. Cancellation
-            // is a normal sign-in outcome, never visible-error telemetry.
-            if (
-                error instanceof HostedAuthServiceError &&
-                error.code === "cancelled"
-            ) {
-                setActionNotice(error.userMessage);
-            }
-        },
-    });
-    const emailCodeSignInMutation = useMutation({
-        mutationFn: async (input: { email: string; code: string }) => {
-            await actions.startEmailCodeSignIn(input.email);
-            await actions.completeEmailCodeSignIn(input.code);
-        },
-        onMutate: () => {
-            setActionError(null);
-            setActionNotice(null);
-        },
-        onError: (error) => {
-            if (
-                error instanceof HostedAuthServiceError &&
-                error.code === "cancelled"
-            ) {
-                setActionNotice(error.userMessage);
-            }
-        },
+        onCancelled: setActionNotice,
     });
 
     const purchaseMutation = useMutation({
@@ -486,14 +436,6 @@ function HostedSetupScreen() {
         },
     });
 
-    function signIn(provider: OAuthProvider): void {
-        signInMutation.mutate(provider);
-    }
-
-    function signInWithEmailCode(email: string, code: string): void {
-        emailCodeSignInMutation.mutate({ email, code });
-    }
-
     function purchaseFirstPackage(): void {
         purchaseMutation.mutate();
     }
@@ -504,8 +446,8 @@ function HostedSetupScreen() {
         config.revenueCatPublicKeys,
     );
     const primaryActionPending =
-        signInMutation.isPending ||
-        emailCodeSignInMutation.isPending ||
+        setupSignIn.providerSignInPending ||
+        setupSignIn.emailCodeSignInPending ||
         purchaseMutation.isPending ||
         restorePurchasesMutation.isPending ||
         openBillingPortalMutation.isPending;
@@ -525,7 +467,8 @@ function HostedSetupScreen() {
     const showInitialLoading =
         !initialSessionResolved || awaitingBootstrapAfterSessionLoad;
     const showTransitionLoading =
-        state.authPhase === "authenticating" || signInMutation.isPending;
+        state.authPhase === "authenticating" ||
+        setupSignIn.providerSignInPending;
     const activationInFlight =
         revenueCatNativeActionPending ||
         purchaseMutation.isPending ||
@@ -606,9 +549,9 @@ function HostedSetupScreen() {
         activatePlan: selectedPlan,
         activateOfferingsLoading: offeringsLoading,
         activateOfferingsError: offeringsError,
-        onSignInGoogle: () => signIn("google"),
-        onSignInApple: () => signIn("apple"),
-        onSignInEmailCode: signInWithEmailCode,
+        onSignInGoogle: () => setupSignIn.signInWithProvider("google"),
+        onSignInApple: () => setupSignIn.signInWithProvider("apple"),
+        onSignInEmailCode: setupSignIn.signInWithEmailCode,
         onPurchase: purchaseFirstPackage,
         onRestorePurchases: () => {
             restorePurchasesMutation.mutate();

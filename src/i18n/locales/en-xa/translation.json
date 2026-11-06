@@ -1456,5 +1456,95 @@
     },
     "DASHBOARD_CONDUIT_CLOUD_I18N": {
         "string": "Ƈŀǿǿŭŭḓ"
+    },
+    "DESKTOP_SIGN_IN_TITLE_I18N": {
+        "string": "Şīīɠƞ īīƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ǿǿƞ ŧħīīş ƈǿǿḿƥŭŭŧḗḗř"
+    },
+    "DESKTOP_SIGN_IN_SIGN_IN_BODY_I18N": {
+        "string": "Şīīɠƞ īīƞ ẇīīŧħ ẏǿǿŭŭř Ƈǿǿƞḓŭŭīīŧ ȧȧƈƈǿǿŭŭƞŧ ŧǿǿ ŭŭşḗḗ īīŧ īīƞ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ. Ẏǿǿŭŭ şŧȧȧẏ şīīɠƞḗḗḓ īīƞ ǿǿƞ ŧħīīş ƀřǿǿẇşḗḗř ŧǿǿǿǿ."
+    },
+    "DESKTOP_SIGN_IN_CONFIRM_AS_I18N": {
+        "string": "Ƈǿǿƞŧīīƞŭŭḗḗ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ ȧȧş {{email}}"
+    },
+    "DESKTOP_SIGN_IN_CONFIRM_I18N": {
+        "string": "Ƈǿǿƞŧīīƞŭŭḗḗ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ ẇīīŧħ ŧħḗḗ ȧȧƈƈǿǿŭŭƞŧ şīīɠƞḗḗḓ īīƞ ǿǿƞ ŧħīīş ƀřǿǿẇşḗḗř."
+    },
+    "DESKTOP_SIGN_IN_USE_DIFFERENT_ACCOUNT_I18N": {
+        "string": "Ŭŭşḗḗ ȧȧ ḓīīƒƒḗḗřḗḗƞŧ ȧȧƈƈǿǿŭŭƞŧ"
+    },
+    "DESKTOP_SIGN_IN_INVALID_LINK_TITLE_I18N": {
+        "string": "Ŧħīīş şīīɠƞ-īīƞ ŀīīƞķ īīşƞ'ŧ ṽȧȧŀīīḓ"
+    },
+    "DESKTOP_SIGN_IN_INVALID_LINK_BODY_I18N": {
+        "string": "Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ȧȧƞḓ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_SIGN_IN_CREATING_CODE_I18N": {
+        "string": "Şīīɠƞīīƞɠ īīƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ…"
+    },
+    "DESKTOP_SIGN_IN_RETURNING_I18N": {
+        "string": "Řḗḗŧŭŭřƞīīƞɠ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ…"
+    },
+    "DESKTOP_SIGN_IN_STALLED_TITLE_I18N": {
+        "string": "Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ"
+    },
+    "DESKTOP_SIGN_IN_STALLED_BODY_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ ḓīīḓƞ'ŧ řḗḗşƥǿǿƞḓ. Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_SIGN_IN_CODE_ERROR_I18N": {
+        "string": "Ẇḗḗ ƈǿǿŭŭŀḓƞ'ŧ şīīɠƞ īīƞ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ. Ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_SIGN_IN_RATE_LIMITED_I18N": {
+        "string": "Ŧǿǿǿǿ ḿȧȧƞẏ şīīɠƞ-īīƞ ȧȧŧŧḗḗḿƥŧş. Ẇȧȧīīŧ ȧȧ ḿǿǿḿḗḗƞŧ, ŧħḗḗƞ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N": {
+        "string": "Ŧħḗḗ ȧȧƈƈǿǿŭŭƞŧ şīīɠƞḗḗḓ īīƞ ǿǿƞ ŧħīīş ƀřǿǿẇşḗḗř ƈħȧȧƞɠḗḗḓ. Ƈħḗḗƈķ īīŧ, ŧħḗḗƞ ƈǿǿƞŧīīƞŭŭḗḗ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_SIGN_IN_CODE_TITLE_I18N": {
+        "string": "Ƥȧȧşŧḗḗ ŧħīīş īīƞŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ"
+    },
+    "DESKTOP_SIGN_IN_CODE_BODY_I18N": {
+        "string": "Ƈǿǿƥẏ ŧħīīş ǿǿƞḗḗ-ŧīīḿḗḗ ƈǿǿḓḗḗ ȧȧƞḓ ƥȧȧşŧḗḗ īīŧ īīƞŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ. Ḓǿǿƞ'ŧ şħȧȧřḗḗ īīŧ ẇīīŧħ ȧȧƞẏǿǿƞḗḗ."
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRES_I18N": {
+        "string": "Ḗḗẋƥīīřḗḗş īīƞ {{seconds}} ş"
+    },
+    "DESKTOP_SIGN_IN_COPY_CODE_I18N": {
+        "string": "Ƈǿǿƥẏ ƈǿǿḓḗḗ"
+    },
+    "DESKTOP_SIGN_IN_CODE_COPIED_I18N": {
+        "string": "Ƈǿǿḓḗḗ ƈǿǿƥīīḗḗḓ"
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRED_TITLE_I18N": {
+        "string": "Ŧħīīş ƈǿǿḓḗḗ ħȧȧş ḗḗẋƥīīřḗḗḓ"
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRED_BODY_I18N": {
+        "string": "Ƈǿǿḓḗḗş ẇǿǿřķ ƒǿǿř 60 şḗḗƈǿǿƞḓş. Ɠḗḗŧ ȧȧ ƞḗḗẇ ƈǿǿḓḗḗ ȧȧƞḓ ƥȧȧşŧḗḗ īīŧ īīƞŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ."
+    },
+    "DESKTOP_SIGN_IN_NEW_CODE_I18N": {
+        "string": "Ɠḗḗŧ ȧȧ ƞḗḗẇ ƈǿǿḓḗḗ"
+    },
+    "DESKTOP_SIGN_IN_DONE_TITLE_I18N": {
+        "string": "Ẏǿǿŭŭ'řḗḗ şīīɠƞḗḗḓ īīƞ"
+    },
+    "DESKTOP_SIGN_IN_DONE_BODY_I18N": {
+        "string": "Ẏǿǿŭŭ'řḗḗ şīīɠƞḗḗḓ īīƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ. Ẏǿǿŭŭ ƈȧȧƞ ƈŀǿǿşḗḗ ŧħīīş ŧȧȧƀ ȧȧƞḓ řḗḗŧŭŭřƞ ŧǿǿ ŧħḗḗ ȧȧƥƥ."
+    },
+    "DESKTOP_SIGN_IN_PENDING_TITLE_I18N": {
+        "string": "Ƒīīƞīīşħīīƞɠ şīīɠƞ-īīƞ"
+    },
+    "DESKTOP_SIGN_IN_PENDING_BODY_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ īīş şŧīīŀŀ ƒīīƞīīşħīīƞɠ şīīɠƞ-īīƞ. Řḗḗŧŭŭřƞ ŧǿǿ ŧħḗḗ ȧȧƥƥ ŧǿǿ şḗḗḗḗ ŧħḗḗ řḗḗşŭŭŀŧ."
+    },
+    "DESKTOP_SIGN_IN_FAILED_TITLE_I18N": {
+        "string": "Şīīɠƞ-īīƞ ḓīīḓƞ'ŧ ƒīīƞīīşħ"
+    },
+    "DESKTOP_SIGN_IN_FAILED_CANCELLED_I18N": {
+        "string": "Şīīɠƞ-īīƞ ẇȧȧş ƈȧȧƞƈḗḗŀŀḗḗḓ. Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_SIGN_IN_FAILED_TIMED_OUT_I18N": {
+        "string": "Şīīɠƞ-īīƞ ŧǿǿǿǿķ ŧǿǿǿǿ ŀǿǿƞɠ. Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_SIGN_IN_FAILED_GENERIC_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ ƈǿǿŭŭŀḓƞ'ŧ şīīɠƞ īīƞ. Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ ŧřẏ ȧȧɠȧȧīīƞ."
     }
 }

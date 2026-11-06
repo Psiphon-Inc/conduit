@@ -54,6 +54,7 @@ import {
     HostedAuthService,
     HostedAuthServiceError,
     HostedAuthSignInResult,
+    HostedSignOutOptions,
 } from "@/src/hosted/auth/types";
 import {
     fetchHostedConduitsSnapshot,
@@ -111,8 +112,10 @@ export interface HostedExperienceActions {
     ): Promise<void>;
     startEmailCodeSignIn(email: string): Promise<void>;
     completeEmailCodeSignIn(code: string): Promise<void>;
-    signOut(): Promise<void>;
-    deleteAccount(): Promise<void>;
+    /** `stayOnPage`: see `HostedSignOutOptions` (desktop handoff account switch). */
+    signOut(options?: HostedSignOutOptions): Promise<void>;
+    /** Deletes the account, then signs out with `options`. */
+    deleteAccount(options?: HostedSignOutOptions): Promise<void>;
     pollConduitsOnce(): Promise<void>;
     refreshSessionIfNeeded(): Promise<HostedSession>;
     refreshSession(): Promise<HostedSession>;
@@ -855,57 +858,63 @@ function HostedExperienceProviderInner(
     );
 
     const stopPersonalCompartmentSync = personalCompartmentSync.stop;
-    const signOut = React.useCallback(async () => {
-        stopPersonalCompartmentSync();
-        signInMutation.reset();
-        startEmailCodeSignInMutation.reset();
-        completeEmailCodeSignInMutation.reset();
-        restoreSignInMutation.reset();
-        purchaseMutation.reset();
-        restoreMutation.reset();
-        updateAccountAliasMutation.reset();
-        setRevenueCatNativeActionPending(false);
-        setPurchaseInflight(false);
-        setPurchaseNeedsFreshEntitlement(false);
-        setRestoreInflight(false);
-        setRevenuecatNotice(null);
+    const signOut = React.useCallback(
+        async (options?: HostedSignOutOptions) => {
+            stopPersonalCompartmentSync();
+            signInMutation.reset();
+            startEmailCodeSignInMutation.reset();
+            completeEmailCodeSignInMutation.reset();
+            restoreSignInMutation.reset();
+            purchaseMutation.reset();
+            restoreMutation.reset();
+            updateAccountAliasMutation.reset();
+            setRevenueCatNativeActionPending(false);
+            setPurchaseInflight(false);
+            setPurchaseNeedsFreshEntitlement(false);
+            setRestoreInflight(false);
+            setRevenuecatNotice(null);
 
-        try {
-            await authService.signOut();
-        } catch {}
-
-        try {
-            await clearHostedLastAuthProvider();
-        } catch {
-            timedLog("Hosted auth provider hint cleanup deferred");
-        } finally {
-            setCachedAuthProviderHint(queryClient, baseUrl, null);
             try {
-                await clearHostedSessionState(queryClient, sessionDeps);
-            } finally {
-                clearHostedExperienceQueryCache(queryClient, baseUrl);
-            }
-        }
-    }, [
-        baseUrl,
-        stopPersonalCompartmentSync,
-        purchaseMutation,
-        queryClient,
-        restoreMutation,
-        restoreSignInMutation,
-        sessionDeps,
-        signInMutation,
-        startEmailCodeSignInMutation,
-        completeEmailCodeSignInMutation,
-        updateAccountAliasMutation,
-        authService,
-    ]);
+                await authService.signOut(options);
+            } catch {}
 
-    const deleteAccount = React.useCallback(async () => {
-        const session = await ensureHostedSession(queryClient, sessionDeps);
-        await apiClient.deleteAccount(session.accessToken);
-        await signOut();
-    }, [apiClient, queryClient, sessionDeps, signOut]);
+            try {
+                await clearHostedLastAuthProvider();
+            } catch {
+                timedLog("Hosted auth provider hint cleanup deferred");
+            } finally {
+                setCachedAuthProviderHint(queryClient, baseUrl, null);
+                try {
+                    await clearHostedSessionState(queryClient, sessionDeps);
+                } finally {
+                    clearHostedExperienceQueryCache(queryClient, baseUrl);
+                }
+            }
+        },
+        [
+            baseUrl,
+            stopPersonalCompartmentSync,
+            purchaseMutation,
+            queryClient,
+            restoreMutation,
+            restoreSignInMutation,
+            sessionDeps,
+            signInMutation,
+            startEmailCodeSignInMutation,
+            completeEmailCodeSignInMutation,
+            updateAccountAliasMutation,
+            authService,
+        ],
+    );
+
+    const deleteAccount = React.useCallback(
+        async (options?: HostedSignOutOptions) => {
+            const session = await ensureHostedSession(queryClient, sessionDeps);
+            await apiClient.deleteAccount(session.accessToken);
+            await signOut(options);
+        },
+        [apiClient, queryClient, sessionDeps, signOut],
+    );
 
     // Provider value.
     const value = React.useMemo<HostedExperienceContextValue>(

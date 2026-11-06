@@ -71,7 +71,17 @@ export interface HostedAuthService {
     restoreSignIn(
         provider: OAuthProvider,
     ): Promise<HostedAuthSignInResult | null>;
-    signOut(): Promise<void>;
+    /**
+     * `stayOnPage` (web) signs out without the auth SDK's top-level
+     * navigation, so a desktop handoff page keeps its validated parameters
+     * for “Use a different account” / “Switch account”.
+     */
+    signOut(options?: HostedSignOutOptions): Promise<void>;
+}
+
+/** Sign-out options shared by the auth service and the hosted experience. */
+export interface HostedSignOutOptions {
+    readonly stayOnPage?: boolean;
 }
 
 const HostedAuthServiceErrorCodeSchema = z.enum([

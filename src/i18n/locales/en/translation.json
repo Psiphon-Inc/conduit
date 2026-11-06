@@ -1894,5 +1894,125 @@
     "DASHBOARD_CONDUIT_CLOUD_I18N": {
         "string": "Cloud",
         "developer_comment": "Dashboard YOUR CONDUITS row label for a Conduit Cloud station (shown in capitals, e.g. CLOUD; rows show no station name)."
+    },
+    "DESKTOP_SIGN_IN_TITLE_I18N": {
+        "string": "Sign in to Conduit on this computer",
+        "developer_comment": "Title of the web page that signs in Conduit for desktop (the desktop computer app) through the browser. Conduit is the product name."
+    },
+    "DESKTOP_SIGN_IN_SIGN_IN_BODY_I18N": {
+        "string": "Sign in with your Conduit account to use it in Conduit for desktop. You stay signed in on this browser too.",
+        "developer_comment": "Explanation on the desktop sign-in web page before the person signs in. Conduit for desktop is the name of the computer app."
+    },
+    "DESKTOP_SIGN_IN_CONFIRM_AS_I18N": {
+        "string": "Continue to Conduit for desktop as {{email}}",
+        "developer_comment": "Confirmation on the desktop sign-in web page. {{email}} is the signed-in account's partly hidden email address, for example d•••@example.com."
+    },
+    "DESKTOP_SIGN_IN_CONFIRM_I18N": {
+        "string": "Continue to Conduit for desktop with the account signed in on this browser.",
+        "developer_comment": "Confirmation on the desktop sign-in web page when the account's email address is not known."
+    },
+    "DESKTOP_SIGN_IN_USE_DIFFERENT_ACCOUNT_I18N": {
+        "string": "Use a different account",
+        "developer_comment": "Button on the desktop sign-in web page: signs this browser out so the person can sign in with another account."
+    },
+    "DESKTOP_SIGN_IN_INVALID_LINK_TITLE_I18N": {
+        "string": "This sign-in link isn't valid",
+        "developer_comment": "Title shown when the desktop sign-in web page was opened with a broken or incomplete link."
+    },
+    "DESKTOP_SIGN_IN_INVALID_LINK_BODY_I18N": {
+        "string": "Return to Conduit and try again.",
+        "developer_comment": "Explanation shown when the desktop sign-in web page was opened with a broken or incomplete link. Conduit is the desktop app."
+    },
+    "DESKTOP_SIGN_IN_CREATING_CODE_I18N": {
+        "string": "Signing in to Conduit for desktop…",
+        "developer_comment": "Progress message after the person pressed Continue on the desktop sign-in web page."
+    },
+    "DESKTOP_SIGN_IN_RETURNING_I18N": {
+        "string": "Returning to Conduit for desktop…",
+        "developer_comment": "Progress message while the browser hands the sign-in back to the desktop app."
+    },
+    "DESKTOP_SIGN_IN_STALLED_TITLE_I18N": {
+        "string": "Return to Conduit",
+        "developer_comment": "Title shown when the desktop app did not respond to the browser's sign-in hand-off."
+    },
+    "DESKTOP_SIGN_IN_STALLED_BODY_I18N": {
+        "string": "Conduit for desktop didn't respond. Return to Conduit to try again.",
+        "developer_comment": "Explanation shown when the desktop app did not respond to the browser's sign-in hand-off (for example it was closed)."
+    },
+    "DESKTOP_SIGN_IN_CODE_ERROR_I18N": {
+        "string": "We couldn't sign in Conduit for desktop. Try again.",
+        "developer_comment": "Error on the desktop sign-in web page when the sign-in code could not be created."
+    },
+    "DESKTOP_SIGN_IN_RATE_LIMITED_I18N": {
+        "string": "Too many sign-in attempts. Wait a moment, then try again.",
+        "developer_comment": "Error on the desktop sign-in web page when the server refused because of too many attempts in a short time."
+    },
+    "DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N": {
+        "string": "The account signed in on this browser changed. Check it, then continue again.",
+        "developer_comment": "Notice on the desktop sign-in web page when the browser's account changed while the sign-in was being prepared."
+    },
+    "DESKTOP_SIGN_IN_CODE_TITLE_I18N": {
+        "string": "Paste this into Conduit for desktop",
+        "developer_comment": "Title of the page that shows a one-time sign-in code to copy into the desktop app (used when the browser cannot hand the sign-in back automatically)."
+    },
+    "DESKTOP_SIGN_IN_CODE_BODY_I18N": {
+        "string": "Copy this one-time code and paste it into Conduit for desktop. Don't share it with anyone.",
+        "developer_comment": "Explanation above the one-time sign-in code for the desktop app."
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRES_I18N": {
+        "string": "Expires in {{seconds}} s",
+        "developer_comment": "Countdown under the one-time sign-in code. {{seconds}} is a whole number of seconds; s is the abbreviation for seconds."
+    },
+    "DESKTOP_SIGN_IN_COPY_CODE_I18N": {
+        "string": "Copy code",
+        "developer_comment": "Button that copies the one-time desktop sign-in code to the clipboard."
+    },
+    "DESKTOP_SIGN_IN_CODE_COPIED_I18N": {
+        "string": "Code copied",
+        "developer_comment": "Confirmation after the one-time desktop sign-in code was copied to the clipboard."
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRED_TITLE_I18N": {
+        "string": "This code has expired",
+        "developer_comment": "Title shown when the one-time desktop sign-in code was not used in time."
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRED_BODY_I18N": {
+        "string": "Codes work for 60 seconds. Get a new code and paste it into Conduit for desktop.",
+        "developer_comment": "Explanation shown when the one-time desktop sign-in code was not used in time."
+    },
+    "DESKTOP_SIGN_IN_NEW_CODE_I18N": {
+        "string": "Get a new code",
+        "developer_comment": "Button that creates a new one-time desktop sign-in code after the previous one expired."
+    },
+    "DESKTOP_SIGN_IN_DONE_TITLE_I18N": {
+        "string": "You're signed in",
+        "developer_comment": "Title of the web page shown after the desktop app finished signing in."
+    },
+    "DESKTOP_SIGN_IN_DONE_BODY_I18N": {
+        "string": "You're signed in to Conduit for desktop. You can close this tab and return to the app.",
+        "developer_comment": "Explanation on the web page shown after the desktop app finished signing in."
+    },
+    "DESKTOP_SIGN_IN_PENDING_TITLE_I18N": {
+        "string": "Finishing sign-in",
+        "developer_comment": "Title of the web page shown while the desktop app is still finishing sign-in. Must not say the sign-in succeeded."
+    },
+    "DESKTOP_SIGN_IN_PENDING_BODY_I18N": {
+        "string": "Conduit for desktop is still finishing sign-in. Return to the app to see the result.",
+        "developer_comment": "Explanation on the web page shown while the desktop app is still finishing sign-in. Must not say the sign-in succeeded."
+    },
+    "DESKTOP_SIGN_IN_FAILED_TITLE_I18N": {
+        "string": "Sign-in didn't finish",
+        "developer_comment": "Title of the web page shown when the desktop app's sign-in failed or was cancelled."
+    },
+    "DESKTOP_SIGN_IN_FAILED_CANCELLED_I18N": {
+        "string": "Sign-in was cancelled. Return to Conduit to try again.",
+        "developer_comment": "Explanation when the desktop app's sign-in was cancelled."
+    },
+    "DESKTOP_SIGN_IN_FAILED_TIMED_OUT_I18N": {
+        "string": "Sign-in took too long. Return to Conduit to try again.",
+        "developer_comment": "Explanation when the desktop app's sign-in timed out."
+    },
+    "DESKTOP_SIGN_IN_FAILED_GENERIC_I18N": {
+        "string": "Conduit for desktop couldn't sign in. Return to Conduit to try again.",
+        "developer_comment": "Explanation when the desktop app's sign-in failed for any other reason."
     }
 }

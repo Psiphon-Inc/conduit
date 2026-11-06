@@ -553,13 +553,17 @@ export function HostedSetupMessageStep({
     );
 }
 
-/** Loading/transition states in the setup frame: close × and a centred spinner. */
+/**
+ * Loading/transition states in the setup frame: close × (omitted when
+ * leaving isn't possible, e.g. while handing sign-in to the desktop) and a
+ * centred spinner.
+ */
 export function HostedSetupBusyStep({
     message,
     onClose,
 }: {
     readonly message: string;
-    readonly onClose: () => void;
+    readonly onClose?: () => void;
 }) {
     const { skin } = useAppAppearance();
     return (

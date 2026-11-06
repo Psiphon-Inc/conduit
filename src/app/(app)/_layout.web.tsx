@@ -27,7 +27,10 @@ export default function AppLayout() {
     const hostedConfig = React.useMemo(readHostedRuntimeConfig, []);
     const pathname = usePathname();
     const suppressAddToHomeScreenPrompt =
-        pathname === "/sso-callback" || pathname === "/(app)/sso-callback";
+        pathname === "/sso-callback" ||
+        pathname === "/(app)/sso-callback" ||
+        pathname === "/desktop-sign-in" ||
+        pathname === "/(app)/desktop-sign-in";
 
     return (
         <HostedPromotionProvider>
@@ -77,6 +80,7 @@ export default function AppLayout() {
                                                         <Stack.Screen name="settings" />
                                                         <Stack.Screen name="account" />
                                                         <Stack.Screen name="sso-callback" />
+                                                        <Stack.Screen name="desktop-sign-in" />
                                                     </Stack>
                                                 </BlurGlassScope>
                                             </View>

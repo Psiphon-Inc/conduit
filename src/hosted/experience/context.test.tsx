@@ -2248,13 +2248,15 @@ describe("hosted experience context", () => {
         });
 
         await act(async () => {
-            await contextValue!.deleteAccount();
+            await contextValue!.deleteAccount({ stayOnPage: true });
         });
 
         expect(hostedClient.deleteAccount).toHaveBeenCalledWith(
             "access.delete",
         );
         expect(authService.signOut).toHaveBeenCalledTimes(1);
+        // A desktop handoff page keeps its URL after deleting (W4).
+        expect(authService.signOut).toHaveBeenCalledWith({ stayOnPage: true });
     });
 
     it("initializes revenuecat for loaded sessions without dev reconcile", async () => {

@@ -143,6 +143,49 @@ export const PersonalCompartmentIdRateLimitResponseSchema =
         retry_after_seconds: z.number().int().nonnegative().optional(),
     });
 
+/**
+ * Desktop sign-in PKCE code challenge: base64url of a SHA-256 digest, always
+ * 43 characters (hosted-conduit `desktop_sign_in.invalid_challenge`).
+ */
+export const DesktopSignInCodeChallengeSchema = z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .brand<"DesktopSignInCodeChallenge">();
+export type DesktopSignInCodeChallenge = z.infer<
+    typeof DesktopSignInCodeChallengeSchema
+>;
+
+/**
+ * `POST /v1/account/desktop-sign-in-codes` body (HCB S1): the web app asks
+ * for a one-time desktop sign-in code bound to the desktop's PKCE challenge.
+ * `display_email` is display-only and never an account identity.
+ */
+export const CreateDesktopSignInCodeRequestSchema = z
+    .object({
+        code_challenge: DesktopSignInCodeChallengeSchema,
+        code_challenge_method: z.literal("S256"),
+        display_email: z.string().min(1).max(254).optional(),
+    })
+    .strict();
+export type CreateDesktopSignInCodeRequest = z.input<
+    typeof CreateDesktopSignInCodeRequestSchema
+>;
+
+/**
+ * `201` from desktop sign-in code creation: a single-use credential that
+ * lives `expires_in_seconds` (60). Never log, persist or cache it.
+ */
+export const CreateDesktopSignInCodeResponseSchema = z.object({
+    code: z.string().regex(/^[A-Za-z0-9_-]{16,256}$/),
+    expires_in_seconds: z.number().int().positive(),
+});
+
+/** `429 rate_limited` from desktop sign-in code creation (10 per account per minute). */
+export const DesktopSignInCodeRateLimitResponseSchema =
+    HostedApiErrorSchema.extend({
+        retry_after_seconds: z.number().int().nonnegative().optional(),
+    });
+
 const ConduitStatusSchema = z.enum([
     "none",
     "provisioning",

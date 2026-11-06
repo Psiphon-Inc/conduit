@@ -499,6 +499,28 @@ describe("hosted clerk auth", () => {
 
         await expect(getService().signOut()).resolves.toBeUndefined();
         expect(mockSignOut).toHaveBeenCalledTimes(1);
+        // Ordinary sign-out keeps the SDK's after-sign-out navigation.
+        expect(mockSignOut.mock.calls[0]).toEqual([]);
+    });
+
+    it("stayOnPage signs out on web without the SDK's top-level navigation", async () => {
+        const originalOs = Platform.OS;
+        Platform.OS = "web";
+        try {
+            let service: HostedAuthService | null = null;
+            function Consumer() {
+                service = useHostedClerkAuthService();
+                return null;
+            }
+            await act(async () => {
+                renderClerkConsumer(<Consumer />);
+            });
+            await service!.signOut({ stayOnPage: true });
+            expect(mockSignOut).toHaveBeenCalledTimes(1);
+            expect(typeof mockSignOut.mock.calls[0][0]).toBe("function");
+        } finally {
+            Platform.OS = originalOs;
+        }
     });
 
     it("mints broker token through email-code sign-up", async () => {

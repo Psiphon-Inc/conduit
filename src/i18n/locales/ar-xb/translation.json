@@ -1456,5 +1456,95 @@
     },
     "DASHBOARD_CONDUIT_CLOUD_I18N": {
         "string": "‮Ↄʅonp‬"
+    },
+    "DESKTOP_SIGN_IN_TITLE_I18N": {
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ou‬ ‮ʇɥıs‬ ‮ɔoɯdnʇǝɹ‬"
+    },
+    "DESKTOP_SIGN_IN_SIGN_IN_BODY_I18N": {
+        "string": "‮Sıƃu‬ ‮ıu‬ ‮ʍıʇɥ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮ɐɔɔonuʇ‬ ‮ʇo‬ ‮nsǝ‬ ‮ıʇ‬ ‮ıu‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬. ‮ʎon‬ ‮sʇɐʎ‬ ‮sıƃuǝp‬ ‮ıu‬ ‮ou‬ ‮ʇɥıs‬ ‮qɹoʍsǝɹ‬ ‮ʇoo‬."
+    },
+    "DESKTOP_SIGN_IN_CONFIRM_AS_I18N": {
+        "string": "‮Ↄouʇıunǝ‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬ ‮ɐs‬ {{email}}"
+    },
+    "DESKTOP_SIGN_IN_CONFIRM_I18N": {
+        "string": "‮Ↄouʇıunǝ‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬ ‮ʍıʇɥ‬ ‮ʇɥǝ‬ ‮ɐɔɔonuʇ‬ ‮sıƃuǝp‬ ‮ıu‬ ‮ou‬ ‮ʇɥıs‬ ‮qɹoʍsǝɹ‬."
+    },
+    "DESKTOP_SIGN_IN_USE_DIFFERENT_ACCOUNT_I18N": {
+        "string": "‮∩sǝ‬ ‮ɐ‬ ‮pıɟɟǝɹǝuʇ‬ ‮ɐɔɔonuʇ‬"
+    },
+    "DESKTOP_SIGN_IN_INVALID_LINK_TITLE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮sıƃu‬-‮ıu‬ ‮ʅıuʞ‬ ‮ısu‬'‮ʇ‬ ‮ʌɐʅıp‬"
+    },
+    "DESKTOP_SIGN_IN_INVALID_LINK_BODY_I18N": {
+        "string": "‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_CREATING_CODE_I18N": {
+        "string": "‮Sıƃuıuƃ‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬…"
+    },
+    "DESKTOP_SIGN_IN_RETURNING_I18N": {
+        "string": "‮ᴚǝʇnɹuıuƃ‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬…"
+    },
+    "DESKTOP_SIGN_IN_STALLED_TITLE_I18N": {
+        "string": "‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬"
+    },
+    "DESKTOP_SIGN_IN_STALLED_BODY_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬ ‮pıpu‬'‮ʇ‬ ‮ɹǝsdoup‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_CODE_ERROR_I18N": {
+        "string": "‮Ｍǝ‬ ‮ɔonʅpu‬'‮ʇ‬ ‮sıƃu‬ ‮ıu‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_RATE_LIMITED_I18N": {
+        "string": "‮⊥oo‬ ‮ɯɐuʎ‬ ‮sıƃu‬-‮ıu‬ ‮ɐʇʇǝɯdʇs‬. ‮Ｍɐıʇ‬ ‮ɐ‬ ‮ɯoɯǝuʇ‬, ‮ʇɥǝu‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N": {
+        "string": "‮⊥ɥǝ‬ ‮ɐɔɔonuʇ‬ ‮sıƃuǝp‬ ‮ıu‬ ‮ou‬ ‮ʇɥıs‬ ‮qɹoʍsǝɹ‬ ‮ɔɥɐuƃǝp‬. ‮Ↄɥǝɔʞ‬ ‮ıʇ‬, ‮ʇɥǝu‬ ‮ɔouʇıunǝ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_CODE_TITLE_I18N": {
+        "string": "‮Ԁɐsʇǝ‬ ‮ʇɥıs‬ ‮ıuʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬"
+    },
+    "DESKTOP_SIGN_IN_CODE_BODY_I18N": {
+        "string": "‮Ↄodʎ‬ ‮ʇɥıs‬ ‮ouǝ‬-‮ʇıɯǝ‬ ‮ɔopǝ‬ ‮ɐup‬ ‮dɐsʇǝ‬ ‮ıʇ‬ ‮ıuʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬. ‮pou‬'‮ʇ‬ ‮sɥɐɹǝ‬ ‮ıʇ‬ ‮ʍıʇɥ‬ ‮ɐuʎouǝ‬."
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRES_I18N": {
+        "string": "‮Ǝxdıɹǝs‬ ‮ıu‬ {{seconds}} ‮s‬"
+    },
+    "DESKTOP_SIGN_IN_COPY_CODE_I18N": {
+        "string": "‮Ↄodʎ‬ ‮ɔopǝ‬"
+    },
+    "DESKTOP_SIGN_IN_CODE_COPIED_I18N": {
+        "string": "‮Ↄopǝ‬ ‮ɔodıǝp‬"
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRED_TITLE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ɔopǝ‬ ‮ɥɐs‬ ‮ǝxdıɹǝp‬"
+    },
+    "DESKTOP_SIGN_IN_CODE_EXPIRED_BODY_I18N": {
+        "string": "‮Ↄopǝs‬ ‮ʍoɹʞ‬ ‮ɟoɹ‬ 60 ‮sǝɔoups‬. ‮פǝʇ‬ ‮ɐ‬ ‮uǝʍ‬ ‮ɔopǝ‬ ‮ɐup‬ ‮dɐsʇǝ‬ ‮ıʇ‬ ‮ıuʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬."
+    },
+    "DESKTOP_SIGN_IN_NEW_CODE_I18N": {
+        "string": "‮פǝʇ‬ ‮ɐ‬ ‮uǝʍ‬ ‮ɔopǝ‬"
+    },
+    "DESKTOP_SIGN_IN_DONE_TITLE_I18N": {
+        "string": "‮ʎon‬'‮ɹǝ‬ ‮sıƃuǝp‬ ‮ıu‬"
+    },
+    "DESKTOP_SIGN_IN_DONE_BODY_I18N": {
+        "string": "‮ʎon‬'‮ɹǝ‬ ‮sıƃuǝp‬ ‮ıu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬. ‮ʎon‬ ‮ɔɐu‬ ‮ɔʅosǝ‬ ‮ʇɥıs‬ ‮ʇɐq‬ ‮ɐup‬ ‮ɹǝʇnɹu‬ ‮ʇo‬ ‮ʇɥǝ‬ ‮ɐdd‬."
+    },
+    "DESKTOP_SIGN_IN_PENDING_TITLE_I18N": {
+        "string": "‮ɟıuısɥıuƃ‬ ‮sıƃu‬-‮ıu‬"
+    },
+    "DESKTOP_SIGN_IN_PENDING_BODY_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬ ‮ıs‬ ‮sʇıʅʅ‬ ‮ɟıuısɥıuƃ‬ ‮sıƃu‬-‮ıu‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮ʇɥǝ‬ ‮ɐdd‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʇɥǝ‬ ‮ɹǝsnʅʇ‬."
+    },
+    "DESKTOP_SIGN_IN_FAILED_TITLE_I18N": {
+        "string": "‮Sıƃu‬-‮ıu‬ ‮pıpu‬'‮ʇ‬ ‮ɟıuısɥ‬"
+    },
+    "DESKTOP_SIGN_IN_FAILED_CANCELLED_I18N": {
+        "string": "‮Sıƃu‬-‮ıu‬ ‮ʍɐs‬ ‮ɔɐuɔǝʅʅǝp‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_FAILED_TIMED_OUT_I18N": {
+        "string": "‮Sıƃu‬-‮ıu‬ ‮ʇooʞ‬ ‮ʇoo‬ ‮ʅouƃ‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_FAILED_GENERIC_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬ ‮ɔonʅpu‬'‮ʇ‬ ‮sıƃu‬ ‮ıu‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
     }
 }

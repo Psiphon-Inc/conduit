@@ -35,6 +35,7 @@ import {
     type HostedAuthService,
     HostedAuthServiceError,
     type HostedAuthSignInResult,
+    type HostedSignOutOptions,
 } from "@/src/hosted/auth/types";
 import { HostedWebAuthAttempt } from "@/src/hosted/auth/webAuthAttempt";
 import type {
@@ -440,8 +441,12 @@ export function useHostedClerkAuthService(): HostedAuthService {
                     throw hostedError;
                 }
             },
-            signOut: async (): Promise<void> => {
+            signOut: async (options?: HostedSignOutOptions): Promise<void> => {
                 if (!signOut) {
+                    return;
+                }
+                if (options?.stayOnPage) {
+                    await signOutWithoutWebNavigation(signOut);
                     return;
                 }
                 await signOut();
