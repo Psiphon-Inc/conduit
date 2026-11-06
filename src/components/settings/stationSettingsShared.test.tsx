@@ -15,9 +15,10 @@ import {
 } from "@/src/components/onboarding/homeTourReplay";
 import { ThisDeviceSettingsGroup } from "@/src/components/settings/ThisDeviceSettingsGroup";
 import {
-    ONBOARDING_REPLAY_HREF,
+    HOME_HREF,
     QUIET_HOURS_FROM_HOME_HREF,
     QUIET_HOURS_HREF,
+    WELCOME_SCREENS_REPLAY_HREF,
 } from "@/src/components/settings/settingsRoutes";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import {
@@ -405,30 +406,74 @@ test("Settings' Quiet hours row pushes the Quiet hours route; Home's says it cam
     }
 });
 
-test("More Info replays the first-launch pages: it opens onboarding in replay mode over Settings", async () => {
+function supportRow(renderer: ReactTestRenderer, testID: string) {
+    return byTestID(renderer.root, testID).find(
+        (node) => typeof node.props.onPress === "function",
+    )!;
+}
+
+function replayRequestedProbe(): () => boolean {
+    let requested = false;
+    function Probe() {
+        requested = useHomeTourReplayRequested();
+        return null;
+    }
+    act(() => {
+        create(<Probe />);
+    });
+    return () => requested;
+}
+
+test("Support has Welcome screens and Home tour, and no More Info, on native", async () => {
+    const h = await mountAndroid(<ConduitSettings inline />);
+    try {
+        expect(
+            supportRow(h.renderer, "settings-welcome-screens").props.label,
+        ).toBe(translation.SETTINGS_WELCOME_SCREENS_I18N.string);
+        expect(supportRow(h.renderer, "settings-home-tour").props.label).toBe(
+            translation.SETTINGS_HOME_TOUR_I18N.string,
+        );
+        expect(byTestID(h.renderer.root, "settings-more-info")).toHaveLength(0);
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("Welcome screens opens the first-launch pages over Settings, returning to Settings, with no tour request", async () => {
     consumeHomeTourReplay();
     mockDismissTo.mockClear();
     const h = await mountAndroid(<ConduitSettings inline />);
     try {
+        const requested = replayRequestedProbe();
         await act(async () =>
-            byTestID(h.renderer.root, "settings-more-info")
-                .find((node) => typeof node.props.onPress === "function")!
-                .props.onPress(),
+            supportRow(h.renderer, "settings-welcome-screens").props.onPress(),
         );
-        expect(mockPush).toHaveBeenCalledWith(ONBOARDING_REPLAY_HREF);
-        expect(ONBOARDING_REPLAY_HREF).toBe("/(app)/onboarding?replay=1");
+        expect(mockPush).toHaveBeenCalledWith(WELCOME_SCREENS_REPLAY_HREF);
+        expect(WELCOME_SCREENS_REPLAY_HREF).toBe(
+            "/(app)/onboarding?replay=1&returnTo=settings",
+        );
         expect(mockDismissTo).not.toHaveBeenCalled();
-        // The Home tour is requested only when the pages end
-        // (OnboardingScreen.test.tsx).
-        let requested = true;
-        function Probe() {
-            requested = useHomeTourReplayRequested();
-            return null;
-        }
-        await act(async () => {
-            create(<Probe />);
-        });
-        expect(requested).toBe(false);
+        expect(requested()).toBe(false);
+    } finally {
+        consumeHomeTourReplay();
+        await h.dispose();
+    }
+});
+
+test("Home tour requests a tour replay, then goes Home", async () => {
+    consumeHomeTourReplay();
+    mockDismissTo.mockClear();
+    const h = await mountAndroid(<ConduitSettings inline />);
+    try {
+        const requested = replayRequestedProbe();
+        await act(async () =>
+            supportRow(h.renderer, "settings-home-tour").props.onPress(),
+        );
+        expect(mockDismissTo).toHaveBeenCalledWith(HOME_HREF);
+        expect(HOME_HREF).toBe("/(app)");
+        expect(mockPush).not.toHaveBeenCalled();
+        // Pending until Home is focused and ready (HomeTour consumes it).
+        expect(requested()).toBe(true);
     } finally {
         consumeHomeTourReplay();
         await h.dispose();

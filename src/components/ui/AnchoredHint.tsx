@@ -106,13 +106,18 @@ function measure(
  * there), a polite live region on Android and a polite status region on
  * web. The bubble stays readable (and visible to UI tests) but takes no
  * touches.
+ * While `suppressed` (e.g. a guided tour is showing) no hint shows or is
+ * announced: `showHint` does nothing, and a hint already up, or still
+ * measuring its anchor, is dismissed for good.
  */
 export function AnchoredHintProvider({
     children,
     style,
+    suppressed = false,
 }: {
     readonly children: React.ReactNode;
     readonly style?: StyleProp<ViewStyle>;
+    readonly suppressed?: boolean;
 }) {
     const { skin } = useAppAppearance();
     // Context, not the hook: some hosts render without a safe-area provider.
@@ -124,6 +129,8 @@ export function AnchoredHintProvider({
     const opacity = React.useRef(new Animated.Value(0)).current;
     const geometry = React.useRef({ window, insets });
     geometry.current = { window, insets };
+    const suppressedRef = React.useRef(suppressed);
+    suppressedRef.current = suppressed;
 
     const dismissHint = React.useCallback(() => {
         sequence.current += 1;
@@ -138,6 +145,7 @@ export function AnchoredHintProvider({
             testID = "anchored-hint",
             durationMs = ANCHORED_HINT_DURATION_MS,
         }: ShowAnchoredHintOptions) => {
+            if (suppressedRef.current) return;
             const current = ++sequence.current;
             opacity.setValue(0);
             setHint({
@@ -182,6 +190,12 @@ export function AnchoredHintProvider({
         },
         [opacity],
     );
+
+    // Suppression drops the hint in progress (measuring or shown); it
+    // doesn't come back when suppression ends.
+    React.useEffect(() => {
+        if (suppressed) dismissHint();
+    }, [dismissHint, suppressed]);
 
     // A resize or rotation moves the anchor: drop the hint rather than
     // leave it pointing at stale geometry.
@@ -285,7 +299,8 @@ export function AnchoredHintProvider({
                     accessibilityLiveRegion="polite"
                     style={StyleSheet.absoluteFill}
                 >
-                    {hint ? (
+                    {/* Not even for the render before suppression clears it. */}
+                    {hint && !suppressed ? (
                         <Animated.View
                             // A new width limit lays the bubble out (and
                             // measures it) again.

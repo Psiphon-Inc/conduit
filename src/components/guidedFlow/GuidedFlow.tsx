@@ -17,8 +17,8 @@
  */
 import React from "react";
 import {
+    AppState,
     BackHandler,
-    type LayoutChangeEvent,
     Platform,
     StyleSheet,
     View,
@@ -43,10 +43,12 @@ import {
     GUIDED_FLOW_TRANSITION_MS,
     type GuidedFlowLayout,
     calculateGuidedFlowLayout,
+    guidedFlowBlockerSlabs,
 } from "@/src/components/guidedFlow/geometry";
 import { useGuidedFlowPresencePublisher } from "@/src/components/guidedFlow/presence";
 import { useHighlightTargetRegistry } from "@/src/components/guidedFlow/targetRegistry";
 import type {
+    GuidedFlowActivation,
     GuidedFlowEndReason,
     GuidedFlowHandle,
     GuidedFlowPersistence,
@@ -69,6 +71,22 @@ const CALLOUT_HEIGHT_TOLERANCE = 1;
  */
 export const GUIDED_FLOW_PRESENT_TIMEOUT_MS = 4000;
 
+/**
+ * After an activation advanced the flow, targets measure again at once and
+ * once more after this long: what the activation started (a card closing,
+ * an orb's paint, a scroll) may move the next target without a layout event.
+ */
+export const GUIDED_FLOW_ACTIVATION_REMEASURE_MS = 300;
+
+/**
+ * A spotlight animation that hasn't reported its end this long after it
+ * started (its report was lost, e.g. the app was in the background) is
+ * snapped onto its target and treated as settled, so an interactive step's
+ * hole can't stay closed.
+ */
+export const GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS =
+    GUIDED_FLOW_TRANSITION_MS + 1000;
+
 export interface GuidedFlowProps {
     flowId: string;
     steps: readonly GuidedFlowStep[];
@@ -81,6 +99,13 @@ export interface GuidedFlowProps {
     doneLabel: string;
     /** Step counter, e.g. “1 of 4”. */
     counterLabel: (current: number, total: number) => string;
+    /**
+     * Invoked synchronously each time the flow starts (first presentation or
+     * `replay()`), before any target is measured: a host that must put its
+     * screen in a known layout for the steps (close expanded cards, scroll
+     * to the top) does it here, so the first measurement already sees it.
+     */
+    onWillStart?: () => void;
     /** Active while the flow runs, including while its targets measure. */
     onActiveChange?: (active: boolean) => void;
     /**
@@ -104,6 +129,21 @@ export interface GuidedFlowProps {
  * step but the last; Android Back and web Escape skip; Reduce Motion
  * replaces the iris with a 150ms crossfade; persistence failures never keep
  * the overlay up; presence reports the flow only while it is visible.
+ *
+ * Interactive steps (`GuidedFlowStep.interactive`): once the spotlight's
+ * animation has ended (SpotlightOverlay reports it per generation; any
+ * re-measure starts a new one) and the callout shows, blockers shaped to the
+ * drawn hole replace the full-screen blocker (`guidedFlowBlockerSlabs`:
+ * around the box, and stepped into its rounded corners), so touches and
+ * clicks reach the target but never anything outside the visible hole (a
+ * report that never comes is recovered by snapping the spotlight onto its
+ * target, after `GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS` or on return to the
+ * foreground). A
+ * target reports its use (`useHighlightTargetActivation`); the first
+ * activation per step advances the flow, or finishes it ("done") on the
+ * last step, and later ones are ignored. While the hole moves or the flow
+ * closes, everything is blocked again. Screen readers are unaffected: the
+ * host stays hidden from them and the callout keeps focus.
  */
 export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
     function GuidedFlow(
@@ -116,6 +156,7 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
             continueLabel,
             doneLabel,
             counterLabel,
+            onWillStart,
             onActiveChange,
             onStepWillChange,
             onStepChange,
@@ -131,6 +172,8 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
             beginMeasurementSession,
             measurementSession: registryMeasurementSession,
             targets,
+            remeasure,
+            setActivationHandler,
         } = useHighlightTargetRegistry();
         const [stepIndex, setStepIndex] = React.useState(0);
         const [storageLoaded, setStorageLoaded] = React.useState(false);
@@ -203,13 +246,20 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                 });
         }, [enabled, flowId, log, persistence]);
 
+        // Counts starts, so an activation consumed in one run never blocks
+        // the same step of the next.
+        const run = React.useRef(0);
         React.useEffect(() => {
             if (active && measurementSession === null) {
+                run.current += 1;
+                // The host's layout reset renders in the same pass as the
+                // new session; targets measure after it.
+                onWillStart?.();
                 setMeasurementSession(beginMeasurementSession());
             } else if (!active && measurementSession !== null) {
                 setMeasurementSession(null);
             }
-        }, [active, beginMeasurementSession, measurementSession]);
+        }, [active, beginMeasurementSession, measurementSession, onWillStart]);
 
         React.useEffect(() => {
             onActiveChange?.(active);
@@ -354,6 +404,8 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                       placement: step.placement,
                       calloutHeight,
                       viewport,
+                      // A usable target is never covered by its callout.
+                      keepTargetClear: step.interactive === true,
                   })
                 : null;
         // While a step's target is (re-)registering mid-flow, hold the
@@ -365,6 +417,132 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
         }
         const displayLayout = active ? (layout ?? lastLayoutRef.current) : null;
         const visible = displayLayout !== null;
+
+        // Every change of the drawn hole (exact geometry, or the overlay
+        // appearing) is a new spotlight animation: counted here, during
+        // render, so the hole closes for input in the same render that
+        // starts the animation. SpotlightOverlay reports when the animation
+        // of a generation has finished.
+        const holeKey = displayLayout
+            ? [
+                  displayLayout.target.x,
+                  displayLayout.target.y,
+                  displayLayout.target.width,
+                  displayLayout.target.height,
+                  displayLayout.targetCornerRadius,
+              ].join(",")
+            : "hidden";
+        const holeGeneration = React.useRef({ key: holeKey, value: 0 });
+        if (holeGeneration.current.key !== holeKey)
+            holeGeneration.current = {
+                key: holeKey,
+                value: holeGeneration.current.value + 1,
+            };
+        const spotlightGeneration = holeGeneration.current.value;
+        const [settledGeneration, setSettledGeneration] = React.useState<
+            number | null
+        >(null);
+        // Generations only grow: a late report of an older animation never
+        // replaces a newer one's.
+        const onSpotlightSettled = React.useCallback((generation: number) => {
+            setSettledGeneration((current) =>
+                current !== null && current >= generation
+                    ? current
+                    : generation,
+            );
+        }, []);
+        const spotlightSettled = settledGeneration === spotlightGeneration;
+        // Recovery: snap the spotlight onto its target when its report is
+        // overdue, or when the app comes back to the foreground mid-animation.
+        const [snapGeneration, setSnapGeneration] = React.useState<
+            number | null
+        >(null);
+        React.useEffect(() => {
+            if (!visible || spotlightSettled) return;
+            const generation = spotlightGeneration;
+            const timer = setTimeout(
+                () => setSnapGeneration(generation),
+                GUIDED_FLOW_SPOTLIGHT_SETTLE_TIMEOUT_MS,
+            );
+            const subscription = AppState.addEventListener(
+                "change",
+                (state) => {
+                    if (state === "active") setSnapGeneration(generation);
+                },
+            );
+            return () => {
+                clearTimeout(timer);
+                subscription.remove();
+            };
+        }, [spotlightGeneration, spotlightSettled, visible]);
+
+        // The hole takes input once the spotlight has stopped moving on
+        // this step's own target and the callout shows; never while it
+        // moves (any re-measure restarts that) or the flow closes.
+        const holeOpen =
+            layout !== null &&
+            spotlightSettled &&
+            irisSettled &&
+            !closing &&
+            step?.interactive === true;
+
+        // Activations from the spotlit target: the first per step advances
+        // (or finishes on the last step). Read through a ref so the handler
+        // always sees this render's step.
+        const activationState = React.useRef({
+            holeOpen,
+            stepIndex,
+            stepCount: steps.length,
+            targetId: step?.targetId,
+            run: run.current,
+            goToNextStep,
+            finish,
+        });
+        activationState.current = {
+            holeOpen,
+            stepIndex,
+            stepCount: steps.length,
+            targetId: step?.targetId,
+            run: run.current,
+            goToNextStep,
+            finish,
+        };
+        const consumedActivation = React.useRef<string | null>(null);
+        const remeasureTimer = React.useRef<ReturnType<
+            typeof setTimeout
+        > | null>(null);
+        React.useEffect(() => {
+            if (!active) return;
+            setActivationHandler((id): GuidedFlowActivation => {
+                const current = activationState.current;
+                if (!current.holeOpen || id !== current.targetId)
+                    return "ignored";
+                const key = `${current.run}:${current.stepIndex}`;
+                if (consumedActivation.current === key) return "ignored";
+                consumedActivation.current = key;
+                if (current.stepIndex >= current.stepCount - 1) {
+                    current.finish("done");
+                    return "finished";
+                }
+                current.goToNextStep();
+                remeasure();
+                if (remeasureTimer.current)
+                    clearTimeout(remeasureTimer.current);
+                remeasureTimer.current = setTimeout(() => {
+                    remeasureTimer.current = null;
+                    remeasure();
+                }, GUIDED_FLOW_ACTIVATION_REMEASURE_MS);
+                return "advanced";
+            });
+            return () => setActivationHandler(null);
+        }, [active, remeasure, setActivationHandler]);
+        React.useEffect(
+            () => () => {
+                if (remeasureTimer.current)
+                    clearTimeout(remeasureTimer.current);
+            },
+            [],
+        );
 
         // Nothing toasts over the tour (e.g. “Conduit Cloud is on”): toasts
         // requested meanwhile wait until it ends.
@@ -394,8 +572,9 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
             publishPresence(flowId, {
                 active: visible,
                 targetId: visible ? (step?.targetId ?? null) : null,
+                interactive: visible && holeOpen,
             });
-        }, [flowId, publishPresence, step, visible]);
+        }, [flowId, holeOpen, publishPresence, step, visible]);
         React.useEffect(() => {
             return () =>
                 publishPresence(flowId, { active: false, targetId: null });
@@ -423,8 +602,7 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
             return null;
         }
 
-        const onCalloutLayout = (event: LayoutChangeEvent) => {
-            const measuredHeight = event.nativeEvent.layout.height;
+        const onCalloutHeight = (measuredHeight: number) => {
             setCalloutMeasurement((current) => {
                 // An exiting card may report one last layout after the step
                 // changes. Ignore it rather than applying stale geometry to
@@ -466,6 +644,7 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
         return (
             <FadeView
                 testID={`${flowId}-overlay`}
+                pointerEvents="box-none"
                 style={styles.overlay}
                 webStyle={
                     closing
@@ -480,19 +659,54 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                 }
                 nativeStyle={overlayStyle}
             >
-                <ModalFocusBoundary onRequestClose={() => finish("skip")}>
-                    {/* Blocks every touch on the host screen — including the
-                        spotlit target, which is explained, never operated. */}
-                    <View
-                        testID={`${flowId}-blocker`}
-                        accessible={false}
-                        importantForAccessibility="no-hide-descendants"
-                        accessibilityElementsHidden={true}
-                        onStartShouldSetResponder={() => true}
-                        style={StyleSheet.absoluteFill}
-                    />
+                <ModalFocusBoundary
+                    pointerEvents="box-none"
+                    onRequestClose={() => finish("skip")}
+                >
+                    {holeOpen ? (
+                        // Interactive step: block around the hole only, so
+                        // the spotlit target can be used.
+                        guidedFlowBlockerSlabs(
+                            displayLayout.target,
+                            window,
+                            displayLayout.targetCornerRadius,
+                        ).map((slab, index) => (
+                            <View
+                                key={index}
+                                testID={`${flowId}-blocker-slab`}
+                                pointerEvents="auto"
+                                accessible={false}
+                                importantForAccessibility="no-hide-descendants"
+                                accessibilityElementsHidden={true}
+                                onStartShouldSetResponder={() => true}
+                                style={{
+                                    position: "absolute",
+                                    left: slab.x,
+                                    top: slab.y,
+                                    width: slab.width,
+                                    height: slab.height,
+                                }}
+                            />
+                        ))
+                    ) : (
+                        // Blocks every touch on the host screen, the spotlit
+                        // target included (a step that only explains it, or
+                        // while the hole moves).
+                        <View
+                            testID={`${flowId}-blocker`}
+                            pointerEvents="auto"
+                            accessible={false}
+                            importantForAccessibility="no-hide-descendants"
+                            accessibilityElementsHidden={true}
+                            onStartShouldSetResponder={() => true}
+                            style={StyleSheet.absoluteFill}
+                        />
+                    )}
                     <SpotlightOverlay
                         layout={displayLayout}
+                        generation={spotlightGeneration}
+                        snapGeneration={snapGeneration}
+                        onSettled={onSpotlightSettled}
                         width={window.width}
                         height={window.height}
                         reducedMotion={reducedMotion}
@@ -519,7 +733,7 @@ export const GuidedFlow = React.forwardRef<GuidedFlowHandle, GuidedFlowProps>(
                             continueLabel={continueLabel}
                             doneLabel={doneLabel}
                             reducedMotion={reducedMotion}
-                            onLayout={onCalloutLayout}
+                            onNaturalHeight={onCalloutHeight}
                             onSkip={() => finish("skip")}
                             onNext={goToNextStep}
                             onDone={() => finish("done")}

@@ -3,7 +3,10 @@ import { Animated, Platform, Pressable, Text, View } from "react-native";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { Icon } from "@/src/components/Icon";
-import { useHighlightTarget } from "@/src/components/guidedFlow";
+import {
+    useHighlightTarget,
+    useHighlightTargetActivation,
+} from "@/src/components/guidedFlow";
 import {
     type PeerPool,
     capacityFraction,
@@ -195,7 +198,13 @@ export function StationCard({
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly accessibilityLabel: string;
-    /** Registers the whole card as a guided-flow spotlight target. */
+    /**
+     * Registers the whole card as a guided-flow spotlight target (it
+     * measures again whenever the card's size changes, e.g. as it opens or
+     * closes); the disclosure toggle reports each use to the flow
+     * (`useHighlightTargetActivation`). Callers report the use of their
+     * `action` and of the controls in `children` themselves.
+     */
     readonly highlightTargetId?: string;
     readonly children?: React.ReactNode;
 }) {
@@ -204,12 +213,17 @@ export function StationCard({
         skin.accent,
     );
     const target = useHighlightTarget(highlightTargetId);
+    const targetActivated = useHighlightTargetActivation(highlightTargetId);
+    const toggle = () => {
+        onToggle();
+        targetActivated();
+    };
     const card = useGlassCardSurface(24);
     return (
         <View
-            ref={target.ref}
-            onLayout={target.onLayout}
-            collapsable={false}
+            ref={highlightTargetId ? target.ref : undefined}
+            onLayout={highlightTargetId ? target.onLayout : undefined}
+            collapsable={highlightTargetId ? false : undefined}
             testID={`home-card-${id}`}
             {...glassCardMarker(skin.id)}
             style={{
@@ -233,7 +247,7 @@ export function StationCard({
                         accessibilityLabel={accessibilityLabel}
                         accessibilityState={{ expanded }}
                         aria-expanded={expanded}
-                        onPress={onToggle}
+                        onPress={toggle}
                         style={[
                             {
                                 position: "absolute",
@@ -279,7 +293,7 @@ export function StationCard({
                     accessibilityLabel={accessibilityLabel}
                     accessibilityState={{ expanded }}
                     aria-expanded={expanded}
-                    onPress={onToggle}
+                    onPress={toggle}
                     style={[
                         {
                             minHeight: 56,
@@ -565,6 +579,8 @@ export function useSingleOpenStationCard(ids: readonly string[]): {
     readonly toggle: (id: string) => void;
     /** Opens `id` and closes the others (orb focus); no-op if already open. */
     readonly open: (id: string) => void;
+    /** Back to the first-launch default: the first card open, others closed. */
+    readonly reset: () => void;
 } {
     const [chosen, setChosen] = React.useState<string | null | undefined>(
         undefined,
@@ -580,5 +596,6 @@ export function useSingleOpenStationCard(ids: readonly string[]): {
         [openId],
     );
     const open = React.useCallback((id: string) => setChosen(id), []);
-    return { openId, toggle, open };
+    const reset = React.useCallback(() => setChosen(undefined), []);
+    return { openId, toggle, open, reset };
 }

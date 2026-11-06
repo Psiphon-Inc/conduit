@@ -43,12 +43,12 @@ import {
     useRemeasureHighlightTargets,
 } from "@/src/components/guidedFlow";
 import { CloudCard } from "@/src/components/home/CloudCard";
+import { HomeAnchoredHintProvider } from "@/src/components/home/HomeAnchoredHintProvider";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
-import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import {
     ThisDeviceSection,
@@ -63,17 +63,16 @@ import {
     isCloudStationLive,
     resolveHomeOrbs,
 } from "@/src/components/home/orb/homeOrbSemantics";
+import { useHomeCards } from "@/src/components/home/useHomeCards";
 import { useHomeMotionActive } from "@/src/components/home/useHomeMotionActive";
 import {
     type StationSwitchFailure,
     useOptimisticStationSwitch,
 } from "@/src/components/home/useOptimisticStationSwitch";
-import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { HomeTour } from "@/src/components/onboarding/HomeTour";
 import { useFirstStationOnToast } from "@/src/components/onboarding/useFirstStationOnToast";
 import { PERSONAL_PAIRING_FROM_HOME_HREF } from "@/src/components/pairing/pairingRoutes";
 import { QUIET_HOURS_FROM_HOME_HREF } from "@/src/components/settings/settingsRoutes";
-import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import { useToast } from "@/src/components/ui/Toast";
 import { APP_MAX_CONTENT_WIDTH } from "@/src/constants";
 import {
@@ -126,11 +125,12 @@ function useLocalPersonalCap(): number | null {
 }
 
 export default function HomeScreen() {
-    // “Hold to turn off” hints beside the switch and above the orb.
+    // “Hold to turn off” hints beside the switch and above the orb (none
+    // while the Home tour shows).
     return (
-        <AnchoredHintProvider>
+        <HomeAnchoredHintProvider>
             <HomeScreenContent />
-        </AnchoredHintProvider>
+        </HomeAnchoredHintProvider>
     );
 }
 
@@ -289,40 +289,49 @@ function HomeScreenContent() {
     const hasRecentHostedSignIn = !hasHostedSession && lastAuthProvider != null;
     const showRenew = state.entitlementSnapshot === "canceled_not_expired";
     // The Home card sits above the station cards in the feed, so an open
-    // card never collides with it: cards keep their normal default.
-    const stationCards = useSingleOpenStationCard(stationCardIds);
+    // card never collides with it: cards keep their normal default. Only
+    // the nav floats over the feed.
+    const homeCards = useHomeCards({
+        ids: stationCardIds,
+        scrollRef,
+        obscuredBottom: navigationClearance,
+    });
+    const stationCards = homeCards.cards;
+    const cardFocus = homeCards.focus;
     const showPairingButton =
         showLocalExperience ||
         isPersonalPairingShareReady ||
         isPersonalPairingPreparing;
 
-    // Only the nav floats over the feed.
-    const cardFocus = useStationCardFocus({
-        open: stationCards.open,
-        scrollRef,
-        obscuredBottom: navigationClearance,
-    });
-
-    // Home tour. It only explains: it never touches the station
-    // owners, and while it shows Home is inert and hidden from assistive
-    // technology (the tour's overlay blocks every touch).
+    // Home tour. It never calls the station owners itself; while it shows,
+    // Home is hidden from assistive technology and only the spotlit control
+    // takes touches (using it moves the tour on).
     const tourVisible = useGuidedFlowPresence().flowActive;
     const remeasureTourTargets = useRemeasureHighlightTargets();
     const remeasureFrame = React.useRef<number | null>(null);
-    const handleTourActiveChange = React.useCallback((active: boolean) => {
-        // Start from the top so no card covers the fixed main orb.
-        if (active) scrollRef.current?.scrollTo({ y: 0, animated: false });
-    }, []);
     const cardReveal = cardFocus.reveal;
+    const endCardReveal = cardFocus.endReveal;
     const handleTourStepWillChange = React.useCallback(
         (step: GuidedFlowStep) => {
-            if (step.id !== "this-device") return;
-            // Scroll the card into view; the hole follows (remeasure on
-            // scroll, plus once after a non-animated or settled scroll).
-            cardReveal("this-device");
+            if (step.id !== "this-device") {
+                endCardReveal();
+                return;
+            }
+            // Scroll the card down to the bottom of the safe area (the nav
+            // hides on that step), so its callout fits above it, and keep
+            // it there while the step shows; the hole follows (remeasure on
+            // scroll and feed layout, plus once after a non-animated or
+            // settled scroll).
+            cardReveal("this-device", insets.bottom);
             setTimeout(remeasureTourTargets, 450);
         },
-        [cardReveal, remeasureTourTargets],
+        [cardReveal, endCardReveal, insets.bottom, remeasureTourTargets],
+    );
+    const handleTourActiveChange = React.useCallback(
+        (active: boolean) => {
+            if (!active) endCardReveal();
+        },
+        [endCardReveal],
     );
     useFirstStationOnToast({
         running: showLocalExperience && inproxyStatus === "RUNNING",
@@ -423,7 +432,11 @@ function HomeScreenContent() {
     });
 
     const stationCard = (id: HomeStationCardId, card: React.ReactNode) => (
-        <View key={id} onLayout={cardFocus.onCardLayout(id)}>
+        <View
+            key={id}
+            ref={cardFocus.cardRef(id)}
+            onLayout={cardFocus.onCardLayout(id)}
+        >
             {card}
         </View>
     );
@@ -495,7 +508,13 @@ function HomeScreenContent() {
                                 />
                             ) : null
                         }
-                        onFeedLayout={cardFocus.onCardsLayout}
+                        onFeedLayout={(event) => {
+                            cardFocus.onCardsLayout(event);
+                            // A card above the tour's target that appears
+                            // or grows moves the target without a layout
+                            // event of its own.
+                            if (tourVisible) remeasureTourTargets();
+                        }}
                         feed={
                             <>
                                 {/* Top slot: the Home card (Cloud CTA, sign-in,
@@ -552,6 +571,12 @@ function HomeScreenContent() {
                                               focused={isFocused}
                                               onOpenQuietHours={openQuietHours}
                                               scrollRef={scrollRef}
+                                              settingsOpen={
+                                                  homeCards.stationSettingsOpen
+                                              }
+                                              onSettingsOpenChange={
+                                                  homeCards.setStationSettingsOpen
+                                              }
                                               emphasis={cardFocus.emphasisFor(
                                                   "this-device",
                                               )}
@@ -607,8 +632,13 @@ function HomeScreenContent() {
             <HomeTour
                 enabled={isFocused && !homeLoading}
                 includeLocalStation={showLocalExperience}
-                onActiveChange={handleTourActiveChange}
+                // Every start (automatic or replay) begins from the
+                // first-launch layout at the top, whatever was left open:
+                // no card covers the fixed main orb, and This Device fits
+                // step 3 with its callout.
+                onWillStart={homeCards.resetForTour}
                 onStepWillChange={handleTourStepWillChange}
+                onActiveChange={handleTourActiveChange}
             />
         </GestureHandlerRootView>
     );

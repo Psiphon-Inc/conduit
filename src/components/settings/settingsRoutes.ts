@@ -73,9 +73,12 @@ export const QUIET_HOURS_HREF = "/(app)/quiet-hours" as Href;
 export const QUIET_HOURS_FROM_HOME_HREF =
     "/(app)/quiet-hours?from=home" as Href;
 /**
- * Settings › Support › More Info on native: the first-launch pages in
- * replay mode, then the Home tour — see `useReplayOnboarding`
- * (`src/components/onboarding/useReplayOnboarding.ts`). Web keeps opening
- * Learn more (`LEARN_MORE_URL`, `ConduitSettings.web`).
+ * Settings › Support › Welcome screens on native: the first-launch pages in
+ * replay mode, ending back on Settings — see `useReplayWelcomeScreens`
+ * (`src/components/onboarding/useSettingsReplays.ts`). Web has no welcome
+ * screens; its Support group opens Learn more instead (`ConduitSettings.web`).
  */
-export const ONBOARDING_REPLAY_HREF = "/(app)/onboarding?replay=1" as Href;
+export const WELCOME_SCREENS_REPLAY_HREF =
+    "/(app)/onboarding?replay=1&returnTo=settings" as Href;
+/** Home, as Settings › Support › Home tour returns to it. */
+export const HOME_HREF = "/(app)" as Href;

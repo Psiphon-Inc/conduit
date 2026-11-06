@@ -17,7 +17,8 @@ import {
 
 // Settings (S12). Real web routes /settings,
 // /station-name and /appearance (no hosted account, backend or native
-// tunnel), plus `/orb-lab?scenario=settings-states` for the Android-only
+// tunnel), plus `/orb-lab?scenario=settings-states` for native Support's
+// Welcome screens and Home tour rows, the Android-only
 // Send Diagnostic confirm/Loading/toast against fixture results (nothing is
 // uploaded) and This Device rendering Home's shared Station settings
 // plus the Quiet hours page against a fixture station (full matrix in
@@ -489,6 +490,39 @@ try {
                 }),
             );
             await page.waitForSelector(READY_SELECTOR);
+            // Native Support: Welcome screens and Home tour, 56px rows with
+            // icon and chevron, above Send Diagnostic.
+            const support = [];
+            for (const [testID, label] of [
+                ["settings-welcome-screens", "Welcome screens"],
+                ["settings-home-tour", "Home tour"],
+                ["settings-diagnostic", "Send Diagnostic"],
+            ]) {
+                const supportRow = page.getByTestId(testID);
+                const box = await supportRow.boundingBox();
+                assert(box, `lab-${skin}: ${testID} rendered`);
+                assert.equal(
+                    (await supportRow.textContent())?.trim(),
+                    label,
+                    `lab-${skin}: ${testID} label`,
+                );
+                if (testID !== "settings-diagnostic") {
+                    assert(
+                        Math.abs(box.height - 56) <= 1,
+                        `lab-${skin}: ${testID} is 56 tall (got ${box.height})`,
+                    );
+                    assert.equal(
+                        await supportRow.locator("svg").count(),
+                        2,
+                        `lab-${skin}: ${testID} has its icon and a chevron`,
+                    );
+                }
+                support.push(box.y);
+            }
+            assert(
+                support[0] < support[1] && support[1] < support[2],
+                `lab-${skin}: Welcome screens, Home tour, Send Diagnostic in order`,
+            );
             const row = page.getByTestId("settings-diagnostic");
             assert.equal(
                 await row.locator("svg").count(),

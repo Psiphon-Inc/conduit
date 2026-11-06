@@ -1,6 +1,6 @@
 # Classic Dark pass, or Classic Light on a phone in dark theme (a fresh
 # install follows the system): select the pass's appearance, then cold-start
-# the app again (the More Info replay of the first-launch pages follows
+# the app again (the Welcome screens replay of the first-launch pages follows
 # startup-shots.yaml in replay-onboarding.yaml).
 #
 # The appearance is chosen in Settings, which exists only after the first
@@ -9,13 +9,14 @@
 # TOUR_SKIN on Settings › Appearance (select-appearance: radio, back
 # row, row label check), cold-start again (stopApp + launchApp) for the
 # startup captures, then reopen the first-launch pages from Settings ›
-# Support › More Info (replay-onboarding.yaml), the product's native replay.
+# Support › Welcome screens (replay-onboarding.yaml), the product's replay.
 # Notifications are still not allowed (Not now never asks the system), so
 # the pages show Welcome, Your privacy and then Stay up to date again.
 #
 # The replay stores nothing (the onboarding record and the tour's Skip
-# stay as they are); its end returns to Home and replays the Home tour. The
-# pages look the same as on a real first launch.
+# stay as they are); its end returns to Settings, and Settings › Support ›
+# Home tour replays the tour (replay-home-tour.yaml). The pages look the
+# same as on a real first launch.
 appId: ca.psiphon.conduit
 ---
 - runFlow: skin-guard.yaml

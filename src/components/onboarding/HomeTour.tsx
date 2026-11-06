@@ -46,8 +46,19 @@ export type HomeTourStepId = "orb" | "switch" | "this-device" | "nav";
  * The steps (copy: the 2026-10-28 revision). The switch and
  * This Device steps need the local station, so they are left out where Home
  * has none (native iOS): there the tour is the orb and the nav. Web never
- * runs the tour for real (no automatic start; More Info opens Learn more);
+ * runs the tour for real (no automatic start, no Home tour row in Settings);
  * only the visual lab renders it there, with all four steps.
+ *
+ * Every step is interactive: the spotlit control works as usual and using
+ * it moves the tour on (the last step's finishes it). Step 3 spotlights the
+ * whole This Device card, open as the tour left it (Station settings
+ * closed): its header toggle, “Tap to turn on” and the Station settings
+ * disclosure each move the tour on. Home scrolls the card down to the
+ * bottom of the screen for it (the nav is hidden on that step), so the
+ * callout goes above it. Where both don't fit (320×568: the callout keeps
+ * to the top margin and stops at the card's top edge) a longer callout may
+ * reach over that edge, never over half the card or all but 44px of it
+ * (`calculateGuidedFlowLayout`).
  */
 export function homeTourSteps(
     t: (key: string) => string,
@@ -62,6 +73,7 @@ export function homeTourSteps(
             placement: "below",
             // Figma `1532:9733`: a 220px ring around the 176px orb.
             spotlight: { shape: "circle", padding: 22 },
+            interactive: true,
         },
         {
             id: "switch",
@@ -74,18 +86,20 @@ export function homeTourSteps(
                 cornerRadius: 18,
                 padding: 6,
             },
+            interactive: true,
         },
         {
             id: "this-device",
             targetId: HOME_TOUR_TARGET_IDS.thisDevice,
             title: t("HOME_TOUR_THIS_DEVICE_TITLE_I18N.string"),
             body: t("HOME_TOUR_THIS_DEVICE_BODY_I18N.string"),
-            placement: "below",
+            placement: "above",
             spotlight: {
                 shape: "rounded-rectangle",
                 cornerRadius: 24,
                 padding: 4,
             },
+            interactive: true,
         },
         {
             id: "nav",
@@ -98,6 +112,7 @@ export function homeTourSteps(
                 cornerRadius: 28,
                 padding: 6,
             },
+            interactive: true,
         },
     ];
     return includeLocalStation
@@ -111,13 +126,19 @@ const appPersistence: GuidedFlowPersistence = {
 };
 
 /**
- * The four-step Home spotlight tour. It only explains: it never calls a
- * station owner, every touch on Home (the spotlit target included) is
- * blocked while it shows, and Done/Skip/Back leave Home as it was.
+ * The four-step Home spotlight tour. It never calls a station owner
+ * itself: while it shows, every touch on Home is blocked except on the
+ * spotlit control, which works as usual (turning the station on, opening a
+ * card, switching tabs) and moves the tour on. Done/Skip/Back leave Home as
+ * it was.
+ *
+ * Every start (automatic or replay) first calls `onWillStart`, before any
+ * target is measured: Home resets its layout there (`useHomeCards`), so the
+ * steps always find the first-launch layout, whatever was left open.
  *
  * `app` mode starts by itself once after the first launch, or on an earlier
  * install's first launch of this version (`onboardingState.ts`, native
- * only), and replays at the end of a native More Info onboarding replay
+ * only), and replays from Settings › Support › Home tour on native
  * (`homeTourReplay.ts`). It waits while an app modal is open (an account's
  * pairing-link choice can open on launch), and a modal that opens mid-tour
  * ends this session's run like leaving Home does: the start was counted, so
@@ -130,6 +151,8 @@ export const HomeTour = React.forwardRef<
         readonly enabled: boolean;
         readonly includeLocalStation: boolean;
         readonly mode?: "app" | "lab";
+        /** Each start, before the first measurement (`GuidedFlow`). */
+        readonly onWillStart?: () => void;
         readonly onActiveChange?: (active: boolean) => void;
         readonly onStepWillChange?: (step: GuidedFlowStep) => void;
         readonly onEnd?: (reason: GuidedFlowEndReason) => void;
@@ -139,6 +162,7 @@ export const HomeTour = React.forwardRef<
         enabled,
         includeLocalStation,
         mode = "app",
+        onWillStart,
         onActiveChange,
         onStepWillChange,
         onEnd,
@@ -194,6 +218,7 @@ export const HomeTour = React.forwardRef<
             continueLabel={t("HOME_TOUR_NEXT_I18N.string")}
             doneLabel={t("HOME_TOUR_DONE_I18N.string")}
             counterLabel={counterLabel}
+            onWillStart={onWillStart}
             onActiveChange={handleActiveChange}
             onStepWillChange={onStepWillChange}
             onEnd={onEnd}

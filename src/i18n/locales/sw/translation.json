@@ -666,6 +666,14 @@
         "string": "Maelezo Zaidi",
         "developer_comment": "Settings row label for replaying onboarding information screens."
     },
+    "SETTINGS_WELCOME_SCREENS_I18N": {
+        "string": "Skrini za kukaribisha",
+        "developer_comment": "Settings row label (Support group, phone apps only): shows the welcome pages from the app's first launch again, then returns to Settings. Nothing is changed."
+    },
+    "SETTINGS_HOME_TOUR_I18N": {
+        "string": "Ziara ya Nyumbani",
+        "developer_comment": "Settings row label (Support group, phone apps only): goes to the Home screen and replays its short guided tour. “Home” is the Home tab of the bottom navigation."
+    },
     "ACCOUNT_I18N": {
         "string": "Akaunti",
         "developer_comment": "Header label for the account section."

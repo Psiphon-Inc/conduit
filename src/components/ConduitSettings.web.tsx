@@ -37,8 +37,9 @@ import { useNavigationScroll } from "@/src/layout/NavigationScroll";
  * Settings tab root (web): same groups and rows as native. Web has no local
  * station, so there is no This Device section, and native diagnostics are
  * unavailable: the Send Diagnostic row says so and never simulates an
- * upload. More Info keeps opening the existing Learn more page (the
- * Home tour is native only; its local-station steps don't exist here).
+ * upload. Support has one More Info row that opens the Learn more page:
+ * native's Welcome screens and Home tour rows replay first-launch pages and
+ * a tour web never shows (they describe this device as a station).
  */
 export function ConduitSettings({ inline = false }: { inline?: boolean }) {
     const { t } = useTranslation();

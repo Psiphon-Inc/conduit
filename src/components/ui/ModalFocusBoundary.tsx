@@ -9,8 +9,11 @@ import { View } from "react-native";
 export function ModalFocusBoundary({
     children,
     active = true,
+    pointerEvents,
 }: {
     readonly children: ReactNode;
+    /** "box-none": touches pass through the boundary itself, not its children. */
+    readonly pointerEvents?: "box-none";
     /** False for a ModalStore entry under a pushed one (kept mounted, inert). */
     readonly active?: boolean;
     readonly initialFocusTestID?: string;
@@ -18,7 +21,11 @@ export function ModalFocusBoundary({
     readonly onRequestClose?: () => void;
 }) {
     return (
-        <View accessibilityViewIsModal={active} style={{ flex: 1 }}>
+        <View
+            accessibilityViewIsModal={active}
+            pointerEvents={pointerEvents}
+            style={{ flex: 1 }}
+        >
             {children}
         </View>
     );

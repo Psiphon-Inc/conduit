@@ -753,6 +753,58 @@ test("the release of the very gesture whose hold turned the station off is no ta
     }
 });
 
+test("web: the release of a hold slid off the orb is no tap; clicks on it, and keyboard clicks, are", async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    const focused: HomeOrbFocusTarget[] = [];
+    const { renderer } = await mountTargets({
+        orbs: liveThisDevice(),
+        onTurnOff: jest.fn(),
+        onFocusStation: (target) => focused.push(target),
+    });
+    try {
+        // The button's place on the page (the orb at 113,125, 176 across).
+        for (const node of renderer.root.findAll(
+            (candidate) => candidate.props.testID === "orb-primary",
+        )) {
+            const instance = node.instance as {
+                measureInWindow?: unknown;
+                getBoundingClientRect?: unknown;
+            } | null;
+            if (instance?.measureInWindow)
+                instance.getBoundingClientRect = () => ({
+                    left: 113,
+                    top: 125,
+                    right: 289,
+                    bottom: 301,
+                });
+        }
+        const click = (clientX: number, clientY: number, detail = 1) =>
+            act(async () =>
+                primaryButton(renderer).props.onPress({
+                    nativeEvent: { detail, clientX, clientY },
+                }),
+            );
+        // Held, slid off, released by the nav: the captured pointer's click.
+        const gesture = holdGesture(renderer);
+        await act(async () => gesture.handlers.onBegin({}));
+        await act(async () => gesture.handlers.onFinalize({}, false));
+        await click(200, 820);
+        expect(focused).toEqual([]);
+        expect(hintShown(renderer)).toBe(false);
+        // A click on the orb, and a keyboard click (no position), are taps.
+        await click(200, 210);
+        await click(0, 0, 0);
+        expect(focused).toHaveLength(2);
+    } finally {
+        await act(async () => renderer.unmount());
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: os,
+        });
+    }
+});
+
 /** The orb hold ring's opacity (shown while a hold is in progress). */
 const ringOpacity = (renderer: ReactTestRenderer) =>
     getAnimatedStyle(

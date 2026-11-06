@@ -183,10 +183,23 @@ function SettingsLabContent({
                         <SettingsGroup
                             heading={t("SETTINGS_SUPPORT_I18N.string")}
                         >
+                            {/* Native Support rows (the lab doesn't
+                                navigate). */}
                             <SettingsRow
-                                icon="more-info"
-                                label={t("MORE_INFO_I18N.string")}
+                                testID="settings-welcome-screens"
+                                icon="welcome-screens"
+                                label={t(
+                                    "SETTINGS_WELCOME_SCREENS_I18N.string",
+                                )}
                                 chevron
+                                onPress={() => {}}
+                            />
+                            <SettingsRow
+                                testID="settings-home-tour"
+                                icon="home-tour"
+                                label={t("SETTINGS_HOME_TOUR_I18N.string")}
+                                chevron
+                                divider
                                 onPress={() => {}}
                             />
                             <SettingsRow

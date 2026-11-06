@@ -66,6 +66,8 @@ export function ThisDeviceSection({
     onOpenQuietHours,
     scrollRef,
     initialSettingsOpen = false,
+    settingsOpen,
+    onSettingsOpenChange,
     emphasis = null,
     onTurnOn,
 }: {
@@ -75,6 +77,9 @@ export function ThisDeviceSection({
     readonly onOpenQuietHours: () => void;
     readonly scrollRef: React.RefObject<any>;
     readonly initialSettingsOpen?: boolean;
+    /** Host-owned Station settings disclosure state (`StationSettings`). */
+    readonly settingsOpen?: boolean;
+    readonly onSettingsOpenChange?: (open: boolean) => void;
     readonly emphasis?: "personal" | null;
     /** Passed only while the displayed station state is off. */
     readonly onTurnOn?: () => void;
@@ -109,6 +114,8 @@ export function ThisDeviceSection({
             onRetry={model.onRetry}
             scrollRef={scrollRef}
             initialSettingsOpen={initialSettingsOpen}
+            settingsOpen={settingsOpen}
+            onSettingsOpenChange={onSettingsOpenChange}
             emphasis={emphasis}
             onTurnOn={onTurnOn}
         />

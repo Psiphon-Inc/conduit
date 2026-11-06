@@ -29,12 +29,12 @@ import {
     useRemeasureHighlightTargets,
 } from "@/src/components/guidedFlow";
 import { CloudCard } from "@/src/components/home/CloudCard";
+import { HomeAnchoredHintProvider } from "@/src/components/home/HomeAnchoredHintProvider";
 import { HomeHeader, PairingButton } from "@/src/components/home/HomeHeader";
 import { HomeLayout } from "@/src/components/home/HomeLayout";
 import { HomeSky } from "@/src/components/home/HomeSky";
 import { measureModalSource } from "@/src/components/home/MorphModalPanel";
 import { PersonalPairingCard } from "@/src/components/home/PersonalPairingCard";
-import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
 import {
     ThisDeviceSection,
@@ -46,14 +46,13 @@ import {
     resolveGlobalPersonalPairing,
 } from "@/src/components/home/homeStationModel";
 import { resolveHomeOrbs } from "@/src/components/home/orb/homeOrbSemantics";
+import { useHomeCards } from "@/src/components/home/useHomeCards";
 import {
     type StationSwitchFailure,
     useOptimisticStationSwitch,
 } from "@/src/components/home/useOptimisticStationSwitch";
-import { useStationCardFocus } from "@/src/components/home/useStationCardFocus";
 import { FloatingBottomNav } from "@/src/components/nav/FloatingBottomNav";
 import { HomeTour } from "@/src/components/onboarding/HomeTour";
-import { AnchoredHintProvider } from "@/src/components/ui/AnchoredHint";
 import { BlurGlassScope } from "@/src/components/ui/BlurGlass";
 import { ToastProvider, useToast } from "@/src/components/ui/Toast";
 import {
@@ -111,7 +110,10 @@ import {
  * `homeSync=updated|syncing` (default `updated`).
  * `homeTour=1` runs the Home tour (all four steps, the same
  * `HomeTour` as Home, persisting nothing) over this fixture, so the web
- * verifier can check the local-station steps web Home doesn't have.
+ * verifier can check the local-station steps web Home doesn't have. As on
+ * Home, the tour first resets the fixture to the first-launch layout
+ * (`useHomeCards`), so `homeSettings=1` (or `homeExpanded`) with
+ * `homeTour=1` starts the tour from a Home that had cards left open.
  */
 export function HomeStatesPreview({
     initialSkin,
@@ -227,13 +229,13 @@ export function HomeStatesPreview({
                                         >
                                             <HighlightTargetProvider>
                                                 <GuidedFlowPresenceProvider>
-                                                    <AnchoredHintProvider>
+                                                    <HomeAnchoredHintProvider>
                                                         <HomeStatesContent
                                                             params={params}
                                                             owner={owner}
                                                             frozen={frozen}
                                                         />
-                                                    </AnchoredHintProvider>
+                                                    </HomeAnchoredHintProvider>
                                                 </GuidedFlowPresenceProvider>
                                             </HighlightTargetProvider>
                                         </GestureHandlerRootView>
@@ -399,7 +401,13 @@ function HomeStatesContent({
     });
     const ids = ["this-device", ...(params.cloud === "owned" ? ["cloud"] : [])];
     const actionsMode = params.cloud === "owned" ? "share" : "setup";
-    const cards = useSingleOpenStationCard(ids);
+    const homeCards = useHomeCards({
+        ids,
+        scrollRef,
+        obscuredBottom: clearance,
+        initialStationSettingsOpen: params.settings,
+    });
+    const cards = homeCards.cards;
     const initialExpansion = React.useRef(false);
     React.useEffect(() => {
         if (initialExpansion.current) return;
@@ -410,11 +418,7 @@ function HomeStatesContent({
             cards.toggle(cards.openId);
     }, [cards, params.expanded]);
     const powered = station.displayedOn;
-    const cardFocus = useStationCardFocus({
-        open: cards.open,
-        scrollRef,
-        obscuredBottom: clearance,
-    });
+    const cardFocus = homeCards.focus;
     const remeasureTourTargets = useRemeasureHighlightTargets();
     const running = status === "RUNNING";
     const personalPeers = running ? Math.min(4, params.peers) : 0;
@@ -519,7 +523,10 @@ function HomeStatesContent({
                         if (params.tour) remeasureTourTargets();
                     }}
                     onScrollViewLayout={cardFocus.onScrollViewLayout}
-                    onFeedLayout={cardFocus.onCardsLayout}
+                    onFeedLayout={(event) => {
+                        cardFocus.onCardsLayout(event);
+                        if (params.tour) remeasureTourTargets();
+                    }}
                     feed={
                         <>
                             <ActionsArea
@@ -542,6 +549,7 @@ function HomeStatesContent({
                                 />
                             ) : null}
                             <View
+                                ref={cardFocus.cardRef("this-device")}
                                 onLayout={cardFocus.onCardLayout("this-device")}
                             >
                                 <ThisDeviceSection
@@ -554,7 +562,10 @@ function HomeStatesContent({
                                         )
                                     }
                                     scrollRef={scrollRef}
-                                    initialSettingsOpen={params.settings}
+                                    settingsOpen={homeCards.stationSettingsOpen}
+                                    onSettingsOpenChange={
+                                        homeCards.setStationSettingsOpen
+                                    }
                                     emphasis={cardFocus.emphasisFor(
                                         "this-device",
                                     )}
@@ -567,6 +578,7 @@ function HomeStatesContent({
                             </View>
                             {params.cloud === "owned" ? (
                                 <View
+                                    ref={cardFocus.cardRef("cloud")}
                                     onLayout={cardFocus.onCardLayout("cloud")}
                                 >
                                     <CloudCard
@@ -597,13 +609,19 @@ function HomeStatesContent({
                 mode="lab"
                 enabled={params.tour}
                 includeLocalStation
+                // As Home: the tour starts from the first-launch layout
+                // (`homeSettings=1` with `homeTour=1` checks that).
+                onWillStart={homeCards.resetForTour}
                 onActiveChange={(active) => {
-                    if (active)
-                        scrollRef.current?.scrollTo({ y: 0, animated: false });
+                    if (!active) cardFocus.endReveal();
                 }}
                 onStepWillChange={(step) => {
-                    if (step.id !== "this-device") return;
-                    cardFocus.reveal("this-device");
+                    if (step.id !== "this-device") {
+                        cardFocus.endReveal();
+                        return;
+                    }
+                    // The lab has no safe-area insets.
+                    cardFocus.reveal("this-device", 0);
                     setTimeout(remeasureTourTargets, 450);
                 }}
             />

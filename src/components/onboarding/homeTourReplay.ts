@@ -18,9 +18,9 @@
 import React from "react";
 
 /**
- * The end of a More Info replay of the first-launch pages
- * (`/(app)/onboarding?replay=1`) asks Home to replay the tour. The request
- * waits here until Home is focused and ready, then Home consumes it.
+ * Settings › Support › Home tour (native, `useReplayHomeTour`) asks Home to
+ * replay the tour. The request waits here until Home is focused and ready,
+ * then Home consumes it.
  */
 let replayRequested = false;
 const listeners = new Set<() => void>();

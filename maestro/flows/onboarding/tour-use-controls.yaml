@@ -1,0 +1,137 @@
+# Flow: the Home tour's spotlit controls are usable
+# Android e2e-mock only (it starts the station). Every spotlit control works
+# as usual during the tour and moves it on; a tap that only explains (a hold
+# hint) does not.
+#
+# - First launch, step 2: a tap on the spotlit OFF switch turns the station
+#   on and moves to step 3. Step 3: a tap on This Device's header closes the
+#   card and moves to step 4.
+# - Settings › Support › Home tour with the station OFF, step 1: a tap on
+#   the spotlit orb turns the station on and moves to step 2. There a tap on
+#   the now LIVE switch only asks for a hold: no move, and no “Hold to turn
+#   off” hint beside it, during the tour or after it.
+#
+# Home is hidden from assistive technology while the tour shows, so taps go
+# through the hole anchored on the overlay's spotlight ring (centred on the
+# target, pointerEvents none; on This Device's card, a point in its header). The nav step's tab (finishes the tour and
+# opens the tab) is covered by unit tests and the web lab
+# (visual/verify-onboarding.mjs): the nav is hidden from the hierarchy too,
+# and its centre is not a tab.
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - local
+    - local-mock
+    - android
+---
+# --- First launch: the switch, then This Device's header.
+- runFlow: ../../subflows/first-launch-to-tour.yaml
+- tapOn:
+      id: "home-tour-continue"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-switch"
+      timeout: 10000
+- assertNotVisible:
+      id: "conduit-running"
+# The station can start only once local pairing is ready (state markers sit
+# outside Home, so they stay visible during the tour).
+- extendedWaitUntil:
+      visible:
+          id: "local-pairing-ready"
+      timeout: 180000
+- waitForAnimationToEnd:
+      timeout: 3000
+- tapOn:
+      id: "guided-flow-spotlight-ring"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-this-device"
+      timeout: 10000
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- waitForAnimationToEnd:
+      timeout: 3000
+# Step 3 spotlights the whole card: its header row is the top ~62dp of the
+# ~280dp ring (a status line under it makes the card taller), so 12% down
+# lands on the header's toggle, left of the count.
+- tapOn:
+      id: "guided-flow-spotlight-ring"
+      point: "30%,12%"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-nav"
+      timeout: 10000
+- tapOn:
+      id: "home-tour-done"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
+# The header tap closed the card; the station is still LIVE.
+- extendedWaitUntil:
+      visible:
+          id: "home-card-this-device"
+      timeout: 10000
+- assertNotVisible:
+      id: "home-card-this-device-body"
+- assertVisible:
+      id: "conduit-running"
+- longPressOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000
+
+# --- Settings › Home tour, station OFF: the orb, then the LIVE switch.
+- runFlow: ../../subflows/open-settings-root.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- tapOn:
+      id: "settings-home-tour"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-orb"
+      timeout: 30000
+- waitForAnimationToEnd:
+      timeout: 3000
+- tapOn:
+      id: "guided-flow-spotlight-ring"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-step-switch"
+      timeout: 10000
+- extendedWaitUntil:
+      visible:
+          id: "conduit-running"
+      timeout: 180000
+- waitForAnimationToEnd:
+      timeout: 3000
+- tapOn:
+      id: "guided-flow-spotlight-ring"
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "home-tour-step-switch"
+- assertVisible:
+      id: "conduit-running"
+- assertNotVisible:
+      id: "home-station-switch-hint"
+- tapOn:
+      id: "home-tour-skip"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000
+- assertNotVisible:
+      id: "home-station-switch-hint"
+- assertNotVisible:
+      text: "Hold to turn off"
+- longPressOn:
+      id: "home-station-switch"
+- extendedWaitUntil:
+      notVisible:
+          id: "conduit-running"
+      timeout: 60000

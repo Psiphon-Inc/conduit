@@ -42,12 +42,29 @@ import {
 // gets no pages and no tour on web (native gives it the tour once:
 // maestro/flows/onboarding/upgrade-tour.yaml); tour copy (the 2026-10-28 revision),
 // step order, counter, Skip on steps 1–3 and Done on the last, Escape =
-// Skip, the station unchanged (OFF and ON, including clicks on the spotlit
-// switch, orb and scrim), the ring around each target, callout inside the
+// Skip, the station unchanged by Next/Done/Skip/Escape and by clicks on the
+// scrim (OFF and ON), the ring around each target and centred on it with
+// equal padding on every side (orb, switch, the whole This Device card, the
+// nav pill with the Ryve button), callout inside the
 // viewport (flip, no clipping at 320×568), focus on the callout each step
 // and trapped in it, the nav inert and hidden while it shows, Reduce Motion
 // (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
-// (lib.mjs thresholds), both skins at 320 and 390. Evidence:
+// (lib.mjs thresholds), both skins at 320 and 390; the tour started over a
+// Home left with Station settings (or Cloud) open resets it first and lays
+// step 3 out as on a fresh Home; every spotlit control is usable: a click
+// in the hole works as usual and moves the tour on once (orb turns the
+// station on, switch turns it on, This Device's header closes the card and
+// its Station settings disclosure opens (the nav step then measures afresh),
+// the card staying put and lit when a card appears above it, a nav tab on
+// the last step finishes the tour), a click on the scrim still
+// does nothing, and a double click advances once; a click on the LIVE
+// switch only asks for a hold (no move) and no “Hold to turn off” hint shows
+// during the tour or after it, nor above the live orb, whose click focuses
+// its card and moves on; a completed hold on the live orb turns the station
+// off and moves on once (its release neither turns it back on nor moves on),
+// and a hold slid off the orb does nothing; the touchable hole never
+// reaches past the drawn one (the orb box's corners and a neighbouring orb
+// there are blocked; a drag from a corner doesn't scroll Home). Evidence:
 // artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
 // under the web acceptance sweep).
 const evidenceRoot = packageEvidenceRoot("onboarding");
@@ -83,6 +100,7 @@ const TOUR = {
 const TARGET = {
     orb: "orb-primary",
     switch: "home-station-switch",
+    // Step 3 spotlights the whole card (open, Station settings closed).
     "this-device": "home-card-this-device",
     nav: "floating-bottom-nav",
 };
@@ -361,6 +379,80 @@ async function assertSpotlight(page, step, label) {
         placement: callout.y > ring.y ? "below" : "above",
         calloutScrolls: scrolls,
     };
+}
+
+// The view each step registers, or one concentric with it: the switch's
+// button is its pill plus an equal hit inset on every side.
+const CENTRED_ON = {
+    orb: "orb-primary",
+    switch: "home-station-switch",
+    "this-device": "home-card-this-device",
+    nav: "floating-bottom-nav",
+};
+
+/**
+ * The drawn spotlight (its ring) is centred on the step's target within
+ * 1px, with the same padding on every side (within 1px): no side clipped
+ * or shifted, e.g. the nav's bottom padding by the screen's bottom edge.
+ */
+async function assertSpotlightCentred(page, step, label) {
+    const ring = await page
+        .getByTestId("guided-flow-spotlight-ring")
+        .boundingBox();
+    const target = await page
+        .getByTestId(CENTRED_ON[step])
+        .first()
+        .boundingBox();
+    const padding = {
+        left: target.x - ring.x,
+        top: target.y - ring.y,
+        right: ring.x + ring.width - (target.x + target.width),
+        bottom: ring.y + ring.height - (target.y + target.height),
+    };
+    const offset = {
+        x: ring.x + ring.width / 2 - (target.x + target.width / 2),
+        y: ring.y + ring.height / 2 - (target.y + target.height / 2),
+    };
+    const sides = Object.values(padding);
+    assert(
+        Math.abs(offset.x) <= 1 &&
+            Math.abs(offset.y) <= 1 &&
+            Math.max(...sides) - Math.min(...sides) <= 1,
+        `${label}: spotlight centred on ${CENTRED_ON[step]} with equal padding (offset ${JSON.stringify(offset)}, padding ${JSON.stringify(padding)})`,
+    );
+    return { offset, padding };
+}
+
+// What a click at the spotlit control's centre must reach: the control
+// itself (or, for This Device, its card's header), never the callout or a
+// blocker.
+const CENTRE_OWNER = {
+    orb: "orb-primary",
+    switch: "home-station-switch",
+    "this-device": "home-card-this-device",
+    nav: "floating-bottom-nav",
+};
+
+/** The spotlit control's centre takes clicks (every step is usable). */
+async function assertCentreUsable(page, step, label) {
+    const box = await page.getByTestId(TARGET[step]).first().boundingBox();
+    const owner = await page.evaluate(
+        ({ x, y, owner }) =>
+            document
+                .elementFromPoint(x, y)
+                ?.closest(`[data-testid="${owner}"]`)
+                ?.getAttribute("data-testid") ?? null,
+        {
+            x: box.x + box.width / 2,
+            y: box.y + box.height / 2,
+            owner: CENTRE_OWNER[step],
+        },
+    );
+    assert.equal(
+        owner,
+        CENTRE_OWNER[step],
+        `${label}: control's centre usable`,
+    );
 }
 
 async function switchChecked(page) {
@@ -1274,13 +1366,14 @@ try {
                 { hidden: true, pointer: "none" },
                 `${tag}: nav inert`,
             );
-            await clickCentre(page, "orb-primary");
+            // The scrim takes clicks and does nothing (the spotlit orb is
+            // usable: section 5).
             await page.mouse.click(8, height / 2);
             await page.waitForTimeout(300);
             assert.equal(
                 (await calloutState(page)).step,
                 "orb",
-                `${tag}: spotlit orb and scrim inert`,
+                `${tag}: scrim inert`,
             );
             assert.equal(await switchChecked(page), expected);
             await page.keyboard.press("Shift+Tab");
@@ -1304,18 +1397,24 @@ try {
             if (index > 0)
                 assert.equal(state.focused, "home-tour-card", `${tag}: focus`);
             const spot = await assertSpotlight(page, step, `${tag} ${step}`);
-            if (step === "switch") {
-                // The spotlit switch is explained, never operated.
-                await clickCentre(page, "home-station-switch");
-                await page.waitForTimeout(700);
-                assert.equal(
-                    await switchChecked(page),
-                    expected,
-                    `${tag}: spotlit switch inert`,
-                );
-            }
+            spot.centred = await assertSpotlightCentred(
+                page,
+                step,
+                `${tag} ${step}`,
+            );
+            await assertCentreUsable(page, step, `${tag} ${step}`);
             if (step === "nav")
                 assert.equal(spot.placement, "above", `${tag}: flips above`);
+            if (step === "this-device") {
+                // The whole card stays uncovered: the callout above it (at
+                // 320×568, pinned to the top margin, it may reach into the
+                // hole's padding, never the card).
+                assert.equal(spot.placement, "above", `${tag}: card callout`);
+                assert(
+                    spot.callout.y + spot.callout.height <= spot.target.y + 0.5,
+                    `${tag}: callout clear of the card (${JSON.stringify(spot.callout)} over ${JSON.stringify(spot.target)})`,
+                );
+            }
             recordApca(
                 await measureTextApca(page, '[data-testid="home-tour-card"]'),
                 `${tag}-${step}`,
@@ -1356,6 +1455,473 @@ try {
         report.tours.push({ tag, steps, exits, station });
         await context.close();
     }
+
+    // --- 4. The tour starts from the first-launch layout, whatever Home
+    //        had left open (Home stays mounted while the user is in
+    //        Settings). With Station settings open (and Cloud open instead
+    //        of This Device) before the tour: at the start This Device is
+    //        open and Station settings closed, and step 3 spotlights the
+    //        card and places its callout exactly as on a fresh Home (at
+    //        390 that is beside the card; left open, the card was taller
+    //        than the screen and the callout covered it).
+    report.reset = [];
+    const stepThree = async ({ width, height, params, tag, stale }) => {
+        const { context, page, errors } = await newPage(browser, {
+            width,
+            height,
+            skin: "current",
+            reducedMotion: true,
+        });
+        await page.goto(
+            labUrl({
+                scenario: "home-states",
+                viewport: "fit",
+                chrome: "0",
+                skin: "current",
+                homeStation: "off",
+                homeTour: "1",
+                ...params,
+            }),
+        );
+        await page.waitForSelector(READY_SELECTOR, { timeout: 120000 });
+        await waitForStep(page, "orb");
+        const expandedOf = (testID) =>
+            page.getByTestId(testID).first().getAttribute("aria-expanded");
+        if (stale) {
+            assert.equal(
+                await expandedOf("home-station-settings-toggle"),
+                "false",
+                `${tag}: Station settings closed when the tour starts`,
+            );
+            assert.equal(
+                await expandedOf("home-card-this-device-toggle"),
+                "true",
+                `${tag}: This Device open when the tour starts`,
+            );
+            if (params.homeCloud)
+                assert.equal(
+                    await expandedOf("home-card-cloud-toggle"),
+                    "false",
+                    `${tag}: Cloud closed when the tour starts`,
+                );
+        }
+        for (const step of ["switch", "this-device"]) {
+            await page.getByTestId("home-tour-continue").click();
+            await waitForStep(page, step);
+        }
+        const spot = await assertSpotlight(
+            page,
+            "this-device",
+            `${tag} this-device`,
+        );
+        await assertSpotlightCentred(page, "this-device", `${tag} this-device`);
+        if (stale)
+            await page.screenshot({
+                path: join(output, `${tag}-3-this-device.png`),
+            });
+        await page.getByTestId("home-tour-continue").click();
+        await waitForStep(page, "nav");
+        await page.getByTestId("home-tour-done").click();
+        await overlayGone(page, tag);
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        await context.close();
+        return spot;
+    };
+    for (const { width, height, cloud } of [
+        { width: 390, height: 844, cloud: false },
+        { width: 320, height: 568, cloud: false },
+        { width: 390, height: 844, cloud: true },
+    ]) {
+        const tag = `reset-${width}${cloud ? "-cloud" : ""}`;
+        const cloudParams = cloud ? { homeCloud: "owned" } : {};
+        const fresh = await stepThree({
+            width,
+            height,
+            params: cloudParams,
+            tag: `${tag}-fresh`,
+            stale: false,
+        });
+        const stale = await stepThree({
+            width,
+            height,
+            params: {
+                ...cloudParams,
+                homeSettings: "1",
+                ...(cloud ? { homeExpanded: "cloud" } : {}),
+            },
+            tag,
+            stale: true,
+        });
+        for (const part of ["ring", "callout"])
+            for (const key of ["x", "y", "width", "height"])
+                assert(
+                    Math.abs(stale[part][key] - fresh[part][key]) <= 2,
+                    `${tag}: step 3 ${part}.${key} as on a fresh Home (${stale[part][key]} vs ${fresh[part][key]})`,
+                );
+        if (width === 390) {
+            const overlaps =
+                stale.callout.y < stale.ring.y + stale.ring.height - 1 &&
+                stale.callout.y + stale.callout.height > stale.ring.y + 1;
+            assert(!overlaps, `${tag}: step 3 callout clear of the card`);
+        }
+        report.reset.push({ tag, ring: stale.ring, callout: stale.callout });
+    }
+
+    // --- 5. Every spotlit control is usable: a click in the hole does what
+    //        the control does and moves the tour on, once; the scrim and
+    //        the rest of Home stay blocked.
+    report.usable = [];
+    const openTour = async (
+        page,
+        { width, height, skin, homeStation = "off" },
+    ) => {
+        await page.goto(
+            labUrl({
+                scenario: "home-states",
+                viewport: "fit",
+                chrome: "0",
+                skin,
+                homeStation,
+                homeTour: "1",
+            }),
+        );
+        await page.waitForSelector(READY_SELECTOR, { timeout: 120000 });
+        await waitForStep(page, "orb");
+        return { width, height };
+    };
+    const stepIs = async (page, step, label) =>
+        assert.equal((await calloutState(page)).step, step, label);
+    const hintCount = (page, testID) => page.getByTestId(testID).count();
+    const orbCentre = async (page) => {
+        const orb = await page.getByTestId("orb-primary").first().boundingBox();
+        return { x: orb.x + orb.width / 2, y: orb.y + orb.height / 2 };
+    };
+    for (const { width, height, skin } of [
+        { width: 390, height: 844, skin: "current" },
+        { width: 320, height: 568, skin: "classic-dark" },
+    ]) {
+        const tag = `usable-${width}-${skin}`;
+        const { context, page, errors } = await newPage(browser, {
+            width,
+            height,
+            skin,
+            reducedMotion: true,
+        });
+
+        // The switch, on step 2: outside the hole nothing works (the orb is
+        // a control too, but not spotlit); in it, a click turns the station
+        // on and moves to step 3. A double click moves on once.
+        await openTour(page, { width, height, skin });
+        await page.getByTestId("home-tour-continue").click();
+        await waitForStep(page, "switch");
+        await page.mouse.click(8, height / 2);
+        await clickCentre(page, "orb-primary");
+        await page.waitForTimeout(700);
+        await stepIs(page, "switch", `${tag}: scrim and orb blocked`);
+        assert.equal(await switchChecked(page), "false", `${tag}: still OFF`);
+        await page.getByTestId("home-station-switch").dblclick();
+        await waitForStep(page, "this-device");
+        await page.waitForTimeout(700);
+        await stepIs(page, "this-device", `${tag}: switch moves on once`);
+        assert.equal(await switchChecked(page), "true", `${tag}: switch on`);
+        const spot = await assertSpotlight(
+            page,
+            "this-device",
+            `${tag} this-device after the switch`,
+        );
+        // Turned on, the Personal Pairing card appears above This Device:
+        // the card stays where step 3 put it and the hole follows it.
+        await assertSpotlightCentred(
+            page,
+            "this-device",
+            `${tag} this-device after the switch`,
+        );
+        await assertCentreUsable(page, "this-device", `${tag} card`);
+        await page.screenshot({ path: join(output, `${tag}-switch.png`) });
+
+        // This Device's header, on step 3: a click closes the card and moves
+        // to the nav; the nav's tab on the last step finishes the tour.
+        await page.getByTestId("home-card-this-device-toggle").first().click();
+        await waitForStep(page, "nav");
+        assert.equal(
+            await page
+                .getByTestId("home-card-this-device-toggle")
+                .first()
+                .getAttribute("aria-expanded"),
+            "false",
+            `${tag}: header closed the card`,
+        );
+        const nav = await page.evaluate(() => {
+            const element = document.querySelector(
+                '[data-testid="floating-bottom-nav"]',
+            );
+            return element ? getComputedStyle(element).pointerEvents : null;
+        });
+        assert.equal(nav, "auto", `${tag}: spotlit nav usable`);
+        await assertSpotlightCentred(page, "nav", `${tag} nav after the card`);
+        await page.getByTestId("nav-dashboard").click();
+        await overlayGone(page, `${tag} nav`);
+
+        // The Station settings disclosure inside the spotlit card, on step
+        // 3: it opens and moves the tour on, once; the nav step then
+        // measures afresh (its ring centred on the nav, the hole no longer
+        // on the card).
+        await openTour(page, { width, height, skin });
+        for (const step of ["switch", "this-device"]) {
+            await page.getByTestId("home-tour-continue").click();
+            await waitForStep(page, step);
+        }
+        await clickCentre(page, "home-station-settings-toggle");
+        await waitForStep(page, "nav");
+        await page.waitForTimeout(700);
+        await stepIs(page, "nav", `${tag}: Station settings moves on once`);
+        assert.equal(
+            await page
+                .getByTestId("home-station-settings-toggle")
+                .first()
+                .getAttribute("aria-expanded"),
+            "true",
+            `${tag}: Station settings opened`,
+        );
+        await assertSpotlightCentred(
+            page,
+            "nav",
+            `${tag} nav after Station settings`,
+        );
+        await page.keyboard.press("Escape");
+        await overlayGone(page, `${tag} settings escape`);
+
+        // The orb, on step 1: OFF, a click turns the station on and moves
+        // to step 2; a click on the now LIVE switch only hints (no move).
+        await openTour(page, { width, height, skin });
+        await page.mouse.click(8, height / 2);
+        await page.waitForTimeout(300);
+        await stepIs(page, "orb", `${tag}: scrim blocked on step 1`);
+        await clickCentre(page, "orb-primary");
+        await waitForStep(page, "switch");
+        await page.waitForFunction(
+            () =>
+                document
+                    .querySelector('[data-testid="home-station-switch"]')
+                    ?.getAttribute("aria-checked") === "true",
+            undefined,
+            { timeout: 5000 },
+        );
+        await clickCentre(page, "home-station-switch");
+        await page.waitForTimeout(700);
+        await stepIs(page, "switch", `${tag}: LIVE tap only asks for a hold`);
+        assert.equal(await switchChecked(page), "true", `${tag}: still LIVE`);
+        assert.equal(
+            await hintCount(page, "home-station-switch-hint"),
+            0,
+            `${tag}: no hold hint beside the switch during the tour`,
+        );
+        assert.equal(
+            await page.getByTestId("toast-message").count(),
+            0,
+            `${tag}: no hint toast queued during the tour`,
+        );
+        await page.keyboard.press("Escape");
+        await overlayGone(page, `${tag} escape`);
+        await page.waitForTimeout(500);
+        assert.equal(
+            await page.getByTestId("toast-message").count(),
+            0,
+            `${tag}: no stale hint after the tour`,
+        );
+        assert.equal(
+            await hintCount(page, "home-station-switch-hint"),
+            0,
+            `${tag}: no hold hint after the tour`,
+        );
+
+        // The LIVE orb, on step 1: a click focuses its card and moves on
+        // (no hold hint); a completed hold turns the station off and moves
+        // on once, and its release neither turns it back on nor moves on
+        // again; a hold that slides off the orb does nothing.
+        await openTour(page, { width, height, skin, homeStation: "on" });
+        await clickCentre(page, "orb-primary");
+        await waitForStep(page, "switch");
+        assert.equal(await switchChecked(page), "true", `${tag}: orb tap`);
+        assert.equal(
+            await hintCount(page, "orb-primary-hint"),
+            0,
+            `${tag}: no hold hint above the orb during the tour`,
+        );
+        await openTour(page, { width, height, skin, homeStation: "on" });
+        const centre = await orbCentre(page);
+        await page.mouse.move(centre.x, centre.y);
+        await page.mouse.down();
+        await page.waitForTimeout(400);
+        await page.mouse.move(centre.x, height - 4, { steps: 4 });
+        await page.waitForTimeout(1200);
+        await page.mouse.up();
+        await page.waitForTimeout(500);
+        await stepIs(page, "orb", `${tag}: an interrupted orb hold`);
+        assert.equal(await switchChecked(page), "true", `${tag}: still LIVE`);
+        await page.mouse.move(centre.x, centre.y);
+        await page.mouse.down();
+        await waitForStep(page, "switch");
+        assert.equal(await switchChecked(page), "false", `${tag}: orb held`);
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        await stepIs(page, "switch", `${tag}: the release moves on no more`);
+        assert.equal(
+            await switchChecked(page),
+            "false",
+            `${tag}: the release doesn't turn it back on`,
+        );
+        assert.equal(
+            await hintCount(page, "orb-primary-hint"),
+            0,
+            `${tag}: no hold hint after the orb hold`,
+        );
+        await page.screenshot({ path: join(output, `${tag}-orb-hold.png`) });
+        await page.keyboard.press("Escape");
+        await overlayGone(page, `${tag} orb escape`);
+
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        report.usable.push({ tag, header: spot.ring });
+        await context.close();
+    }
+
+    // --- 6. The touchable hole never reaches past the visible one: on the
+    //        orb's circle, the box's corners (where a neighbouring orb can
+    //        sit) are blocked, and a drag from a corner doesn't scroll Home,
+    //        while one from the orb's centre does (a drag is not a tap: the
+    //        tour stays put and the station off).
+    report.aperture = [];
+    {
+        const width = 320;
+        const height = 568;
+        const tag = `aperture-${width}`;
+        const context = await browser.newContext({
+            viewport: { width, height },
+            reducedMotion: "reduce",
+            hasTouch: true,
+            serviceWorkers: "block",
+        });
+        await context.addInitScript(() =>
+            localStorage.setItem("appSkin", "current"),
+        );
+        const page = await context.newPage();
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await openTour(page, { width, height, skin: "current" });
+        const ring = await page
+            .getByTestId("guided-flow-spotlight-ring")
+            .boundingBox();
+        const cx = ring.x + ring.width / 2;
+        const cy = ring.y + ring.height / 2;
+        const radius = ring.width / 2;
+        const ownerAt = (x, y) =>
+            page.evaluate(
+                ({ x, y }) => {
+                    const element = document.elementFromPoint(x, y);
+                    // A blocker, or the callout over it: either way Home
+                    // doesn't get the touch.
+                    if (element?.closest('[data-testid="home-tour-overlay"]'))
+                        return "tour";
+                    return (
+                        element
+                            ?.closest("[data-testid]")
+                            ?.getAttribute("data-testid") ?? null
+                    );
+                },
+                { x, y },
+            );
+        const diagonal = (radius + 3) / Math.SQRT2;
+        const corners = [
+            [ring.x + 3, ring.y + 3],
+            [ring.x + ring.width - 3, ring.y + 3],
+            [ring.x + 3, ring.y + ring.height - 3],
+            [ring.x + ring.width - 3, ring.y + ring.height - 3],
+            [cx + diagonal, cy - diagonal],
+            [cx - diagonal, cy + diagonal],
+        ];
+        // A neighbouring orb inside the box but outside the circle.
+        for (const neighbour of ["home-orb-pool", "home-orb-left"]) {
+            if ((await page.getByTestId(neighbour).count()) === 0) continue;
+            const box = await page.getByTestId(neighbour).first().boundingBox();
+            if (!box) continue;
+            for (let x = box.x + 2; x < box.x + box.width - 2; x += 4)
+                for (let y = box.y + 2; y < box.y + box.height - 2; y += 4)
+                    if (
+                        x > ring.x &&
+                        x < ring.x + ring.width &&
+                        y > ring.y &&
+                        y < ring.y + ring.height &&
+                        Math.hypot(x - cx, y - cy) > radius + 2
+                    )
+                        corners.push([x, y]);
+        }
+        for (const [x, y] of corners)
+            assert.equal(
+                await ownerAt(x, y),
+                "tour",
+                `${tag}: (${Math.round(x)}, ${Math.round(y)}) outside the circle is blocked`,
+            );
+        assert.equal(
+            await ownerAt(cx, cy),
+            "orb-primary",
+            `${tag}: the orb's centre is usable`,
+        );
+        const homeScroll = () =>
+            page.evaluate(() => {
+                let element = document.querySelector(
+                    '[data-testid="orb-primary"]',
+                );
+                while (element && element !== document.body) {
+                    const style = getComputedStyle(element);
+                    if (
+                        /(auto|scroll)/.test(style.overflowY) &&
+                        element.scrollHeight > element.clientHeight
+                    )
+                        return element.scrollTop;
+                    element = element.parentElement;
+                }
+                return null;
+            });
+        const cdp = await context.newCDPSession(page);
+        const drag = (x, y) =>
+            cdp.send("Input.synthesizeScrollGesture", {
+                x: Math.round(x),
+                y: Math.round(y),
+                yDistance: -160,
+                speed: 600,
+                gestureSourceType: "touch",
+            });
+        const start = await homeScroll();
+        assert.notEqual(start, null, `${tag}: Home scrolls at this size`);
+        assert.equal(
+            await ownerAt(ring.x + 3, ring.y + 3),
+            "tour",
+            `${tag}: the drag's corner is blocked`,
+        );
+        await drag(ring.x + 3, ring.y + 3);
+        await page.waitForTimeout(500);
+        assert.equal(
+            await homeScroll(),
+            start,
+            `${tag}: a drag from the corner doesn't scroll Home`,
+        );
+        await drag(cx, cy);
+        await page.waitForTimeout(500);
+        const moved = await homeScroll();
+        assert(
+            moved > start,
+            `${tag}: a drag from the orb's centre scrolls Home (${start} → ${moved})`,
+        );
+        await stepIs(page, "orb", `${tag}: a drag is not a tap`);
+        assert.equal(await switchChecked(page), "false", `${tag}: still OFF`);
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        report.aperture.push({
+            tag,
+            blocked: corners.length,
+            scroll: [start, moved],
+        });
+        await context.close();
+    }
 } catch (error) {
     failures.push(error.message);
 } finally {
@@ -1376,5 +1942,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlight centred with equal padding on every step; spotlit orb, switch, This Device card (header, Station settings) and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, no corner drag scrolls Home); no hold hint during or after the tour (LIVE switch, live orb); a completed orb hold moves on once and its release does nothing, a hold slid off the orb nothing; a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

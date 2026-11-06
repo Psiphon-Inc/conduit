@@ -19,6 +19,8 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
     Easing,
+    cancelAnimation,
+    runOnJS,
     useAnimatedStyle,
     useSharedValue,
     withTiming,
@@ -81,14 +83,27 @@ function lerpHole(
 // step changes and re-measures it glides from wherever it currently is.
 // Reduce Motion: no iris or glide — the hole sits on its target and the
 // overlay crossfades (GuidedFlow).
+//
+// `generation` changes whenever the hole moves (GuidedFlow counts changes of
+// `layout`): each change starts one animation, and `onSettled(generation)`
+// reports that animation's end (at once under Reduce Motion). An animation
+// cut short by a newer one never reports. `snapGeneration` equal to the
+// current generation jumps the hole onto its target without animating and
+// reports it settled (GuidedFlow's recovery when a report never came).
 export function SpotlightOverlay({
     layout,
+    generation,
+    snapGeneration = null,
+    onSettled,
     width,
     height,
     paint,
     reducedMotion,
 }: {
     layout: GuidedFlowLayout;
+    generation: number;
+    snapGeneration?: number | null;
+    onSettled?: (generation: number) => void;
     width: number;
     height: number;
     paint: SpotlightPaint;
@@ -125,17 +140,16 @@ export function SpotlightOverlay({
     });
     const progress = useSharedValue(1);
 
-    const transitionKey = [
-        hole.x,
-        hole.y,
-        hole.width,
-        hole.height,
-        hole.rx,
-    ].join(",");
+    const onSettledRef = React.useRef(onSettled);
+    onSettledRef.current = onSettled;
+    const reportSettled = React.useCallback((settled: number) => {
+        onSettledRef.current?.(settled);
+    }, []);
     React.useEffect(() => {
         if (reducedMotion) {
             animation.value = { from: holeRef.current, to: holeRef.current };
             progress.value = 1;
+            reportSettled(generation);
             return;
         }
         // Retarget from wherever the hole currently is, so an interrupted
@@ -147,11 +161,28 @@ export function SpotlightOverlay({
             to: holeRef.current,
         };
         progress.value = 0;
-        progress.value = withTiming(1, {
-            duration: GUIDED_FLOW_TRANSITION_MS,
-            easing: Easing.out(Easing.cubic),
-        });
-    }, [animation, progress, reducedMotion, transitionKey]);
+        const settledGeneration = generation;
+        progress.value = withTiming(
+            1,
+            {
+                duration: GUIDED_FLOW_TRANSITION_MS,
+                easing: Easing.out(Easing.cubic),
+            },
+            (finished) => {
+                "worklet";
+                if (finished) runOnJS(reportSettled)(settledGeneration);
+            },
+        );
+    }, [animation, generation, progress, reducedMotion, reportSettled]);
+
+    React.useEffect(() => {
+        if (snapGeneration === null || snapGeneration !== generation) return;
+        // A cancelled timing reports `finished: false`: no second report.
+        cancelAnimation(progress);
+        animation.value = { from: holeRef.current, to: holeRef.current };
+        progress.value = 1;
+        reportSettled(generation);
+    }, [animation, generation, progress, reportSettled, snapGeneration]);
 
     const topSlabStyle = useAnimatedStyle(() => {
         const current = lerpHole(

@@ -3,8 +3,8 @@
 #
 # 2.6 Settings: title, General (Station name, Conduit Cloud, Account,
 # Appearance, Sound effects), Network (Personal Pairing, Rewards), This Device (Home's
-# Station settings component, collapsed), Support (More Info, Send
-# Diagnostic), Legal, version. Sub-pages are pushed (Appearance, Account);
+# Station settings component, collapsed), Support (Welcome screens, Home
+# tour, Send Diagnostic), Legal, version. Sub-pages are pushed (Appearance, Account);
 # the confirm and the Ryve claim modal are ModalStore overlays.
 #
 # Safety: Send Diagnostic is opened and CANCELLED (Send is never tapped: on

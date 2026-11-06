@@ -104,3 +104,22 @@ export function useNavigationScroll(
         scrollEventThrottle: 16,
     };
 }
+
+/**
+ * Jumps the screen's root ScrollView to the top at once and forgets its
+ * remembered offset, so a content-size change right after (a card closing)
+ * can't restore the old offset (`useNavigationScroll`). For a screen that
+ * resets its own layout, e.g. Home before the Home tour.
+ */
+export function useResetNavigationScroll(
+    ref: React.RefObject<Pick<ScrollView, "scrollTo"> | null>,
+): () => void {
+    const memory = useNavigationMemory();
+    const pathname = usePathname();
+    // The route this screen was mounted on, as in `useNavigationScroll`.
+    const path = React.useRef(pathname).current;
+    return React.useCallback(() => {
+        memory?.offsets.set(path, 0);
+        ref.current?.scrollTo({ y: 0, animated: false });
+    }, [memory, path, ref]);
+}

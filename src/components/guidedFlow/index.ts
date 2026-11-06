@@ -23,6 +23,7 @@ export type { GuidedFlowProps } from "@/src/components/guidedFlow/GuidedFlow";
 export {
     HighlightTargetProvider,
     useHighlightTarget,
+    useHighlightTargetActivation,
     useRemeasureHighlightTargets,
 } from "@/src/components/guidedFlow/targetRegistry";
 export {
@@ -30,6 +31,7 @@ export {
     useGuidedFlowPresence,
 } from "@/src/components/guidedFlow/presence";
 export type {
+    GuidedFlowActivation,
     GuidedFlowEndReason,
     GuidedFlowHandle,
     GuidedFlowPersistence,
