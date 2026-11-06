@@ -1546,5 +1546,44 @@
     },
     "DESKTOP_SIGN_IN_FAILED_GENERIC_I18N": {
         "string": "‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬ ‮ɔonʅpu‬'‮ʇ‬ ‮sıƃu‬ ‮ıu‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_HANDOFF_INVALID_TITLE_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ʅıuʞ‬ ‮ısu‬'‮ʇ‬ ‮ʌɐʅıp‬"
+    },
+    "DESKTOP_HANDOFF_INVALID_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮ʅıuʞ‬ ‮ɟɹoɯ‬ ‮Ↄoupnıʇ‬ ‮ɟoɹ‬ ‮pǝsʞʇod‬ ‮ısu‬'‮ʇ‬ ‮ɔoɯdʅǝʇǝ‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ɐup‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_HANDOFF_MISMATCH_TITLE_I18N": {
+        "string": "‮pıɟɟǝɹǝuʇ‬ ‮ɐɔɔonuʇ‬"
+    },
+    "DESKTOP_HANDOFF_MISMATCH_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮qɹoʍsǝɹ‬ ‮ıs‬ ‮sıƃuǝp‬ ‮ıu‬ ‮ʇo‬ ‮ɐ‬ ‮pıɟɟǝɹǝuʇ‬ ‮Ↄoupnıʇ‬ ‮ɐɔɔonuʇ‬ ‮ʇɥɐu‬ ‮ʎonɹ‬ ‮ɔoɯdnʇǝɹ‬."
+    },
+    "DESKTOP_HANDOFF_BROWSER_ACCOUNT_I18N": {
+        "string": "‮Sıƃuǝp‬ ‮ıu‬ ‮ou‬ ‮ʇɥıs‬ ‮qɹoʍsǝɹ‬ ‮ɐs‬ {{email}}"
+    },
+    "DESKTOP_HANDOFF_SWITCH_ACCOUNT_I18N": {
+        "string": "‮Sʍıʇɔɥ‬ ‮ɐɔɔonuʇ‬"
+    },
+    "DESKTOP_HANDOFF_BUYING_FOR_I18N": {
+        "string": "‮Ԑnʎıuƃ‬ ‮ɟoɹ‬ {{email}}"
+    },
+    "DESKTOP_HANDOFF_BUYING_FOR_THIS_BROWSER_I18N": {
+        "string": "‮Ԑnʎıuƃ‬ ‮ɟoɹ‬ ‮ʇɥǝ‬ ‮ɐɔɔonuʇ‬ ‮sıƃuǝp‬ ‮ıu‬ ‮ou‬ ‮ʇɥıs‬ ‮qɹoʍsǝɹ‬"
+    },
+    "DESKTOP_HANDOFF_ACTIVE_TITLE_I18N": {
+        "string": "‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮ıs‬ ‮ɐɔʇıʌǝ‬"
+    },
+    "DESKTOP_HANDOFF_ACTIVE_BODY_I18N": {
+        "string": "‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬ ‮snqsɔɹıdʇıou‬ ‮ıs‬ ‮ɐɔʇıʌǝ‬. ‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬."
+    },
+    "DESKTOP_HANDOFF_MANAGE_SUBSCRIPTION_I18N": {
+        "string": "‮Wɐuɐƃǝ‬ ‮snqsɔɹıdʇıou‬"
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N": {
+        "string": "‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬; ‮ʎonɹ‬ ‮Ↄʅonp‬ ‮sʇɐʇıou‬ ‮ʍıʅʅ‬ ‮ɐddǝɐɹ‬ ‮ʇɥǝɹǝ‬."
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N": {
+        "string": "‮ᴚǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮sǝǝ‬ ‮ʇɥǝ‬ ‮ɔɥɐuƃǝ‬."
     }
 }

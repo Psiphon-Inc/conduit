@@ -53,8 +53,8 @@ type CloudSetupLabStep = (typeof CLOUD_SETUP_LAB_STEPS)[number];
 const PLAN_DESCRIPTION =
     "Private connections for up to 99 trusted friends and family, plus a dedicated internet freedom server for everyone else.";
 
-/** The two plans S3 draws (prices from the 2.5 test store). */
-const LAB_PLANS: HostedPlanOption[] = [
+/** The two plans S3 draws (prices from the 2.5 test store); shared lab fixture. */
+export const CLOUD_SETUP_LAB_PLANS: HostedPlanOption[] = [
     {
         key: "yearly",
         package: {} as HostedPlanOption["package"],
@@ -107,7 +107,9 @@ function CloudSetupStatesPreview() {
         authPhase: step.startsWith("sign-in") ? "signed_out" : "authenticated",
         actionPending: false,
         activatePlan:
-            LAB_PLANS.find((plan) => plan.key === selectedPlanKey) ?? null,
+            CLOUD_SETUP_LAB_PLANS.find(
+                (plan) => plan.key === selectedPlanKey,
+            ) ?? null,
         activateOfferingsLoading: false,
         activateOfferingsError: null,
         onSignInGoogle: noop,
@@ -162,7 +164,7 @@ function CloudSetupStatesPreview() {
                         offeringsLoading: false,
                         offeringsError: null,
                         offeringIdentifier: "lab",
-                        options: LAB_PLANS,
+                        options: CLOUD_SETUP_LAB_PLANS,
                         selectedPlanKey,
                         onSelectPlan: (option) =>
                             setSelectedPlanKey(option.key),

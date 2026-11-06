@@ -2014,5 +2014,57 @@
     "DESKTOP_SIGN_IN_FAILED_GENERIC_I18N": {
         "string": "Conduit for desktop couldn't sign in. Return to Conduit to try again.",
         "developer_comment": "Explanation when the desktop app's sign-in failed for any other reason."
+    },
+    "DESKTOP_HANDOFF_INVALID_TITLE_I18N": {
+        "string": "This link isn't valid",
+        "developer_comment": "Title of a web page opened from Conduit for desktop (the computer app) with a broken or incomplete link."
+    },
+    "DESKTOP_HANDOFF_INVALID_BODY_I18N": {
+        "string": "This link from Conduit for desktop isn't complete. Return to Conduit and try again.",
+        "developer_comment": "Explanation on a web page opened from the desktop app with a broken or incomplete link."
+    },
+    "DESKTOP_HANDOFF_MISMATCH_TITLE_I18N": {
+        "string": "Different account",
+        "developer_comment": "Title shown when the browser is signed in to a different Conduit account than the desktop app that opened the page."
+    },
+    "DESKTOP_HANDOFF_MISMATCH_BODY_I18N": {
+        "string": "This browser is signed in to a different Conduit account than your computer.",
+        "developer_comment": "Explanation shown when the browser is signed in to a different Conduit account than the desktop app that opened the page."
+    },
+    "DESKTOP_HANDOFF_BROWSER_ACCOUNT_I18N": {
+        "string": "Signed in on this browser as {{email}}",
+        "developer_comment": "Shows which account the browser is signed in to. {{email}} is a partly hidden email address, for example d•••@example.com."
+    },
+    "DESKTOP_HANDOFF_SWITCH_ACCOUNT_I18N": {
+        "string": "Switch account",
+        "developer_comment": "Button: sign this browser out so the person can sign in with the account used in the desktop app."
+    },
+    "DESKTOP_HANDOFF_BUYING_FOR_I18N": {
+        "string": "Buying for {{email}}",
+        "developer_comment": "Shown above the plans when opened from the desktop app: the account the subscription is bought for. {{email}} is a partly hidden email address."
+    },
+    "DESKTOP_HANDOFF_BUYING_FOR_THIS_BROWSER_I18N": {
+        "string": "Buying for the account signed in on this browser",
+        "developer_comment": "Shown above the plans when opened from the desktop app and the account's email address is not known."
+    },
+    "DESKTOP_HANDOFF_ACTIVE_TITLE_I18N": {
+        "string": "Conduit Cloud is active",
+        "developer_comment": "Title shown when the desktop app opened the plans page but the account already has an active Conduit Cloud subscription. Conduit Cloud is the product name."
+    },
+    "DESKTOP_HANDOFF_ACTIVE_BODY_I18N": {
+        "string": "Your Conduit Cloud subscription is active. Return to Conduit to see your Cloud station.",
+        "developer_comment": "Explanation when the account already has an active subscription. Conduit is the desktop app; a Cloud station is the person's station running in Conduit Cloud."
+    },
+    "DESKTOP_HANDOFF_MANAGE_SUBSCRIPTION_I18N": {
+        "string": "Manage subscription",
+        "developer_comment": "Button that opens the account page to manage the Conduit Cloud subscription."
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N": {
+        "string": "Return to Conduit; your Cloud station will appear there.",
+        "developer_comment": "Shown after a purchase started from the desktop app. Conduit is the desktop app."
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N": {
+        "string": "Return to Conduit to see the change.",
+        "developer_comment": "Shown after the subscription or account was changed (manage, renew, cancel, delete) from a page the desktop app opened."
     }
 }

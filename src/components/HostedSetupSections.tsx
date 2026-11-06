@@ -344,8 +344,11 @@ function PlanRadioGlyph({ selected }: { readonly selected: boolean }) {
  */
 export function HostedSetupSettingUp({
     onGoHome,
+    returnToConduitNotice = null,
 }: {
     readonly onGoHome: () => void;
+    /** W4: for a purchase opened from Conduit for desktop, where to go next. */
+    readonly returnToConduitNotice?: string | null;
 }) {
     const { t } = useTranslation();
     return (
@@ -365,6 +368,13 @@ export function HostedSetupSettingUp({
                     {t("PROVISIONING_LEAVE_HINT_I18N.string")}
                 </CloudSetupCardText>
             </CloudSetupCard>
+            {returnToConduitNotice ? (
+                <CloudSetupCard testID="desktop-handoff-return">
+                    <CloudSetupCardText>
+                        {returnToConduitNotice}
+                    </CloudSetupCardText>
+                </CloudSetupCard>
+            ) : null}
             <View
                 style={{
                     flexGrow: 1,
@@ -472,8 +482,11 @@ export function HostedSetupPlanStep({
     setupIncomplete,
     statusMessages,
     actions,
+    purchaseAccountLabel = null,
 }: {
     readonly step: number | null;
+    /** The account the plan is bought for, shown under the title (desktop handoff). */
+    readonly purchaseAccountLabel?: string | null;
     readonly onClose: () => void;
     readonly selection: React.ComponentProps<typeof HostedPlanSelection>;
     readonly setupIncomplete: boolean;
@@ -499,6 +512,11 @@ export function HostedSetupPlanStep({
                 </>
             }
         >
+            {purchaseAccountLabel ? (
+                <CloudSetupSmallPrint testID="hosted-plan-account">
+                    {purchaseAccountLabel}
+                </CloudSetupSmallPrint>
+            ) : null}
             <View style={{ height: 16 }} />
             <HostedPlanSelection {...selection} />
             {setupIncomplete ? (

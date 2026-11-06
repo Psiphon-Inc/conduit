@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import {
     assertServerReachable,
     ensureDir,
     labUrl,
+    measureTextApca,
     parseArgs,
 } from "./lib.mjs";
 
@@ -44,7 +45,7 @@ const output = ensureDir(
             "desktop-handoff",
         ),
 );
-const report = { checks: [], screenshots: [], external: [] };
+const report = { checks: [], screenshots: [], external: [], apca: [] };
 
 // Synthetic values only: PKCE-shaped, never a real account or credential.
 const CHALLENGE = "SyntheticChallenge_0123456789-abcdefghijklm";
@@ -93,13 +94,21 @@ function startFakeHcb() {
         request.on("data", (chunk) => (body += chunk));
         request.on("end", () => {
             if (url.pathname === "/v1/conduits" && request.method === "GET") {
+                const status =
+                    state.entitlementByAccount.get(accountId) ?? "inactive";
                 json(200, {
-                    entitlement: {
-                        status:
-                            state.entitlementByAccount.get(accountId) ??
-                            "inactive",
-                    },
-                    conduits: [],
+                    entitlement: { status },
+                    conduits:
+                        status === "active"
+                            ? [
+                                  {
+                                      conduit_id: "cond_synthetic_1",
+                                      proxy_id: "proxy_synthetic_1",
+                                      traffic_scope: "personal",
+                                      status: "active",
+                                  },
+                              ]
+                            : [],
                 });
                 return;
             }
@@ -265,6 +274,14 @@ function desktopSignInUrl(port, extra = "") {
     return `${BASE_URL}/desktop-sign-in?code_challenge=${CHALLENGE}&code_challenge_method=S256&state=${STATE}&port=${port}&next=done&client_version=verify-1${extra}`;
 }
 
+/** First 16 hex of SHA-256("conduit-desktop-account:" + account_id) (D26). */
+function desktopAccountHint(accountId) {
+    return createHash("sha256")
+        .update(`conduit-desktop-account:${accountId}`)
+        .digest("hex")
+        .slice(0, 16);
+}
+
 const LAB_STEPS = [
     "sign-in",
     "confirm",
@@ -283,6 +300,11 @@ const LAB_STEPS = [
     "done-cancelled",
     "done-timed-out",
     "done-error",
+    "handoff-invalid",
+    "handoff-mismatch",
+    "handoff-plan",
+    "handoff-active",
+    "handoff-setting-up",
 ];
 
 async function verifyLabStates(browser) {
@@ -315,6 +337,20 @@ async function verifyLabStates(browser) {
                         `lab ${step} ${skin} ${width}: no horizontal overflow`,
                         !overflow,
                     );
+                    if (width === 390) {
+                        // Contrast of every text on its composited background
+                        // (the shared floors and light-surface exceptions).
+                        for (const entry of await measureTextApca(
+                            page,
+                            '[data-visualstage="native"]',
+                        )) {
+                            report.apca.push({ step, skin, ...entry });
+                            check(
+                                `lab ${step} ${skin}: APCA Lc ${entry.lc} ≥ ${entry.required} for “${entry.text}”`,
+                                entry.alpha === 1 && entry.lc >= entry.required,
+                            );
+                        }
+                    }
                     await shoot(page, `lab-${step}-${skin}-${width}`);
                 }
                 check(
@@ -515,6 +551,120 @@ async function verifyLoopbackFlow(browser, hcb, desktop) {
     }
 }
 
+/** W3/W4 on the real /hosted-setup and /account routes (synthetic sessions). */
+async function verifyHandoffRoutes(browser, hcb) {
+    hcb.state.entitlementByAccount.set(ACCOUNT_A, "active");
+    hcb.state.entitlementByAccount.set(ACCOUNT_B, "active");
+    const hintA = desktopAccountHint(ACCOUNT_A);
+    const handoff = `from=desktop&desktop_account=${hintA}`;
+    for (const skin of SKINS) {
+        for (const width of WIDTHS) {
+            const label = `routes ${skin} ${width}`;
+            // Match + active: the status step, never Home.
+            let opened = await openContext(browser, {
+                width,
+                skin,
+                accountId: ACCOUNT_A,
+            });
+            try {
+                await opened.page.goto(`${BASE_URL}/hosted-setup?${handoff}`);
+                await opened.page
+                    .getByTestId("desktop-handoff-active")
+                    .waitFor();
+                check(
+                    `${label}: active handoff stays on setup`,
+                    new URL(opened.page.url()).pathname === "/hosted-setup",
+                );
+                await shoot(opened.page, `w3-setup-active-${skin}-${width}`);
+                await opened.page.getByTestId("desktop-handoff-manage").click();
+                await opened.page.getByTestId("account-signed-in").waitFor();
+                const url = new URL(opened.page.url());
+                check(
+                    `${label}: Manage keeps the handoff on Account`,
+                    url.pathname === "/account" &&
+                        url.searchParams.get("from") === "desktop" &&
+                        url.searchParams.get("desktop_account") === hintA,
+                );
+                check(
+                    `${label}: no account ID in the URL`,
+                    !opened.page.url().includes(ACCOUNT_A),
+                );
+                await shoot(opened.page, `w3-account-match-${skin}-${width}`);
+            } finally {
+                await opened.context.close();
+            }
+
+            // Browser signed in to B, desktop A: pause, then Switch account.
+            opened = await openContext(browser, {
+                width,
+                skin,
+                accountId: ACCOUNT_B,
+            });
+            try {
+                for (const route of ["hosted-setup", "account"]) {
+                    await opened.page.goto(`${BASE_URL}/${route}?${handoff}`);
+                    await opened.page
+                        .getByTestId("desktop-handoff-mismatch")
+                        .waitFor();
+                    check(
+                        `${label}: ${route} mismatch never shows purchase/manage`,
+                        (await opened.page
+                            .getByTestId("hosted-purchase")
+                            .count()) === 0 &&
+                            (await opened.page
+                                .getByTestId("account-signed-in")
+                                .count()) === 0,
+                    );
+                    await shoot(
+                        opened.page,
+                        `w3-${route}-mismatch-${skin}-${width}`,
+                    );
+                }
+                await opened.page
+                    .getByTestId("desktop-handoff-switch-account")
+                    .click();
+                await opened.page.getByTestId("account-signed-out").waitFor();
+                check(
+                    `${label}: Switch account keeps the handoff link`,
+                    new URL(opened.page.url()).searchParams.get(
+                        "desktop_account",
+                    ) === hintA,
+                );
+            } finally {
+                await opened.context.close();
+            }
+
+            // Malformed hint: invalid handoff; ordinary visit: unchanged.
+            opened = await openContext(browser, {
+                width,
+                skin,
+                accountId: ACCOUNT_B,
+            });
+            try {
+                await opened.page.goto(
+                    `${BASE_URL}/hosted-setup?from=desktop&desktop_account=zz`,
+                );
+                await opened.page
+                    .getByTestId("desktop-handoff-invalid")
+                    .waitFor();
+                await shoot(opened.page, `w3-invalid-${skin}-${width}`);
+                await opened.page.goto(
+                    `${BASE_URL}/account?desktop_account=${hintA}`,
+                );
+                await opened.page.getByTestId("account-signed-in").waitFor();
+                check(
+                    `${label}: ordinary Account ignores a hint without from=desktop`,
+                    (await opened.page
+                        .getByTestId("desktop-handoff-mismatch")
+                        .count()) === 0,
+                );
+            } finally {
+                await opened.context.close();
+            }
+        }
+    }
+}
+
 await assertServerReachable();
 const hcb = await startFakeHcb();
 const desktop = await startFakeDesktopListener();
@@ -523,6 +673,7 @@ const startedAt = Date.now();
 try {
     if (SECTIONS.has("lab")) await verifyLabStates(browser);
     if (SECTIONS.has("flow")) await verifyLoopbackFlow(browser, hcb, desktop);
+    if (SECTIONS.has("routes")) await verifyHandoffRoutes(browser, hcb);
     check(
         "no request left loopback",
         report.external.length === 0,

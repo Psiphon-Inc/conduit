@@ -52,18 +52,26 @@ import {
 } from "@/src/components/HostedSetupSections";
 import { ProxyID } from "@/src/components/ProxyID";
 import {
+    DesktopAccountMismatchStep,
+    DesktopHandoffInvalidStep,
+} from "@/src/components/desktopSignIn/DesktopHandoffSections";
+import {
     appStackRouteNames,
     planTabSwitch,
 } from "@/src/components/nav/navigationPolicy";
 import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
+import { useHostedAccountIdentity } from "@/src/hosted/auth/accountIdentity";
 import { readHostedClerkPublishableKey } from "@/src/hosted/auth/clerk";
 import {
     formatConduitScope,
     orderedConduitsForDisplay,
 } from "@/src/hosted/conduitDisplay";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
+import { DesktopAccountMismatchError } from "@/src/hosted/desktop/desktopAccountHandoff";
+import { maskAccountEmailForDisplay } from "@/src/hosted/desktop/maskedAccountEmail";
+import { useDesktopAccountHandoff } from "@/src/hosted/desktop/useDesktopAccountHandoff";
 import { useHostedExperienceContext } from "@/src/hosted/experience/context";
 import {
     useHostedExperienceActions,
@@ -109,6 +117,13 @@ function HostedSetupScreen() {
     const rootNavigationState = useRootNavigationState();
     const { intent } = useLocalSearchParams<{ intent?: string }>();
     const isRenewIntent = intent === "renew";
+    // W3: opened by Conduit for desktop (`from=desktop&desktop_account=…`).
+    const desktopHandoff = useDesktopAccountHandoff();
+    const fromDesktop = desktopHandoff.status !== "none";
+    const identity = useHostedAccountIdentity();
+    const browserMaskedEmail = identity?.email
+        ? maskAccountEmailForDisplay(identity.email)
+        : null;
     const config = React.useMemo(readHostedRuntimeConfig, []);
     const clerkPublishableKey = React.useMemo(
         readHostedClerkPublishableKey,
@@ -187,11 +202,48 @@ function HostedSetupScreen() {
         // In renewal mode the user already has an allowed entitlement, so
         // canContinue is true on mount.  Skip the auto-redirect and let them
         // pick a plan; we redirect after a successful purchase instead.
-        if (!rootNavigationState?.key || !canContinue || isRenewIntent) {
+        // A desktop handoff shows its own status step instead (W3).
+        if (
+            !rootNavigationState?.key ||
+            !canContinue ||
+            isRenewIntent ||
+            fromDesktop
+        ) {
             return;
         }
         router.replace("/(app)");
-    }, [canContinue, isRenewIntent, rootNavigationState?.key, router]);
+    }, [
+        canContinue,
+        fromDesktop,
+        isRenewIntent,
+        rootNavigationState?.key,
+        router,
+    ]);
+
+    // Account's signed-out desktop handoff signs in here, then returns to
+    // Account with the same handoff (an allowlisted destination only).
+    const { returnToAccount, routeParams: desktopRouteParams } = desktopHandoff;
+    const desktopHandoffMatched = desktopHandoff.status === "match";
+    React.useEffect(() => {
+        if (
+            !rootNavigationState?.key ||
+            !returnToAccount ||
+            !desktopRouteParams ||
+            !desktopHandoffMatched
+        ) {
+            return;
+        }
+        router.replace({
+            pathname: "/(app)/account",
+            params: desktopRouteParams,
+        });
+    }, [
+        desktopHandoffMatched,
+        desktopRouteParams,
+        returnToAccount,
+        rootNavigationState?.key,
+        router,
+    ]);
 
     React.useEffect(() => {
         if (onboarding.primaryAction !== "restore_or_manage") {
@@ -334,6 +386,9 @@ function HostedSetupScreen() {
             // No toast here: a completed purchase (or an unconfirmed
             // activation timeout) is not a ready station. The global
             // `CloudStationReadyToast` announces the observed transition.
+            // Desktop handoff: recheck the browser's account right before
+            // buying (it may have changed since the page was checked).
+            await desktopHandoff.assertAccountForAction();
             await actions.purchasePackage(selected);
         },
         onMutate: () => {
@@ -341,6 +396,8 @@ function HostedSetupScreen() {
             setActionNotice(null);
         },
         onError: (error) => {
+            // The mismatch pause replaces the page; no error line.
+            if (error instanceof DesktopAccountMismatchError) return;
             const message = toErrorString(error);
             if (isCancelledPurchaseError(message)) {
                 // S3 5b: back on the chosen plan with an inline notice;
@@ -357,6 +414,7 @@ function HostedSetupScreen() {
 
     const restorePurchasesMutation = useMutation({
         mutationFn: async () => {
+            await desktopHandoff.assertAccountForAction();
             await actions.restorePurchases();
         },
         onMutate: () => {
@@ -367,6 +425,7 @@ function HostedSetupScreen() {
             setActionNotice(t("PURCHASES_RESTORED_I18N.string"));
         },
         onError: (error) => {
+            if (error instanceof DesktopAccountMismatchError) return;
             setActionError(toErrorString(error));
         },
     });
@@ -395,11 +454,13 @@ function HostedSetupScreen() {
         if (
             rootNavigationState?.key &&
             isRenewIntent &&
+            !fromDesktop &&
             purchaseMutation.isSuccess
         ) {
             router.replace("/(app)");
         }
     }, [
+        fromDesktop,
         isRenewIntent,
         purchaseMutation.isSuccess,
         rootNavigationState?.key,
@@ -410,16 +471,26 @@ function HostedSetupScreen() {
         if (
             rootNavigationState?.key &&
             restorePurchasesMutation.isSuccess &&
-            canContinue
+            canContinue &&
+            !fromDesktop
         ) {
             router.replace("/(app)");
         }
     }, [
         canContinue,
+        fromDesktop,
         restorePurchasesMutation.isSuccess,
         rootNavigationState?.key,
         router,
     ]);
+
+    const switchAccountMutation = useMutation({
+        mutationFn: desktopHandoff.switchAccount,
+        onMutate: () => {
+            setActionError(null);
+            setActionNotice(null);
+        },
+    });
 
     const recoverAccessMutation = useMutation({
         mutationFn: async () => {
@@ -569,11 +640,26 @@ function HostedSetupScreen() {
         },
     };
 
+    if (desktopHandoff.status === "invalid") {
+        return <DesktopHandoffInvalidStep onClose={goToHomeTab} />;
+    }
+
     if (showInitialLoading || showTransitionLoading) {
         return (
             <HostedSetupBusyStep
                 message={loadingMessage}
                 onClose={closeSetup}
+            />
+        );
+    }
+
+    if (desktopHandoff.status === "mismatch") {
+        return (
+            <DesktopAccountMismatchStep
+                maskedEmail={browserMaskedEmail}
+                pending={switchAccountMutation.isPending}
+                onSwitchAccount={() => switchAccountMutation.mutate()}
+                onCancel={goToHomeTab}
             />
         );
     }
@@ -661,7 +747,16 @@ function HostedSetupScreen() {
         // Cloud setup / S3 5c: full-screen task on the route's sub-page backdrop,
         // no nav. Go to Home only navigates; setup carries on and the global
         // readiness owner toasts on Home when the station is on.
-        return <HostedSetupSettingUp onGoHome={goToHomeTab} />;
+        return (
+            <HostedSetupSettingUp
+                onGoHome={goToHomeTab}
+                returnToConduitNotice={
+                    fromDesktop
+                        ? t("DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N.string")
+                        : null
+                }
+            />
+        );
     }
 
     if (onboarding.primaryAction === "wait") {
@@ -669,6 +764,34 @@ function HostedSetupScreen() {
             <HostedSetupBusyStep
                 message={loadingMessage}
                 onClose={closeSetup}
+            />
+        );
+    }
+
+    if (canContinue && !isRenewIntent && desktopRouteParams) {
+        // W3: already subscribed — the status step, never Home.
+        return (
+            <HostedSetupMessageStep
+                testID="desktop-handoff-active"
+                title={t("DESKTOP_HANDOFF_ACTIVE_TITLE_I18N.string")}
+                body={t("DESKTOP_HANDOFF_ACTIVE_BODY_I18N.string")}
+                onClose={closeSetup}
+                statusMessages={statusMessages}
+                footer={
+                    <ActionButton
+                        testID="desktop-handoff-manage"
+                        label={t(
+                            "DESKTOP_HANDOFF_MANAGE_SUBSCRIPTION_I18N.string",
+                        )}
+                        onPress={() =>
+                            router.push({
+                                pathname: "/(app)/account",
+                                params: desktopRouteParams,
+                            })
+                        }
+                        variant="primary"
+                    />
+                }
             />
         );
     }
@@ -702,6 +825,17 @@ function HostedSetupScreen() {
                 setupIncomplete={!setupReady}
                 statusMessages={statusMessages}
                 actions={actionProps}
+                purchaseAccountLabel={
+                    fromDesktop
+                        ? browserMaskedEmail
+                            ? t("DESKTOP_HANDOFF_BUYING_FOR_I18N.string", {
+                                  email: browserMaskedEmail,
+                              })
+                            : t(
+                                  "DESKTOP_HANDOFF_BUYING_FOR_THIS_BROWSER_I18N.string",
+                              )
+                        : null
+                }
             />
         );
     } else if (onboarding.primaryAction === "sign_in") {

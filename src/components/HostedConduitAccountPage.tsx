@@ -51,6 +51,8 @@ import {
     resolveManageBillingUrl,
 } from "@/src/hosted/billingUtils";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
+import { DesktopAccountMismatchError } from "@/src/hosted/desktop/desktopAccountHandoff";
+import type { DesktopAccountHandoffGate } from "@/src/hosted/desktop/useDesktopAccountHandoff";
 import { useHostedExperienceContext } from "@/src/hosted/experience/context";
 import {
     useHostedExperienceActions,
@@ -74,7 +76,16 @@ import { HostedCustomerInfo } from "@/src/hosted/revenuecatTypes";
  *   the entitlement's `expires_at`, existing billing management, renew,
  *   restore and refresh actions, and row-origin Sign out / Delete confirms.
  */
-export function HostedConduitAccountPage() {
+export function HostedConduitAccountPage({
+    desktopHandoff = null,
+}: {
+    /**
+     * W3/W4: the page was opened by Conduit for desktop and its account
+     * matches (or the browser is signed out). Consequential actions recheck
+     * the account first; changes end with “Return to Conduit”.
+     */
+    readonly desktopHandoff?: DesktopAccountHandoffGate | null;
+} = {}) {
     const { t } = useTranslation();
     const router = useRouter();
     const state = useHostedExperienceState();
@@ -93,6 +104,23 @@ export function HostedConduitAccountPage() {
     const [actionNotice, setActionNotice] = React.useState<string | null>(null);
     const [subscriptionRefreshSuggested, setSubscriptionRefreshSuggested] =
         React.useState(false);
+    // W4: after a change from a desktop handoff, send the person back.
+    const [desktopChangeMade, setDesktopChangeMade] = React.useState(false);
+    const fromDesktop =
+        desktopHandoff != null && desktopHandoff.status !== "none";
+    const noteDesktopChange = () => {
+        if (fromDesktop) setDesktopChangeMade(true);
+    };
+    /** Rechecks the desktop handoff's account right before buy/manage (no-op otherwise). */
+    const assertDesktopAccount = async () => {
+        await desktopHandoff?.assertAccountForAction();
+    };
+    /** A paused handoff replaces the page; it is not an inline error. */
+    const showActionError = (error: unknown) => {
+        if (error instanceof DesktopAccountMismatchError) return;
+        setActionError(toErrorString(error));
+    };
+    const desktopRouteParams = desktopHandoff?.routeParams ?? null;
 
     const signedIn = state.authPhase === "authenticated" && !!state.session;
     const entitlementSnapshot =
@@ -160,13 +188,14 @@ export function HostedConduitAccountPage() {
 
     const renewMutation = useMutation({
         mutationFn: async () => {
+            await assertDesktopAccount();
             if (Platform.OS === "web" && status === "canceled_not_expired") {
                 await openBillingPortal();
                 return true;
             }
             router.push({
                 pathname: "/(app)/hosted-setup",
-                params: { intent: "renew" },
+                params: { intent: "renew", ...desktopRouteParams },
             });
             return false;
         },
@@ -176,20 +205,27 @@ export function HostedConduitAccountPage() {
         },
         onSuccess: (openedBillingPortal) => {
             if (!openedBillingPortal) return;
+            noteDesktopChange();
             setSubscriptionRefreshSuggested(true);
             setActionNotice(t("RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N.string"));
         },
-        onError: (error) => setActionError(toErrorString(error)),
+        onError: showActionError,
     });
 
     const restorePurchasesMutation = useMutation({
-        mutationFn: async () => actions.restorePurchases(),
+        mutationFn: async () => {
+            await assertDesktopAccount();
+            await actions.restorePurchases();
+        },
         onMutate: () => {
             resetMessages();
             setSubscriptionRefreshSuggested(false);
         },
-        onSuccess: () => setActionNotice(t("PURCHASES_RESTORED_I18N.string")),
-        onError: (error) => setActionError(toErrorString(error)),
+        onSuccess: () => {
+            noteDesktopChange();
+            setActionNotice(t("PURCHASES_RESTORED_I18N.string"));
+        },
+        onError: showActionError,
     });
 
     const refreshSubscriptionMutation = useMutation({
@@ -206,8 +242,10 @@ export function HostedConduitAccountPage() {
     });
 
     const openBilling = async () => {
+        await assertDesktopAccount();
         if (manageBillingUrl) await Linking.openURL(manageBillingUrl);
         else await openBillingPortal();
+        noteDesktopChange();
         // Web billing changes reach the entitlement asynchronously.
         if (Platform.OS === "web") setSubscriptionRefreshSuggested(true);
     };
@@ -215,12 +253,18 @@ export function HostedConduitAccountPage() {
         manageBillingUrl || (Platform.OS === "web" && subscription.linked)
             ? () => {
                   resetMessages();
-                  void openBilling().catch((error) =>
-                      setActionError(toErrorString(error)),
-                  );
+                  void openBilling().catch(showActionError);
               }
             : !subscription.linked
-              ? () => router.push("/(app)/hosted-setup")
+              ? () =>
+                    router.push(
+                        desktopRouteParams
+                            ? {
+                                  pathname: "/(app)/hosted-setup",
+                                  params: desktopRouteParams,
+                              }
+                            : "/(app)/hosted-setup",
+                    )
               : undefined;
 
     const busy =
@@ -260,6 +304,7 @@ export function HostedConduitAccountPage() {
         method,
         signOut: actions.signOut,
         deleteAccount: async () => {
+            await assertDesktopAccount();
             // A web subscription keeps billing after deletion: open the
             // billing portal and refuse until its cancellation is reflected.
             if (Platform.OS === "web") {
@@ -277,12 +322,23 @@ export function HostedConduitAccountPage() {
                     throw new AccountDeletionBlockedError(portalOpened);
                 }
             }
+            if (fromDesktop) {
+                // Stay on this page so it can say “Return to Conduit”.
+                await actions.deleteAccount({ stayOnPage: true });
+                setDesktopChangeMade(true);
+                return;
+            }
             await actions.deleteAccount();
         },
     });
 
     return (
         <AccountView
+            returnToConduitNotice={
+                desktopChangeMade
+                    ? t("DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string")
+                    : null
+            }
             notice={actionNotice}
             error={actionError}
             signIn={{
@@ -294,8 +350,19 @@ export function HostedConduitAccountPage() {
                 error: signInError,
                 onPress: () => {
                     if (!android) {
-                        // Web/iOS keep the existing setup sign-in flow.
-                        router.push("/(app)/hosted-setup");
+                        // Web/iOS keep the existing setup sign-in flow; a
+                        // desktop handoff comes back here after sign-in.
+                        router.push(
+                            desktopRouteParams
+                                ? {
+                                      pathname: "/(app)/hosted-setup",
+                                      params: {
+                                          ...desktopRouteParams,
+                                          desktop_return: "account",
+                                      },
+                                  }
+                                : "/(app)/hosted-setup",
+                        );
                         return;
                     }
                     if (authReadiness.status === "failed")

@@ -23,9 +23,17 @@ import { View } from "react-native";
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import type { AppSkinId } from "@/src/appearance/appSkins";
 import {
+    ActionButton,
     HostedSetupBusyStep,
+    HostedSetupMessageStep,
+    HostedSetupPlanStep,
+    HostedSetupSettingUp,
     HostedSetupSignInStep,
 } from "@/src/components/HostedSetupSections";
+import {
+    DesktopAccountMismatchStep,
+    DesktopHandoffInvalidStep,
+} from "@/src/components/desktopSignIn/DesktopHandoffSections";
 import { DesktopSignInDoneScreen } from "@/src/components/desktopSignIn/DesktopSignInDoneScreen";
 import { DesktopSignInScreen } from "@/src/components/desktopSignIn/DesktopSignInScreen";
 import {
@@ -35,11 +43,16 @@ import {
     DesktopSignInConfirmStep,
 } from "@/src/components/desktopSignIn/DesktopSignInSections";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
+import { CLOUD_SETUP_LAB_PLANS } from "@/src/components/visual-lab/CloudSetupStatesPreview";
 
 /** Lab-only scenario id; rendered by VisualLabScreen outside the orb registry. */
 export const DESKTOP_HANDOFF_STATES_SCENARIO_ID = "desktop-handoff-states";
 
-/** Desktop sign-in (W1/W2/W6) states; values are invented and the code is redacted. */
+/**
+ * Desktop sign-in (W1/W2/W6) and handoff (W3/W4) states; values are
+ * invented and the code is redacted. The Account return line (W4) is
+ * `scenario=account-states&accountDesktopReturn=1`.
+ */
 export const DESKTOP_HANDOFF_LAB_STEPS = [
     "sign-in",
     "confirm",
@@ -58,6 +71,11 @@ export const DESKTOP_HANDOFF_LAB_STEPS = [
     "done-cancelled",
     "done-timed-out",
     "done-error",
+    "handoff-invalid",
+    "handoff-mismatch",
+    "handoff-plan",
+    "handoff-active",
+    "handoff-setting-up",
 ] as const;
 type DesktopHandoffLabStep = (typeof DESKTOP_HANDOFF_LAB_STEPS)[number];
 
@@ -220,6 +238,72 @@ function DesktopHandoffStatesPreview() {
             );
         case "done-error":
             return <DesktopSignInDoneScreen search="?error=sign_in.rejected" />;
+        case "handoff-invalid":
+            return <DesktopHandoffInvalidStep onClose={noop} />;
+        case "handoff-mismatch":
+            return (
+                <DesktopAccountMismatchStep
+                    maskedEmail={LAB_MASKED_EMAIL}
+                    pending={false}
+                    onSwitchAccount={noop}
+                    onCancel={noop}
+                />
+            );
+        case "handoff-plan":
+            return (
+                <HostedSetupPlanStep
+                    step={2}
+                    onClose={noop}
+                    selection={{
+                        offeringsLoading: false,
+                        offeringsError: null,
+                        offeringIdentifier: "lab",
+                        options: CLOUD_SETUP_LAB_PLANS,
+                        selectedPlanKey: "yearly",
+                        onSelectPlan: noop,
+                        onRetry: noop,
+                    }}
+                    setupIncomplete={false}
+                    statusMessages={[]}
+                    actions={{
+                        ...LAB_SIGN_IN_ACTIONS,
+                        authPhase: "authenticated",
+                        activatePlan: CLOUD_SETUP_LAB_PLANS[0],
+                    }}
+                    purchaseAccountLabel={t(
+                        "DESKTOP_HANDOFF_BUYING_FOR_I18N.string",
+                        { email: LAB_MASKED_EMAIL },
+                    )}
+                />
+            );
+        case "handoff-active":
+            return (
+                <HostedSetupMessageStep
+                    testID="desktop-handoff-active"
+                    title={t("DESKTOP_HANDOFF_ACTIVE_TITLE_I18N.string")}
+                    body={t("DESKTOP_HANDOFF_ACTIVE_BODY_I18N.string")}
+                    onClose={noop}
+                    footer={
+                        <ActionButton
+                            testID="desktop-handoff-manage"
+                            label={t(
+                                "DESKTOP_HANDOFF_MANAGE_SUBSCRIPTION_I18N.string",
+                            )}
+                            onPress={noop}
+                            variant="primary"
+                        />
+                    }
+                />
+            );
+        case "handoff-setting-up":
+            return (
+                <HostedSetupSettingUp
+                    onGoHome={noop}
+                    returnToConduitNotice={t(
+                        "DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N.string",
+                    )}
+                />
+            );
     }
 }
 

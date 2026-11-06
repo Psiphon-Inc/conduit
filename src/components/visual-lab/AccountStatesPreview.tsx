@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
@@ -38,6 +39,8 @@ interface AccountLabParams {
     readonly signIn: "idle" | "pending" | "error";
     readonly signOut: Outcome;
     readonly deleteOutcome: Outcome;
+    /** W4: the “Return to Conduit to see the change.” line of a desktop handoff. */
+    readonly desktopReturn: boolean;
 }
 
 function readParams(): AccountLabParams {
@@ -71,6 +74,7 @@ function readParams(): AccountLabParams {
         ),
         signOut: pick("accountSignOut", outcomes, "succeed"),
         deleteOutcome: pick("accountDelete", outcomes, "succeed"),
+        desktopReturn: search.get("accountDesktopReturn") === "1",
     };
 }
 
@@ -105,7 +109,8 @@ function outcomeAction(outcome: Outcome, onSuccess: () => void) {
  * `accountSubscription=renews|active|ends|none|expired`,
  * `accountMethod=google|apple|email|unknown`, `accountEmail=0`,
  * `accountSignIn=idle|pending|error`, and outcomes for
- * `accountSignOut` / `accountDelete`: `succeed|fail|blocked|hang`.
+ * `accountSignOut` / `accountDelete`: `succeed|fail|blocked|hang`;
+ * `accountDesktopReturn=1` adds the desktop handoff's return line (W4).
  */
 function AccountStatesPreview() {
     const params = React.useMemo(readParams, []);
@@ -123,6 +128,7 @@ function AccountStatesPreview() {
 }
 
 function AccountLabContent({ params }: { readonly params: AccountLabParams }) {
+    const { t } = useTranslation();
     const [signedIn, setSignedIn] = React.useState(
         params.state === "signed-in",
     );
@@ -171,6 +177,13 @@ function AccountLabContent({ params }: { readonly params: AccountLabParams }) {
                 }}
             >
                 <AccountView
+                    returnToConduitNotice={
+                        params.desktopReturn
+                            ? t(
+                                  "DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string",
+                              )
+                            : null
+                    }
                     signedIn={signedIn ? model : null}
                     signIn={{
                         onPress: () => {},

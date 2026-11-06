@@ -1546,5 +1546,44 @@
     },
     "DESKTOP_SIGN_IN_FAILED_GENERIC_I18N": {
         "string": "Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ ƈǿǿŭŭŀḓƞ'ŧ şīīɠƞ īīƞ. Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_HANDOFF_INVALID_TITLE_I18N": {
+        "string": "Ŧħīīş ŀīīƞķ īīşƞ'ŧ ṽȧȧŀīīḓ"
+    },
+    "DESKTOP_HANDOFF_INVALID_BODY_I18N": {
+        "string": "Ŧħīīş ŀīīƞķ ƒřǿǿḿ Ƈǿǿƞḓŭŭīīŧ ƒǿǿř ḓḗḗşķŧǿǿƥ īīşƞ'ŧ ƈǿǿḿƥŀḗḗŧḗḗ. Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ȧȧƞḓ ŧřẏ ȧȧɠȧȧīīƞ."
+    },
+    "DESKTOP_HANDOFF_MISMATCH_TITLE_I18N": {
+        "string": "Ḓīīƒƒḗḗřḗḗƞŧ ȧȧƈƈǿǿŭŭƞŧ"
+    },
+    "DESKTOP_HANDOFF_MISMATCH_BODY_I18N": {
+        "string": "Ŧħīīş ƀřǿǿẇşḗḗř īīş şīīɠƞḗḗḓ īīƞ ŧǿǿ ȧȧ ḓīīƒƒḗḗřḗḗƞŧ Ƈǿǿƞḓŭŭīīŧ ȧȧƈƈǿǿŭŭƞŧ ŧħȧȧƞ ẏǿǿŭŭř ƈǿǿḿƥŭŭŧḗḗř."
+    },
+    "DESKTOP_HANDOFF_BROWSER_ACCOUNT_I18N": {
+        "string": "Şīīɠƞḗḗḓ īīƞ ǿǿƞ ŧħīīş ƀřǿǿẇşḗḗř ȧȧş {{email}}"
+    },
+    "DESKTOP_HANDOFF_SWITCH_ACCOUNT_I18N": {
+        "string": "Şẇīīŧƈħ ȧȧƈƈǿǿŭŭƞŧ"
+    },
+    "DESKTOP_HANDOFF_BUYING_FOR_I18N": {
+        "string": "Ɓŭŭẏīīƞɠ ƒǿǿř {{email}}"
+    },
+    "DESKTOP_HANDOFF_BUYING_FOR_THIS_BROWSER_I18N": {
+        "string": "Ɓŭŭẏīīƞɠ ƒǿǿř ŧħḗḗ ȧȧƈƈǿǿŭŭƞŧ şīīɠƞḗḗḓ īīƞ ǿǿƞ ŧħīīş ƀřǿǿẇşḗḗř"
+    },
+    "DESKTOP_HANDOFF_ACTIVE_TITLE_I18N": {
+        "string": "Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ īīş ȧȧƈŧīīṽḗḗ"
+    },
+    "DESKTOP_HANDOFF_ACTIVE_BODY_I18N": {
+        "string": "Ẏǿǿŭŭř Ƈǿǿƞḓŭŭīīŧ Ƈŀǿǿŭŭḓ şŭŭƀşƈřīīƥŧīīǿǿƞ īīş ȧȧƈŧīīṽḗḗ. Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ şḗḗḗḗ ẏǿǿŭŭř Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ."
+    },
+    "DESKTOP_HANDOFF_MANAGE_SUBSCRIPTION_I18N": {
+        "string": "Ḿȧȧƞȧȧɠḗḗ şŭŭƀşƈřīīƥŧīīǿǿƞ"
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N": {
+        "string": "Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ; ẏǿǿŭŭř Ƈŀǿǿŭŭḓ şŧȧȧŧīīǿǿƞ ẇīīŀŀ ȧȧƥƥḗḗȧȧř ŧħḗḗřḗḗ."
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N": {
+        "string": "Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ şḗḗḗḗ ŧħḗḗ ƈħȧȧƞɠḗḗ."
     }
 }

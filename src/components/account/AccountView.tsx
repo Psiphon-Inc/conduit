@@ -51,11 +51,14 @@ export function AccountView({
     signIn,
     notice,
     error,
+    returnToConduitNotice = null,
 }: {
     readonly signedIn: AccountSignedInModel | null;
     readonly signIn: AccountSignInModel;
     readonly notice?: string | null;
     readonly error?: string | null;
+    /** W4: after a change from a desktop handoff, “Return to Conduit to see the change.” */
+    readonly returnToConduitNotice?: string | null;
 }) {
     const { t } = useTranslation();
     return (
@@ -82,6 +85,10 @@ export function AccountView({
                     <SignedOutGroups signIn={signIn} />
                 )}
                 <Caption text={notice} testID="account-notice" />
+                <Caption
+                    text={returnToConduitNotice}
+                    testID="account-desktop-return"
+                />
                 <Caption text={error} testID="account-error" error />
             </View>
         </View>
