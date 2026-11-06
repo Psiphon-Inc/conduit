@@ -29,6 +29,7 @@ import {
     IDENTITY_CHOICE_LATER_TEST_ID,
     PersonalPairingIdentityChoiceModal,
 } from "@/src/components/identity/PersonalPairingIdentityChoiceModal";
+import { type RyveClaimStatusStore } from "@/src/components/ryve/ryveClaimStatus";
 import {
     type HostedRyveClaimsSource,
     type HostedRyveClaimsStatus,
@@ -36,6 +37,7 @@ import {
     selectHostedRyveClaims,
     selectHostedRyveClaimsStatus,
 } from "@/src/components/ryve/ryveHandoff";
+import { useRyveClaimStatusOwner } from "@/src/components/ryve/useRyveClaimStatus";
 import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
 import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
@@ -131,6 +133,12 @@ export interface ConduitActionsContextValue {
      * open Ryve modal follows it, whoever opened the modal.
      */
     hostedRyveClaimsSource: HostedRyveClaimsSource;
+    /**
+     * Ryve's claim status report on this device (Android) and whether Ryve
+     * is installed, as a live store (`useRyveClaimStatusOwner`): the Ryve
+     * handoff leaves claimed stations out and an open Ryve modal follows it.
+     */
+    ryveClaimStatus: RyveClaimStatusStore;
 }
 
 /** No conduits yet: one array, so derived values keep their identity. */
@@ -409,6 +417,15 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         refreshHostedRyveClaims,
     ]);
 
+    const ryveClaimStatus = useRyveClaimStatusOwner({
+        hosted: {
+            initialSessionResolved,
+            accountId: hostedAccountId,
+            snapshotLoaded: state.conduitsSnapshot != null,
+            conduits,
+        },
+    });
+
     const openPersonalPairingModal = React.useCallback(
         (source?: ModalSourceRect | null) => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -432,6 +449,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             hostedRyveClaims,
             hostedRyveClaimsStatus,
             hostedRyveClaimsSource: hostedRyveClaimsStore,
+            ryveClaimStatus,
         }),
         [
             openPersonalPairingModal,
@@ -445,6 +463,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             hostedRyveClaims,
             hostedRyveClaimsStatus,
             hostedRyveClaimsStore,
+            ryveClaimStatus,
         ],
     );
 

@@ -55,16 +55,28 @@ export type RyveFailureReason =
  * - `loading`: the hosted claims have not arrived yet; the modal follows
  *   the snapshot (`subscribe`) and re-plans until it is something else.
  * - `failure`: a truthful reason nothing was handed over.
+ * - `claimed` (Android): Ryve on this device reports every eligible station
+ *   claimed; nothing is handed over. Open Ryve (no claim) and a link to
+ *   Settings › Rewards, where Claim again lives.
+ * - `claim-again`: the warning Settings › Rewards shows before claiming
+ *   every station again; Continue plans the claim.
  *
- * `ryveModalLayout` turns a state into the copy and actions shown.
+ * A `claim` with `alreadyClaimed` leaves out that many stations Ryve on
+ * this device reports claimed, and says so.
+ *
+ * `ryveModalLayout` turns a claim or get state into the copy and actions
+ * shown.
  */
 export type RyveModalState =
     | {
           readonly kind: "claim";
           readonly link: string;
           readonly installed: boolean | null;
+          readonly alreadyClaimed?: number;
       }
     | { readonly kind: "get" }
+    | { readonly kind: "claimed" }
+    | { readonly kind: "claim-again" }
     | { readonly kind: "loading" }
     | { readonly kind: "failure"; readonly reason: RyveFailureReason };
 
@@ -207,6 +219,11 @@ const FAILURE_BODY = {
  * successful store open, and on Android a successful Open in Ryve, closes
  * it so nothing is left behind on return. Failures render here too; Try
  * again (`retry`) re-plans in place (too many stations: Close only).
+ *
+ * With `subscribeClaimStatus`, the modal re-plans whenever Ryve's claim
+ * status changes (for example the user claimed in Ryve and came back) and
+ * shows the new plan: the claimed state, the stations left, or a failure
+ * such as too many stations. The Claim again warning is never replaced.
  */
 export function RyveClaimModal({
     source,
@@ -214,8 +231,11 @@ export function RyveClaimModal({
     replan,
     retry = replan,
     subscribe,
+    subscribeClaimStatus,
+    claimStatusChangedSinceInitial,
     openLink,
     openStore,
+    openSettings,
     webDevice = null,
 }: {
     readonly source: ModalSourceRect | null;
@@ -226,6 +246,12 @@ export function RyveClaimModal({
     readonly retry?: () => Promise<RyveModalState>;
     /** Calls `listener` whenever the snapshot changes; returns unsubscribe. */
     readonly subscribe?: (listener: () => void) => () => void;
+    /** Calls `listener` whenever Ryve's claim status changes. */
+    readonly subscribeClaimStatus?: (listener: () => void) => () => void;
+    /** Whether the claim status changed after `initial` was planned. */
+    readonly claimStatusChangedSinceInitial?: () => boolean;
+    /** Switches to Settings › Rewards (claimed state); omitted there. */
+    readonly openSettings?: () => void;
     /** Opens a Ryve link; rejects when the platform refuses it. */
     readonly openLink: (url: string) => Promise<void>;
     /** Opens the platform store / Ryve site; rejects when it cannot. */
@@ -251,23 +277,88 @@ export function RyveClaimModal({
         color: textColor,
     } as const;
 
-    // Loading: follow the snapshot until the claim can be planned.
+    // Every asynchronous plan (hosted claims changes, claim status changes,
+    // Try again, Continue) takes a ticket when it starts; only the newest
+    // one is applied, so a slow plan never overwrites a newer state. A
+    // plan that is dropped never loses information: whatever made it stale
+    // (a hosted snapshot or claim status change) re-plans from the current
+    // snapshots itself.
+    const planTicket = React.useRef(0);
+    const mounted = React.useRef(true);
+    React.useEffect(() => {
+        // Set here too: Strict Mode replays cleanup and setup.
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    const applyPlan = React.useCallback(
+        async (
+            work: () => Promise<RyveModalState>,
+            accept: (
+                current: RyveModalState,
+                next: RyveModalState,
+            ) => RyveModalState = (_current, next) => next,
+        ): Promise<void> => {
+            const ticket = ++planTicket.current;
+            const next = await work();
+            if (!mounted.current || ticket !== planTicket.current) return;
+            setState((current) => {
+                const chosen = accept(current, next);
+                return sameRyveModalState(current, chosen) ? current : chosen;
+            });
+        },
+        [],
+    );
+
+    // The Claim again warning stays until Continue confirms it. Confirming
+    // is synchronous, before Continue's plan starts, so any later re-plan
+    // (a hosted poll, a report) moves on to the claim instead of keeping
+    // the warning, whichever plan's ticket wins.
+    const warningConfirmed = React.useRef(false);
+    const keepUnconfirmedWarning = React.useCallback(
+        (current: RyveModalState, next: RyveModalState): RyveModalState =>
+            current.kind === "claim-again" && !warningConfirmed.current
+                ? current
+                : next,
+        [],
+    );
+
+    // Hosted claims: every snapshot change re-plans whatever shows (a
+    // completed Try again refresh included), except the Claim again
+    // warning. While loading, the plan is also made at once, in case the
+    // snapshot changed before this subscription.
     const loading = state.kind === "loading";
     React.useEffect(() => {
-        if (!loading || !subscribe) return;
-        let active = true;
+        if (!subscribe) return;
+        return subscribe(() => {
+            void applyPlan(replan, keepUnconfirmedWarning);
+        });
+    }, [applyPlan, keepUnconfirmedWarning, replan, subscribe]);
+    React.useEffect(() => {
+        if (!loading) return;
+        void applyPlan(replan, keepUnconfirmedWarning);
+    }, [applyPlan, keepUnconfirmedWarning, loading, replan]);
+
+    // Claim status: every new report re-plans this tap and the plan
+    // replaces whatever shows (a claim, the claimed state, loading or a
+    // failure such as too many stations), except the Claim again warning.
+    // A change between the initial plan and this subscription re-plans too.
+    React.useEffect(() => {
+        if (!subscribeClaimStatus) return;
         const update = () => {
-            void replan().then((next) => {
-                if (active && next.kind !== "loading") setState(next);
-            });
+            void applyPlan(replan, keepUnconfirmedWarning);
         };
-        const unsubscribe = subscribe(update);
-        update();
-        return () => {
-            active = false;
-            unsubscribe();
-        };
-    }, [loading, replan, subscribe]);
+        const unsubscribe = subscribeClaimStatus(update);
+        if (claimStatusChangedSinceInitial?.()) update();
+        return unsubscribe;
+    }, [
+        applyPlan,
+        claimStatusChangedSinceInitial,
+        keepUnconfirmedWarning,
+        replan,
+        subscribeClaimStatus,
+    ]);
 
     const qrFits =
         state.kind === "claim" &&
@@ -283,11 +374,15 @@ export function RyveClaimModal({
                       ? "RYVE_TOO_MANY_TITLE_I18N.string"
                       : "RYVE_FAILURE_TITLE_I18N.string",
               )
-            : t(
-                  layout?.title === "get"
-                      ? "RYVE_GET_TITLE_I18N.string"
-                      : "RYVE_EXPLAINER_TITLE_I18N.string",
-              );
+            : state.kind === "claimed"
+              ? t("RYVE_CLAIMED_TITLE_I18N.string")
+              : state.kind === "claim-again"
+                ? t("RYVE_CLAIM_AGAIN_TITLE_I18N.string")
+                : t(
+                      layout?.title === "get"
+                          ? "RYVE_GET_TITLE_I18N.string"
+                          : "RYVE_EXPLAINER_TITLE_I18N.string",
+                  );
     const body =
         state.kind === "failure"
             ? state.reason.kind === "too-many"
@@ -297,11 +392,17 @@ export function RyveClaimModal({
                 : t(FAILURE_BODY[state.reason.kind])
             : loading
               ? t("LOADING_CONDUIT_DATA_I18N.string")
-              : t(
-                    layout?.body === "get"
-                        ? "RYVE_GET_BODY_I18N.string"
-                        : "RYVE_EXPLAINER_BODY_I18N.string",
-                );
+              : state.kind === "claimed"
+                ? t("RYVE_CLAIMED_BODY_I18N.string")
+                : state.kind === "claim-again"
+                  ? t("RYVE_CLAIM_AGAIN_BODY_I18N.string")
+                  : t(
+                        layout?.body === "get"
+                            ? "RYVE_GET_BODY_I18N.string"
+                            : "RYVE_EXPLAINER_BODY_I18N.string",
+                    );
+    const alreadyClaimed =
+        state.kind === "claim" ? (state.alreadyClaimed ?? 0) : 0;
 
     const run = (
         kind: "open" | "store" | "retry",
@@ -376,6 +477,49 @@ export function RyveClaimModal({
                 />
             </>
         ) : null;
+        const claimed =
+            state.kind === "claimed" ? (
+                <>
+                    <Button
+                        testID="ryve-claim-open-app"
+                        variant="secondary"
+                        label={t("OPEN_RYVE_I18N.string")}
+                        loading={pending === "open"}
+                        onPress={() => open(RYVE_CONDUITS_DEEP_LINK, true)}
+                    />
+                    {openSettings ? (
+                        <Button
+                            testID="ryve-claim-settings"
+                            variant="text"
+                            label={t("RYVE_CLAIMED_SETTINGS_LINK_I18N.string")}
+                            onPress={() => {
+                                close();
+                                openSettings();
+                            }}
+                        />
+                    ) : null}
+                </>
+            ) : null;
+        const claimAgain =
+            state.kind === "claim-again" ? (
+                <>
+                    <Button
+                        testID="ryve-claim-again-continue"
+                        label={t("CONTINUE_I18N.string")}
+                        loading={pending === "retry"}
+                        onPress={() => {
+                            warningConfirmed.current = true;
+                            run("retry", () => applyPlan(replan));
+                        }}
+                    />
+                    <Button
+                        testID="ryve-claim-again-cancel"
+                        variant="secondary"
+                        label={t("CANCEL_I18N.string")}
+                        onPress={close}
+                    />
+                </>
+            ) : null;
         const failure =
             state.kind === "failure" ? (
                 <>
@@ -384,11 +528,7 @@ export function RyveClaimModal({
                             testID="ryve-claim-retry"
                             label={t("TRY_AGAIN_I18N.string")}
                             loading={pending === "retry"}
-                            onPress={() =>
-                                run("retry", async () => {
-                                    setState(await retry());
-                                })
-                            }
+                            onPress={() => run("retry", () => applyPlan(retry))}
                         />
                     )}
                     <Button
@@ -403,11 +543,14 @@ export function RyveClaimModal({
                     />
                 </>
             ) : null;
-        if (!openInRyve && !getRyve && !failure) return null;
+        if (!openInRyve && !getRyve && !claimed && !claimAgain && !failure)
+            return null;
         return (
             <View testID="ryve-claim-action-list" style={{ gap: 10 }}>
                 {openInRyve}
                 {getRyve}
+                {claimed}
+                {claimAgain}
                 {failure}
             </View>
         );
@@ -469,7 +612,11 @@ export function RyveClaimModal({
                                 ? "ryve-claim-failure"
                                 : loading
                                   ? "ryve-claim-loading"
-                                  : "ryve-claim-body"
+                                  : state.kind === "claimed"
+                                    ? "ryve-claim-claimed"
+                                    : state.kind === "claim-again"
+                                      ? "ryve-claim-again-warning"
+                                      : "ryve-claim-body"
                         }
                         accessibilityRole={
                             state.kind === "failure" ? "alert" : undefined
@@ -479,6 +626,16 @@ export function RyveClaimModal({
                     >
                         {body}
                     </Text>
+                    {alreadyClaimed > 0 ? (
+                        <Text
+                            testID="ryve-claim-already-claimed"
+                            style={{ ...textStyle, fontFamily: "JuraMedium" }}
+                        >
+                            {t("RYVE_ALREADY_CLAIMED_NOTE_I18N.string", {
+                                count: alreadyClaimed,
+                            })}
+                        </Text>
+                    ) : null}
                     {actionsInContent ? (
                         <>
                             {renderActions(close)}
@@ -487,6 +644,8 @@ export function RyveClaimModal({
                     ) : null}
                     {state.kind === "claim" && layout?.qr ? (
                         <RyveClaimQR
+                            // A different claim starts hidden again.
+                            key={state.link}
                             link={state.link}
                             openInRyveOffered={layout.open === "claim"}
                             initiallyRevealed={layout.qr === "shown"}
@@ -501,6 +660,24 @@ export function RyveClaimModal({
             )}
         </MorphModalPanel>
     );
+}
+
+/** Whether two plans show the same thing (a re-plan keeps the current one). */
+function sameRyveModalState(a: RyveModalState, b: RyveModalState): boolean {
+    if (a.kind === "claim" && b.kind === "claim")
+        return (
+            a.link === b.link &&
+            a.installed === b.installed &&
+            (a.alreadyClaimed ?? 0) === (b.alreadyClaimed ?? 0)
+        );
+    if (a.kind === "failure" && b.kind === "failure")
+        return (
+            a.reason.kind === b.reason.kind &&
+            (a.reason.kind !== "too-many" ||
+                b.reason.kind !== "too-many" ||
+                a.reason.count === b.reason.count)
+        );
+    return a.kind === b.kind;
 }
 
 /** 44px X used by the Ryve modal (hover 8% / press 12%, shared focus ring). */

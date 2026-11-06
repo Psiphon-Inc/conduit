@@ -219,6 +219,68 @@ export function ryveNickname(
 interface RyveStation {
     readonly source: RyveClaimSource;
     readonly claim: RyveClaimMaterial;
+    /** The station identity Ryve stores (`ryveStationIdentity`). */
+    readonly identity: string;
+}
+
+/**
+ * The stations one claim covers, before any claim status is applied:
+ * Android: this device's station first, then hosted claims (gate ON); gate
+ * OFF: the first only. Deduplicated by identity (first wins).
+ */
+type RyveStationSelection =
+    | { readonly kind: "stations"; readonly stations: readonly RyveStation[] }
+    | { readonly kind: "unavailable" }
+    | { readonly kind: "invalid" };
+
+function selectRyveStations({
+    platform,
+    localClaim,
+    hostedClaims,
+    bundles,
+}: {
+    readonly platform: string;
+    readonly localClaim: RyveClaimMaterial | null | undefined;
+    readonly hostedClaims: readonly RyveClaimMaterial[];
+    readonly bundles: boolean;
+}): RyveStationSelection {
+    const android = platform === "android";
+    if (android && !localClaim) return { kind: "unavailable" };
+    const candidates = [
+        ...(android && localClaim
+            ? [{ source: "local" as const, claim: localClaim }]
+            : []),
+        ...hostedClaims.map((claim) => ({ source: "hosted" as const, claim })),
+    ];
+    const considered = bundles ? candidates : candidates.slice(0, 1);
+    const stations: RyveStation[] = [];
+    for (const station of considered) {
+        const identity = ryveStationIdentity(station.claim.key);
+        if (!identity) return { kind: "invalid" };
+        if (stations.some((kept) => kept.identity === identity)) continue;
+        stations.push({ ...station, identity });
+    }
+    return { kind: "stations", stations };
+}
+
+/**
+ * The identities of the stations a claim from this snapshot covers (the
+ * same set `planRyveClaim` hands over, before claim status), or null when
+ * no claim can be planned (no local identity on Android, a malformed key).
+ */
+export function ryveClaimStationIdentities(options: {
+    readonly platform: string;
+    readonly localClaim: RyveClaimMaterial | null | undefined;
+    readonly hostedClaims: readonly RyveClaimMaterial[];
+    readonly bundles?: boolean;
+}): readonly string[] | null {
+    const selection = selectRyveStations({
+        ...options,
+        bundles: options.bundles ?? ryveClaimBundlesEnabled(),
+    });
+    return selection.kind === "stations"
+        ? selection.stations.map((station) => station.identity)
+        : null;
 }
 
 /** What one OAT / Rewards tap hands to Ryve, from one snapshot. */
@@ -229,7 +291,14 @@ export type RyveClaimPlan =
           readonly link: string;
           readonly version: 1 | 2;
           readonly stationCount: number;
+          /**
+           * Eligible stations left out because Ryve on this device reports
+           * them claimed (absent when none were).
+           */
+          readonly alreadyClaimed?: number;
       }
+    /** Every eligible station is already claimed in Ryve on this device. */
+    | { readonly kind: "claimed"; readonly stationCount: number }
     /** Web/iOS: no hosted claim to hand over. */
     | { readonly kind: "none" }
     /** Android: this device's station identity is not available. */
@@ -259,6 +328,12 @@ export type RyveClaimPlan =
  * Android without a local key pair is `unavailable` in both modes: the
  * device's own station would otherwise be silently missing. Any malformed
  * key is `invalid` rather than silently dropped.
+ *
+ * `claimed` (Android, from Ryve's claim status report on this device):
+ * identities already claimed are left out. All of them claimed is
+ * `claimed` (nothing to hand over); some is a claim of the rest, with
+ * `alreadyClaimed` counting the ones left out. The limit of 16 applies to
+ * what is handed over.
  */
 export function planRyveClaim({
     platform,
@@ -266,48 +341,54 @@ export function planRyveClaim({
     hostedClaims,
     stationName,
     bundles = ryveClaimBundlesEnabled(),
+    claimed,
 }: {
     readonly platform: string;
     readonly localClaim: RyveClaimMaterial | null | undefined;
     readonly hostedClaims: readonly RyveClaimMaterial[];
     readonly stationName: string | null | undefined;
     readonly bundles?: boolean;
+    readonly claimed?: ReadonlySet<string>;
 }): RyveClaimPlan {
-    const android = platform === "android";
-    if (android && !localClaim) return { kind: "unavailable" };
-    const candidates: RyveStation[] = [
-        ...(android && localClaim
-            ? [{ source: "local" as const, claim: localClaim }]
-            : []),
-        ...hostedClaims.map((claim) => ({ source: "hosted" as const, claim })),
-    ];
-    const considered = bundles ? candidates : candidates.slice(0, 1);
-    const stations: RyveStation[] = [];
-    const identities = new Set<string>();
-    for (const station of considered) {
-        const identity = ryveStationIdentity(station.claim.key);
-        if (!identity) return { kind: "invalid" };
-        if (identities.has(identity)) continue;
-        identities.add(identity);
-        stations.push(station);
-    }
-    if (stations.length === 0) return { kind: "none" };
+    const selection = selectRyveStations({
+        platform,
+        localClaim,
+        hostedClaims,
+        bundles,
+    });
+    if (selection.kind !== "stations") return { kind: selection.kind };
+    const eligible = selection.stations;
+    if (eligible.length === 0) return { kind: "none" };
+    const stations = claimed
+        ? eligible.filter((station) => !claimed.has(station.identity))
+        : eligible;
+    if (stations.length === 0)
+        return { kind: "claimed", stationCount: eligible.length };
+    const alreadyClaimed = eligible.length - stations.length;
+    const omitted = alreadyClaimed > 0 ? { alreadyClaimed } : {};
     if (stations.length > RYVE_CLAIM_BUNDLE_MAX_STATIONS)
         return { kind: "too-many", count: stations.length };
     try {
-        if (stations.length === 1)
+        if (stations.length === 1) {
+            const only = stations[0];
+            // Android: a lone Cloud station (the rest already claimed) keeps
+            // its own name, never this phone's alias. Web/iOS keep the v1
+            // naming (alias, then the hosted default name).
+            const name =
+                only.source === "hosted" && platform === "android"
+                    ? resolvePreferredRyveName(only.claim.default_name)
+                    : resolvePreferredRyveName(
+                          stationName,
+                          only.claim.default_name,
+                      );
             return {
                 kind: "link",
-                link: buildRyveClaimDeepLink(
-                    stations[0].claim,
-                    resolvePreferredRyveName(
-                        stationName,
-                        stations[0].claim.default_name,
-                    ),
-                ),
+                link: buildRyveClaimDeepLink(only.claim, name),
                 version: 1,
                 stationCount: 1,
+                ...omitted,
             };
+        }
         return {
             kind: "link",
             link: buildRyveClaimBundleLink(
@@ -323,6 +404,7 @@ export function planRyveClaim({
             ),
             version: 2,
             stationCount: stations.length,
+            ...omitted,
         };
     } catch {
         return { kind: "invalid" };

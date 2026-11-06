@@ -98,9 +98,38 @@ Event shapes:
 - `{ type: "registerClient", data: { status, timestampMs?, caller?, activeClientCount?, message? } }`
 - `{ type: "unregisterClient", data: { status, timestampMs?, caller?, activeClientCount?, message? } }`
 - `{ type: "fetchConduitPrivateKey", data: { status, timestampMs?, caller?, message? } }`
+- `{ type: "fetchStationPublicKeys", data: { status, timestampMs?, caller?, message? } }`
+- `{ type: "reportClaimStatus", data: { status, timestampMs?, caller?, message? } }`
 - `{ type: "stateClient", data: { status: "disconnected", timestampMs?, activeClientCount?, message? } }`
 
 IPC events are buffered natively until JS starts observing, so early bind/register/fetch activity is not lost while the app is starting.
+
+### Ryve claim status (Android)
+
+`IConduitStateService` (`android/src/main/aidl/.../IConduitStateService.aidl`)
+is shared verbatim with Ryve; new methods are only ever appended. Since
+versionCode 104 it adds, for the same callers as
+`fetchConduitPrivateKey`:
+
+- `String fetchStationPublicKeys()`: `{"schema":1,"keys":[{"publicKey":"<base64>","source":"local"|"hosted"}]}`.
+  `local` is this phone's station (once its key is set); `hosted` are the
+  Cloud stations of the account signed in on this device, as last published
+  with `setHostedStationPublicKeys`. Keys are 32-byte Ed25519 public keys in
+  standard base64 without padding, the encoding Ryve stores on its claims.
+- `void reportClaimStatus(String statusJson)`: `{"schema":1,"checked":[...],"claimed":[...]}`.
+  It must be strict JSON (no comments, single quotes or unquoted names)
+  nested at most 8 levels deep. Every key must be in that encoding,
+  `claimed` a subset of `checked`, at most 64 keys each and 16 KB in all;
+  unknown fields are ignored, and an
+  unknown schema or malformed report is logged and ignored. The last
+  accepted report is stored with its `receivedAt` time.
+
+JS functions:
+
+- `getRyveClaimStatus()`: the stored report as JSON (`{"schema":1,"checked","claimed","receivedAt"}`), or null.
+- `addRyveClaimStatusListener(listener)`: called with that JSON for each newly accepted report (`ryveClaimStatus` event).
+- `setHostedStationPublicKeys(keys)`: replaces the Cloud station keys; an empty list clears them.
+- `injectRyveClaimStatusForTesting(statusJson)`: accepts a report through the same validation, storage and event. Only debug builds and E2E builds (`-PconduitE2eDebuggable=true`) allow it; other release builds reject.
 
 ## Android runtime behavior
 

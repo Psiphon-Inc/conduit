@@ -1,0 +1,141 @@
+# Flow: hosted/ryve-claim-partial
+# Android e2e build, signed in with at least one Cloud station (this
+# phone's station plus Cloud stations). Ryve's claim status report is
+# injected through the E2E-only targets on Settings › Rewards
+# (`e2e-ryve-claim-status-<kind>`; an injected report stands in for Ryve
+# being installed):
+#
+# - partial (every station but the last claimed): Settings › Rewards shows
+#   “N of M claimed in Ryve on this device” and Claim again; the claim modal
+#   hands over only the rest and says how many are already claimed.
+# - claimed: the claimed state, no claim.
+# - unknown: today's claim modal. The flow ends here, as it found the app.
+# Nothing is opened or claimed.
+appId: ca.psiphon.conduit
+tags:
+    - hosted
+    - requires-hosted-state
+    - android
+---
+- runFlow: ../../subflows/launch.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+# The Cloud stations have loaded once the claim modal plans a claim.
+- extendedWaitUntil:
+      visible:
+          id: "nav-ryve"
+      timeout: 30000
+- tapOn:
+      id: "nav-ryve"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-qr-reveal"
+      timeout: 60000
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "settings-title"
+      timeout: 30000
+- runFlow:
+      when:
+          notVisible:
+              id: "settings-rewards"
+      commands:
+          - swipe:
+                start: "7%, 70%"
+                end: "7%, 40%"
+- extendedWaitUntil:
+      visible:
+          id: "settings-rewards"
+      timeout: 10000
+
+# --- partial ---
+- tapOn:
+      id: "e2e-ryve-claim-status-partial"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-ryve-claim-status-injected-partial"
+      timeout: 10000
+- extendedWaitUntil:
+      visible:
+          id: "settings-rewards-claim-again"
+      timeout: 10000
+- assertVisible:
+      text: ".* claimed in Ryve on this device"
+- tapOn:
+      id: "settings-rewards"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-already-claimed"
+      timeout: 15000
+- assertVisible:
+      id: "ryve-claim-qr-reveal"
+- assertNotVisible:
+      id: "ryve-claim-claimed"
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+
+# --- claimed ---
+- tapOn:
+      id: "e2e-ryve-claim-status-claimed"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-ryve-claim-status-injected-claimed"
+      timeout: 10000
+- assertVisible:
+      text: "Claimed in Ryve on this device"
+- tapOn:
+      id: "settings-rewards"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-claimed"
+      timeout: 15000
+- assertNotVisible:
+      id: "ryve-claim-qr-reveal"
+# Opened from Settings: no link back to Settings.
+- assertNotVisible:
+      id: "ryve-claim-settings"
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+
+# --- unknown: today's behaviour ---
+- tapOn:
+      id: "e2e-ryve-claim-status-unknown"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-ryve-claim-status-injected-unknown"
+      timeout: 10000
+- extendedWaitUntil:
+      notVisible:
+          id: "settings-rewards-claim-again"
+      timeout: 10000
+- tapOn:
+      id: "settings-rewards"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-qr-reveal"
+      timeout: 15000
+- assertNotVisible:
+      id: "ryve-claim-already-claimed"
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000

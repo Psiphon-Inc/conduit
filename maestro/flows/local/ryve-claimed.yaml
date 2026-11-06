@@ -1,0 +1,223 @@
+# Flow: local/ryve-claimed
+# Android e2e build (signed out, this phone's station only). Ryve's claim
+# status report, injected through the E2E-only targets on Settings ›
+# Rewards (`e2e-ryve-claim-status-<kind>`, the native validation path;
+# release builds reject it). An injected report stands in for Ryve being
+# installed, so the flow does not need Ryve and never opens it.
+#
+# - claimed: Settings › Rewards shows “Claimed in Ryve on this device” and
+#   a Claim again row. The OAT button opens the claimed state: no claim QR,
+#   no Open in Ryve, Open Ryve (secondary) and “Go to Settings › Rewards”,
+#   which lands back on Settings with the modal closed. Claim again warns
+#   first; Continue shows the full claim (QR behind Reveal QR, nothing left
+#   out). Nothing is opened or claimed.
+# - unclaimed (checked, none claimed) and unknown (nothing checked): the
+#   Rewards row and the claim modal are exactly as without a report.
+# The partial state needs Cloud stations: hosted/ryve-claim-partial.yaml.
+appId: ca.psiphon.conduit
+tags:
+    - local
+    - local-mock
+    - android
+---
+- runFlow: ../../subflows/reset-app.yaml
+- runFlow: ../../subflows/onboarding-complete.yaml
+- runFlow: ../../subflows/wait-for-ready.yaml
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: settings
+- extendedWaitUntil:
+      visible:
+          id: "settings-title"
+      timeout: 30000
+# Small screens: scroll along the left margin (README: never from the
+# centre, where station sliders capture the swipe).
+- runFlow:
+      when:
+          notVisible:
+              id: "settings-rewards"
+      commands:
+          - swipe:
+                start: "7%, 70%"
+                end: "7%, 40%"
+- extendedWaitUntil:
+      visible:
+          id: "settings-rewards"
+      timeout: 10000
+# No report yet: the row as before, no Claim again.
+- assertVisible:
+      text: "Claim rewards in Ryve"
+- assertNotVisible:
+      id: "settings-rewards-claim-again"
+
+# --- claimed ---
+- tapOn:
+      id: "e2e-ryve-claim-status-claimed"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-ryve-claim-status-injected-claimed"
+      timeout: 10000
+- extendedWaitUntil:
+      visible:
+          id: "settings-rewards-claim-again"
+      timeout: 10000
+- assertVisible:
+      text: "Claimed in Ryve on this device"
+- runFlow:
+      file: ../../subflows/go-to.yaml
+      env:
+          DEST: home
+- extendedWaitUntil:
+      visible:
+          id: "nav-ryve"
+      timeout: 30000
+- tapOn:
+      id: "nav-ryve"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-claimed"
+      timeout: 15000
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      text: "Claimed in Ryve on this device"
+- assertVisible:
+      id: "ryve-claim-open-app"
+- assertNotVisible:
+      id: "ryve-claim-open"
+- assertNotVisible:
+      id: "ryve-claim-get"
+- assertNotVisible:
+      id: "ryve-claim-qr-reveal"
+# The link to Settings › Rewards closes the modal on the Settings tab.
+- tapOn:
+      id: "ryve-claim-settings"
+- extendedWaitUntil:
+      visible:
+          id: "settings-title"
+      timeout: 30000
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+- runFlow:
+      when:
+          notVisible:
+              id: "settings-rewards-claim-again"
+      commands:
+          - swipe:
+                start: "7%, 70%"
+                end: "7%, 40%"
+- extendedWaitUntil:
+      visible:
+          id: "settings-rewards-claim-again"
+      timeout: 10000
+# Claim again: the warning, then the full claim.
+- tapOn:
+      id: "settings-rewards-claim-again"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-again-warning"
+      timeout: 15000
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      text: "Claim again?"
+- assertVisible:
+      text: "Rewards go to the Ryve wallet that claimed most recently. Claiming again with another wallet moves future rewards there."
+- tapOn:
+      id: "ryve-claim-again-continue"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-qr-reveal"
+      timeout: 15000
+- assertNotVisible:
+      id: "ryve-claim-claimed"
+- assertNotVisible:
+      id: "ryve-claim-already-claimed"
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+# Cancel closes the warning without a claim.
+- tapOn:
+      id: "settings-rewards-claim-again"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-again-cancel"
+      timeout: 15000
+- waitForAnimationToEnd:
+      timeout: 3000
+- tapOn:
+      id: "ryve-claim-again-cancel"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+
+# --- unclaimed: today's behaviour ---
+- tapOn:
+      id: "e2e-ryve-claim-status-unclaimed"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-ryve-claim-status-injected-unclaimed"
+      timeout: 10000
+- extendedWaitUntil:
+      notVisible:
+          id: "settings-rewards-claim-again"
+      timeout: 10000
+- assertVisible:
+      text: "Claim rewards in Ryve"
+- tapOn:
+      id: "settings-rewards"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-qr-reveal"
+      timeout: 15000
+- assertNotVisible:
+      id: "ryve-claim-claimed"
+- assertNotVisible:
+      id: "ryve-claim-already-claimed"
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000
+
+# --- claimed, then unknown: back to today's behaviour ---
+- tapOn:
+      id: "e2e-ryve-claim-status-claimed"
+- extendedWaitUntil:
+      visible:
+          id: "settings-rewards-claim-again"
+      timeout: 10000
+- tapOn:
+      id: "e2e-ryve-claim-status-unknown"
+- extendedWaitUntil:
+      visible:
+          id: "e2e-ryve-claim-status-injected-unknown"
+      timeout: 10000
+- extendedWaitUntil:
+      notVisible:
+          id: "settings-rewards-claim-again"
+      timeout: 10000
+- assertVisible:
+      text: "Claim rewards in Ryve"
+- tapOn:
+      id: "settings-rewards"
+- extendedWaitUntil:
+      visible:
+          id: "ryve-claim-qr-reveal"
+      timeout: 15000
+- assertNotVisible:
+      id: "ryve-claim-claimed"
+- tapOn:
+      id: "ryve-claim-close"
+- extendedWaitUntil:
+      notVisible:
+          id: "ryve-claim"
+      timeout: 10000

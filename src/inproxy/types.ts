@@ -239,6 +239,8 @@ export const IpcEventSchema = z.object({
         "registerClient",
         "unregisterClient",
         "fetchConduitPrivateKey",
+        "fetchStationPublicKeys",
+        "reportClaimStatus",
         "stateClient",
     ]),
     data: z.object({
