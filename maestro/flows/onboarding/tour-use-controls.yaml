@@ -13,7 +13,7 @@
 #
 # Home is hidden from assistive technology while the tour shows, so taps go
 # through the hole anchored on the overlay's spotlight ring (centred on the
-# target, pointerEvents none). The nav step's tab (finishes the tour and
+# target, pointerEvents none; on This Device's card, a point in its header). The nav step's tab (finishes the tour and
 # opens the tab) is covered by unit tests and the web lab
 # (visual/verify-onboarding.mjs): the nav is hidden from the hierarchy too,
 # and its centre is not a tab.
@@ -54,8 +54,12 @@ tags:
       timeout: 180000
 - waitForAnimationToEnd:
       timeout: 3000
+# Step 3 spotlights the whole card: its header row is the top ~62dp of the
+# ~280dp ring (a status line under it makes the card taller), so 12% down
+# lands on the header's toggle, left of the count.
 - tapOn:
       id: "guided-flow-spotlight-ring"
+      point: "30%,12%"
 - extendedWaitUntil:
       visible:
           id: "home-tour-step-nav"

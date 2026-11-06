@@ -3,6 +3,7 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 import { useSingleOpenStationCard } from "@/src/components/home/StationCard";
 import {
     STATION_CARD_EMPHASIS_MS,
+    resolveCardEndScrollOffset,
     resolveCardScrollOffset,
     useStationCardFocus,
 } from "@/src/components/home/useStationCardFocus";
@@ -56,6 +57,39 @@ describe("resolveCardScrollOffset", () => {
     });
 });
 
+describe("resolveCardEndScrollOffset (Home tour step 3)", () => {
+    test("puts the card's bottom 12px above the visible area's bottom", () => {
+        // 320×568 web lab: the card at 442…714 in a 504px scroll view.
+        expect(
+            resolveCardEndScrollOffset({
+                cardTop: 442,
+                cardHeight: 272,
+                visibleHeight: 504,
+            }),
+        ).toBe(222);
+    });
+
+    test("stays at the top when the card already ends higher up", () => {
+        expect(
+            resolveCardEndScrollOffset({
+                cardTop: 442,
+                cardHeight: 272,
+                visibleHeight: 780,
+            }),
+        ).toBe(0);
+    });
+
+    test("a card taller than the visible area aligns its top", () => {
+        expect(
+            resolveCardEndScrollOffset({
+                cardTop: 400,
+                cardHeight: 900,
+                visibleHeight: 600,
+            }),
+        ).toBe(388);
+    });
+});
+
 const layout = (y: number, height: number) =>
     ({ nativeEvent: { layout: { x: 0, y, width: 300, height } } }) as never;
 const scroll = (y: number) =>
@@ -100,5 +134,31 @@ test("orb focus opens the card, closes the others, emphasises briefly and scroll
     // Focusing an already open card keeps it open (no toggle).
     await act(async () => focus?.focus({ card: "cloud", emphasis: null }));
     expect(cards?.openId).toBe("cloud");
+    await act(async () => renderer?.unmount());
+});
+
+test("reveal (Home tour step 3) scrolls the card down to just above the safe area's bottom, ignoring the nav", async () => {
+    const scrollTo = jest.fn();
+    let focus: ReturnType<typeof useStationCardFocus> | undefined;
+    function Probe() {
+        const cards = useSingleOpenStationCard(["this-device"]);
+        focus = useStationCardFocus({
+            open: cards.open,
+            scrollRef: { current: { scrollTo } },
+            obscuredBottom: 200,
+        });
+        return null;
+    }
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(<Probe />);
+    });
+    focus?.onScrollViewLayout(layout(0, 800));
+    focus?.onCardsLayout(layout(260, 600));
+    focus?.onCardLayout("this-device")(layout(0, 600));
+    focus?.onScroll(scroll(0));
+    // The card spans 260…860 in content; 800 - 34 visible.
+    await act(async () => focus?.reveal("this-device", 34));
+    expect(scrollTo).toHaveBeenCalledWith({ y: 106, animated: true });
     await act(async () => renderer?.unmount());
 });

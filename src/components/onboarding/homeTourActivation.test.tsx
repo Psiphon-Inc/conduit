@@ -15,7 +15,10 @@ import { useGuidedFlowPresencePublisher } from "@/src/components/guidedFlow/pres
 import { useHighlightTargetRegistry } from "@/src/components/guidedFlow/targetRegistry";
 import { HomeAnchoredHintProvider } from "@/src/components/home/HomeAnchoredHintProvider";
 import { StationSwitch } from "@/src/components/home/StationSwitch";
-import { ThisDeviceCard } from "@/src/components/home/ThisDeviceCard";
+import {
+    ThisDeviceCard,
+    type ThisDeviceSettingsControls,
+} from "@/src/components/home/ThisDeviceCard";
 import { resolveThisDeviceCapacity } from "@/src/components/home/homeStationModel";
 import { HomeOrbs } from "@/src/components/home/orb/HomeOrbs";
 import {
@@ -226,7 +229,7 @@ describe("the main orb", () => {
     });
 });
 
-describe("This Device's header", () => {
+describe("This Device's card", () => {
     const baseline = (() => {
         const { privateKey: _key, ...values } = {
             ...getDefaultInproxyParameters(),
@@ -235,11 +238,19 @@ describe("This Device's header", () => {
         };
         return values;
     })();
-    const card = (props: { onToggle: () => void; onTurnOn?: () => void }) => (
+    const card = (props: {
+        onToggle: () => void;
+        onTurnOn?: () => void;
+        controls?: ThisDeviceSettingsControls;
+        settingsOpen?: boolean;
+        onSettingsOpenChange?: (open: boolean) => void;
+    }) => (
         <ThisDeviceCard
             expanded
             onToggle={props.onToggle}
             onTurnOn={props.onTurnOn}
+            settingsOpen={props.settingsOpen}
+            onSettingsOpenChange={props.onSettingsOpenChange}
             capacity={resolveThisDeviceCapacity({
                 running: false,
                 publicConnected: 0,
@@ -247,7 +258,7 @@ describe("This Device's header", () => {
                 configured: baseline,
             })}
             metricsPending={false}
-            controls={null}
+            controls={props.controls ?? null}
             quietHours={null}
             onOpenQuietHours={() => {}}
             notice={null}
@@ -277,32 +288,49 @@ describe("This Device's header", () => {
         expect(reports).toEqual([HOME_TOUR_TARGET_IDS.thisDevice]);
     });
 
-    test("the spotlight anchor spans the header only and takes no touches", async () => {
-        const renderer = await mount(card({ onToggle: () => {} }));
-        const anchor = renderer.root.find(
-            (node) =>
-                node.props.testID === "home-card-this-device-header-target" &&
-                typeof node.type !== "string",
-        );
-        expect(anchor.props.pointerEvents).toBe("none");
-        const header = renderer.root.find(
-            (node) =>
-                node.props.testID === "home-card-this-device-toggle" &&
-                typeof node.props.onLayout === "function",
-        );
-        await act(async () =>
-            header.props.onLayout({
-                nativeEvent: { layout: { x: 0, y: 6, width: 300, height: 56 } },
+    test("opening Station settings is a use, and only the card reports", async () => {
+        const onToggle = jest.fn();
+        const onSettingsOpenChange = jest.fn();
+        const renderer = await mount(
+            card({
+                onToggle,
+                controls: {
+                    baseline,
+                    desired: baseline,
+                    personalMin: 0,
+                    disabled: false,
+                    dimmed: false,
+                    onStage: () => {},
+                    onRelease: () => {},
+                },
+                settingsOpen: false,
+                onSettingsOpenChange,
             }),
         );
+        await act(async () =>
+            pressable(renderer, "home-station-settings-toggle").props.onPress(),
+        );
+        expect(onSettingsOpenChange).toHaveBeenCalledWith(true);
+        expect(onToggle).not.toHaveBeenCalled();
+        expect(reports).toEqual([HOME_TOUR_TARGET_IDS.thisDevice]);
+    });
+
+    test("the spotlight target is the whole card, measured again as its size changes", async () => {
+        const renderer = await mount(card({ onToggle: () => {} }));
+        const root = renderer.root.find(
+            (node) =>
+                node.props.testID === "home-card-this-device" &&
+                typeof node.type !== "string",
+        );
+        // The card's own view: no anchor inside it that could cover a part.
+        expect(typeof root.props.onLayout).toBe("function");
+        expect(root.props.collapsable).toBe(false);
         expect(
-            renderer.root.find(
+            renderer.root.findAll(
                 (node) =>
-                    node.props.testID ===
-                        "home-card-this-device-header-target" &&
-                    typeof node.type !== "string",
-            ).props.style,
-        ).toMatchObject({ top: 0, left: 0, right: 0, height: 62 });
+                    node.props.testID === "home-card-this-device-header-target",
+            ),
+        ).toHaveLength(0);
     });
 });
 

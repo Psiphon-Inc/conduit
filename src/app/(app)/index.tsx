@@ -310,15 +310,28 @@ function HomeScreenContent() {
     const remeasureTourTargets = useRemeasureHighlightTargets();
     const remeasureFrame = React.useRef<number | null>(null);
     const cardReveal = cardFocus.reveal;
+    const endCardReveal = cardFocus.endReveal;
     const handleTourStepWillChange = React.useCallback(
         (step: GuidedFlowStep) => {
-            if (step.id !== "this-device") return;
-            // Scroll the card into view; the hole follows (remeasure on
-            // scroll, plus once after a non-animated or settled scroll).
-            cardReveal("this-device");
+            if (step.id !== "this-device") {
+                endCardReveal();
+                return;
+            }
+            // Scroll the card down to the bottom of the safe area (the nav
+            // hides on that step), so its callout fits above it, and keep
+            // it there while the step shows; the hole follows (remeasure on
+            // scroll and feed layout, plus once after a non-animated or
+            // settled scroll).
+            cardReveal("this-device", insets.bottom);
             setTimeout(remeasureTourTargets, 450);
         },
-        [cardReveal, remeasureTourTargets],
+        [cardReveal, endCardReveal, insets.bottom, remeasureTourTargets],
+    );
+    const handleTourActiveChange = React.useCallback(
+        (active: boolean) => {
+            if (!active) endCardReveal();
+        },
+        [endCardReveal],
     );
     useFirstStationOnToast({
         running: showLocalExperience && inproxyStatus === "RUNNING",
@@ -419,7 +432,11 @@ function HomeScreenContent() {
     });
 
     const stationCard = (id: HomeStationCardId, card: React.ReactNode) => (
-        <View key={id} onLayout={cardFocus.onCardLayout(id)}>
+        <View
+            key={id}
+            ref={cardFocus.cardRef(id)}
+            onLayout={cardFocus.onCardLayout(id)}
+        >
             {card}
         </View>
     );
@@ -491,7 +508,13 @@ function HomeScreenContent() {
                                 />
                             ) : null
                         }
-                        onFeedLayout={cardFocus.onCardsLayout}
+                        onFeedLayout={(event) => {
+                            cardFocus.onCardsLayout(event);
+                            // A card above the tour's target that appears
+                            // or grows moves the target without a layout
+                            // event of its own.
+                            if (tourVisible) remeasureTourTargets();
+                        }}
                         feed={
                             <>
                                 {/* Top slot: the Home card (Cloud CTA, sign-in,
@@ -615,6 +638,7 @@ function HomeScreenContent() {
                 // step 3 with its callout.
                 onWillStart={homeCards.resetForTour}
                 onStepWillChange={handleTourStepWillChange}
+                onActiveChange={handleTourActiveChange}
             />
         </GestureHandlerRootView>
     );

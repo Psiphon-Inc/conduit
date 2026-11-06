@@ -4,6 +4,7 @@ import {
     calculateGuidedFlowLayout,
     guidedFlowBlockerSlabs,
     guidedFlowCalloutWidth,
+    guidedFlowHolePadding,
 } from "@/src/components/guidedFlow/geometry";
 import type { TargetRectangle } from "@/src/components/guidedFlow/types";
 
@@ -126,6 +127,197 @@ describe("guided-flow geometry", () => {
     it("fits 320-wide screens and caps the width on wide ones", () => {
         expect(guidedFlowCalloutWidth(small)).toBe(288);
         expect(guidedFlowCalloutWidth({ ...phone, width: 1440 })).toBe(400);
+    });
+});
+
+describe("the hole is centred on its target", () => {
+    const navSpotlight = {
+        shape: "rounded-rectangle" as const,
+        cornerRadius: 28,
+        padding: 6,
+    };
+    /** Distance from the target to the hole, per side. */
+    const paddings = (
+        target: TargetRectangle,
+        hole: TargetRectangle,
+    ): number[] => [
+        target.x - hole.x,
+        target.y - hole.y,
+        hole.x + hole.width - (target.x + target.width),
+        hole.y + hole.height - (target.y + target.height),
+    ];
+
+    it("pads the floating nav equally on every side where it sits 8px above the screen's bottom edge", () => {
+        // The web lab and phones without a bottom inset: the nav (pill and
+        // Ryve button) at 780…836 of 844. Clamping the hole to the screen
+        // margin once cut its bottom padding to 0 (ring 7px above the nav,
+        // ~1px below).
+        const nav = { x: 47, y: 780, width: 296, height: 56 };
+        const layout = calculateGuidedFlowLayout({
+            target: nav,
+            spotlight: navSpotlight,
+            placement: "above",
+            calloutHeight: 230,
+            viewport: { width: 390, height: 844, insetTop: 0, insetBottom: 0 },
+            keepTargetClear: true,
+        });
+        expect(paddings(nav, layout.target)).toEqual([6, 6, 6, 6]);
+        expect(layout.targetCornerRadius).toBe(34);
+        expect(layout.placement).toBe("above");
+    });
+
+    it("shrinks the padding on every side, not one, for a target nearer a screen edge than its padding", () => {
+        const target = { x: 47, y: 836, width: 296, height: 4 };
+        const viewport = { width: 390, height: 844 };
+        // 4px below it, less the 2px that keep the ring on screen.
+        expect(guidedFlowHolePadding(target, navSpotlight, viewport)).toBe(2);
+        const layout = calculateGuidedFlowLayout({
+            target,
+            spotlight: navSpotlight,
+            placement: "above",
+            calloutHeight: 200,
+            viewport: { ...viewport, insetTop: 0, insetBottom: 0 },
+        });
+        expect(paddings(target, layout.target)).toEqual([2, 2, 2, 2]);
+        expect(layout.targetCornerRadius).toBe(30);
+    });
+
+    it("clips only a target that itself reaches past the screen, keeping the padding on its other sides", () => {
+        const target = { x: 16, y: 700, width: 358, height: 300 };
+        const layout = calculateGuidedFlowLayout({
+            target,
+            spotlight: { shape: "rounded-rectangle", cornerRadius: 24 },
+            placement: "above",
+            calloutHeight: 200,
+            viewport: phone,
+        });
+        expect(layout.target).toEqual({
+            x: 8,
+            y: 692,
+            width: 374,
+            height: 844 - 2 - 692,
+        });
+    });
+
+    it("keeps every Home tour target's padding symmetric at 390×844", () => {
+        const viewport = {
+            width: 390,
+            height: 844,
+            insetTop: 0,
+            insetBottom: 0,
+        };
+        for (const [target, spotlight] of [
+            [
+                { x: 113, y: 125, width: 176, height: 176 },
+                { shape: "circle" as const, padding: 22 },
+            ],
+            [
+                { x: 227, y: 18, width: 103, height: 36 },
+                {
+                    shape: "rounded-rectangle" as const,
+                    cornerRadius: 18,
+                    padding: 6,
+                },
+            ],
+            [
+                { x: 16, y: 506, width: 358, height: 272 },
+                {
+                    shape: "rounded-rectangle" as const,
+                    cornerRadius: 24,
+                    padding: 4,
+                },
+            ],
+            [{ x: 47, y: 780, width: 296, height: 56 }, navSpotlight],
+        ] as const) {
+            const layout = calculateGuidedFlowLayout({
+                target,
+                spotlight,
+                placement: "below",
+                calloutHeight: 240,
+                viewport,
+                keepTargetClear: true,
+            });
+            const sides = paddings(target, layout.target);
+            expect(sides).toEqual(sides.map(() => spotlight.padding));
+        }
+    });
+});
+
+describe("Home tour step 3: the whole This Device card", () => {
+    const spotlight = {
+        shape: "rounded-rectangle" as const,
+        cornerRadius: 24,
+        padding: 4,
+    };
+
+    it("390×844: the card at the bottom of the screen, the callout above it with its caret", () => {
+        const card = { x: 16, y: 506, width: 358, height: 272 };
+        const layout = calculateGuidedFlowLayout({
+            target: card,
+            spotlight,
+            placement: "above",
+            calloutHeight: 240,
+            viewport: { width: 390, height: 844, insetTop: 0, insetBottom: 0 },
+            keepTargetClear: true,
+        });
+        expect(layout.target).toEqual({
+            x: 12,
+            y: 502,
+            width: 366,
+            height: 280,
+        });
+        expect(layout.placement).toBe("above");
+        expect(layout.callout).toMatchObject({
+            y: 502 - GUIDED_FLOW_CALLOUT_GAP - 240,
+            height: 240,
+        });
+        expect(layout.caretX).toBe(195);
+    });
+
+    it("320×568: card and callout can't both fit; the callout keeps to the top margin and covers none of the card", () => {
+        // Scrolled so the card's bottom is 12px above the screen's: a 280px
+        // hole and a 260px callout need 560px, 536 are available.
+        const card = { x: 16, y: 284, width: 288, height: 272 };
+        const layout = calculateGuidedFlowLayout({
+            target: card,
+            spotlight,
+            placement: "above",
+            calloutHeight: 260,
+            viewport: { width: 320, height: 568, insetTop: 0, insetBottom: 0 },
+            keepTargetClear: true,
+        });
+        expect(layout.target).toEqual({
+            x: 12,
+            y: 280,
+            width: 296,
+            height: 280,
+        });
+        expect(layout.placement).toBe("above");
+        expect(layout.callout).toMatchObject({ y: 16, height: 260 });
+        // Its bottom stops above the card (inside the hole's padding at most).
+        expect(layout.callout.y + layout.callout.height).toBeLessThanOrEqual(
+            card.y,
+        );
+        // Too little gap for the caret: none.
+        expect(layout.caretX).toBeNull();
+    });
+
+    it("a longer callout there (a longer translation) still leaves 44px and over half of the card uncovered", () => {
+        const card = { x: 16, y: 284, width: 288, height: 272 };
+        const layout = calculateGuidedFlowLayout({
+            target: card,
+            spotlight,
+            placement: "above",
+            calloutHeight: 300,
+            viewport: { width: 320, height: 568, insetTop: 0, insetBottom: 0 },
+            keepTargetClear: true,
+        });
+        expect(layout.placement).toBe("above");
+        const covered =
+            layout.callout.y + layout.callout.height - layout.target.y;
+        expect(covered).toBe(36);
+        expect(covered).toBeLessThan(layout.target.height / 2);
+        expect(layout.caretX).toBeNull();
     });
 });
 

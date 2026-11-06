@@ -47,6 +47,11 @@ export const GUIDED_FLOW_DEFAULT_CALLOUT_HEIGHT = 240;
  */
 export const GUIDED_FLOW_MIN_UNCOVERED_TARGET = 44;
 export const GUIDED_FLOW_MIN_CLEAR_CALLOUT_HEIGHT = 160;
+/**
+ * The hole stays this far inside the viewport, so its 1.5px ring is drawn
+ * on screen.
+ */
+export const GUIDED_FLOW_HOLE_VIEWPORT_MARGIN = 2;
 
 export interface GuidedFlowViewport {
     width: number;
@@ -100,6 +105,31 @@ export function guidedFlowCalloutWidth(viewport: GuidedFlowViewport): number {
 }
 
 /**
+ * The spotlight's padding around its target: the same on every side, so the
+ * hole (and its ring) stays centred on the target. A target closer to a
+ * screen edge than the step's padding (the floating nav, 8px above the
+ * bottom edge where there is no bottom inset) gets less padding on every
+ * side rather than a hole cut short on that one. Sides where the target
+ * already reaches past the screen don't count: it is clipped there anyway.
+ */
+export function guidedFlowHolePadding(
+    target: TargetRectangle,
+    spotlight: GuidedFlowSpotlight,
+    viewport: { readonly width: number; readonly height: number },
+): number {
+    const requested = spotlight.padding ?? GUIDED_FLOW_DEFAULT_TARGET_PADDING;
+    const room = [
+        target.x,
+        target.y,
+        viewport.width - (target.x + target.width),
+        viewport.height - (target.y + target.height),
+    ]
+        .filter((distance) => distance >= 0)
+        .map((distance) => distance - GUIDED_FLOW_HOLE_VIEWPORT_MARGIN);
+    return clamp(Math.min(requested, ...room), 0, requested);
+}
+
+/**
  * Hole and callout geometry for one step. The callout goes on the preferred
  * side when it fits there, flips when only the other side fits, and when
  * neither side fits (a tall target on a short screen) stays on the preferred
@@ -117,8 +147,10 @@ export function calculateGuidedFlowLayout({
     viewport,
     keepTargetClear = false,
 }: CalculateGuidedFlowLayoutOptions): GuidedFlowLayout {
-    const padding = spotlight.padding ?? GUIDED_FLOW_DEFAULT_TARGET_PADDING;
-    const edge = GUIDED_FLOW_SCREEN_MARGIN / 2;
+    const padding = guidedFlowHolePadding(target, spotlight, viewport);
+    const edge = GUIDED_FLOW_HOLE_VIEWPORT_MARGIN;
+    // Only a target that itself reaches past the screen gets clipped here;
+    // the padding already keeps every other hole on screen.
     const left = clamp(target.x - padding, edge, viewport.width - edge);
     const top = clamp(target.y - padding, edge, viewport.height - edge);
     const right = clamp(
@@ -184,7 +216,12 @@ export function calculateGuidedFlowLayout({
             // better than a callout that hides its buttons in a scroll.
             side = roomier;
             calloutTop = pinnedTop;
-            overlapping = covered > 0;
+            // No caret unless it fits in the gap left beside the hole.
+            const gap =
+                roomier === "above"
+                    ? hole.y - (pinnedTop + fullHeight)
+                    : pinnedTop - holeBottom;
+            overlapping = gap < GUIDED_FLOW_CARET_HEIGHT;
         } else if (
             keepTargetClear &&
             roomierSpace >= GUIDED_FLOW_MIN_CLEAR_CALLOUT_HEIGHT
@@ -200,9 +237,9 @@ export function calculateGuidedFlowLayout({
             overlapping = false;
         } else {
             // Keep the requested side. Steps request the side that keeps
-            // their target's key part clear (e.g. "below" a card scrolled
-            // to the top keeps its header visible while the callout covers
-            // the rest).
+            // their target's key part clear (e.g. "below" a tall card at the
+            // top keeps its header visible while the callout covers the
+            // rest).
             side = placement;
             calloutTop =
                 side === "above"

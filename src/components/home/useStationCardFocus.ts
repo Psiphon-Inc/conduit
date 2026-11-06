@@ -16,6 +16,17 @@ import { useReducedMotionPreference } from "@/src/hooks";
 export const STATION_CARD_EMPHASIS_MS = 2400;
 const SCROLL_MARGIN = 12;
 
+type MeasureInWindowCallback = (
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+) => void;
+
+interface Measurable {
+    measureInWindow: (callback: MeasureInWindowCallback) => void;
+}
+
 interface Box {
     readonly y: number;
     readonly height: number;
@@ -46,6 +57,25 @@ export function resolveCardScrollOffset({
 }
 
 /**
+ * Scroll offset that puts the card's bottom `SCROLL_MARGIN` above the bottom
+ * of the visible area (its top wins when it is taller than that area), as
+ * far as offset 0 allows: the Home tour's This Device step, whose callout
+ * goes above the card. The scroll view clamps offsets past its end.
+ */
+export function resolveCardEndScrollOffset({
+    cardTop,
+    cardHeight,
+    visibleHeight,
+}: {
+    readonly cardTop: number;
+    readonly cardHeight: number;
+    readonly visibleHeight: number;
+}): number {
+    const bottomAligned = cardTop + cardHeight + SCROLL_MARGIN - visibleHeight;
+    return Math.max(0, Math.min(bottomAligned, cardTop - SCROLL_MARGIN));
+}
+
+/**
  * Orb tap → station card focus: opens the card through the single-open card
  * state (closing the others), outlines an emphasised tile for a moment and,
  * once the 250 ms disclosure has settled, scrolls Home just enough to show it.
@@ -58,6 +88,8 @@ export function useStationCardFocus({
     readonly open: (id: HomeStationCardId) => void;
     readonly scrollRef: React.RefObject<{
         scrollTo: (options: { y: number; animated?: boolean }) => void;
+        /** The scroll view's frame on screen (`reveal` follows the card). */
+        measureInWindow?: (callback: MeasureInWindowCallback) => void;
     } | null>;
     /** Height of the floating Home cards/nav region over the scroll view. */
     readonly obscuredBottom: number;
@@ -85,24 +117,62 @@ export function useStationCardFocus({
         timers.current.push(timer);
     };
 
-    const scrollToCard = (
-        id: HomeStationCardId,
-        align: "nearest" | "start" = "nearest",
-    ) => {
-        const box = cards.current.get(id);
-        if (!box || viewportHeight.current <= 0) return;
-        const cardTop = containerY.current + box.y;
-        const target =
-            align === "start"
-                ? Math.max(0, cardTop - SCROLL_MARGIN)
-                : resolveCardScrollOffset({
-                      cardTop,
-                      cardHeight: box.height,
-                      scrollY: scrollY.current,
-                      visibleHeight: viewportHeight.current - obscured.current,
-                  });
+    const scrollTo = (target: number) => {
         if (Math.abs(target - scrollY.current) < 1) return;
         scrollRef.current?.scrollTo({ y: target, animated: !reducedMotion });
+    };
+
+    const scrollToCard = (id: HomeStationCardId) => {
+        const box = cards.current.get(id);
+        if (!box || viewportHeight.current <= 0) return;
+        scrollTo(
+            resolveCardScrollOffset({
+                cardTop: containerY.current + box.y,
+                cardHeight: box.height,
+                scrollY: scrollY.current,
+                visibleHeight: viewportHeight.current - obscured.current,
+            }),
+        );
+    };
+
+    // The Home tour's This Device step: the revealed card stays at the
+    // bottom of the screen while the step shows, even when something above
+    // it in the feed appears or grows (the Personal Pairing card once the
+    // station runs). Its position is measured on screen each time: on web a
+    // layout event only reports a change of size, so a card pushed down
+    // keeps its old offset in `cards`.
+    const revealing = React.useRef<{
+        card: HomeStationCardId;
+        bottomInset: number;
+    } | null>(null);
+    const cardViews = React.useRef(new Map<string, Measurable | null>());
+    const cardRefs = React.useRef(
+        new Map<string, (view: Measurable | null) => void>(),
+    );
+    const followReveal = () => {
+        const current = revealing.current;
+        if (!current || viewportHeight.current <= 0) return;
+        const scrollTarget = (cardTop: number, cardHeight: number) =>
+            resolveCardEndScrollOffset({
+                cardTop,
+                cardHeight,
+                visibleHeight: viewportHeight.current - current.bottomInset,
+            });
+        const view = cardViews.current.get(current.card);
+        const scrollView = scrollRef.current;
+        if (!view || !scrollView?.measureInWindow) {
+            const box = cards.current.get(current.card);
+            if (box)
+                scrollTo(scrollTarget(containerY.current + box.y, box.height));
+            return;
+        }
+        scrollView.measureInWindow((_x, scrollViewTop) => {
+            view.measureInWindow((_cardX, cardY, _width, cardHeight) => {
+                if (revealing.current !== current || !(cardHeight > 0)) return;
+                const cardTop = scrollY.current + cardY - scrollViewTop;
+                scrollTo(scrollTarget(cardTop, cardHeight));
+            });
+        });
     };
 
     // After the disclosure settles, late layout passes of the focused card
@@ -117,10 +187,15 @@ export function useStationCardFocus({
         timers.current.forEach((timer) => clearTimeout(timer));
         timers.current = [];
         pending.current = null;
+        revealing.current = null;
         setEmphasis(null);
+    }, []);
+    const endReveal = React.useCallback(() => {
+        revealing.current = null;
     }, []);
 
     const focus = (target: HomeOrbFocusTarget) => {
+        revealing.current = null;
         open(target.card);
         timers.current.forEach((timer) => clearTimeout(timer));
         timers.current = [];
@@ -148,17 +223,40 @@ export function useStationCardFocus({
          */
         cancel,
         /**
-         * Scrolls the card's top to the top of the feed (as far as the
-         * content allows), without opening or emphasising it: the Home
-         * tour's This Device step, whose callout then goes below it.
+         * Scrolls the card's bottom down to the bottom of the scroll view,
+         * just above `bottomInset` (the safe area's; the floating nav
+         * doesn't count, it is hidden then), as far as the content allows,
+         * without opening or emphasising it, and keeps it there through
+         * later layout changes until `endReveal()`: the Home tour's This
+         * Device step, whose callout goes above the card.
          */
-        reveal: (card: HomeStationCardId) => scrollToCard(card, "start"),
+        reveal: (card: HomeStationCardId, bottomInset: number) => {
+            revealing.current = { card, bottomInset };
+            followReveal();
+        },
+        /** Stops following the revealed card. Stable across renders. */
+        endReveal,
+        /**
+         * The card's view (the one `onCardLayout` is on), measured on
+         * screen while `reveal` follows it. Stable per card.
+         */
+        cardRef: (id: HomeStationCardId) => {
+            let ref = cardRefs.current.get(id);
+            if (!ref) {
+                ref = (view: Measurable | null) => {
+                    cardViews.current.set(id, view);
+                };
+                cardRefs.current.set(id, ref);
+            }
+            return ref;
+        },
         /** `emphasis` for the given card while it is outlined, else null. */
         emphasisFor: (card: HomeStationCardId) =>
             emphasis?.card === card ? emphasis.emphasis : null,
         onCardLayout: (id: HomeStationCardId) => (event: LayoutChangeEvent) => {
             const { y, height } = event.nativeEvent.layout;
             cards.current.set(id, { y, height });
+            if (revealing.current) followReveal();
             const waiting = pending.current;
             if (waiting?.card !== id || !waiting.settled) return;
             if (Date.now() > waiting.until) pending.current = null;
@@ -166,6 +264,7 @@ export function useStationCardFocus({
         },
         onCardsLayout: (event: LayoutChangeEvent) => {
             containerY.current = event.nativeEvent.layout.y;
+            if (revealing.current) followReveal();
         },
         onScrollViewLayout: (event: LayoutChangeEvent) => {
             viewportHeight.current = event.nativeEvent.layout.height;

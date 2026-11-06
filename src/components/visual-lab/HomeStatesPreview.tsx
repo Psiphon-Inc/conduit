@@ -523,7 +523,10 @@ function HomeStatesContent({
                         if (params.tour) remeasureTourTargets();
                     }}
                     onScrollViewLayout={cardFocus.onScrollViewLayout}
-                    onFeedLayout={cardFocus.onCardsLayout}
+                    onFeedLayout={(event) => {
+                        cardFocus.onCardsLayout(event);
+                        if (params.tour) remeasureTourTargets();
+                    }}
                     feed={
                         <>
                             <ActionsArea
@@ -546,6 +549,7 @@ function HomeStatesContent({
                                 />
                             ) : null}
                             <View
+                                ref={cardFocus.cardRef("this-device")}
                                 onLayout={cardFocus.onCardLayout("this-device")}
                             >
                                 <ThisDeviceSection
@@ -574,6 +578,7 @@ function HomeStatesContent({
                             </View>
                             {params.cloud === "owned" ? (
                                 <View
+                                    ref={cardFocus.cardRef("cloud")}
                                     onLayout={cardFocus.onCardLayout("cloud")}
                                 >
                                     <CloudCard
@@ -607,9 +612,16 @@ function HomeStatesContent({
                 // As Home: the tour starts from the first-launch layout
                 // (`homeSettings=1` with `homeTour=1` checks that).
                 onWillStart={homeCards.resetForTour}
+                onActiveChange={(active) => {
+                    if (!active) cardFocus.endReveal();
+                }}
                 onStepWillChange={(step) => {
-                    if (step.id !== "this-device") return;
-                    cardFocus.reveal("this-device");
+                    if (step.id !== "this-device") {
+                        cardFocus.endReveal();
+                        return;
+                    }
+                    // The lab has no safe-area insets.
+                    cardFocus.reveal("this-device", 0);
                     setTimeout(remeasureTourTargets, 450);
                 }}
             />

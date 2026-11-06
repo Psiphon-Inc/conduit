@@ -78,7 +78,9 @@ export function ThisDeviceCard({
     readonly onTurnOn?: () => void;
 }) {
     const { t } = useTranslation();
-    // Home tour step 3: “Tap to turn on” sits in the spotlit header too.
+    // Home tour step 3 spotlights the whole card: besides its header
+    // toggle, “Tap to turn on” and the Station settings disclosure also
+    // move the tour on.
     const tourActivated = useHighlightTargetActivation(
         HOME_TOUR_TARGET_IDS.thisDevice,
     );
@@ -87,7 +89,7 @@ export function ThisDeviceCard({
     return (
         <StationCard
             id="this-device"
-            // Home tour step 3 (“Who’s connected”) spotlights the header.
+            // Home tour step 3 (“Who’s connected”) spotlights the card.
             highlightTargetId={HOME_TOUR_TARGET_IDS.thisDevice}
             title={t("HOME_THIS_DEVICE_I18N.string")}
             expanded={expanded}
@@ -167,7 +169,10 @@ export function ThisDeviceCard({
                 scrollRef={scrollRef}
                 initialOpen={initialSettingsOpen}
                 open={settingsOpen}
-                onOpenChange={onSettingsOpenChange}
+                onOpenChange={(open) => {
+                    onSettingsOpenChange?.(open);
+                    tourActivated();
+                }}
             />
         </StationCard>
     );

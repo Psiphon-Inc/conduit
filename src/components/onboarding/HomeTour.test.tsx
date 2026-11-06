@@ -110,7 +110,9 @@ describe("Home tour steps", () => {
         expect(steps.map((step) => step.placement)).toEqual([
             "below",
             "below",
-            "below",
+            // The whole This Device card, scrolled down to the bottom of
+            // the screen: its callout goes above it.
+            "above",
             "above",
         ]);
         // Every spotlit control is usable; using it moves the tour on.

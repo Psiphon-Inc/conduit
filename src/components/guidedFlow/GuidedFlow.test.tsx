@@ -697,6 +697,76 @@ describe("GuidedFlow", () => {
             expect(activate("target.one")).toBe("advanced");
         });
 
+        it("a target that shrinks mid-step (a card collapsing) closes the hole, then opens it on the smaller one only", async () => {
+            const persistence = createPersistence();
+            const cardSteps: GuidedFlowStep[] = [
+                {
+                    ...interactiveSteps[1],
+                    spotlight: {
+                        shape: "rounded-rectangle",
+                        cornerRadius: 24,
+                        padding: 4,
+                    },
+                },
+                interactiveSteps[0],
+            ];
+            const tree = () => (
+                <GuidedFlowPresenceProvider>
+                    <GuidedFlow
+                        flowId="test-flow"
+                        steps={cardSteps}
+                        persistence={persistence}
+                        skipLabel="Skip tour"
+                        continueLabel="Next"
+                        doneLabel="Done"
+                        counterLabel={(current, total) =>
+                            `${current} of ${total}`
+                        }
+                    />
+                    <PresenceProbe />
+                </GuidedFlowPresenceProvider>
+            );
+            let renderer: ReactTestRenderer | null = null;
+            await act(async () => {
+                renderer = create(tree());
+            });
+            mounted.push(renderer!);
+            await advance(400);
+            /** The lowest point inside the hole that no blocker covers. */
+            const holeBottom = () => {
+                const slabs = byTestID(renderer!, "test-flow-blocker-slab").map(
+                    (slab) => slab.props.style,
+                );
+                expect(slabs.length).toBeGreaterThan(0);
+                return Math.min(
+                    ...slabs
+                        .filter((slab) => slab.width >= 390)
+                        .map((slab) => slab.top as number)
+                        .filter((top) => top > 400),
+                );
+            };
+            // Open: 400…558, hole to 562, its bottom blocker 1dp inside.
+            expect(holeBottom()).toBe(561);
+
+            // Collapsed to its header: measured again, the old hole closes
+            // at once and opens again on the header only.
+            mockTargets.set("target.two", {
+                owner: Symbol("two"),
+                rectangle: { x: 20, y: 400, width: 232, height: 62 },
+                measurementSession: 1,
+            });
+            await act(async () => renderer!.update(tree()));
+            expect(byTestID(renderer!, "test-flow-blocker-slab")).toHaveLength(
+                0,
+            );
+            expect(byTestID(renderer!, "test-flow-blocker")).not.toHaveLength(
+                0,
+            );
+            await advance(400);
+            expect(holeBottom()).toBe(465);
+            expect(presence.interactiveTargetId).toBe("target.two");
+        });
+
         it("a lost settle report: snaps the spotlight and opens the hole after the timeout", async () => {
             mockSpotlightReports = false;
             const renderer = await mount({

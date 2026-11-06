@@ -50,10 +50,15 @@ export type HomeTourStepId = "orb" | "switch" | "this-device" | "nav";
  * only the visual lab renders it there, with all four steps.
  *
  * Every step is interactive: the spotlit control works as usual and using
- * it moves the tour on (the last step's finishes it). Step 3 spotlights This
- * Device's header row (its title, count and disclosure), not the whole
- * card: the header is what can be used there, it stays the same size when
- * the card opens or closes, and the callout always fits beside it.
+ * it moves the tour on (the last step's finishes it). Step 3 spotlights the
+ * whole This Device card, open as the tour left it (Station settings
+ * closed): its header toggle, “Tap to turn on” and the Station settings
+ * disclosure each move the tour on. Home scrolls the card down to the
+ * bottom of the screen for it (the nav is hidden on that step), so the
+ * callout goes above it. Where both don't fit (320×568: the callout keeps
+ * to the top margin and stops at the card's top edge) a longer callout may
+ * reach over that edge, never over half the card or all but 44px of it
+ * (`calculateGuidedFlowLayout`).
  */
 export function homeTourSteps(
     t: (key: string) => string,
@@ -88,7 +93,7 @@ export function homeTourSteps(
             targetId: HOME_TOUR_TARGET_IDS.thisDevice,
             title: t("HOME_TOUR_THIS_DEVICE_TITLE_I18N.string"),
             body: t("HOME_TOUR_THIS_DEVICE_BODY_I18N.string"),
-            placement: "below",
+            placement: "above",
             spotlight: {
                 shape: "rounded-rectangle",
                 cornerRadius: 24,

@@ -43,7 +43,9 @@ import {
 // maestro/flows/onboarding/upgrade-tour.yaml); tour copy (the 2026-10-28 revision),
 // step order, counter, Skip on steps 1–3 and Done on the last, Escape =
 // Skip, the station unchanged by Next/Done/Skip/Escape and by clicks on the
-// scrim (OFF and ON), the ring around each target, callout inside the
+// scrim (OFF and ON), the ring around each target and centred on it with
+// equal padding on every side (orb, switch, the whole This Device card, the
+// nav pill with the Ryve button), callout inside the
 // viewport (flip, no clipping at 320×568), focus on the callout each step
 // and trapped in it, the nav inert and hidden while it shows, Reduce Motion
 // (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
@@ -51,8 +53,10 @@ import {
 // Home left with Station settings (or Cloud) open resets it first and lays
 // step 3 out as on a fresh Home; every spotlit control is usable: a click
 // in the hole works as usual and moves the tour on once (orb turns the
-// station on, switch turns it on, This Device's header closes the card, a
-// nav tab on the last step finishes the tour), a click on the scrim still
+// station on, switch turns it on, This Device's header closes the card and
+// its Station settings disclosure opens (the nav step then measures afresh),
+// the card staying put and lit when a card appears above it, a nav tab on
+// the last step finishes the tour), a click on the scrim still
 // does nothing, and a double click advances once; a click on the LIVE
 // switch only asks for a hold (no move) and no “Hold to turn off” hint shows
 // during the tour or after it, nor above the live orb, whose click focuses
@@ -96,8 +100,8 @@ const TOUR = {
 const TARGET = {
     orb: "orb-primary",
     switch: "home-station-switch",
-    // Step 3 spotlights the card's header row.
-    "this-device": "home-card-this-device-toggle",
+    // Step 3 spotlights the whole card (open, Station settings closed).
+    "this-device": "home-card-this-device",
     nav: "floating-bottom-nav",
 };
 const WELCOME = [
@@ -375,6 +379,48 @@ async function assertSpotlight(page, step, label) {
         placement: callout.y > ring.y ? "below" : "above",
         calloutScrolls: scrolls,
     };
+}
+
+// The view each step registers, or one concentric with it: the switch's
+// button is its pill plus an equal hit inset on every side.
+const CENTRED_ON = {
+    orb: "orb-primary",
+    switch: "home-station-switch",
+    "this-device": "home-card-this-device",
+    nav: "floating-bottom-nav",
+};
+
+/**
+ * The drawn spotlight (its ring) is centred on the step's target within
+ * 1px, with the same padding on every side (within 1px): no side clipped
+ * or shifted, e.g. the nav's bottom padding by the screen's bottom edge.
+ */
+async function assertSpotlightCentred(page, step, label) {
+    const ring = await page
+        .getByTestId("guided-flow-spotlight-ring")
+        .boundingBox();
+    const target = await page
+        .getByTestId(CENTRED_ON[step])
+        .first()
+        .boundingBox();
+    const padding = {
+        left: target.x - ring.x,
+        top: target.y - ring.y,
+        right: ring.x + ring.width - (target.x + target.width),
+        bottom: ring.y + ring.height - (target.y + target.height),
+    };
+    const offset = {
+        x: ring.x + ring.width / 2 - (target.x + target.width / 2),
+        y: ring.y + ring.height / 2 - (target.y + target.height / 2),
+    };
+    const sides = Object.values(padding);
+    assert(
+        Math.abs(offset.x) <= 1 &&
+            Math.abs(offset.y) <= 1 &&
+            Math.max(...sides) - Math.min(...sides) <= 1,
+        `${label}: spotlight centred on ${CENTRED_ON[step]} with equal padding (offset ${JSON.stringify(offset)}, padding ${JSON.stringify(padding)})`,
+    );
+    return { offset, padding };
 }
 
 // What a click at the spotlit control's centre must reach: the control
@@ -1351,9 +1397,24 @@ try {
             if (index > 0)
                 assert.equal(state.focused, "home-tour-card", `${tag}: focus`);
             const spot = await assertSpotlight(page, step, `${tag} ${step}`);
+            spot.centred = await assertSpotlightCentred(
+                page,
+                step,
+                `${tag} ${step}`,
+            );
             await assertCentreUsable(page, step, `${tag} ${step}`);
             if (step === "nav")
                 assert.equal(spot.placement, "above", `${tag}: flips above`);
+            if (step === "this-device") {
+                // The whole card stays uncovered: the callout above it (at
+                // 320×568, pinned to the top margin, it may reach into the
+                // hole's padding, never the card).
+                assert.equal(spot.placement, "above", `${tag}: card callout`);
+                assert(
+                    spot.callout.y + spot.callout.height <= spot.target.y + 0.5,
+                    `${tag}: callout clear of the card (${JSON.stringify(spot.callout)} over ${JSON.stringify(spot.target)})`,
+                );
+            }
             recordApca(
                 await measureTextApca(page, '[data-testid="home-tour-card"]'),
                 `${tag}-${step}`,
@@ -1453,6 +1514,7 @@ try {
             "this-device",
             `${tag} this-device`,
         );
+        await assertSpotlightCentred(page, "this-device", `${tag} this-device`);
         if (stale)
             await page.screenshot({
                 path: join(output, `${tag}-3-this-device.png`),
@@ -1567,7 +1629,14 @@ try {
             "this-device",
             `${tag} this-device after the switch`,
         );
-        await assertCentreUsable(page, "this-device", `${tag} header`);
+        // Turned on, the Personal Pairing card appears above This Device:
+        // the card stays where step 3 put it and the hole follows it.
+        await assertSpotlightCentred(
+            page,
+            "this-device",
+            `${tag} this-device after the switch`,
+        );
+        await assertCentreUsable(page, "this-device", `${tag} card`);
         await page.screenshot({ path: join(output, `${tag}-switch.png`) });
 
         // This Device's header, on step 3: a click closes the card and moves
@@ -1589,8 +1658,38 @@ try {
             return element ? getComputedStyle(element).pointerEvents : null;
         });
         assert.equal(nav, "auto", `${tag}: spotlit nav usable`);
+        await assertSpotlightCentred(page, "nav", `${tag} nav after the card`);
         await page.getByTestId("nav-dashboard").click();
         await overlayGone(page, `${tag} nav`);
+
+        // The Station settings disclosure inside the spotlit card, on step
+        // 3: it opens and moves the tour on, once; the nav step then
+        // measures afresh (its ring centred on the nav, the hole no longer
+        // on the card).
+        await openTour(page, { width, height, skin });
+        for (const step of ["switch", "this-device"]) {
+            await page.getByTestId("home-tour-continue").click();
+            await waitForStep(page, step);
+        }
+        await clickCentre(page, "home-station-settings-toggle");
+        await waitForStep(page, "nav");
+        await page.waitForTimeout(700);
+        await stepIs(page, "nav", `${tag}: Station settings moves on once`);
+        assert.equal(
+            await page
+                .getByTestId("home-station-settings-toggle")
+                .first()
+                .getAttribute("aria-expanded"),
+            "true",
+            `${tag}: Station settings opened`,
+        );
+        await assertSpotlightCentred(
+            page,
+            "nav",
+            `${tag} nav after Station settings`,
+        );
+        await page.keyboard.press("Escape");
+        await overlayGone(page, `${tag} settings escape`);
 
         // The orb, on step 1: OFF, a click turns the station on and moves
         // to step 2; a click on the now LIVE switch only hints (no move).
@@ -1843,5 +1942,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlit orb, switch, This Device header and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, no corner drag scrolls Home); no hold hint during or after the tour (LIVE switch, live orb); a completed orb hold moves on once and its release does nothing, a hold slid off the orb nothing; a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlight centred with equal padding on every step; spotlit orb, switch, This Device card (header, Station settings) and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, no corner drag scrolls Home); no hold hint during or after the tour (LIVE switch, live orb); a completed orb hold moves on once and its release does nothing, a hold slid off the orb nothing; a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );
