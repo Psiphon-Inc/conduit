@@ -1,7 +1,6 @@
 import { createRef } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import { getAnimatedStyle } from "react-native-reanimated";
 import { act, create } from "react-test-renderer";
 
 import {
@@ -184,7 +183,6 @@ describe("ceiling, marker and steps", () => {
         });
         expect(hasTestID(mounted, "qh-marker")).toBe(true);
         expect(hasTestID(mounted, "qh-marker-label")).toBe(true);
-        expect(hasTestID(mounted, "qh-dots")).toBe(true);
         expect(hasTestID(mounted, "qh-ceiling-hint")).toBe(false);
         // Screen readers: the clamp is the maximum, the normal value is read.
         expect(adjustable(mounted).props.accessibilityValue).toEqual({
@@ -382,47 +380,5 @@ describe("ceiling, marker and steps", () => {
         } finally {
             os.restore();
         }
-    });
-
-    test("step dots show while the thumb is held and hide on release", async () => {
-        const { mounted, gesture } = await mountLaidOut(plainSlider());
-        const dots = () =>
-            mounted.root.find(
-                (node) =>
-                    node.props.testID === "qh-dots" &&
-                    node.props.jestAnimatedStyle !== undefined,
-            );
-        // Before the first change the jest style holds the initial (already
-        // finished) timing object; read its current value.
-        const opacity = () => {
-            const value = getAnimatedStyle(dots() as never).opacity as
-                | number
-                | { current: number; finished?: boolean };
-            return typeof value === "number" ? value : value.current;
-        };
-        // One dot per peer value on a 260 px track.
-        expect(
-            dots().findAll(
-                (node) =>
-                    typeof node.type === "string" &&
-                    node.props.style?.width === 4,
-            ).length,
-        ).toBe(25);
-        await act(async () => {
-            jest.advanceTimersByTime(300);
-        });
-        expect(opacity()).toBe(0);
-        await act(async () => {
-            gesture().handlers.onStart({});
-            jest.advanceTimersByTime(300);
-        });
-        expect(opacity()).toBe(1);
-        await act(async () => {
-            gesture().handlers.onEnd({}, true);
-            gesture().handlers.onFinalize({});
-            jest.advanceTimersByTime(300);
-        });
-        expect(opacity()).toBe(0);
-        await act(async () => mounted.unmount());
     });
 });

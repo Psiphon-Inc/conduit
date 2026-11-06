@@ -36,7 +36,6 @@ import Animated, {
     useAnimatedStyle,
     useDerivedValue,
     useSharedValue,
-    withTiming,
 } from "react-native-reanimated";
 
 import {
@@ -50,7 +49,6 @@ import {
     sliderDragStep,
     sliderNearestIndex,
     sliderPositionOf,
-    sliderStepDots,
     sliderStepValues,
 } from "@/src/components/sliderSteps";
 import { lineItemStyle, palette } from "@/src/styles";
@@ -59,8 +57,6 @@ import { lineItemStyle, palette } from "@/src/styles";
 const STACKED_HEIGHT = 24;
 const STACKED_TRACK_HEIGHT = 10;
 const STACKED_THUMB_RADIUS = 10;
-/** Step dot diameter (stacked layout, shown while the thumb is held). */
-const STEP_DOT_SIZE = 4;
 /** How long the ceiling hint stays after the push ends, so it can be read. */
 export const SLIDER_CEILING_HINT_LINGER_MS = 2500;
 
@@ -185,7 +181,7 @@ export function EditableNumberSlider({
     });
 
     const canvasSize = useSharedValue({ width: 0, height: 0 });
-    /** Track width for the JS-positioned dots, marker and its label. */
+    /** Track width for the JS-positioned marker and its label. */
     const [trackWidth, setTrackWidth] = React.useState(0);
 
     const onSliderLayout = React.useCallback(
@@ -443,65 +439,12 @@ export function EditableNumberSlider({
             }
         });
 
-    // Step dots fade in while the thumb is held (one style per dot layer:
-    // an animated style drives one view).
-    const trackDotsStyle = useAnimatedStyle(
-        () => ({
-            opacity: withTiming(dragging.value ? 1 : 0, { duration: 120 }),
-        }),
-        [dragging],
-    );
-    const fillDotsStyle = useAnimatedStyle(
-        () => ({
-            opacity: withTiming(dragging.value ? 1 : 0, { duration: 120 }),
-        }),
-        [dragging],
-    );
     const usable = Math.max(0, trackWidth - STACKED_THUMB_RADIUS * 2);
     const centerOf = (position: number) =>
         STACKED_THUMB_RADIUS + position * usable;
     const markerPosition = marker
         ? sliderPositionOf(marker.value, stepValues)
         : null;
-    // Dot geometry and elements change only with the steps, the track width,
-    // the ceiling or the skin, never while dragging.
-    const dots = React.useMemo(
-        () => (stacked ? sliderStepDots(stepValues, usable) : []),
-        [stacked, stepValues, usable],
-    );
-    const dotLayers = React.useMemo(() => {
-        const layer = (color: string) =>
-            dots.map((dot) => (
-                <View
-                    key={dot.index}
-                    style={{
-                        position: "absolute",
-                        left:
-                            STACKED_THUMB_RADIUS +
-                            dot.position * usable -
-                            STEP_DOT_SIZE / 2,
-                        top: (STACKED_TRACK_HEIGHT - STEP_DOT_SIZE) / 2,
-                        width: STEP_DOT_SIZE,
-                        height: STEP_DOT_SIZE,
-                        borderRadius: STEP_DOT_SIZE / 2,
-                        backgroundColor: color,
-                        // Steps past the ceiling cannot be chosen.
-                        opacity: dot.index > ceilingIndex ? 0.35 : 0.8,
-                    }}
-                />
-            ));
-        return {
-            // On the empty track, and on the fill (clipped to it).
-            track: layer(skin.home.sliderThumb),
-            fill: layer(skin.home.sliderTrack),
-        };
-    }, [
-        dots,
-        usable,
-        ceilingIndex,
-        skin.home.sliderThumb,
-        skin.home.sliderTrack,
-    ]);
 
     const track = (
         <View
@@ -520,15 +463,6 @@ export function EditableNumberSlider({
             ]}
         >
             <Animated.View style={trackStyle}>
-                {dots.length > 0 ? (
-                    <Animated.View
-                        testID={testID ? `${testID}-dots` : undefined}
-                        pointerEvents="none"
-                        style={[StyleSheet.absoluteFill, trackDotsStyle]}
-                    >
-                        {dotLayers.track}
-                    </Animated.View>
-                ) : null}
                 <Animated.View
                     style={[
                         StyleSheet.absoluteFill,
@@ -545,19 +479,7 @@ export function EditableNumberSlider({
                                     StyleSheet.absoluteFill,
                                     { backgroundColor: skin.home.sliderFill },
                                 ]}
-                            >
-                                {dots.length > 0 ? (
-                                    <Animated.View
-                                        pointerEvents="none"
-                                        style={[
-                                            StyleSheet.absoluteFill,
-                                            fillDotsStyle,
-                                        ]}
-                                    >
-                                        {dotLayers.fill}
-                                    </Animated.View>
-                                ) : null}
-                            </View>
+                            />
                         ) : (
                             <LinearGradient
                                 style={StyleSheet.absoluteFill}

@@ -25,8 +25,8 @@ import {
 // The subtitle under the title says what Quiet hours does. The sliders span
 // the full normal ranges (Public peers 1–25, speed 1–40 MB/s with half steps
 // below 5) with a “Normal: N” marker; the thumb stops at the marker with a
-// “Can’t be more than your normal N” line, step dots show while the thumb
-// is held, and the slider's aria value carries the clamp and the marker.
+// “Can’t be more than your normal N” line, and the slider's aria value
+// carries the clamp and the marker.
 // Matrix: off / switch on (default daytime 09:00–17:00 local, staged, Done)
 // / stored overnight / daytime / pick / equal (staged + error, Done
 // disabled) / dismiss / slider / discard-keep-editing / prompt once at
@@ -40,7 +40,7 @@ const output = ensureDir(
     join(packageEvidenceRoot("quiet-hours"), "quiet-hours"),
 );
 const WIDTHS = [320, 390];
-/** The sliders' marker, clamp and step dots, down to a narrow phone. */
+/** The sliders' marker and clamp, down to a narrow phone. */
 const SLIDER_WIDTHS = [280, 320, 390];
 const SKINS = ["current", "classic-dark"];
 const report = { apca: [], states: [], geometry: [] };
@@ -165,15 +165,6 @@ async function thumbPoint(page, slider, position) {
         track,
     };
 }
-
-/** Computed opacity of an element (and its ancestors). */
-const paintedOpacity = (page, testID) =>
-    page.getByTestId(testID).evaluate((element) => {
-        let opacity = 1;
-        for (let node = element; node; node = node.parentElement)
-            opacity *= Number(getComputedStyle(node).opacity);
-        return opacity;
-    });
 
 const browser = await chromium.launch();
 try {
@@ -493,7 +484,7 @@ try {
             }
         }
 
-        // --- Sliders: full range, Normal marker, clamp, step dots ---------
+        // --- Sliders: full range, Normal marker, clamp --------------------
         for (const width of SLIDER_WIDTHS) {
             const tag = `sliders-${skin}-${width}`;
             // Lab station: normal 10 Public peers and 4 MB/s; Quiet hours
@@ -554,11 +545,6 @@ try {
                     `${tag}: ${slider} marker label inside the track`,
                 );
             }
-            // Dots hidden until the thumb is held.
-            assert(
-                (await paintedOpacity(page, "quiet-hours-peers-dots")) < 0.01,
-                `${tag}: dots hidden at rest`,
-            );
             await noOverflow(page, tag, width);
             await apca(page, tag);
             await page.screenshot({
@@ -567,7 +553,7 @@ try {
             });
 
             // Drag Public peers far past the marker: the thumb stops at
-            // Normal (10) and says why; dots show while held.
+            // Normal (10) and says why.
             {
                 const from = await thumbPoint(
                     page,
@@ -592,19 +578,6 @@ try {
                         .getByTestId("quiet-hours-peers-ceiling-hint")
                         .innerText(),
                     "Can’t be more than your normal 10.",
-                );
-                assert(
-                    (await paintedOpacity(page, "quiet-hours-peers-dots")) >
-                        0.99,
-                    `${tag}: dots shown while held`,
-                );
-                const dots = await page
-                    .getByTestId("quiet-hours-peers-dots")
-                    .locator(":scope > div")
-                    .count();
-                assert(
-                    dots > 0 && dots <= 25,
-                    `${tag}: ≤ 25 peer dots (${dots})`,
                 );
                 const thumbAt = await thumbPoint(
                     page,
@@ -644,11 +617,6 @@ try {
                 await page
                     .getByTestId("quiet-hours-peers-ceiling-hint")
                     .waitFor({ state: "detached", timeout: 5000 });
-                assert(
-                    (await paintedOpacity(page, "quiet-hours-peers-dots")) <
-                        0.01,
-                    `${tag}: dots hidden after release`,
-                );
                 await done(page).waitFor();
             }
 
@@ -694,7 +662,7 @@ try {
             assert.equal(await peersValue.innerText(), "Up to 10");
             assert.equal(await speedValue.innerText(), "Up to 4 MB/s");
             assert.deepEqual(errors, []);
-            report.states.push({ tag, state: "sliders-marker-clamp-dots" });
+            report.states.push({ tag, state: "sliders-marker-clamp" });
             await context.close();
         }
 
@@ -769,7 +737,7 @@ try {
     );
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
     console.log(
-        `Quiet hours verified: subtitle; sliders full range with Normal marker, clamp at the marker (hint lingers), step dots while held, half MB/s steps, aria max/value text at ${SLIDER_WIDTHS.join("/")}; stage then Done — off/switch-on default 09:00–17:00 (staged, Done, no prompt)/overnight/daytime/pick/equal (Done disabled)/dismiss/slider/discard dialog (keep editing, discard)/prompt once at Done (cancel keeps draft, confirm)/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, no DST note in any zone, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
+        `Quiet hours verified: subtitle; sliders full range with Normal marker, clamp at the marker (hint lingers), half MB/s steps, aria max/value text at ${SLIDER_WIDTHS.join("/")}; stage then Done — off/switch-on default 09:00–17:00 (staged, Done, no prompt)/overnight/daytime/pick/equal (Done disabled)/dismiss/slider/discard dialog (keep editing, discard)/prompt once at Done (cancel keeps draft, confirm)/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, no DST note in any zone, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
     );
 } finally {
     await browser.close();

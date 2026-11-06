@@ -62,9 +62,8 @@ Web has no local runtime controls or native bridge; this hook is native-only.
   values, evenly spaced by index), a labelled `marker`, and a `ceiling` the
   thumb and the adjust actions stop at (the track still runs to `max`; a
   `ceilingHint` shows while the thumb is pushed past it and is announced when
-  an increment is refused). Stacked sliders show step dots while the thumb is
-  held (whole-number steps, thinned at narrow widths) and give a light haptic
-  tick per step change on native.
+  an increment is refused). It gives a light haptic tick per step change on
+  native (none on the web).
 
 The owner serializes selections and coalesces queued releases to the latest.
 A failure of an edit that already has a newer edit queued behind it is

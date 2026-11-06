@@ -143,35 +143,3 @@ export function sliderAdjacentStep(
         if (steps[index] < value) below = steps[index];
     return { value: below ?? value, blocked: false };
 }
-
-/** Closest two step dots may sit (px); denser dots are thinned. */
-export const SLIDER_DOT_MIN_SPACING = 7;
-const SLIDER_DOT_STRIDES = [1, 2, 5, 10] as const;
-
-/**
- * Step dots shown while the thumb is held: one per whole-number step, thinned
- * to multiples of 2, 5 or 10 when the track is too narrow for every dot
- * (`SLIDER_DOT_MIN_SPACING`). Empty when even multiples of 10 do not fit.
- */
-export function sliderStepDots(
-    steps: readonly number[],
-    usableWidth: number,
-    minSpacing: number = SLIDER_DOT_MIN_SPACING,
-): { index: number; value: number; position: number }[] {
-    const last = steps.length - 1;
-    if (last <= 0 || usableWidth <= 0) return [];
-    const whole = steps
-        .map((value, index) => ({ index, value, position: index / last }))
-        .filter((step) => Number.isInteger(step.value));
-    for (const stride of SLIDER_DOT_STRIDES) {
-        const kept = whole.filter((step) => step.value % stride === 0);
-        const fits = kept.every(
-            (step, at) =>
-                at === 0 ||
-                (step.position - kept[at - 1].position) * usableWidth >=
-                    minSpacing,
-        );
-        if (fits) return kept;
-    }
-    return [];
-}

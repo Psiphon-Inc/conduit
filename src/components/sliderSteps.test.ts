@@ -1,11 +1,9 @@
 import {
-    SLIDER_DOT_MIN_SPACING,
     sliderAdjacentStep,
     sliderCeilingIndex,
     sliderDragStep,
     sliderNearestIndex,
     sliderPositionOf,
-    sliderStepDots,
     sliderStepValues,
 } from "@/src/components/sliderSteps";
 
@@ -171,49 +169,5 @@ describe("sliderAdjacentStep (screen reader adjust)", () => {
             value: 1,
             blocked: false,
         });
-    });
-});
-
-describe("sliderStepDots", () => {
-    test("one dot per step when they fit (≤ 25 for peers)", () => {
-        const dots = sliderStepDots(PEERS, 300);
-        expect(dots).toHaveLength(25);
-        expect(dots[0]).toEqual({ index: 0, value: 1, position: 0 });
-    });
-
-    test("only whole-number steps get a dot", () => {
-        const dots = sliderStepDots(SPEED, 400);
-        expect(dots.map((dot) => dot.value)).toEqual([
-            1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-        ]);
-    });
-
-    test("thinned to multiples of 2, 5 or 10 at narrow widths", () => {
-        const speed40 = [
-            ...SPEED.slice(0, 8),
-            ...Array.from({ length: 36 }, (_, at) => 5 + at),
-        ];
-        const at = (width: number) =>
-            sliderStepDots(speed40, width).map((dot) => dot.value);
-        // 43 gaps: every whole MB/s needs 43 × 7 = 301 px.
-        expect(at(320)).toHaveLength(40);
-        expect(at(250)).toEqual(
-            Array.from({ length: 20 }, (_, index) => (index + 1) * 2),
-        );
-        expect(at(100)).toEqual([5, 10, 15, 20, 25, 30, 35, 40]);
-        expect(at(50)).toEqual([10, 20, 30, 40]);
-        expect(at(10)).toEqual([]);
-        for (const width of [320, 250, 100, 50]) {
-            const dots = sliderStepDots(speed40, width);
-            for (let index = 1; index < dots.length; index++)
-                expect(
-                    (dots[index].position - dots[index - 1].position) * width,
-                ).toBeGreaterThanOrEqual(SLIDER_DOT_MIN_SPACING);
-        }
-    });
-
-    test("no track, no dots", () => {
-        expect(sliderStepDots(PEERS, 0)).toEqual([]);
-        expect(sliderStepDots([3], 300)).toEqual([]);
     });
 });
