@@ -1291,8 +1291,8 @@
         "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
     },
     "QUIET_HOURS_SUBTITLE_I18N": {
-        "string": "Trong khung giờ bạn chọn, trạm của bạn nhận ít mạng ngang hàng công khai hơn và chạy chậm lại. Không ai bị ngắt kết nối.",
-        "developer_comment": "Short description under the Quiet hours page title; keep it to about two lines. During the daily hours the user picks, the station accepts fewer Public peers (the number of Personal peers is not reduced) and slows down: every peer, Public and Personal, gets a lower speed. People already connected when the hours start are not disconnected. 'Public peers' is the same term as the Public peers slider."
+        "string": "Trong khung giờ bạn chọn, trạm của bạn nhận ít mạng ngang hàng công khai hơn và dùng ít băng thông hơn.",
+        "developer_comment": "Short description under the Quiet hours page title; keep it to about two lines. During the daily hours the user picks, the station accepts fewer Public peers (the number of Personal peers is not reduced) and uses less bandwidth: every peer, Public and Personal, gets a lower speed. 'Public peers' is the same term as the Public peers slider."
     },
     "QUIET_HOURS_OFF_HELPER_I18N": {
         "string": "Vào thời gian bạn chọn, trạm của bạn chia sẻ ít hơn: ít mạng ngang hàng hơn và tốc độ thấp hơn. Trạm vẫn chạy nên mọi người vẫn được kết nối.",

@@ -286,10 +286,10 @@ test("Off: back row, title, switch and the helper verbatim; no schedule, sliders
         const all = texts(h.renderer);
         expect(all).toContain("Quiet hours");
         // The description under the title, true to tunnel-core: only the
-        // Public peer count is reduced, the speed applies to every peer,
-        // and nobody connected is dropped when the hours start.
+        // Public peer count is reduced, and the lower speed (bandwidth)
+        // applies to every peer.
         expect(all).toContain(
-            "In the hours you pick, your station takes fewer Public peers and slows down. No one is cut off.",
+            "In the hours you pick, your station takes fewer Public peers and uses less bandwidth.",
         );
         expect(all).toContain(
             "At times you choose, your station shares less: fewer peers and a lower speed. It keeps running, so people stay connected.",

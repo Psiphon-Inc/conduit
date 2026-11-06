@@ -47,9 +47,9 @@ const report = { apca: [], states: [], geometry: [] };
 
 const TEXT = {
     // Under the title, always: true to tunnel-core (only Public peers are
-    // fewer, the speed applies to everyone, nobody connected is dropped).
+    // fewer; the lower speed, i.e. bandwidth, applies to everyone).
     subtitle:
-        "In the hours you pick, your station takes fewer Public peers and slows down. No one is cut off.",
+        "In the hours you pick, your station takes fewer Public peers and uses less bandwidth.",
     helper: "At times you choose, your station shares less: fewer peers and a lower speed. It keeps running, so people stay connected.",
     // Truthful to tunnel-core: Personal peer count unchanged, reduced speed
     // applies to Personal peers too.

@@ -1291,8 +1291,8 @@
         "developer_comment": "Quiet hours row value showing the daily schedule in local time, e.g. '22:00–07:00'."
     },
     "QUIET_HOURS_SUBTITLE_I18N": {
-        "string": "आपके चुने हुए घंटों में आपका स्टेशन कम सार्वजनिक साथी लेता है और धीमा हो जाता है। किसी का कनेक्शन नहीं कटता।",
-        "developer_comment": "Short description under the Quiet hours page title; keep it to about two lines. During the daily hours the user picks, the station accepts fewer Public peers (the number of Personal peers is not reduced) and slows down: every peer, Public and Personal, gets a lower speed. People already connected when the hours start are not disconnected. 'Public peers' is the same term as the Public peers slider."
+        "string": "आपके चुने हुए घंटों में आपका स्टेशन कम सार्वजनिक साथी लेता है और कम बैंडविड्थ इस्तेमाल करता है।",
+        "developer_comment": "Short description under the Quiet hours page title; keep it to about two lines. During the daily hours the user picks, the station accepts fewer Public peers (the number of Personal peers is not reduced) and uses less bandwidth: every peer, Public and Personal, gets a lower speed. 'Public peers' is the same term as the Public peers slider."
     },
     "QUIET_HOURS_OFF_HELPER_I18N": {
         "string": "आपके चुने हुए समय पर आपका स्टेशन कम साझा करता है: कम साथी और कम स्पीड। यह चलता रहता है, इसलिए लोग जुड़े रहते हैं।",
