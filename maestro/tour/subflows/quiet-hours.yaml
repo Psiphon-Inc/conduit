@@ -73,6 +73,8 @@ appId: ca.psiphon.conduit
                     id: "quiet-hours-page"
                 timeout: 30000
           - assertVisible:
+                id: "quiet-hours-subtitle"
+          - assertVisible:
                 id: "quiet-hours-off-helper"
           - assertNotVisible:
                 id: "quiet-hours-schedule"

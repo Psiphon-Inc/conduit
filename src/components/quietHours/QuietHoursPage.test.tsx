@@ -285,6 +285,12 @@ test("Off: back row, title, switch and the helper verbatim; no schedule, sliders
     try {
         const all = texts(h.renderer);
         expect(all).toContain("Quiet hours");
+        // The description under the title, true to tunnel-core: only the
+        // Public peer count is reduced, and the lower speed (bandwidth)
+        // applies to every peer.
+        expect(all).toContain(
+            "In the hours you pick, your station takes fewer Public peers and uses less bandwidth.",
+        );
         expect(all).toContain(
             "At times you choose, your station shares less: fewer peers and a lower speed. It keeps running, so people stay connected.",
         );
@@ -350,11 +356,26 @@ test("the switch only stages; Done (stopped) applies all five fields as one rele
         expect(
             timeRow(h.renderer.root, "quiet-hours-to").props.accessibilityLabel,
         ).toBe("To, 17:00");
+        // Full Public peers range, stopping at the normal cap (2) marked
+        // on the track; the speed track runs 1–40 MB/s with half steps.
         expect(slider(h.renderer, "quiet-hours-peers")?.props).toMatchObject({
             layout: "stacked",
             min: 1,
-            max: 2,
+            max: 25,
+            ceiling: 2,
+            marker: { value: 2, label: "Normal: 2" },
+            ceilingHint: "Can’t be more than your normal 2.",
         });
+        expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
+            min: 1,
+            max: 40,
+            ceiling: 2,
+            marker: { value: 2, label: "Normal: 2 MB/s" },
+            ceilingHint: "Can’t be more than your normal 2 MB/s.",
+        });
+        expect(
+            slider(h.renderer, "quiet-hours-speed")?.props.steps.slice(0, 9),
+        ).toEqual([1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
         expect(doneButton(h.renderer)?.props.accessibilityLabel).toBe("Done");
 
         await pressDone(h);
@@ -753,8 +774,10 @@ test("sliders stage reduced Public peers / one speed for both directions, within
         await turnOn(h);
         expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
             min: 1,
-            max: 6,
+            max: 40,
+            ceiling: 6,
             stagedValue: 3,
+            valueLabel: "Up to 3 MB/s",
         });
         const before = h.native.dispatched.length;
         await act(async () =>
@@ -779,6 +802,135 @@ test("sliders stage reduced Public peers / one speed for both directions, within
             reducedMaxClients: 5,
             reducedLimitUpstreamBytesPerSecond: 6_000_000,
             reducedLimitDownstreamBytesPerSecond: 6_000_000,
+        });
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("the speed slider stages half steps below 5 MB/s; values past the marker stay at the normal limits", async () => {
+    const h = await mountAndroid(
+        <QuietHoursPage
+            from="home"
+            focused
+            scrollRef={createRef()}
+            clock={CLOCK_24}
+        />,
+    );
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await turnOn(h);
+        // Normal: 2 Public peers, 2 MB/s (defaults).
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-speed")?.props.onCommit(1.5),
+        );
+        expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
+            stagedValue: 1.5,
+            valueLabel: "Up to 1.5 MB/s",
+        });
+        await act(async () =>
+            slider(h.renderer, "quiet-hours-peers")?.props.onCommit(25),
+        );
+        expect(slider(h.renderer, "quiet-hours-peers")?.props.stagedValue).toBe(
+            2,
+        );
+        const before = h.native.dispatched.length;
+        await pressDone(h);
+        expect(h.native.dispatched).toHaveLength(before + 1);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            reducedMaxClients: 2,
+            reducedLimitUpstreamBytesPerSecond: 1_500_000,
+            reducedLimitDownstreamBytesPerSecond: 1_500_000,
+        });
+    } finally {
+        await h.dispose();
+    }
+});
+
+test("an off-step stored normal and reduced speed (2.3 MB/s): value, thumb, marker, accessibility and saved value agree", async () => {
+    const h = await mountAndroid(
+        <QuietHoursPage
+            from="home"
+            focused
+            scrollRef={createRef()}
+            clock={CLOCK_24}
+        />,
+    );
+    try {
+        await act(async () => h.native.status("STOPPED"));
+        await act(async () => {
+            runtime?.owner.release({
+                limitUpstreamBytesPerSecond: 2_300_000,
+                limitDownstreamBytesPerSecond: 2_300_000,
+                reducedStartTime: "13:00",
+                reducedEndTime: "21:00",
+                reducedMaxClients: 1,
+                reducedLimitUpstreamBytesPerSecond: 2_300_000,
+                reducedLimitDownstreamBytesPerSecond: 2_300_000,
+            });
+        });
+        await h.settle();
+        const speed = () => slider(h.renderer, "quiet-hours-speed")!;
+        const adjustable = () =>
+            h.renderer.root.find(
+                (node) =>
+                    node.props.testID === "quiet-hours-speed" &&
+                    node.props.accessibilityRole === "adjustable" &&
+                    typeof node.props.onAccessibilityAction === "function",
+            );
+        const adjust = (actionName: "increment" | "decrement") =>
+            act(async () =>
+                adjustable().props.onAccessibilityAction({
+                    nativeEvent: { actionName },
+                }),
+            );
+        // The exact normal speed is a step and the ceiling.
+        expect(speed().props).toMatchObject({
+            stagedValue: 2.3,
+            ceiling: 2.3,
+            valueLabel: "Up to 2.3 MB/s",
+            marker: { value: 2.3, label: "Normal: 2.3 MB/s" },
+        });
+        expect(speed().props.steps.slice(0, 5)).toEqual([1, 1.5, 2, 2.3, 2.5]);
+        expect(adjustable().props.accessibilityValue).toEqual({
+            min: 1,
+            max: 2.3,
+            now: 2.3,
+            text: "Up to 2.3 MB/s, Normal: 2.3 MB/s",
+        });
+        // An increment at the ceiling is refused: the value never drops.
+        await adjust("increment");
+        expect(speed().props.stagedValue).toBe(2.3);
+        expect(doneButton(h.renderer)).toBeUndefined();
+        // A decrement moves to the neighbouring step, not past it.
+        await adjust("decrement");
+        expect(speed().props.stagedValue).toBe(2);
+        expect(adjustable().props.accessibilityValue).toMatchObject({
+            now: 2,
+            max: 2.3,
+        });
+        // And back up to exactly the normal speed: nothing left to apply.
+        await adjust("increment");
+        expect(speed().props.stagedValue).toBe(2.3);
+        expect(doneButton(h.renderer)).toBeUndefined();
+        // A lower step is saved as whole bytes/s.
+        await adjust("decrement");
+        await adjust("decrement");
+        expect(speed().props.stagedValue).toBe(1.5);
+        const before = h.native.dispatched.length;
+        await pressDone(h);
+        expect(h.native.dispatched).toHaveLength(before + 1);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            reducedLimitUpstreamBytesPerSecond: 1_500_000,
+            reducedLimitDownstreamBytesPerSecond: 1_500_000,
+        });
+        // Dragging to the top saves exactly the normal rate.
+        await act(async () => speed().props.onCommit(2.3));
+        await pressDone(h);
+        expect(h.native.dispatched.at(-1)).toMatchObject({
+            limitUpstreamBytesPerSecond: 2_300_000,
+            reducedLimitUpstreamBytesPerSecond: 2_300_000,
+            reducedLimitDownstreamBytesPerSecond: 2_300_000,
         });
     } finally {
         await h.dispose();
@@ -821,11 +973,15 @@ test("lowering the normal limits under a staged draft clamps it, so Done stays u
         });
         await h.settle();
         expect(slider(h.renderer, "quiet-hours-peers")?.props).toMatchObject({
-            max: 3,
+            max: 25,
+            ceiling: 3,
+            marker: { value: 3, label: "Normal: 3" },
             stagedValue: 3,
         });
         expect(slider(h.renderer, "quiet-hours-speed")?.props).toMatchObject({
-            max: 2,
+            max: 40,
+            ceiling: 2,
+            marker: { value: 2, label: "Normal: 2 MB/s" },
             stagedValue: 2,
         });
         // Done is shown and enabled (never silently disabled); it applies

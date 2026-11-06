@@ -16,9 +16,22 @@
 # (`useSingleOpenStationCard`); tapping its header would collapse it. The flow
 # only taps the header when the card body is absent. All scrolling uses
 # left-margin swipes (`swipe-to-end.yaml`) so a swipe never starts on a
-# slider, and Home rows are tapped after scrolling to the end, where they
-# sit clear of the floating nav. (The Home card — "Set up Conduit Cloud" —
-# leads Home's feed above the station cards, so it never covers a row.)
+# slider. (The Home card — "Set up Conduit Cloud" — leads Home's feed above
+# the station cards, so it never covers a row.)
+#
+# The floating nav covers the bottom of the screen, and Maestro counts an
+# element under it as visible; a tap on a covered row lands on the nav (a
+# Settings-tab tap leaves the flow on Settings, waiting for the Quiet hours
+# page). So a Quiet hours row is tapped only once it is known to be above
+# the nav:
+#   - Home: at the very end of the scroll, where the feed's bottom padding
+#     (the nav clearance) puts the last content above the nav.
+#     `swipe-to-end` runs twice so a tall Home (expanded This Device card
+#     and Station settings) is really at its end, not one swipe short;
+#   - Settings: scrolled until the Legal group shows, so the whole Support
+#     group sits between the row and the bottom of the screen.
+# Both taps skip the settle wait and the retry: a retried tap that missed
+# would hit whatever moved under it.
 appId: ca.psiphon.conduit
 tags:
     - local
@@ -94,9 +107,15 @@ tags:
 - assertVisible:
       id: "home-public-peers-value"
 # --- 2. Home's Quiet hours row → Quiet hours page → back to Home -------------
+# Twice: the end of the scroll, where the row sits above the nav.
 - runFlow: ../../subflows/swipe-to-end.yaml
+- runFlow: ../../subflows/swipe-to-end.yaml
+- assertVisible:
+      id: "home-quiet-hours"
 - tapOn:
       id: "home-quiet-hours"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
 - extendedWaitUntil:
       visible:
           id: "quiet-hours-page"
@@ -185,17 +204,31 @@ tags:
                 duration: 800
 - assertVisible:
       id: "home-speed-per-peer-value"
-# The Quiet hours row closes the component; scroll until the next group
-# (Support) shows, so the place a Save button would occupy is on screen.
+# The Quiet hours row closes the component. Scroll until the group after
+# Support (Legal) shows: the place a Save button would occupy is on screen,
+# and the whole Support group lies between the Quiet hours row and the
+# bottom of the screen, so the row is above the floating nav. (Stopping as
+# soon as Support's heading peeks out can leave the row under the nav.)
 - repeat:
-      times: 6
+      times: 8
       while:
           notVisible:
-              id: "settings-support"
+              id: "settings-legal"
       commands:
           - swipe:
                 start: 7%, 55%
                 end: 7%, 30%
+                duration: 800
+# A short screen may have scrolled the row off the top; bring it back.
+- repeat:
+      times: 2
+      while:
+          notVisible:
+              id: "home-quiet-hours"
+      commands:
+          - swipe:
+                start: 7%, 30%
+                end: 7%, 45%
                 duration: 800
 - assertVisible:
       id: "home-quiet-hours"
@@ -208,6 +241,8 @@ tags:
 # --- 4. Settings' Quiet hours row → the same page → back to Settings ---------
 - tapOn:
       id: "home-quiet-hours"
+      waitToSettleTimeoutMs: 0
+      retryTapIfNoChange: false
 - extendedWaitUntil:
       visible:
           id: "quiet-hours-page"

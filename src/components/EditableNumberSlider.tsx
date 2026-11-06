@@ -20,7 +20,14 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
+import {
+    AccessibilityInfo,
+    LayoutChangeEvent,
+    Platform,
+    StyleSheet,
+    Text,
+    View,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
     clamp,
@@ -36,12 +43,28 @@ import {
     useAppearanceStyles,
 } from "@/src/appearance/AppAppearance";
 import { AnimatedText } from "@/src/components/AnimatedText";
+import {
+    sliderAdjacentStep,
+    sliderCeilingIndex,
+    sliderDragStep,
+    sliderNearestIndex,
+    sliderPositionOf,
+    sliderStepValues,
+} from "@/src/components/sliderSteps";
 import { lineItemStyle, palette } from "@/src/styles";
 
 /** Stacked (Home) slider geometry: 24px gesture row, 10px track, 20px thumb. */
 const STACKED_HEIGHT = 24;
 const STACKED_TRACK_HEIGHT = 10;
 const STACKED_THUMB_RADIUS = 10;
+/** How long the ceiling hint stays after the push ends, so it can be read. */
+export const SLIDER_CEILING_HINT_LINGER_MS = 2500;
+
+/** A light tick per step while dragging; none on the web (vibration). */
+function stepTick() {
+    if (Platform.OS === "web") return;
+    Haptics.selectionAsync().catch(() => {});
+}
 
 interface EditableNumberSliderProps {
     label: string;
@@ -61,6 +84,28 @@ interface EditableNumberSliderProps {
     /** Stacked layout's right-hand value text, e.g. “Up to 25”, supplied live by the caller. */
     valueLabel?: string;
     disabled?: boolean;
+    /**
+     * Selectable values in order, evenly spaced along the track (default:
+     * every integer from `min` to `max`). Must start at `min` and end at
+     * `max`.
+     */
+    steps?: readonly number[];
+    /**
+     * Stacked layout: a labelled notch on the track, e.g. the value used
+     * outside a schedule (“Normal: 2”). Also read with the value by screen
+     * readers.
+     */
+    marker?: { readonly value: number; readonly label: string };
+    /**
+     * Highest selectable value. The track still runs to `max`; the thumb and
+     * the adjust actions stop here.
+     */
+    ceiling?: number;
+    /**
+     * Stacked layout: shown while the thumb is pushed past `ceiling` (and for
+     * a moment after), and announced when an increment is refused there.
+     */
+    ceilingHint?: string;
     /**
      * Dim the track (default: `disabled`). Station settings block input for
      * a whole apply but dim only one that lasts, so a quick apply never
@@ -110,6 +155,10 @@ export function EditableNumberSlider({
     valueLabel,
     disabled = false,
     dimmed = disabled,
+    steps,
+    marker,
+    ceiling,
+    ceilingHint,
     testID,
 }: EditableNumberSliderProps) {
     const ss = useAppearanceStyles();
@@ -117,6 +166,13 @@ export function EditableNumberSlider({
     const { i18n } = useTranslation();
     const isRTL = i18n.dir() === "rtl" ? true : false;
     const stacked = layout === "stacked";
+    const stepsKey = steps?.join(",");
+    const stepValues = React.useMemo(
+        () => sliderStepValues(min, max, steps),
+        [min, max, stepsKey],
+    );
+    const ceilingIndex = sliderCeilingIndex(stepValues, ceiling);
+    const ceilingValue = stepValues[ceilingIndex];
 
     const value = useSharedValue(stagedValue);
     const displayText = useDerivedValue(() => {
@@ -125,6 +181,8 @@ export function EditableNumberSlider({
     });
 
     const canvasSize = useSharedValue({ width: 0, height: 0 });
+    /** Track width for the JS-positioned marker and its label. */
+    const [trackWidth, setTrackWidth] = React.useState(0);
 
     const onSliderLayout = React.useCallback(
         (event: LayoutChangeEvent) => {
@@ -137,9 +195,32 @@ export function EditableNumberSlider({
             ) {
                 canvasSize.value = { width, height };
             }
+            if (width > 0) setTrackWidth(width);
         },
         [canvasSize],
     );
+
+    const [ceilingHintShown, setCeilingHintShown] = React.useState(false);
+    const hintTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    React.useEffect(
+        () => () => {
+            if (hintTimer.current) clearTimeout(hintTimer.current);
+        },
+        [],
+    );
+    /** Pushing past the ceiling shows the hint; it lingers after the push. */
+    const showCeilingHint = React.useCallback((pushing: boolean) => {
+        if (hintTimer.current) clearTimeout(hintTimer.current);
+        hintTimer.current = null;
+        if (pushing) {
+            setCeilingHintShown(true);
+            return;
+        }
+        hintTimer.current = setTimeout(() => {
+            hintTimer.current = null;
+            setCeilingHintShown(false);
+        }, SLIDER_CEILING_HINT_LINGER_MS);
+    }, []);
 
     // Row layout keeps its original geometry; stacked uses a larger thumb on a thin track.
     const circleR = useDerivedValue(() => {
@@ -150,15 +231,32 @@ export function EditableNumberSlider({
     });
     const prevCircleCxPct = useSharedValue(0);
     const dragging = useSharedValue(false);
+    const pushing = useSharedValue(false);
+    const lastIndex = useSharedValue(0);
     const heldEcho = useSharedValue<number | null>(null);
-    const controlledPreview = useSharedValue({ stagedValue, min, max });
+    const controlledPreview = useSharedValue({
+        stagedValue,
+        min,
+        max,
+        steps: stepValues,
+        ceilingIndex,
+    });
     const circleCxPct = useSharedValue(
-        max > min ? ((stagedValue - min) / (max - min)) * 100 : 0,
+        Math.min(
+            sliderPositionOf(stagedValue, stepValues),
+            ceilingIndex / Math.max(1, stepValues.length - 1),
+        ) * 100,
     );
 
     React.useEffect(() => {
-        controlledPreview.value = { stagedValue, min, max };
-    }, [controlledPreview, max, min, stagedValue]);
+        controlledPreview.value = {
+            stagedValue,
+            min,
+            max,
+            steps: stepValues,
+            ceilingIndex,
+        };
+    }, [controlledPreview, max, min, stagedValue, stepValues, ceilingIndex]);
     useAnimatedReaction(
         () => ({ ...controlledPreview.value, dragging: dragging.value }),
         (preview, previous) => {
@@ -167,20 +265,24 @@ export function EditableNumberSlider({
             if (preview.dragging) return;
             const rangeChanged =
                 previous != null &&
-                (previous.min !== preview.min || previous.max !== preview.max);
+                (previous.min !== preview.min ||
+                    previous.max !== preview.max ||
+                    previous.steps.length !== preview.steps.length ||
+                    previous.ceilingIndex !== preview.ceilingIndex);
             const released = rangeChanged
                 ? { apply: true, heldEcho: null }
                 : resolveReleasedPreview(heldEcho.value, preview.stagedValue);
             heldEcho.value = released.heldEcho;
             if (!released.apply) return;
-            const range = preview.max - preview.min;
+            const last = preview.steps.length - 1;
+            const highest = preview.steps[preview.ceilingIndex];
             const clamped = Math.min(
-                preview.max,
+                highest,
                 Math.max(preview.min, preview.stagedValue),
             );
-            value.value = range <= 0 ? preview.min : clamped;
+            value.value = last <= 0 ? preview.min : clamped;
             circleCxPct.value =
-                range <= 0 ? 0 : ((clamped - preview.min) / range) * 100;
+                last <= 0 ? 0 : sliderPositionOf(clamped, preview.steps) * 100;
         },
     );
 
@@ -272,12 +374,23 @@ export function EditableNumberSlider({
 
     function commitStep(direction: 1 | -1) {
         if (disabled) return;
-        const next = Math.max(min, Math.min(max, stagedValue + direction));
-        if (next === stagedValue) return;
-        void onChange(next);
-        onCommit?.(next);
+        const step = sliderAdjacentStep(
+            stagedValue,
+            direction,
+            stepValues,
+            ceilingIndex,
+        );
+        if (step.blocked && ceilingHint) {
+            setCeilingHintShown(true);
+            showCeilingHint(false);
+            AccessibilityInfo.announceForAccessibility(ceilingHint);
+        }
+        if (step.value === stagedValue) return;
+        void onChange(step.value);
+        onCommit?.(step.value);
     }
 
+    const stepCount = stepValues.length;
     const sliderGesture = Gesture.Pan()
         .enabled(!disabled)
         .blocksExternalGesture(scrollRef)
@@ -285,21 +398,31 @@ export function EditableNumberSlider({
         .onStart(() => {
             dragging.value = true;
             heldEcho.value = null;
+            pushing.value = false;
+            lastIndex.value = sliderNearestIndex(value.value, stepValues);
             runOnJS(Haptics.impactAsync)(Haptics.ImpactFeedbackStyle.Soft);
             prevCircleCxPct.value = circleCxPct.value;
         })
         .onUpdate((event) => {
-            if (usableWidth.value <= 0 || max <= min) return;
+            if (usableWidth.value <= 0 || stepCount <= 1) return;
             const rtl = isRTL ? -1 : 1;
-            const newCircleCxPct = clamp(
+            const finger = clamp(
                 prevCircleCxPct.value +
                     ((rtl * event.translationX) / usableWidth.value) * 100,
                 0,
                 100,
             );
-            circleCxPct.value = newCircleCxPct;
-            value.value =
-                min + Math.round((newCircleCxPct / 100) * (max - min));
+            const step = sliderDragStep(finger / 100, stepCount, ceilingIndex);
+            circleCxPct.value = step.position * 100;
+            if (step.pushing !== pushing.value) {
+                pushing.value = step.pushing;
+                if (ceilingHint) runOnJS(showCeilingHint)(step.pushing);
+            }
+            // Only a step change is news: the tick and the live preview.
+            if (step.index === lastIndex.value) return;
+            lastIndex.value = step.index;
+            value.value = stepValues[step.index];
+            runOnJS(stepTick)();
             runOnJS(onChange)(value.value);
         })
         .onEnd((_event, success) => {
@@ -310,7 +433,18 @@ export function EditableNumberSlider({
         })
         .onFinalize(() => {
             dragging.value = false;
+            if (pushing.value) {
+                pushing.value = false;
+                if (ceilingHint) runOnJS(showCeilingHint)(false);
+            }
         });
+
+    const usable = Math.max(0, trackWidth - STACKED_THUMB_RADIUS * 2);
+    const centerOf = (position: number) =>
+        STACKED_THUMB_RADIUS + position * usable;
+    const markerPosition = marker
+        ? sliderPositionOf(marker.value, stepValues)
+        : null;
 
     const track = (
         <View
@@ -361,12 +495,35 @@ export function EditableNumberSlider({
                     </Animated.View>
                 </Animated.View>
             </Animated.View>
+            {stacked && markerPosition !== null && trackWidth > 0 ? (
+                <View
+                    testID={testID ? `${testID}-marker` : undefined}
+                    pointerEvents="none"
+                    style={{
+                        position: "absolute",
+                        left: centerOf(markerPosition) - 1,
+                        top: 2,
+                        bottom: 2,
+                        width: 2,
+                        borderRadius: 1,
+                        backgroundColor: skin.home.text,
+                    }}
+                />
+            ) : null}
             <Animated.View style={thumbStyle} />
             <GestureDetector gesture={sliderGesture}>
                 <Animated.View style={StyleSheet.absoluteFill} />
             </GestureDetector>
         </View>
     );
+
+    // The clamp is the maximum; the normal value is read with the value.
+    const accessibleValue = {
+        min,
+        max: ceilingValue,
+        now: Math.min(stagedValue, ceilingValue),
+        text: [valueLabel, marker?.label].filter(Boolean).join(", "),
+    };
 
     if (stacked) {
         return (
@@ -375,12 +532,16 @@ export function EditableNumberSlider({
                 accessible
                 accessibilityRole="adjustable"
                 accessibilityLabel={label}
-                accessibilityValue={{
-                    min,
-                    max,
-                    now: stagedValue,
-                    text: valueLabel,
-                }}
+                accessibilityValue={accessibleValue}
+                // React Native Web reads the value from the ARIA props only.
+                {...(Platform.OS === "web"
+                    ? {
+                          "aria-valuemin": accessibleValue.min,
+                          "aria-valuemax": accessibleValue.max,
+                          "aria-valuenow": accessibleValue.now,
+                          "aria-valuetext": accessibleValue.text,
+                      }
+                    : null)}
                 accessibilityState={{ disabled }}
                 accessibilityActions={[
                     { name: "increment" },
@@ -425,7 +586,49 @@ export function EditableNumberSlider({
                         {valueLabel}
                     </Text>
                 </View>
-                {track}
+                {marker || ceilingHint ? (
+                    <View style={{ gap: 4 }}>
+                        {track}
+                        {marker && markerPosition !== null ? (
+                            <MarkerLabel
+                                testID={
+                                    testID
+                                        ? `${testID}-marker-label`
+                                        : undefined
+                                }
+                                label={marker.label}
+                                // The label row is not mirrored: place it
+                                // from the right edge in RTL.
+                                center={
+                                    isRTL
+                                        ? trackWidth - centerOf(markerPosition)
+                                        : centerOf(markerPosition)
+                                }
+                                width={trackWidth}
+                                color={skin.home.text}
+                            />
+                        ) : null}
+                        {ceilingHint && ceilingHintShown ? (
+                            <Text
+                                testID={
+                                    testID
+                                        ? `${testID}-ceiling-hint`
+                                        : undefined
+                                }
+                                style={{
+                                    fontFamily: "JuraMedium",
+                                    fontSize: 12,
+                                    lineHeight: 16,
+                                    color: skin.home.text,
+                                }}
+                            >
+                                {ceilingHint}
+                            </Text>
+                        ) : null}
+                    </View>
+                ) : (
+                    track
+                )}
             </View>
         );
     }
@@ -461,6 +664,51 @@ export function EditableNumberSlider({
                     </View>
                 </View>
             </View>
+        </View>
+    );
+}
+
+/** “Normal: 2” under the marker notch, kept inside the track's width. */
+function MarkerLabel({
+    label,
+    center,
+    width,
+    color,
+    testID,
+}: {
+    readonly label: string;
+    readonly center: number;
+    readonly width: number;
+    readonly color: string;
+    readonly testID?: string;
+}) {
+    const [labelWidth, setLabelWidth] = React.useState(0);
+    const left = Math.max(
+        0,
+        Math.min(center - labelWidth / 2, width - labelWidth),
+    );
+    return (
+        <View style={{ height: 16 }}>
+            <Text
+                testID={testID}
+                numberOfLines={1}
+                onLayout={(event) =>
+                    setLabelWidth(event.nativeEvent.layout.width)
+                }
+                style={{
+                    position: "absolute",
+                    left,
+                    top: 0,
+                    fontFamily: "JuraMedium",
+                    fontSize: 12,
+                    lineHeight: 16,
+                    color,
+                    // Hidden until measured, so it never flashes off-centre.
+                    opacity: labelWidth > 0 && width > 0 ? 1 : 0,
+                }}
+            >
+                {label}
+            </Text>
         </View>
     );
 }

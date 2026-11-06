@@ -3,13 +3,15 @@
 # station off (stopped edits persist without a restart or consent). Edits on
 # the page only stage; Done applies them all at once, and leaving with staged changes asks “Discard changes?”:
 #   1. Home › This Device › Station settings › Quiet hours row → the Quiet
-#      hours page (“‹ Home”), Off helper shown, no Done;
+#      hours page (“‹ Home”), its description under the title, Off helper
+#      shown, no Done;
 #   2. switch on → SCHEDULE (default daytime 09:00–17:00 local) and DURING
 #      QUIET HOURS, staged: Done appears;
 #   3. From → system time picker → 08:30 (8:30 AM); To → 18:45 (6:45 PM), via
 #      the dialog's keyboard mode (`pick-system-time.yaml`);
-#   4. reads the Public peers value the page shows, drags the slider right
-#      until it shows a higher value, and records it;
+#   4. reads the Public peers value the page shows and the normal value on
+#      the slider's marker, drags the slider right far past the marker,
+#      checks it stopped exactly at the normal value, and records it;
 #   5. Done (stopped: no prompt; a prompt, if ever shown, is confirmed) →
 #      Done disappears; back to Home: the Quiet hours row shows the local
 #      schedule (“08:30–18:45” or “8:30 AM–6:45 PM”, device 12/24-hour clock);
@@ -18,18 +20,18 @@
 #      row → Discard → Home still shows the applied schedule;
 #   7. reopens the page: still on; switch off → Done, and Home shows “Off”.
 #
-# Public peers slider (step 4): the reduced range is 1 … the normal Public
-# cap, and switching on starts at ceil(cap / 2). After `reset-app` the cap is
-# DEFAULT_INPROXY_MAX_CLIENTS (2), so the range is 1–2 starting at 1: one
-# step spans the whole track and the value only becomes 2 once the thumb is
-# past the middle (`min + round(pct * (max - min))`). A Maestro swipe from the
-# track (it starts at the track's centre and ends at 90% of the screen width)
-# moves the thumb by roughly that half track and can stop short of it (seen
-# on a Pixel 7: thumb at ~45%, still “Up to 1”). The released thumb keeps its
-# position, so the flow swipes again (bounded) until the value changes, and
-# derives the expectation from the value read first instead of hard-coding
-# it. Values are read with `copyTextFrom` (“Up to N”) and matched with
-# `.*[^0-9]N` so 1 never matches 12.
+# Public peers slider (step 4): the track always spans 1–25 with a
+# “Normal: N” marker at the normal Public cap, and the thumb stops at the
+# marker (Quiet hours can't exceed the normal limits). Switching on starts at
+# ceil(cap / 2). After `reset-app` the cap is DEFAULT_INPROXY_MAX_CLIENTS
+# (2): the value starts at 1 and stops at 2, the marker, 1/24 of the track
+# from the start. A Maestro swipe from the track (it starts at the track's
+# centre and ends at 90% of the screen width) moves the thumb by about 40%
+# of the track, far past the marker, so the value becomes 2 and the thumb
+# stays at the marker. The flow still swipes again (bounded) until the value
+# changes and derives the expectation from the values read first instead of
+# hard-coding them. Values are read with `copyTextFrom` (“Up to N”,
+# “Normal: N”) and matched with `.*[^0-9]N` so 1 never matches 12.
 # The picks stay in the half of the day of the dialog's initial value, so the
 # AM/PM spinner keeps its setting on 12-hour devices.
 #
@@ -98,6 +100,8 @@ tags:
       id: "quiet-hours-back"
       text: ".*Home.*"
 - assertVisible:
+      id: "quiet-hours-subtitle"
+- assertVisible:
       id: "quiet-hours-off-helper"
 - assertNotVisible:
       id: "quiet-hours-schedule"
@@ -156,6 +160,10 @@ tags:
       id: "quiet-hours-peers-value"
 - evalScript: ${output.peersStart = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
 - assertTrue: ${output.peersStart.length > 0}
+- copyTextFrom:
+      id: "quiet-hours-peers-marker-label"
+- evalScript: ${output.peersNormal = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
+- assertTrue: ${output.peersNormal.length > 0}
 # These swipes start on the slider track on purpose: they move the thumb.
 - repeat:
       times: 4
@@ -175,6 +183,9 @@ tags:
       id: "quiet-hours-peers-value"
 - evalScript: ${output.peersAfter = (String(maestro.copiedText).match(/[0-9]+/) || [""])[0]}
 - assertTrue: ${output.peersAfter.length > 0 && Number(output.peersAfter) > Number(output.peersStart)}
+# The swipe deliberately overshoots the marker: the thumb stopped exactly
+# at the normal value.
+- assertTrue: ${Number(output.peersAfter) === Number(output.peersNormal)}
 # --- 5. Done applies the staged changes; Home row shows the schedule ---------
 - repeat:
       times: 3

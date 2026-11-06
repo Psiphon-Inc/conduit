@@ -22,6 +22,11 @@ import {
 // the back row / Android Back / tab tap. Stage, then Done: edits only stage (no release, no prompt); Done applies the
 // whole draft as one patch, prompting only with connected peers; Cancel
 // keeps the draft; leaving with staged changes asks “Discard changes?”.
+// The subtitle under the title says what Quiet hours does. The sliders span
+// the full normal ranges (Public peers 1–25, speed 1–40 MB/s with half steps
+// below 5) with a “Normal: N” marker; the thumb stops at the marker with a
+// “Can’t be more than your normal N” line, and the slider's aria value
+// carries the clamp and the marker.
 // Matrix: off / switch on (default daytime 09:00–17:00 local, staged, Done)
 // / stored overnight / daytime / pick / equal (staged + error, Done
 // disabled) / dismiss / slider / discard-keep-editing / prompt once at
@@ -31,12 +36,20 @@ import {
 // text element of the page and of the discard dialog (Lc ≥ 75 below 24px,
 // ≥ 45 at 24+, opaque).
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/quiet-hours/web)/quiet-hours.
-const output = ensureDir(join(packageEvidenceRoot("quiet-hours"), "quiet-hours"));
+const output = ensureDir(
+    join(packageEvidenceRoot("quiet-hours"), "quiet-hours"),
+);
 const WIDTHS = [320, 390];
+/** The sliders' marker and clamp, down to a narrow phone. */
+const SLIDER_WIDTHS = [280, 320, 390];
 const SKINS = ["current", "classic-dark"];
 const report = { apca: [], states: [], geometry: [] };
 
 const TEXT = {
+    // Under the title, always: true to tunnel-core (only Public peers are
+    // fewer; the lower speed, i.e. bandwidth, applies to everyone).
+    subtitle:
+        "In the hours you pick, your station takes fewer Public peers and uses less bandwidth.",
     helper: "At times you choose, your station shares less: fewer peers and a lower speed. It keeps running, so people stay connected.",
     // Truthful to tunnel-core: Personal peer count unchanged, reduced speed
     // applies to Personal peers too.
@@ -142,6 +155,17 @@ async function targets(page, tag, testIDs) {
     }
 }
 
+/** Centre of a stacked slider's thumb at track position `position` (0 … 1). */
+async function thumbPoint(page, slider, position) {
+    const track = await page.getByTestId(`${slider}-track`).boundingBox();
+    const radius = 10;
+    return {
+        x: track.x + radius + position * (track.width - radius * 2),
+        y: track.y + track.height / 2,
+        track,
+    };
+}
+
 const browser = await chromium.launch();
 try {
     for (const skin of SKINS) {
@@ -167,6 +191,7 @@ try {
                     "Back to Home",
                 );
                 assert(await visible(page, TEXT.helper), `${tag}: off helper`);
+                assert(await visible(page, TEXT.subtitle), `${tag}: subtitle`);
                 assert.equal(
                     await page.getByRole("switch").isChecked(),
                     false,
@@ -459,6 +484,188 @@ try {
             }
         }
 
+        // --- Sliders: full range, Normal marker, clamp --------------------
+        for (const width of SLIDER_WIDTHS) {
+            const tag = `sliders-${skin}-${width}`;
+            // Lab station: normal 10 Public peers and 4 MB/s; Quiet hours
+            // 3 peers and 1 MB/s.
+            const { context, page, errors } = await open(browser, {
+                skin,
+                width,
+                qhState: "daytime",
+            });
+            assert(await visible(page, TEXT.subtitle), `${tag}: subtitle`);
+            const peers = page.getByTestId("quiet-hours-peers");
+            const speed = page.getByTestId("quiet-hours-speed");
+            const peersValue = page.getByTestId("quiet-hours-peers-value");
+            const speedValue = page.getByTestId("quiet-hours-speed-value");
+            assert.equal(await peersValue.innerText(), "Up to 3");
+            assert.equal(await speedValue.innerText(), "Up to 1 MB/s");
+            assert.equal(
+                await page
+                    .getByTestId("quiet-hours-peers-marker-label")
+                    .innerText(),
+                "Normal: 10",
+            );
+            assert.equal(
+                await page
+                    .getByTestId("quiet-hours-speed-marker-label")
+                    .innerText(),
+                "Normal: 4 MB/s",
+            );
+            // Screen readers: the clamp is the maximum; the normal value is
+            // read with the current one.
+            assert.equal(await peers.getAttribute("aria-valuemax"), "10");
+            assert.equal(
+                await peers.getAttribute("aria-valuetext"),
+                "Up to 3, Normal: 10",
+            );
+            assert.equal(await speed.getAttribute("aria-valuemax"), "4");
+            // Full tracks: the marker sits at 10 of 1–25 and at 4 MB/s
+            // (step 7 of 44: half steps below 5 MB/s).
+            for (const [slider, position] of [
+                ["quiet-hours-peers", 9 / 24],
+                ["quiet-hours-speed", 6 / 43],
+            ]) {
+                const expected = await thumbPoint(page, slider, position);
+                const notch = await page
+                    .getByTestId(`${slider}-marker`)
+                    .boundingBox();
+                assert(
+                    Math.abs(notch.x + notch.width / 2 - expected.x) <= 1.5,
+                    `${tag}: ${slider} marker at the normal value (${notch.x + notch.width / 2} vs ${expected.x})`,
+                );
+                const label = await page
+                    .getByTestId(`${slider}-marker-label`)
+                    .boundingBox();
+                assert(
+                    label.x >= expected.track.x - 1 &&
+                        label.x + label.width <=
+                            expected.track.x + expected.track.width + 1,
+                    `${tag}: ${slider} marker label inside the track`,
+                );
+            }
+            await noOverflow(page, tag, width);
+            await apca(page, tag);
+            await page.screenshot({
+                path: join(output, `${tag}.png`),
+                fullPage: true,
+            });
+
+            // Drag Public peers far past the marker: the thumb stops at
+            // Normal (10) and says why.
+            {
+                const from = await thumbPoint(
+                    page,
+                    "quiet-hours-peers",
+                    2 / 24,
+                );
+                await page.mouse.move(from.x, from.y);
+                await page.mouse.down();
+                const end = from.track.x + from.track.width - 2;
+                for (let step = 1; step <= 10; step++)
+                    await page.mouse.move(
+                        from.x + ((end - from.x) * step) / 10,
+                        from.y,
+                    );
+                await page
+                    .getByTestId("quiet-hours-peers-ceiling-hint")
+                    .waitFor();
+                await page.waitForTimeout(250);
+                assert.equal(await peersValue.innerText(), "Up to 10");
+                assert.equal(
+                    await page
+                        .getByTestId("quiet-hours-peers-ceiling-hint")
+                        .innerText(),
+                    "Can’t be more than your normal 10.",
+                );
+                const thumbAt = await thumbPoint(
+                    page,
+                    "quiet-hours-peers",
+                    9 / 24,
+                );
+                const fill = await page
+                    .getByTestId("quiet-hours-peers-track")
+                    .evaluate((track) => {
+                        // The fill ends at the thumb's centre.
+                        const clip = track.querySelector(
+                            ":scope > div > div:last-of-type",
+                        );
+                        const box = clip.getBoundingClientRect();
+                        return box.right;
+                    });
+                assert(
+                    Math.abs(fill - thumbAt.x) <= 1.5,
+                    `${tag}: thumb held at the marker (${fill} vs ${thumbAt.x})`,
+                );
+                await apca(page, `${tag}-held`);
+                await page.screenshot({
+                    path: join(output, `${tag}-held-past-normal.png`),
+                    fullPage: true,
+                });
+                await page.mouse.up();
+                // Released at Normal; the line lingers, then goes.
+                await page.waitForTimeout(300);
+                assert.equal(await peersValue.innerText(), "Up to 10");
+                assert.equal(
+                    await page
+                        .getByTestId("quiet-hours-peers-ceiling-hint")
+                        .count(),
+                    1,
+                    `${tag}: hint lingers after release`,
+                );
+                await page
+                    .getByTestId("quiet-hours-peers-ceiling-hint")
+                    .waitFor({ state: "detached", timeout: 5000 });
+                await done(page).waitFor();
+            }
+
+            // Speed: half steps below 5 MB/s, stopping at Normal (4 MB/s).
+            {
+                const from = await thumbPoint(page, "quiet-hours-speed", 0);
+                const stepWidth = (from.track.width - 20) / 43;
+                await page.mouse.move(from.x, from.y);
+                await page.mouse.down();
+                for (let step = 1; step <= 3; step++)
+                    await page.mouse.move(from.x + stepWidth * step, from.y);
+                await page.waitForTimeout(150);
+                assert.equal(await speedValue.innerText(), "Up to 2.5 MB/s");
+                const end = from.track.x + from.track.width - 2;
+                for (let step = 1; step <= 6; step++)
+                    await page.mouse.move(
+                        from.x + ((end - from.x) * step) / 6,
+                        from.y,
+                    );
+                await page
+                    .getByTestId("quiet-hours-speed-ceiling-hint")
+                    .waitFor();
+                assert.equal(await speedValue.innerText(), "Up to 4 MB/s");
+                assert.equal(
+                    await page
+                        .getByTestId("quiet-hours-speed-ceiling-hint")
+                        .innerText(),
+                    "Can’t be more than your normal 4 MB/s.",
+                );
+                await page.waitForTimeout(250);
+                await page.screenshot({
+                    path: join(output, `${tag}-speed-held-past-normal.png`),
+                    fullPage: true,
+                });
+                await page.mouse.up();
+            }
+            assert.equal(
+                await speed.getAttribute("aria-valuetext"),
+                "Up to 4 MB/s, Normal: 4 MB/s",
+            );
+            // Done applies the clamped values (zero peers: no prompt).
+            await applyWithoutPrompt(page, tag);
+            assert.equal(await peersValue.innerText(), "Up to 10");
+            assert.equal(await speedValue.innerText(), "Up to 4 MB/s");
+            assert.deepEqual(errors, []);
+            report.states.push({ tag, state: "sliders-marker-clamp" });
+            await context.close();
+        }
+
         // --- Invalid draft notice -----------------------------------------
         {
             const { context, page, errors } = await open(browser, {
@@ -530,7 +737,7 @@ try {
     );
     writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
     console.log(
-        `Quiet hours verified: stage then Done — off/switch-on default 09:00–17:00 (staged, Done, no prompt)/overnight/daytime/pick/equal (Done disabled)/dismiss/slider/discard dialog (keep editing, discard)/prompt once at Done (cancel keeps draft, confirm)/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, no DST note in any zone, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
+        `Quiet hours verified: subtitle; sliders full range with Normal marker, clamp at the marker (hint lingers), half MB/s steps, aria max/value text at ${SLIDER_WIDTHS.join("/")}; stage then Done — off/switch-on default 09:00–17:00 (staged, Done, no prompt)/overnight/daytime/pick/equal (Done disabled)/dismiss/slider/discard dialog (keep editing, discard)/prompt once at Done (cancel keeps draft, confirm)/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, no DST note in any zone, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
     );
 } finally {
     await browser.close();
