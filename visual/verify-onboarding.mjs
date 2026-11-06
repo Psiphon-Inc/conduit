@@ -47,7 +47,8 @@ import {
 // equal padding on every side (orb, switch, the whole This Device card, the
 // nav pill with the Ryve button), callout inside the
 // viewport (flip, no clipping at 320×568), focus on the callout each step
-// and trapped in it, the nav inert and hidden while it shows, Reduce Motion
+// (scrolling neither the page nor the lab host, which would shift Home under
+// the measured spotlight) and trapped in it, the nav inert and hidden while it shows, Reduce Motion
 // (150ms crossfade, no iris) vs the full-motion iris, APCA of every text
 // (lib.mjs thresholds), both skins at 320 and 390; the tour started over a
 // Home left with Station settings (or Cloud) open resets it first and lays
@@ -1284,6 +1285,26 @@ try {
         });
         // The ring and overlay as first painted (iris vs crossfade).
         await context.addInitScript(() => {
+            // Scrolls of the page or the lab host (overflow hidden, so only
+            // a focus can scroll it): the tour must cause none. Home's own
+            // scroll view may scroll (step 3 reveals its card).
+            window.__hostScrolls = [];
+            document.addEventListener(
+                "scroll",
+                (event) => {
+                    const target = event.target;
+                    if (
+                        target === document ||
+                        target?.getAttribute?.("data-testid") === "home-lab"
+                    )
+                        window.__hostScrolls.push(
+                            target === document
+                                ? `document ${window.scrollY}`
+                                : `home-lab ${target.scrollTop}`,
+                        );
+                },
+                true,
+            );
             const tick = () => {
                 const ring = document.querySelector(
                     '[data-testid="guided-flow-spotlight-ring"]',
@@ -1424,6 +1445,13 @@ try {
             });
             steps.push({ step, ...spot });
         }
+        // Each step's callout takes focus without scrolling its host: a
+        // scrolled host moves Home under a spotlight measured mid-scroll.
+        assert.deepEqual(
+            await page.evaluate(() => window.__hostScrolls),
+            [],
+            `${tag}: the tour scrolls neither the page nor the lab host`,
+        );
         await page.getByTestId("home-tour-done").click();
         await overlayGone(page, tag);
         assert.equal(await switchChecked(page), expected, `${tag}: after Done`);

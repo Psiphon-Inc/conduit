@@ -117,7 +117,14 @@ export function GuidedCallout({
     // on the title.
     React.useEffect(() => {
         if (Platform.OS === "web") {
-            cardRef.current?.focus();
+            // Without preventScroll the browser scrolls the card into view.
+            // In its first frame the card can reach a few px past the bottom
+            // of the host (overflow hidden, so it scrolls anyway), and the
+            // spotlight measured in that frame stays shifted once the host
+            // scrolls back: the callout sits in the viewport by design.
+            (cardRef.current as unknown as HTMLElement | null)?.focus({
+                preventScroll: true,
+            });
             return;
         }
         const title = titleRef.current;

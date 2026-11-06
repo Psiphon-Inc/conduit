@@ -362,75 +362,92 @@ function HomeOrbVisual({
     );
 
     return (
-        <Animated.View
-            pointerEvents="none"
-            style={[
-                { position: "absolute", left, top, width: size, height: size },
-                floatStyle,
-            ]}
-        >
-            {/* Measurement anchor: fills the orb and floats with it, without
-                wrapping (or changing) the orb's layers. */}
-            <View
-                ref={tourTarget.ref}
-                onLayout={tourTarget.onLayout}
-                collapsable={false}
-                pointerEvents="none"
-                style={StyleSheet.absoluteFill}
-            />
-            {orb.waiting ? (
-                <OrbRipple
-                    radius={radius}
-                    color={paint.glow}
-                    motion={motion}
-                    reducedMotion={reducedMotion}
-                    testID={`${HOME_ORB_TEST_ID[orb.slot]}-ripple`}
+        <>
+            {/* Measurement anchor: the orb's resting place, outside the
+                float and hold transforms, so the spotlight is centred on the
+                orb wherever it is in its bob when measured. */}
+            {orb.slot === "centre" ? (
+                <View
+                    ref={tourTarget.ref}
+                    onLayout={tourTarget.onLayout}
+                    collapsable={false}
+                    pointerEvents="none"
+                    style={{
+                        position: "absolute",
+                        left,
+                        top,
+                        width: size,
+                        height: size,
+                    }}
                 />
             ) : null}
             <Animated.View
+                pointerEvents="none"
                 style={[
                     {
                         position: "absolute",
-                        left: glowInset,
-                        top: glowInset,
-                        width: glowSize,
-                        height: glowSize,
+                        left,
+                        top,
+                        width: size,
+                        height: size,
                     },
-                    glowStyle,
+                    floatStyle,
                 ]}
             >
-                <OrbGlow
-                    size={glowSize}
-                    radius={radius}
-                    scale={scale}
-                    paint={paint}
-                />
+                {orb.waiting ? (
+                    <OrbRipple
+                        radius={radius}
+                        color={paint.glow}
+                        motion={motion}
+                        reducedMotion={reducedMotion}
+                        testID={`${HOME_ORB_TEST_ID[orb.slot]}-ripple`}
+                    />
+                ) : null}
+                <Animated.View
+                    style={[
+                        {
+                            position: "absolute",
+                            left: glowInset,
+                            top: glowInset,
+                            width: glowSize,
+                            height: glowSize,
+                        },
+                        glowStyle,
+                    ]}
+                >
+                    <OrbGlow
+                        size={glowSize}
+                        radius={radius}
+                        scale={scale}
+                        paint={paint}
+                    />
+                </Animated.View>
+                <Animated.View style={[StyleSheet.absoluteFill, offStyle]}>
+                    <OrbBody radius={radius} paint={paint} live={false} />
+                </Animated.View>
+                <Animated.View style={[StyleSheet.absoluteFill, liveStyle]}>
+                    <OrbBody radius={radius} paint={paint} live />
+                </Animated.View>
+                <View style={StyleSheet.absoluteFill}>
+                    <OrbHighlight radius={radius} paint={paint} />
+                </View>
+                <Animated.View
+                    style={[
+                        {
+                            position: "absolute",
+                            left: glowInset,
+                            top: glowInset,
+                            width: glowSize,
+                            height: glowSize,
+                            opacity: 0,
+                        },
+                        shineStyle,
+                    ]}
+                >
+                    <OrbShine size={glowSize} radius={radius} paint={paint} />
+                </Animated.View>
             </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, offStyle]}>
-                <OrbBody radius={radius} paint={paint} live={false} />
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, liveStyle]}>
-                <OrbBody radius={radius} paint={paint} live />
-            </Animated.View>
-            <View style={StyleSheet.absoluteFill}>
-                <OrbHighlight radius={radius} paint={paint} />
-            </View>
-            <Animated.View
-                style={[
-                    {
-                        position: "absolute",
-                        left: glowInset,
-                        top: glowInset,
-                        width: glowSize,
-                        height: glowSize,
-                        opacity: 0,
-                    },
-                    shineStyle,
-                ]}
-            >
-                <OrbShine size={glowSize} radius={radius} paint={paint} />
-            </Animated.View>
-        </Animated.View>
+        </>
     );
 }
 
