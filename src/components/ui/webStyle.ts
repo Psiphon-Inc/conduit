@@ -6,6 +6,7 @@ import type { TextStyle, ViewStyle } from "react-native";
  * `"none"`, `cursor` only `auto`/`pointer`).
  */
 interface WebOnlyStyle {
+    readonly position?: "absolute" | "relative" | "static" | "fixed";
     readonly outlineStyle?: "none" | "solid" | "dotted" | "dashed";
     readonly cursor?: "auto" | "pointer" | "text" | "default";
     readonly backdropFilter?: string;

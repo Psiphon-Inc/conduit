@@ -754,5 +754,11 @@ const styles = StyleSheet.create({
         bottom: 0,
         elevation: 100,
         zIndex: 1000,
+        // Web: pinned to the window. The hole is drawn in window coordinates
+        // (measureInWindow, useWindowDimensions), so the overlay must start
+        // at the window's origin whatever its host's offset (e.g. the 1px
+        // Clerk captcha slot above the app), and fixed content never makes
+        // the page taller than the window (or scrollable by a focus).
+        ...(Platform.OS === "web" ? webViewStyle({ position: "fixed" }) : null),
     },
 });
