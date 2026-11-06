@@ -389,30 +389,48 @@ async function holdSwitch(page, ms, label = null) {
     await page.mouse.down();
     await page.waitForTimeout(Math.min(ms, 200));
     if (label) {
-        // The hold bar sits just above the LIVE pill:
-        // inside the header row, over the pill's span, clear of the PP button.
-        const bar = await page
+        // The hold fill covers the LIVE pill itself (behind its label and
+        // track), clear of the PP button, and grows from the leading edge.
+        const fill = await page
             .getByTestId("home-station-switch-hold")
             .boundingBox();
         const pill = await page
             .getByTestId("home-station-switch-track")
             .evaluate((track) => {
                 const r = track.parentElement.getBoundingClientRect();
-                return { top: r.top, left: r.left, right: r.right };
+                return {
+                    top: r.top,
+                    bottom: r.bottom,
+                    left: r.left,
+                    right: r.right,
+                };
             });
-        const header = await page.getByTestId("home-header").boundingBox();
         const pp = await page.getByTestId("home-pairing-button").boundingBox();
         assert(
-            bar.y + bar.height <= pill.top + 0.5 && bar.y >= header.y,
-            `${label}: hold bar above the pill inside the header (bar ${bar.y}–${bar.y + bar.height}, pill ${pill.top}, header ${header.y})`,
+            Math.abs(fill.y - pill.top) <= 1.5 &&
+                Math.abs(fill.y + fill.height - pill.bottom) <= 1.5 &&
+                Math.abs(fill.x - pill.left) <= 1.5 &&
+                Math.abs(fill.x + fill.width - pill.right) <= 1.5,
+            `${label}: hold fill covers the pill (fill ${fill.x},${fill.y} ${fill.width}×${fill.height}, pill ${JSON.stringify(pill)})`,
         );
         assert(
-            bar.x >= pill.left && bar.x + bar.width <= pill.right,
-            `${label}: hold bar within the pill's span`,
+            fill.x + fill.width <= pp.x || fill.x >= pp.x + pp.width,
+            `${label}: hold fill clear of the PP button`,
         );
+        const grown = await page
+            .getByTestId("home-station-switch-hold")
+            .evaluate((element) => {
+                const inner = element.firstElementChild.getBoundingClientRect();
+                const outer = element.getBoundingClientRect();
+                return {
+                    fraction: inner.width / outer.width,
+                    fromLeft: Math.abs(inner.left - outer.left) < 1,
+                };
+            });
+        assert(grown.fromLeft, `${label}: hold fill grows from the left`);
         assert(
-            bar.x + bar.width <= pp.x || bar.x >= pp.x + pp.width,
-            `${label}: hold bar clear of the PP button`,
+            grown.fraction > 0,
+            `${label}: hold fill visible while held (${grown.fraction})`,
         );
     }
     await page.waitForTimeout(Math.max(0, ms - 200));
@@ -436,6 +454,91 @@ async function assertUndismissibleCloudCard(page, cardTestID, label) {
         .getByRole("heading")
         .evaluate((node) => getComputedStyle(node).paddingRight);
     assert.equal(titlePadding, "0px", `${label}: no space reserved for an X`);
+}
+
+/**
+ * The anchored “Hold to turn off” hint: beside the switch (to its left,
+ * centred on it) or above the orb (centred on it), inside the viewport.
+ */
+async function assertHoldHint(page, { anchor, hint, side, label }) {
+    const bubble = page.getByTestId(hint);
+    await bubble.waitFor();
+    assert.equal(await bubble.innerText(), "Hold to turn off");
+    // Wait out the fade-in so the measured box is the placed one.
+    await page.waitForTimeout(250);
+    const box = await bubble.boundingBox();
+    const target =
+        side === "left"
+            ? await page
+                  .getByTestId("home-station-switch-track")
+                  .evaluate((track) => {
+                      const r = track.parentElement.getBoundingClientRect();
+                      return {
+                          x: r.left,
+                          y: r.top,
+                          width: r.width,
+                          height: r.height,
+                      };
+                  })
+            : await page.getByTestId(anchor).boundingBox();
+    const viewport = page.viewportSize();
+    assert(
+        box.x >= 0 &&
+            box.y >= 0 &&
+            box.x + box.width <= viewport.width &&
+            box.y + box.height <= viewport.height,
+        `${label}: hint inside the viewport (${JSON.stringify(box)})`,
+    );
+    if (side === "left") {
+        assert(
+            box.x + box.width <= target.x,
+            `${label}: hint left of the switch (hint ends ${box.x + box.width}, pill starts ${target.x})`,
+        );
+        assert(
+            Math.abs(box.y + box.height / 2 - (target.y + target.height / 2)) <=
+                1.5,
+            `${label}: hint centred on the switch`,
+        );
+    } else {
+        assert(
+            box.y + box.height <= target.y,
+            `${label}: hint above the orb (hint ends ${box.y + box.height}, orb top ${target.y})`,
+        );
+        assert(
+            Math.abs(box.x + box.width / 2 - (target.x + target.width / 2)) <=
+                1.5,
+            `${label}: hint centred over the orb`,
+        );
+    }
+    return box;
+}
+
+/** Hold the main orb with the pointer for `ms`; returns the ring's fill mid-hold. */
+async function holdOrb(page, ms) {
+    const orb = await page.getByTestId("orb-primary").boundingBox();
+    await page.mouse.move(orb.x + orb.width / 2, orb.y + orb.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(Math.min(ms, 450));
+    const ring = await ringFill(page);
+    await page.waitForTimeout(Math.max(0, ms - 450));
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    return ring;
+}
+
+/** The orb hold ring: shown, and how full (0–1, from its dash offset). */
+async function ringFill(page) {
+    return page.getByTestId("orb-primary-hold-ring").evaluate((ring) => {
+        const circle =
+            ring.querySelector('[data-testid="orb-primary-hold-progress"]') ??
+            ring.querySelectorAll("circle")[1];
+        const r = Number(circle.getAttribute("r"));
+        const offset = Number(circle.getAttribute("stroke-dashoffset") ?? 0);
+        return {
+            visible: Number(getComputedStyle(ring).opacity) > 0,
+            fill: 1 - offset / (2 * Math.PI * r),
+        };
+    });
 }
 
 async function openModalCount(page) {
@@ -549,11 +652,33 @@ try {
             await page.getByTestId("home-this-device-total").waitFor();
             assert.equal(await turnOn.count(), 0, "No turn-on once live");
             // Hold to turn off: a tap while LIVE only
-            // hints “Hold to turn off”; a ≥ 1 s hold turns it off.
+            // hints “Hold to turn off”, beside the switch; a ≥ 1 s hold
+            // turns it off.
             await page.getByTestId("home-station-switch").click();
             await page.getByText("Hold to turn off", { exact: true }).waitFor();
+            await assertHoldHint(page, {
+                hint: "home-station-switch-hint",
+                side: "left",
+                label: `switch-hint-${tag}`,
+            });
+            await page.screenshot({
+                path: join(output, `lab-switch-hint-${tag}.png`),
+            });
+            assert.equal(
+                await page.getByTestId("toast-message").count(),
+                0,
+                `${tag}: the hint replaces the bottom toast`,
+            );
             await page.waitForTimeout(300);
             assert.equal(await switchChecked(page), "true", "Tap keeps LIVE");
+            // Any touch dismisses it.
+            await page.mouse.click(
+                4,
+                Math.round((await page.viewportSize()).height / 2),
+            );
+            await page
+                .getByTestId("home-station-switch-hint")
+                .waitFor({ state: "detached" });
             if (width === 390) {
                 // Keyboard: a quick Space hints; holding Space turns off.
                 await page.getByTestId("home-station-switch").focus();
@@ -602,6 +727,13 @@ try {
                 /^This Device station, live, \d+ connected\. Shows its card\.$/,
             );
             await page.getByTestId("orb-primary").click();
+            // The tap also says how to turn off: above the orb.
+            await assertHoldHint(page, {
+                anchor: "orb-primary",
+                hint: "orb-primary-hint",
+                side: "above",
+                label: `orb-hint-${tag}`,
+            });
             await page.getByTestId("home-this-device-public").waitFor();
             assert.equal(
                 await switchChecked(page),
@@ -1318,6 +1450,125 @@ try {
             total: before.length,
         });
         await context.close();
+    }
+
+    // --- Orb hold: holding the live main orb turns the station off, with a
+    // ring filling around it (Reduce Motion: full at once); letting go
+    // early keeps it live. The switch and the orb share the hold time.
+    for (const skin of SKINS) {
+        for (const reduced of [false, true]) {
+            const tag = `${skin}-${reduced ? "reduced" : "motion"}`;
+            const { page, context } = await labPage(browser, {
+                width: 390,
+                skin,
+                reduced,
+                params: { homeStation: "on", homeExpanded: "none" },
+            });
+            await page.waitForTimeout(400);
+            const early = await holdOrb(page, 500);
+            assert(early.visible, `${tag}: ring shows while held`);
+            if (reduced)
+                assert(
+                    early.fill > 0.99,
+                    `${tag}: Reduce Motion shows the ring full at once (${early.fill})`,
+                );
+            else
+                assert(
+                    early.fill > 0.2 && early.fill < 0.8,
+                    `${tag}: ring fills over the hold (${early.fill} at ~450ms)`,
+                );
+            assert.equal(await switchChecked(page), "true", `${tag}: early`);
+            assert.equal(
+                (await ringFill(page)).visible,
+                false,
+                `${tag}: ring hidden after release`,
+            );
+            // Mid-hold evidence.
+            const orb = await page.getByTestId("orb-primary").boundingBox();
+            await page.mouse.move(
+                orb.x + orb.width / 2,
+                orb.y + orb.height / 2,
+            );
+            await page.mouse.down();
+            await page.waitForTimeout(550);
+            await page.screenshot({
+                path: join(output, `lab-orb-hold-${tag}.png`),
+                clip: { x: 0, y: 0, width: 390, height: 420 },
+            });
+            await page.waitForTimeout(800);
+            await page.mouse.up();
+            await page.waitForTimeout(400);
+            assert.equal(
+                await switchChecked(page),
+                "false",
+                `${tag}: full orb hold turns off`,
+            );
+            assert.equal(
+                await orbLabel(page, "orb-primary"),
+                "This Device station, off. Tap to turn on.",
+                `${tag}: the release after a completed hold doesn't turn it back on`,
+            );
+            report.states.push({ tag: `orb-hold-${tag}`, early });
+            await context.close();
+        }
+    }
+
+    // --- Waiting for the first peer: “Waiting for people to connect…” on
+    // This Device and a slow ripple from the orb (Reduce Motion: a still
+    // halo); both go once someone connects.
+    for (const skin of SKINS) {
+        for (const reduced of [false, true]) {
+            const tag = `${skin}-${reduced ? "reduced" : "motion"}`;
+            const { page, context } = await labPage(browser, {
+                width: 390,
+                skin,
+                reduced,
+                params: { homeStation: "on", homePeers: "0", play: "1" },
+            });
+            const line = page.getByTestId("home-this-device-waiting");
+            await line.waitFor();
+            assert.equal(
+                await line.innerText(),
+                "Waiting for people to connect…",
+            );
+            const ripple = page.getByTestId("orb-primary-ripple");
+            await ripple.waitFor({ state: "attached" });
+            const scaleOf = () =>
+                ripple.evaluate(
+                    (element) => getComputedStyle(element).transform,
+                );
+            const first = await scaleOf();
+            await page.waitForTimeout(600);
+            const second = await scaleOf();
+            if (reduced) assert.equal(first, second, `${tag}: still halo`);
+            else assert.notEqual(first, second, `${tag}: ripple moves`);
+            await measureApca(
+                page,
+                '[data-testid="home-card-this-device"]',
+                `waiting-${tag}`,
+            );
+            await page.screenshot({
+                path: join(output, `lab-waiting-${tag}.png`),
+            });
+            report.states.push({ tag: `waiting-${tag}` });
+            await context.close();
+        }
+        const busy = await labPage(browser, {
+            width: 390,
+            skin,
+            params: { homeStation: "on", homePeers: "3" },
+        });
+        assert.equal(
+            await busy.page.getByTestId("home-this-device-waiting").count(),
+            0,
+            `${skin}: no waiting line with peers connected`,
+        );
+        assert.equal(
+            await busy.page.getByTestId("orb-primary-ripple").count(),
+            0,
+            `${skin}: no ripple once the first light flies`,
+        );
+        await busy.context.close();
     }
 
     // --- orb motion — 600ms off→live transition and a tap shine

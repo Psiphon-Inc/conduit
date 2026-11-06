@@ -212,6 +212,48 @@ describe("connection lights per orb", () => {
     });
 });
 
+describe("waiting for the first connection", () => {
+    test("a live This Device waiting with nobody connected ripples until the first peer", () => {
+        const waiting = (publicConnected: number, personalConnected: number) =>
+            resolveHomeOrbs({
+                thisDevice: {
+                    live: true,
+                    publicConnected,
+                    personalConnected,
+                    waiting: true,
+                },
+                cloud: { live: true, publicConnected: 0, personalConnected: 0 },
+            });
+        expect(waiting(0, 0).map((orb) => [orb.slot, orb.waiting])).toEqual([
+            ["centre", true],
+            // Cloud doesn't report waiting; the pool is never a station.
+            ["left", false],
+            ["pool", false],
+        ]);
+        expect(waiting(1, 0)[0].waiting).toBe(false);
+        expect(waiting(0, 1)[0].waiting).toBe(false);
+    });
+
+    test("an off or not-waiting station never ripples", () => {
+        const [offOrb] = resolveHomeOrbs({
+            thisDevice: { ...off, waiting: true },
+            cloud: null,
+        });
+        expect(offOrb.waiting).toBe(false);
+        const [idle] = resolveHomeOrbs({
+            thisDevice: {
+                live: true,
+                publicConnected: 0,
+                personalConnected: 0,
+            },
+            cloud: null,
+        });
+        expect(idle.waiting).toBe(false);
+        const none = resolveHomeOrbs({ thisDevice: null, cloud: null });
+        expect(none.every((orb) => !orb.waiting)).toBe(true);
+    });
+});
+
 test("isCloudStationLive: an active conduit whose host is not failing", () => {
     expect(isCloudStationLive([{ status: "active" }])).toBe(true);
     expect(

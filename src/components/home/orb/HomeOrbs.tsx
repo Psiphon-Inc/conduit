@@ -1,10 +1,18 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import {
+    type AccessibilityActionEvent,
+    Platform,
+    Pressable,
+    StyleSheet,
+    View,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
     Easing,
     type SharedValue,
     cancelAnimation,
+    useAnimatedProps,
     useAnimatedStyle,
     useSharedValue,
     withRepeat,
@@ -34,7 +42,14 @@ import {
     type HomeOrbFocusTarget,
     type HomeOrbSlot,
 } from "@/src/components/home/orb/homeOrbSemantics";
+import {
+    STATION_HOLD_MS,
+    playStationHoldCompleteHaptic,
+} from "@/src/components/home/stationHold";
+import { useScreenReaderEnabled } from "@/src/components/home/useScreenReaderEnabled";
+import { useStationSwitchKeyHold } from "@/src/components/home/useStationSwitchKeyHold";
 import { HOME_TOUR_TARGET_IDS } from "@/src/components/onboarding/homeTourTargets";
+import { useAnchoredHint } from "@/src/components/ui/AnchoredHint";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
 import { useReducedMotionPreference } from "@/src/hooks";
 
@@ -43,6 +58,24 @@ export const HOME_ORB_TRANSITION_MS = 600;
 export const HOME_ORB_REDUCED_TRANSITION_MS = 150;
 /** Easter-egg shine on tap: 160 ms rise + 340 ms fall. */
 export const HOME_ORB_SHINE_MS = 500;
+/** The held orb shrinks to this scale (Reduce Motion: it doesn't). */
+export const HOME_ORB_HELD_SCALE = 0.95;
+const HOLD_SHRINK_MS = 180;
+/** Finger travel that cancels an orb hold (the scroll view takes over). */
+export const HOME_ORB_HOLD_MAX_DISTANCE = 12;
+/** Hold ring: gap outside the orb's edge, and stroke width. */
+export const HOME_ORB_HOLD_RING_GAP = 6;
+export const HOME_ORB_HOLD_RING_WIDTH = 4;
+/** One outward radar ripple while a live station waits for its first peer. */
+export const HOME_ORB_RIPPLE_MS = 3200;
+/** How far the ripple grows, as a multiple of the orb's radius. */
+export const HOME_ORB_RIPPLE_SCALE = 1.7;
+/** Reduce Motion: a still halo this far out instead of the ripple. */
+export const HOME_ORB_HALO_SCALE = 1.18;
+/** Ripple phase shown in deterministic stills (visual lab). */
+const RIPPLE_STILL_PHASE = 0.35;
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** Stable test IDs; the centre keeps the long-standing `orb-primary`. */
 export const HOME_ORB_TEST_ID: Readonly<Record<HomeOrbSlot, string>> = {
@@ -64,6 +97,8 @@ export interface HomeOrbSlotMotion {
     readonly float: SharedValue<number>;
     /** Tap shine, 0…1 (driven by the target layer). */
     readonly shine: SharedValue<number>;
+    /** Held for turn-off, 0…1: the visual shrinks (driven by the target). */
+    readonly press: SharedValue<number>;
 }
 export type HomeOrbMotion = Readonly<Record<HomeOrbSlot, HomeOrbSlotMotion>>;
 
@@ -75,17 +110,34 @@ export type HomeOrbMotion = Readonly<Record<HomeOrbSlot, HomeOrbSlotMotion>>;
 export function useHomeOrbMotion(): HomeOrbMotion {
     const centreFloat = useSharedValue(0);
     const centreShine = useSharedValue(0);
+    const centrePress = useSharedValue(0);
     const leftFloat = useSharedValue(0);
     const leftShine = useSharedValue(0);
+    const leftPress = useSharedValue(0);
     const poolFloat = useSharedValue(0);
     const poolShine = useSharedValue(0);
+    const poolPress = useSharedValue(0);
     return React.useMemo(
         () => ({
-            centre: { float: centreFloat, shine: centreShine },
-            left: { float: leftFloat, shine: leftShine },
-            pool: { float: poolFloat, shine: poolShine },
+            centre: {
+                float: centreFloat,
+                shine: centreShine,
+                press: centrePress,
+            },
+            left: { float: leftFloat, shine: leftShine, press: leftPress },
+            pool: { float: poolFloat, shine: poolShine, press: poolPress },
         }),
-        [centreFloat, centreShine, leftFloat, leftShine, poolFloat, poolShine],
+        [
+            centreFloat,
+            centreShine,
+            centrePress,
+            leftFloat,
+            leftShine,
+            leftPress,
+            poolFloat,
+            poolShine,
+            poolPress,
+        ],
     );
 }
 
@@ -95,9 +147,11 @@ export function useHomeOrbMotion(): HomeOrbMotion {
  * (600 ms). What each orb stands for comes from `homeOrbSemantics`. Each
  * connected peer is one of 2.5's connection lights flying into its orb
  * (`HomeOrbLights`, behind the bodies). Tapping a
- * station orb shines and asks Home to focus that station's card; nothing
- * toggles and no modal opens. Discrete component so a later highlight target
- * can attach to it; no Orb line here.
+ * station orb shines and asks Home to focus that station's card; no modal
+ * opens. The off This Device orb turns the station on (`onTurnOn`); live,
+ * holding it for `STATION_HOLD_MS` turns it off (`onTurnOff`), with a ring
+ * filling around it, and a tap also shows “Hold to turn off” above it. While
+ * it waits for its first peer it sends out a slow radar ripple.
  *
  * `layer` splits the composition: Home draws the
  * `scene` (visuals, no touch) as a fixed layer behind its scrolling cards,
@@ -116,6 +170,7 @@ export function HomeOrbs({
     layer = "both",
     motion,
     onTurnOn,
+    onTurnOff,
 }: {
     readonly orbs: readonly HomeOrb[];
     /** Stage width (the Home content width). */
@@ -133,6 +188,11 @@ export function HomeOrbs({
      * off, tapping it turns the station on instead of focusing its card.
      */
     readonly onTurnOn?: () => void;
+    /**
+     * While the This Device orb is live, holding it turns the station off
+     * (same owner and hold time as the header switch).
+     */
+    readonly onTurnOff?: () => void;
 }) {
     const ownMotion = useHomeOrbMotion();
     const shared = motion ?? ownMotion;
@@ -175,6 +235,7 @@ export function HomeOrbs({
                           motion={active && !frozen}
                           float={shared[orb.slot].float}
                           shine={shared[orb.slot].shine}
+                          press={shared[orb.slot].press}
                       />
                   ))
                 : null}
@@ -187,8 +248,11 @@ export function HomeOrbs({
                           scale={scale}
                           float={shared[orb.slot].float}
                           shine={shared[orb.slot].shine}
+                          press={shared[orb.slot].press}
                           onFocusStation={onFocusStation}
                           onTurnOn={onTurnOn}
+                          onTurnOff={onTurnOff}
+                          active={active}
                       />
                   ))
                 : null}
@@ -215,6 +279,7 @@ function HomeOrbVisual({
     motion,
     float,
     shine,
+    press,
 }: {
     readonly orb: HomeOrb;
     readonly placement: HomeOrbPlacement;
@@ -222,6 +287,7 @@ function HomeOrbVisual({
     readonly motion: boolean;
     readonly float: SharedValue<number>;
     readonly shine: SharedValue<number>;
+    readonly press: SharedValue<number>;
 }) {
     const { skin } = useAppAppearance();
     const paint = skin.home.orb;
@@ -263,7 +329,13 @@ function HomeOrbVisual({
         return () => cancelAnimation(float);
     }, [float, idle, orb.slot]);
 
-    const floatStyle = useFloatStyle(float, scale);
+    // Floats, and shrinks a little while held for turn-off.
+    const floatStyle = useAnimatedStyle(() => ({
+        transform: [
+            { translateY: float.value * FLOAT_AMPLITUDE * scale },
+            { scale: 1 - (1 - HOME_ORB_HELD_SCALE) * press.value },
+        ],
+    }));
     const offRatio = paint.glowOffOpacity / paint.glowLiveOpacity;
     const glowStyle = useAnimatedStyle(() => ({
         opacity: offRatio + (1 - offRatio) * live.value,
@@ -302,6 +374,15 @@ function HomeOrbVisual({
                 pointerEvents="none"
                 style={StyleSheet.absoluteFill}
             />
+            {orb.waiting ? (
+                <OrbRipple
+                    radius={radius}
+                    color={paint.glow}
+                    motion={motion}
+                    reducedMotion={reducedMotion}
+                    testID={`${HOME_ORB_TEST_ID[orb.slot]}-ripple`}
+                />
+            ) : null}
             <Animated.View
                 style={[
                     {
@@ -350,8 +431,94 @@ function HomeOrbVisual({
 }
 
 /**
+ * While a live station waits for its first peer: a ring that leaves the orb's
+ * edge and fades as it grows, every `HOME_ORB_RIPPLE_MS` (radar). Reduce
+ * Motion: a still halo just outside the orb. Without idle motion (visual-lab
+ * stills, Home not focused) it holds one frame of the ripple.
+ */
+function OrbRipple({
+    radius,
+    color,
+    motion,
+    reducedMotion,
+    testID,
+}: {
+    readonly radius: number;
+    readonly color: string;
+    readonly motion: boolean;
+    readonly reducedMotion: boolean;
+    readonly testID: string;
+}) {
+    const phase = useSharedValue(RIPPLE_STILL_PHASE);
+    const animate = motion && !reducedMotion;
+    React.useEffect(() => {
+        if (!animate) {
+            cancelAnimation(phase);
+            phase.value = RIPPLE_STILL_PHASE;
+            return;
+        }
+        phase.value = 0;
+        phase.value = withRepeat(
+            withTiming(1, {
+                duration: HOME_ORB_RIPPLE_MS,
+                easing: Easing.out(Easing.quad),
+            }),
+            -1,
+            false,
+        );
+        return () => cancelAnimation(phase);
+    }, [animate, phase]);
+    const rippleStyle = useAnimatedStyle(() =>
+        reducedMotion
+            ? {
+                  opacity: 0.5,
+                  transform: [{ scale: HOME_ORB_HALO_SCALE }],
+              }
+            : {
+                  opacity: 0.55 * (1 - phase.value),
+                  transform: [
+                      {
+                          scale: 1 + (HOME_ORB_RIPPLE_SCALE - 1) * phase.value,
+                      },
+                  ],
+              },
+    );
+    return (
+        <Animated.View
+            testID={testID}
+            pointerEvents="none"
+            style={[
+                {
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: radius * 2,
+                    height: radius * 2,
+                    borderRadius: radius,
+                    borderWidth: 2,
+                    borderColor: color,
+                },
+                rippleStyle,
+            ]}
+        />
+    );
+}
+
+/**
  * The orb's button (station orbs) or inert test anchor (decorative orbs),
  * floating with its visual. Hover/focus paint is drawn here, over the orb.
+ *
+ * The live This Device orb (with `onTurnOff`) also turns the station off by
+ * holding it: an RNGH long press (`STATION_HOLD_MS`, the switch's hold) that
+ * fails when the finger travels, so a drag that starts on the orb still
+ * scrolls Home (the scroll view's native gesture cancels it too). While
+ * held, a ring fills around the orb and the orb shrinks a little (Reduce
+ * Motion: the ring shows full at once, no shrink); completion plays the
+ * switch's haptic. Releasing early is a tap: it shines, shows “Hold to turn
+ * off” above the orb and focuses the card. Web keyboard: holding Enter/Space
+ * works the same way (`useStationSwitchKeyHold`). Screen readers: activate
+ * focuses the card; a “Turn off” custom action (and Android's long-press
+ * action, TalkBack's double-tap and hold) turns the station off.
  */
 function HomeOrbTarget({
     orb,
@@ -359,54 +526,223 @@ function HomeOrbTarget({
     scale,
     float,
     shine,
+    press,
     onFocusStation,
     onTurnOn,
+    onTurnOff,
+    active,
 }: {
     readonly orb: HomeOrb;
     readonly placement: HomeOrbPlacement;
     readonly scale: number;
     readonly float: SharedValue<number>;
     readonly shine: SharedValue<number>;
+    readonly press: SharedValue<number>;
     readonly onFocusStation: (target: HomeOrbFocusTarget) => void;
     readonly onTurnOn?: () => void;
+    readonly onTurnOff?: () => void;
+    /**
+     * Home is focused and the app in the foreground. While not, no hold can
+     * start or complete, and one in progress is dropped.
+     */
+    readonly active: boolean;
 }) {
     const { t } = useTranslation();
     const { skin } = useAppAppearance();
     const paint = skin.home.orb;
     const reducedMotion = useReducedMotionPreference();
+    const screenReader = useScreenReaderEnabled();
+    const { showHint } = useAnchoredHint();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         paint.focusRing,
     );
     const floatStyle = useFloatStyle(float, scale);
     const { left, top, radius } = placement;
     const size = radius * 2;
+    const testID = HOME_ORB_TEST_ID[orb.slot];
+    const buttonRef = React.useRef<View>(null);
 
     const focus = orb.focus;
     // The off This Device orb turns the station on; live, it shines and
-    // focuses its card as before.
+    // focuses its card as before, and a hold turns it off.
     const turnOn =
         onTurnOn && orb.role === "this-device" && !orb.live ? onTurnOn : null;
+    const holdEnabled =
+        onTurnOff != null && orb.role === "this-device" && orb.live;
+
+    const shineOnce = () => {
+        shine.value = reducedMotion
+            ? withSequence(
+                  withTiming(0.3, { duration: 60 }),
+                  withTiming(0, { duration: 90 }),
+              )
+            : withSequence(
+                  withTiming(1, {
+                      duration: 160,
+                      easing: Easing.out(Easing.quad),
+                  }),
+                  withTiming(0, {
+                      duration: HOME_ORB_SHINE_MS - 160,
+                      easing: Easing.in(Easing.quad),
+                  }),
+              );
+    };
+    /** A tap (or a hold released early): shine, then turn on or focus. */
+    const tap = (withHint: boolean) => {
+        if (!focus) return;
+        shineOnce();
+        if (turnOn) {
+            turnOn();
+            return;
+        }
+        if (withHint && holdEnabled)
+            showHint({
+                anchor: buttonRef.current,
+                message: t("HOME_HOLD_TO_TURN_OFF_I18N.string"),
+                placement: "above",
+                testID: `${testID}-hint`,
+            });
+        onFocusStation(focus);
+    };
+
+    // Hold to turn off.
+    const ring = useSharedValue(0);
+    /**
+     * The current pointer gesture's hold already turned the station off, so
+     * its release (if the button still gets one, as on web) is no tap. Reset
+     * when the next touch begins: on native the completed long press cancels
+     * the button's touch, so that release may never arrive.
+     */
+    const holdCompleted = React.useRef(false);
+    const activeRef = React.useRef(active);
+    activeRef.current = active;
+    /**
+     * Hold generations: each hold that starts takes the next number as
+     * `pendingHold`; only the pending hold may complete. Going inactive
+     * (blur, background) or leaving the live state clears it, so a hold it
+     * interrupted can never complete, even once Home is active again: that
+     * takes a fresh hold.
+     */
+    const holdGeneration = React.useRef(0);
+    const pendingHold = React.useRef<number | null>(null);
+    /** A screen-reader activate just ran (the platform may add a press). */
+    const activatedAt = React.useRef(0);
+    const latestTurnOff = React.useRef(onTurnOff);
+    latestTurnOff.current = onTurnOff;
+    const beginHold = () => {
+        holdCompleted.current = false;
+        // No hold starts while Home is inactive.
+        if (!activeRef.current) return;
+        pendingHold.current = ++holdGeneration.current;
+        cancelAnimation(ring);
+        if (reducedMotion) {
+            ring.value = 1;
+            return;
+        }
+        ring.value = 0;
+        ring.value = withTiming(1, {
+            duration: STATION_HOLD_MS,
+            easing: Easing.linear,
+        });
+        press.value = withTiming(1, { duration: HOLD_SHRINK_MS });
+    };
+    /** The ring and the shrink go back; the hold (if any) is over. */
+    const endHold = () => {
+        pendingHold.current = null;
+        cancelAnimation(ring);
+        ring.value = 0;
+        press.value = reducedMotion
+            ? 0
+            : withTiming(0, { duration: HOLD_SHRINK_MS });
+    };
+    const turnOff = () => {
+        endHold();
+        playStationHoldCompleteHaptic();
+        latestTurnOff.current?.();
+    };
+    /** A hold ran its full time (pointer: RNGH activation; keyboard: timer). */
+    const completeHold = (pointer: boolean) => {
+        // Only the pending hold of an active Home: not one that inactivity
+        // interrupted, nor one that never started.
+        if (
+            pendingHold.current === null ||
+            pendingHold.current !== holdGeneration.current ||
+            !activeRef.current
+        ) {
+            endHold();
+            return;
+        }
+        if (pointer) holdCompleted.current = true;
+        turnOff();
+    };
+    /** Invalidates any hold in progress, touch or key. */
+    const interruptHolds = () => {
+        holdGeneration.current += 1;
+        keyHold.cancel();
+        endHold();
+    };
+    const handlers = React.useRef({
+        beginHold,
+        endHold,
+        completeHold,
+        interruptHolds,
+    });
+    const keyHold = useStationSwitchKeyHold({
+        value: holdEnabled,
+        // No key hold starts while Home is inactive.
+        disabled: !holdEnabled || !active,
+        holdMs: STATION_HOLD_MS,
+        onStart: beginHold,
+        onCancel: endHold,
+        // The key press that follows is ignored through `keyDriven()`.
+        onComplete: () => completeHold(false),
+        onHint: () => tap(true),
+        onTurnOn: () => turnOn?.(),
+    });
+    handlers.current = { beginHold, endHold, completeHold, interruptHolds };
+    const holdGesture = React.useMemo(
+        () =>
+            Gesture.LongPress()
+                .enabled(holdEnabled && !screenReader && active)
+                .minDuration(STATION_HOLD_MS)
+                .maxDistance(HOME_ORB_HOLD_MAX_DISTANCE)
+                .shouldCancelWhenOutside(true)
+                // Rare, discrete callbacks; the ring itself animates on the
+                // UI thread.
+                .runOnJS(true)
+                .onBegin(() => handlers.current.beginHold())
+                .onStart(() => handlers.current.completeHold(true))
+                .onFinalize(() => handlers.current.endHold()),
+        [holdEnabled, screenReader, active],
+    );
+    // Leaving the live state mid-hold (e.g. the station stopped elsewhere),
+    // or Home going inactive, interrupts any hold and drops the ring.
+    React.useEffect(() => {
+        if (!holdEnabled || !active) handlers.current.interruptHolds();
+    }, [holdEnabled, active]);
+
     const onPress = focus
         ? () => {
-              shine.value = reducedMotion
-                  ? withSequence(
-                        withTiming(0.3, { duration: 60 }),
-                        withTiming(0, { duration: 90 }),
-                    )
-                  : withSequence(
-                        withTiming(1, {
-                            duration: 160,
-                            easing: Easing.out(Easing.quad),
-                        }),
-                        withTiming(0, {
-                            duration: HOME_ORB_SHINE_MS - 160,
-                            easing: Easing.in(Easing.quad),
-                        }),
-                    );
-              if (turnOn) turnOn();
-              else onFocusStation(focus);
+              if (holdCompleted.current) {
+                  holdCompleted.current = false;
+                  return;
+              }
+              if (keyHold.keyDriven()) return;
+              if (Date.now() - activatedAt.current < 600) return;
+              tap(!screenReader);
           }
         : undefined;
+
+    const ringRadius =
+        radius + HOME_ORB_HOLD_RING_GAP + HOME_ORB_HOLD_RING_WIDTH / 2;
+    const ringSize = (ringRadius + HOME_ORB_HOLD_RING_WIDTH) * 2;
+    const circumference = 2 * Math.PI * ringRadius;
+    const ringProps = useAnimatedProps(() => ({
+        strokeDashoffset: circumference * (1 - ring.value),
+    }));
+    const ringStyle = useAnimatedStyle(() => ({
+        opacity: ring.value > 0 ? 1 : 0,
+    }));
 
     const state = t(
         orb.live ? "HOME_ORB_LIVE_I18N.string" : "HOME_ORB_OFF_I18N.string",
@@ -432,6 +768,45 @@ function HomeOrbTarget({
                   state,
                   connected: orb.connected,
               });
+    const turnOffAction = t("HOME_ORB_TURN_OFF_ACTION_I18N.string");
+    // With a screen reader: TalkBack's double-tap and hold reaches us as the
+    // long-press action (Android only); VoiceOver users pick the named
+    // custom action. Without one (and on web): hold.
+    const holdHint = !screenReader
+        ? t("HOME_HOLD_TO_TURN_OFF_I18N.string")
+        : Platform.OS === "android"
+          ? t("HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N.string")
+          : t("HOME_ORB_TURN_OFF_ACTION_HINT_I18N.string", {
+                action: turnOffAction,
+            });
+    const hint = turnOn
+        ? t("HOME_TURN_ON_ACCESSIBILITY_HINT_I18N.string")
+        : holdEnabled
+          ? holdHint
+          : undefined;
+    const holdAccessibility = holdEnabled
+        ? {
+              accessibilityActions: [
+                  { name: "activate" },
+                  // Android only: TalkBack's double-tap and hold.
+                  ...(Platform.OS === "android" ? [{ name: "longpress" }] : []),
+                  { name: "turnOff", label: turnOffAction },
+              ],
+              onAccessibilityAction: (event: AccessibilityActionEvent) => {
+                  const action = event.nativeEvent.actionName;
+                  if (action === "activate") {
+                      activatedAt.current = Date.now();
+                      tap(false);
+                  } else if (
+                      action === "turnOff" ||
+                      (action === "longpress" && Platform.OS === "android")
+                  ) {
+                      activatedAt.current = Date.now();
+                      turnOff();
+                  }
+              },
+          }
+        : null;
 
     return (
         <Animated.View
@@ -441,33 +816,89 @@ function HomeOrbTarget({
                 floatStyle,
             ]}
         >
-            {focus ? (
-                <Pressable
-                    {...interaction}
-                    testID={HOME_ORB_TEST_ID[orb.slot]}
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                    accessibilityHint={
-                        turnOn
-                            ? t("HOME_TURN_ON_ACCESSIBILITY_HINT_I18N.string")
-                            : undefined
-                    }
-                    onPress={onPress}
-                    hitSlop={Math.max(0, (44 - size) / 2)}
+            {holdEnabled ? (
+                <Animated.View
+                    testID={`${testID}-hold-ring`}
+                    pointerEvents="none"
+                    accessible={false}
+                    importantForAccessibility="no-hide-descendants"
                     style={[
-                        StyleSheet.absoluteFill,
                         {
-                            borderRadius: radius,
-                            backgroundColor: hovered
-                                ? paint.hover
-                                : "transparent",
+                            position: "absolute",
+                            left: radius - ringSize / 2,
+                            top: radius - ringSize / 2,
+                            width: ringSize,
+                            height: ringSize,
                         },
-                        focusStyle,
+                        ringStyle,
                     ]}
-                />
+                >
+                    <Svg
+                        width={ringSize}
+                        height={ringSize}
+                        viewBox={`0 0 ${ringSize} ${ringSize}`}
+                    >
+                        <Circle
+                            cx={ringSize / 2}
+                            cy={ringSize / 2}
+                            r={ringRadius}
+                            fill="none"
+                            stroke={paint.focusRing}
+                            strokeOpacity={0.3}
+                            strokeWidth={HOME_ORB_HOLD_RING_WIDTH}
+                        />
+                        <AnimatedCircle
+                            testID={`${testID}-hold-progress`}
+                            cx={ringSize / 2}
+                            cy={ringSize / 2}
+                            r={ringRadius}
+                            fill="none"
+                            stroke={paint.focusRing}
+                            strokeWidth={HOME_ORB_HOLD_RING_WIDTH}
+                            strokeLinecap="round"
+                            strokeDasharray={`${circumference} ${circumference}`}
+                            // Starts at 12 o'clock and fills clockwise.
+                            transform={`rotate(-90 ${ringSize / 2} ${ringSize / 2})`}
+                            animatedProps={ringProps}
+                        />
+                    </Svg>
+                </Animated.View>
+            ) : null}
+            {focus ? (
+                <GestureDetector gesture={holdGesture}>
+                    <Pressable
+                        {...interaction}
+                        ref={buttonRef}
+                        testID={testID}
+                        accessibilityRole="button"
+                        accessibilityLabel={label}
+                        accessibilityHint={hint}
+                        {...holdAccessibility}
+                        // A new touch: whatever an earlier gesture's hold
+                        // did, this one starts fresh (also while off).
+                        onPressIn={() => {
+                            holdCompleted.current = false;
+                        }}
+                        onPress={onPress}
+                        {...(Platform.OS === "web" && holdEnabled
+                            ? { onKeyDown: keyHold.onKeyDown }
+                            : null)}
+                        hitSlop={Math.max(0, (44 - size) / 2)}
+                        style={[
+                            StyleSheet.absoluteFill,
+                            {
+                                borderRadius: radius,
+                                backgroundColor: hovered
+                                    ? paint.hover
+                                    : "transparent",
+                            },
+                            focusStyle,
+                        ]}
+                    />
+                </GestureDetector>
             ) : (
                 <View
-                    testID={HOME_ORB_TEST_ID[orb.slot]}
+                    testID={testID}
                     pointerEvents="none"
                     accessible={false}
                     importantForAccessibility="no-hide-descendants"

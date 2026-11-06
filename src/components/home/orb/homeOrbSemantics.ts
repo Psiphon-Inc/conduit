@@ -32,6 +32,11 @@ export interface HomeOrbStationInput {
     readonly live: boolean;
     readonly publicConnected: number;
     readonly personalConnected: number;
+    /**
+     * The station is running (not only switched on) and waits for its first
+     * peer. This Device only: Cloud doesn't report it.
+     */
+    readonly waiting?: boolean;
 }
 
 export interface HomeOrbInput {
@@ -57,6 +62,11 @@ export interface HomeOrb {
     readonly connected: number;
     /** Connection lights flying into the orb: `connected`, clamped. */
     readonly lights: number;
+    /**
+     * Live, nobody connected yet: the orb sends out a slow radar ripple
+     * until the first connection light arrives.
+     */
+    readonly waiting: boolean;
     readonly focus: HomeOrbFocusTarget | null;
 }
 
@@ -81,6 +91,10 @@ function stationOrb(
         live,
         connected: publicConnected + personalConnected,
         lights: clampLights(publicConnected + personalConnected),
+        waiting:
+            live &&
+            station.waiting === true &&
+            publicConnected + personalConnected === 0,
         focus: { card: role, emphasis: null },
     };
 }
@@ -101,6 +115,7 @@ export function resolveHomeOrbs(input: HomeOrbInput): readonly HomeOrb[] {
             live: false,
             connected: 0,
             lights: 0,
+            waiting: false,
             focus: null,
         });
     }
@@ -120,6 +135,7 @@ export function resolveHomeOrbs(input: HomeOrbInput): readonly HomeOrb[] {
         live: carriers.some((station) => station.live),
         connected: personal,
         lights: clampLights(personal),
+        waiting: false,
         focus: poolCard ? { card: poolCard, emphasis: "personal" } : null,
     });
     return orbs;

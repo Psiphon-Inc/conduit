@@ -261,8 +261,8 @@ onFlowComplete:
                     id: "home-screen"
                 timeout: 30000
 # --- 3. Station off -------------------------------------------------------------
-# The header switch is the only stop control: press and hold (Maestro's long
-# press is ~3 s; the switch needs 1 s).
+# Stop with the header switch: press and hold (Maestro's long press is ~3 s;
+# the switch needs 1 s).
 - extendedWaitUntil:
       visible:
           id: "home-station-switch"

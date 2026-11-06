@@ -4,6 +4,7 @@ import {
     capacityFraction,
     clampPeerLimit,
     clampReducedToNormal,
+    isThisDeviceWaitingForPeers,
     resolveCloudCapacity,
     resolveCloudPersonalCapacity,
     resolveFullUseBandwidth,
@@ -354,4 +355,36 @@ describe("global Personal Pairing card", () => {
             ).toBeNull();
         });
     });
+});
+
+test("This Device waits for people only while running, measured, unconnected, announcing and without a settings problem", () => {
+    const waiting = {
+        running: true,
+        statsReady: true,
+        publicConnected: 0,
+        personalConnected: 0,
+        announcing: 2,
+        notice: null,
+    } as const;
+    const is = (
+        patch: Partial<Parameters<typeof isThisDeviceWaitingForPeers>[0]>,
+    ) => isThisDeviceWaitingForPeers({ ...waiting, ...patch });
+    expect(is({})).toBe(true);
+    expect(is({ running: false })).toBe(false);
+    expect(is({ statsReady: false })).toBe(false);
+    expect(is({ publicConnected: 1 })).toBe(false);
+    expect(is({ personalConnected: 1 })).toBe(false);
+    expect(is({ announcing: 0 })).toBe(false);
+    expect(is({ announcing: undefined })).toBe(false);
+    expect(is({ announcing: Number.NaN })).toBe(false);
+    // Unknown live counts read as nobody connected.
+    expect(
+        is({ publicConnected: undefined, personalConnected: undefined }),
+    ).toBe(true);
+    // A settings problem on the card wins over the waiting line.
+    expect(is({ notice: "apply-failed" })).toBe(false);
+    expect(is({ notice: "load-failed" })).toBe(false);
+    expect(is({ notice: "invalid" })).toBe(false);
+    // The next-start hint is no problem.
+    expect(is({ notice: "next-start" })).toBe(true);
 });

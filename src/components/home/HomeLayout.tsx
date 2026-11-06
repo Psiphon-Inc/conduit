@@ -73,7 +73,8 @@ export const HOME_ORB_LAYER_TOP = HOME_HEADER_TOP_GAP + HOME_HEADER_HEIGHT;
  *   Cloud. Nothing overlays the feed but the nav.
  * - The orb buttons live in that spacer, translated by the scroll offset so
  *   they stay over the fixed orbs; cards scrolled over an orb also cover its
- *   button, and a drag that starts on an orb still scrolls the cards.
+ *   button, and a drag that starts on an orb still scrolls the cards (the
+ *   orb's hold gesture gives way to this scroll view's).
  */
 export function HomeLayout({
     testID,
@@ -92,6 +93,7 @@ export function HomeLayout({
     feed,
     onFeedLayout,
     onTurnOn,
+    onTurnOff,
     navigationClearance,
 }: {
     readonly testID?: string;
@@ -123,6 +125,8 @@ export function HomeLayout({
     readonly onFeedLayout?: (event: LayoutChangeEvent) => void;
     /** Main orb tap while This Device is off (see `HomeOrbs`). */
     readonly onTurnOn?: () => void;
+    /** Main orb hold while This Device is live (see `HomeOrbs`). */
+    readonly onTurnOff?: () => void;
     readonly navigationClearance: number;
 }) {
     const motion = useHomeOrbMotion();
@@ -228,6 +232,7 @@ export function HomeLayout({
                                     frozen={frozen}
                                     onFocusStation={onFocusStation}
                                     onTurnOn={onTurnOn}
+                                    onTurnOff={onTurnOff}
                                 />
                             </Animated.View>
                         ) : null}

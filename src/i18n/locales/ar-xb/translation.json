@@ -1433,6 +1433,18 @@
     "HOME_DOUBLE_TAP_TO_TURN_OFF_I18N": {
         "string": "‮ponqʅǝ‬-‮ʇɐd‬ ‮ʇo‬ ‮ʇnɹu‬ ‮oɟɟ‬"
     },
+    "HOME_ORB_DOUBLE_TAP_AND_HOLD_TO_TURN_OFF_I18N": {
+        "string": "‮ponqʅǝ‬-‮ʇɐd‬ ‮ɐup‬ ‮ɥoʅp‬ ‮ʇo‬ ‮ʇnɹu‬ ‮oɟɟ‬"
+    },
+    "HOME_ORB_TURN_OFF_ACTION_I18N": {
+        "string": "‮⊥nɹu‬ ‮oɟɟ‬"
+    },
+    "HOME_ORB_TURN_OFF_ACTION_HINT_I18N": {
+        "string": "‮⊥o‬ ‮ʇnɹu‬ ‮oɟɟ‬, ‮ɔɥoosǝ‬ ‮ʇɥǝ‬ “{{action}}” ‮ɐɔʇıou‬"
+    },
+    "HOME_THIS_DEVICE_WAITING_I18N": {
+        "string": "‮Ｍɐıʇıuƃ‬ ‮ɟoɹ‬ ‮dǝodʅǝ‬ ‮ʇo‬ ‮ɔouuǝɔʇ‬…"
+    },
     "DASHBOARD_CONDUIT_LOCAL_I18N": {
         "string": "‮˥oɔɐʅ‬"
     },
