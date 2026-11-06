@@ -7,6 +7,7 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
     ActionsArea,
+    isHomeCloudCardDismissible,
     resolveHomeActionCard,
 } from "@/src/components/ActionsArea";
 import { ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY } from "@/src/constants";
@@ -77,20 +78,30 @@ function hostedAction(renderer: ReactTestRenderer) {
     )[0];
 }
 
-function expectPlainHostingAction(renderer: ReactTestRenderer) {
-    const action = hostedAction(renderer);
-    expect(action).toBeDefined();
-    expect(action?.props.disabled).toBe(false);
-    expect(action?.props.accessibilityRole).toBe("button");
+function closeButton(renderer: ReactTestRenderer, cardTestID: string) {
+    return renderer.root
+        .findAllByProps({ testID: cardTestID })[0]
+        ?.findAll(
+            (node) =>
+                node.props.testID === "dismiss-hosted-promotion" &&
+                node.props.accessibilityRole === "button",
+        )[0];
+}
+
+/** Web's Cloud card for this state: present, with no X and no space reserved for one. */
+function expectUndismissibleWebCard(
+    renderer: ReactTestRenderer,
+    cardTestID: string,
+) {
     expect(
-        action?.findAllByType(Text).map((node) => node.props.children),
-    ).toEqual([translation.HOST_A_STATION_I18N.string]);
-    expect(
-        renderer.root.findAllByProps({ testID: "home-hosted-promotion" }),
-    ).toHaveLength(0);
+        renderer.root.findAllByProps({ testID: cardTestID }),
+    ).not.toHaveLength(0);
     expect(
         renderer.root.findAllByProps({ testID: "dismiss-hosted-promotion" }),
     ).toHaveLength(0);
+    expect(cardStyle(renderer, cardTestID).titlePadding).toMatchObject({
+        paddingRight: 0,
+    });
 }
 
 const suppressedReads: {
@@ -108,7 +119,7 @@ const suppressedReads: {
 ];
 
 test.each(suppressedReads)(
-    "web retains a plain actionable hosting button with $name preference",
+    "web shows the Set up Conduit Cloud card without an X with $name preference",
     async ({ getItem }) => {
         const actions: string[] = [];
         const writes: string[] = [];
@@ -125,37 +136,30 @@ test.each(suppressedReads)(
                 },
             },
         );
-        expectPlainHostingAction(renderer);
+        expectUndismissibleWebCard(renderer, "home-hosted-promotion");
         await act(async () => hostedAction(renderer)?.props.onPress());
         expect(actions).toEqual(["setup"]);
         expect(writes).toEqual([]);
     },
 );
 
-test("home dismissal replaces only the web promotion and preserves the preference on remount", async () => {
-    const values = new Map<string, string>();
-    const storage: HostedPromotionStorage = {
-        getItem: async (key) => values.get(key) ?? null,
-        setItem: async (key, value) => {
-            values.set(key, value);
-        },
-    };
-    const renderer = await mountActions(storage);
-    expect(
-        renderer.root.findByProps({ testID: "home-hosted-promotion" }),
-    ).toBeDefined();
-    await act(async () => {
-        renderer.root
-            .findByProps({ testID: "dismiss-hosted-promotion" })
-            .props.onPress();
-        await jest.advanceTimersByTimeAsync(0);
-    });
-    expectPlainHostingAction(renderer);
-    expect(values.get(ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY)).toBe(
-        String(START),
-    );
-    expectPlainHostingAction(await mountActions(storage));
-});
+test.each(["ios", "android"] as const)(
+    "%s Set up Cloud dismissal leaves no card and persists across remounts",
+    async (platform) => {
+        Platform.OS = platform;
+        const { values, storage } = memoryStorage();
+        const renderer = await mountActions(storage);
+        await act(async () => {
+            closeButton(renderer, "home-hosted-promotion")?.props.onPress();
+            await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(renderer.toJSON()).toBeNull();
+        expect(values.get(ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY)).toBe(
+            String(START),
+        );
+        expect((await mountActions(storage)).toJSON()).toBeNull();
+    },
+);
 
 test.each(["ios", "android"] as const)(
     "%s retains native acquisition dismissal policy",
@@ -239,7 +243,7 @@ test("signed out after a hosted sign-in shows a Sign in card that says why, neve
     expect(actions).toEqual(["sign-in"]);
 });
 
-test.each(["web", "ios", "android"] as const)(
+test.each(["ios", "android"] as const)(
     "%s Sign in card has the X, shares the 60-day dismissal and stays dismissed on remount",
     async (platform) => {
         Platform.OS = platform;
@@ -249,14 +253,7 @@ test.each(["web", "ios", "android"] as const)(
             hasRecentHostedSignIn: true,
         } as const;
         const renderer = await mountActions(storage, props);
-        const card = renderer.root.findAllByProps({
-            testID: "home-cloud-sign-in",
-        })[0];
-        const close = card?.findAll(
-            (node) =>
-                node.props.testID === "dismiss-hosted-promotion" &&
-                node.props.accessibilityRole === "button",
-        )[0];
+        const close = closeButton(renderer, "home-cloud-sign-in");
         expect(close?.props.accessibilityLabel).toBe(
             translation.DISMISS_HOSTED_PROMOTION_I18N.string,
         );
@@ -269,12 +266,7 @@ test.each(["web", "ios", "android"] as const)(
         );
         const remounted = await mountActions(storage, props);
         for (const view of [renderer, remounted]) {
-            expect(
-                view.root.findAllByProps({ testID: "home-cloud-sign-in" }),
-            ).toHaveLength(0);
-            // Web keeps its plain hosting action; native shows no card.
-            if (platform === "web") expectPlainHostingAction(view);
-            else expect(view.toJSON()).toBeNull();
+            expect(view.toJSON()).toBeNull();
         }
         // The same dismissal hides the Set up Cloud promotion.
         expect(
@@ -282,6 +274,36 @@ test.each(["web", "ios", "android"] as const)(
                 testID: "home-hosted-promotion",
             }),
         ).toHaveLength(0);
+    },
+);
+
+test.each([
+    {
+        name: "Sign in",
+        props: { hasRecentHostedSignIn: true },
+        card: "home-cloud-sign-in",
+    },
+    { name: "Set up Cloud", props: {}, card: "home-hosted-promotion" },
+    {
+        name: "Restore",
+        props: { hostedCallToActionMode: "restore" },
+        card: "home-cloud-restore",
+    },
+] as const)(
+    "web $name card has no X and ignores a stored dismissal",
+    async ({ props, card }) => {
+        const writes: string[] = [];
+        const renderer = await mountActions(
+            {
+                getItem: async () => String(START),
+                setItem: async (_key, value) => {
+                    writes.push(value);
+                },
+            },
+            props,
+        );
+        expectUndismissibleWebCard(renderer, card);
+        expect(writes).toEqual([]);
     },
 );
 
@@ -300,7 +322,8 @@ test("the Sign in card returns once the 60-day dismissal expires", async () => {
     ).not.toHaveLength(0);
 });
 
-test("the Set up Conduit Cloud promotion is outline with an X and opens setup", async () => {
+test("the Set up Conduit Cloud promotion is outline with an X on native and opens setup", async () => {
+    Platform.OS = "android";
     const actions: string[] = [];
     const renderer = await mountActions(
         { getItem: async () => null, setItem: async () => {} },
@@ -344,7 +367,7 @@ function memoryStorage() {
     return { values, storage };
 }
 
-test.each(["web", "ios", "android"] as const)(
+test.each(["ios", "android"] as const)(
     "%s restore card keeps its Primary action, gains the X and leaves no card once dismissed",
     async (platform) => {
         Platform.OS = platform;
@@ -366,11 +389,7 @@ test.each(["web", "ios", "android"] as const)(
                 translation.RESTORE_CONDUIT_DESCRIPTION_I18N.string,
             ]),
         );
-        const close = card?.findAll(
-            (node) =>
-                node.props.testID === "dismiss-hosted-promotion" &&
-                node.props.accessibilityRole === "button",
-        )[0];
+        const close = closeButton(renderer, "home-cloud-restore");
         expect(close?.props.accessibilityLabel).toBe(
             translation.DISMISS_HOSTED_PROMOTION_I18N.string,
         );
@@ -395,7 +414,8 @@ test.each(["web", "ios", "android"] as const)(
     },
 );
 
-test("restore and Sign in keep the 8 stack and reserve the X beside their titles; Set up Cloud stacks at 6", async () => {
+test("restore and Sign in keep the 8 stack and reserve the X beside their titles on native; Set up Cloud stacks at 6", async () => {
+    Platform.OS = "android";
     const storage = { getItem: async () => null, setItem: async () => {} };
     const restore = cardStyle(
         await mountActions(storage, { hostedCallToActionMode: "restore" }),
@@ -417,7 +437,8 @@ test("restore and Sign in keep the 8 stack and reserve the X beside their titles
     expect(signIn.titlePadding).toMatchObject({ paddingRight: 32 });
 });
 
-test("restore and Set up Cloud share one dismissal", async () => {
+test("restore and Set up Cloud share one dismissal on native", async () => {
+    Platform.OS = "android";
     const fromRestore = memoryStorage();
     const restore = await mountActions(fromRestore.storage, {
         hostedCallToActionMode: "restore",
@@ -428,7 +449,7 @@ test("restore and Set up Cloud share one dismissal", async () => {
             .props.onPress();
         await jest.advanceTimersByTimeAsync(0);
     });
-    expectPlainHostingAction(await mountActions(fromRestore.storage));
+    expect((await mountActions(fromRestore.storage)).toJSON()).toBeNull();
 
     const fromPromotion = memoryStorage();
     const promotion = await mountActions(fromPromotion.storage);
@@ -496,18 +517,20 @@ test.each([
     [{ mode: "preparing" as const }, "loading"],
     [{ mode: "restore" as const, promotionVisible: true }, "restore"],
     [{ mode: "restore" as const }, null],
-    [{ mode: "restore" as const, platform: "web" }, null],
+    [{ mode: "restore" as const, platform: "web" }, "restore"],
     [{ mode: "restore" as const, hasRecentHostedSignIn: true }, null],
     [{ mode: "restore" as const, showRenew: true, canRenew: true }, "renew"],
     [{ mode: "restore" as const, showProvisioning: true }, "provisioning"],
     [{ hasRecentHostedSignIn: true, promotionVisible: true }, "sign-in"],
     [{ hasRecentHostedSignIn: true }, null],
-    [{ hasRecentHostedSignIn: true, platform: "web" }, "host"],
+    [{ hasRecentHostedSignIn: true, platform: "web" }, "sign-in"],
     [{ hasRecentHostedSignIn: true, showRenew: true, canRenew: true }, "renew"],
     [{ promotionVisible: true }, "promotion"],
-    [{ platform: "web" }, "host"],
+    [{ platform: "web" }, "promotion"],
     [{ platform: "android" }, null],
     [{ mode: "share" as const, promotionVisible: true }, null],
+    [{ mode: "share" as const, platform: "web" }, null],
+    [{ mode: "loading" as const, platform: "web" }, "loading"],
 ])("resolveHomeActionCard(%j) → %s", (input, card) => {
     const resolved = resolveHomeActionCard({
         mode: "setup",
@@ -516,4 +539,12 @@ test.each([
         ...input,
     });
     expect(resolved).toBe(card);
+});
+
+test.each([
+    ["web", false],
+    ["ios", true],
+    ["android", true],
+] as const)("isHomeCloudCardDismissible(%s) → %s", (platform, dismissible) => {
+    expect(isHomeCloudCardDismissible(platform)).toBe(dismissible);
 });

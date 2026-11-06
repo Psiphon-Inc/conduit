@@ -160,8 +160,8 @@ The 2.6 verifiers now write to `PACKAGE_EVIDENCE_ROOT` (`visual/lib.mjs`):
 another folder, so earlier evidence is not overwritten.
 `verify-home.mjs` covers the real web Home (header/logo geometry, Home cards 12
 above the nav, 600 clamp) and `/orb-lab?scenario=home-states` (fixture station:
-OFF/LIVE, optimistic rollback toast, Cloud owned/absent/signed-out, promotion
-dismissed, pairing modal centring/copy toast/Escape/focus return/morph, slider
+OFF/LIVE, optimistic rollback toast, Cloud owned/absent/signed-out, Cloud cards
+without an X even after a stored dismissal, pairing modal centring/copy toast/Escape/focus return/morph, slider
 preview → restart confirmation cancel/confirm, Quiet hours summary) at
 320/390/1280/1440 in both skins. It measures APCA Lc for every Home text element
 against its composited background (text hidden) and writes `home/home-report.json`.

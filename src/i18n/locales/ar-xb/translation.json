@@ -470,9 +470,6 @@
     "LOCAL_DASHBOARD_HISTORY_START_PROMPT_I18N": {
         "string": "‮Sʇɐɹʇ‬ ‮˥oɔɐʅ‬ ‮Ↄoupnıʇ‬ ‮ʇo‬ ‮ʅoɐp‬ ‮ɥısʇoɹʎ‬."
     },
-    "HOST_A_STATION_I18N": {
-        "string": "‮Sǝʇ‬ ‮nd‬ ‮Ↄoupnıʇ‬ ‮Ↄʅonp‬"
-    },
     "HOST_A_STATION_IOS_I18N": {
         "string": "‮Ↄɹǝɐʇǝ‬ ‮ɐ‬ ‮Hosʇǝp‬ ‮Ↄoupnıʇ‬"
     },
