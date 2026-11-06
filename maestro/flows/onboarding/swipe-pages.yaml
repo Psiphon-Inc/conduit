@@ -1,0 +1,139 @@
+# Flow: swiping the first-launch pages
+# Fresh install with notifications denied (so Stay up to date shows):
+#   Welcome → swipe forward → Your privacy
+#   Your privacy, not accepted → swipe forward does nothing (rubber band)
+#   swipe back → Welcome; Next → Your privacy; Accept and continue
+#   Stay up to date → swipe forward does nothing (buttons only)
+#   swipe back → Your privacy → swipe forward (accepted) → Stay up to date
+#   Not now → the Home tour → Skip tour.
+# Swipes run across the page content (above the dots and buttons) and
+# assume a left-to-right locale (the E2E devices run in English); right-to-
+# left locales mirror them (src/components/onboarding/onboardingSwipe.ts).
+# Source: src/components/onboarding/OnboardingPager.tsx.
+appId: ca.psiphon.conduit
+tags:
+    - onboarding
+    - android
+    - ios
+---
+- clearState
+- runFlow:
+      when:
+          platform: iOS
+      commands:
+          - clearKeychain
+- launchApp:
+      permissions:
+          notifications: deny
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 180000
+- assertVisible:
+      text: "Welcome to Conduit!"
+- waitForAnimationToEnd:
+      timeout: 3000
+# Forward (to the left): Welcome → Your privacy.
+- swipe:
+      start: 85%, 40%
+      end: 15%, 40%
+      duration: 400
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
+- assertVisible:
+      text: "Your privacy"
+- assertVisible:
+      id: "onboarding-dots"
+      text: "Page 2 of 3"
+# Not accepted yet: a forward swipe springs back.
+- swipe:
+      start: 85%, 40%
+      end: 15%, 40%
+      duration: 400
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "onboarding-privacy-accept"
+- assertVisible:
+      text: "Your privacy"
+- assertNotVisible:
+      id: "onboarding-notifications-not-now"
+# Back (to the right): Your privacy → Welcome.
+- swipe:
+      start: 15%, 40%
+      end: 85%, 40%
+      duration: 400
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-welcome-next"
+      timeout: 10000
+- assertVisible:
+      text: "Welcome to Conduit!"
+# The buttons still turn the pages.
+- tapOn:
+      id: "onboarding-welcome-next"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+- tapOn:
+      id: "onboarding-privacy-accept"
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-notifications-not-now"
+      timeout: 30000
+- assertVisible:
+      text: "Stay up to date"
+- waitForAnimationToEnd:
+      timeout: 3000
+# Stay up to date: a forward swipe does nothing (and asks nothing).
+- swipe:
+      start: 85%, 40%
+      end: 15%, 40%
+      duration: 400
+- waitForAnimationToEnd:
+      timeout: 3000
+- assertVisible:
+      id: "onboarding-notifications-not-now"
+- assertVisible:
+      text: "Stay up to date"
+- assertNotVisible:
+      id: "home-tour-overlay"
+# Back, then forward again: accepted, so Your privacy lets it through.
+- swipe:
+      start: 15%, 40%
+      end: 85%, 40%
+      duration: 400
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-privacy-accept"
+      timeout: 10000
+- waitForAnimationToEnd:
+      timeout: 3000
+- swipe:
+      start: 85%, 40%
+      end: 15%, 40%
+      duration: 400
+- extendedWaitUntil:
+      visible:
+          id: "onboarding-notifications-not-now"
+      timeout: 10000
+- assertVisible:
+      id: "onboarding-dots"
+      text: "Page 3 of 3"
+- tapOn:
+      id: "onboarding-notifications-not-now"
+- extendedWaitUntil:
+      visible:
+          id: "home-tour-skip"
+      timeout: 30000
+- tapOn:
+      id: "home-tour-skip"
+- extendedWaitUntil:
+      notVisible:
+          id: "home-tour-overlay"
+      timeout: 10000

@@ -23,6 +23,17 @@ import {
 // at /onboarding; the engine is verified on web through the visual lab's
 // home-states fixture (`homeTour=1`): the same `HomeTour`, all four steps.
 //
+// Swipes (section 1b): Welcome ⇄ Your privacy by mouse drag, no forward
+// swipe past Your privacy until Accept and continue is clicked (rubber band,
+// nothing stored, a drag that ends on the button is not a click, while a
+// click right after it is), none
+// forward from Stay up to date, back swipes always; dots light up with the
+// drag; the page change is announced in a polite live region; only the
+// current page is reachable by keyboard and assistive technology; Reduce
+// Motion snaps swipes and crossfades button turns, full motion slides both.
+// Web always lays out left-to-right (right-to-left mirroring is unit tested:
+// onboardingSwipe.test.ts, OnboardingScreen.test.tsx).
+//
 // Checks: page copy, pager n of 3, no 2.5 scene, the art on every page
 // (inside and centred in its panel, scaled with it, image loaded, hidden
 // from AT, still with and without Reduce Motion), no
@@ -110,7 +121,14 @@ assert(
     `web reports notifications ${WEB_NOTIFICATIONS_STATUS}: Stay up to date is skipped, so this walk (which checks it) needs updating`,
 );
 
-const report = { pages: [], tours: [], apca: [], motion: [], art: [] };
+const report = {
+    pages: [],
+    swipes: [],
+    tours: [],
+    apca: [],
+    motion: [],
+    art: [],
+};
 const failures = [];
 
 /**
@@ -365,6 +383,130 @@ async function overlayGone(page, label) {
     );
 }
 
+/** The current page (title text, dots label) and what is stored. */
+async function pagerState(page) {
+    return page.evaluate(() => ({
+        title:
+            document.querySelector('[data-testid="onboarding-title"]')
+                ?.textContent ?? null,
+        dots:
+            document
+                .querySelector('[data-testid="onboarding-dots"]')
+                ?.getAttribute("aria-label") ?? null,
+        hasOnboarded: localStorage.getItem("hasOnboarded"),
+        announced:
+            document.querySelector('[aria-live="polite"]')?.textContent ?? null,
+    }));
+}
+
+/**
+ * A horizontal mouse drag of `dx` px across the page content (negative =
+ * forward in this left-to-right layout), slow enough not to fling. `hold`
+ * leaves the button down (mid-drag measurements); `from` starts it on an
+ * element's centre; `settle` is the wait after the release (0: none).
+ */
+async function dragPager(
+    page,
+    dx,
+    { hold = false, from = null, settle = 700 } = {},
+) {
+    const viewport = page.viewportSize();
+    let x = viewport.width / 2;
+    let y = viewport.height * 0.45;
+    if (from) {
+        const box = await page.getByTestId(from).boundingBox();
+        x = box.x + box.width / 2;
+        y = box.y + box.height / 2;
+    }
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    const steps = 16;
+    for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(x + (dx * i) / steps, y);
+        await page.waitForTimeout(16);
+    }
+    // Come to rest before releasing: a release, not a fling.
+    await page.waitForTimeout(150);
+    await page.mouse.move(x + dx, y);
+    if (hold) return;
+    await page.mouse.up();
+    // Past the page turn.
+    if (settle) await page.waitForTimeout(settle);
+}
+
+/** Opacity of each dot's light (1 lit, 0 idle). */
+async function dotLights(page) {
+    return page.evaluate(() =>
+        Array.from(
+            document.querySelectorAll('[data-testid^="onboarding-dot-"]'),
+        ).map((dot) => Number(getComputedStyle(dot).opacity)),
+    );
+}
+
+/**
+ * Tabs through the page and returns every element that took focus, with
+ * whether it lies in an inert or hidden page.
+ */
+async function tabStops(page) {
+    await page.evaluate(() => document.activeElement?.blur());
+    const stops = [];
+    for (let i = 0; i < 8; i++) {
+        await page.keyboard.press("Tab");
+        stops.push(
+            await page.evaluate(() => {
+                const element = document.activeElement;
+                if (!element || element === document.body) return null;
+                return {
+                    testID: element.getAttribute("data-testid"),
+                    text: element.textContent?.trim().slice(0, 40) ?? "",
+                    hidden: Boolean(
+                        element.closest('[inert], [aria-hidden="true"]'),
+                    ),
+                };
+            }),
+        );
+    }
+    return stops.filter(Boolean);
+}
+
+/**
+ * Records, every animation frame until `stopFrames`, the current title's left
+ * edge and the pager's opacity.
+ */
+async function recordFrames(page) {
+    await page.evaluate(() => {
+        const frames = [];
+        window.__pagerFrames = frames;
+        window.__pagerRecording = true;
+        const tick = () => {
+            const title = document.querySelector(
+                '[data-testid="onboarding-title"]',
+            );
+            const pager = document.querySelector(
+                '[data-testid="onboarding-welcome"], [data-testid="onboarding-privacy"], [data-testid="onboarding-notifications"]',
+            );
+            frames.push({
+                x: title ? title.getBoundingClientRect().x : null,
+                opacity: pager ? Number(getComputedStyle(pager).opacity) : 1,
+            });
+            if (window.__pagerRecording) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    });
+}
+
+async function stopFrames(page) {
+    return page.evaluate(() => {
+        window.__pagerRecording = false;
+        return window.__pagerFrames;
+    });
+}
+
+/** Left edge of the current page's title (where its page sits). */
+async function titleX(page) {
+    return (await page.getByTestId("onboarding-title").boundingBox()).x;
+}
+
 const browser = await chromium.launch();
 try {
     // --- 1. First-launch pages (route /onboarding; web never routes here):
@@ -611,6 +753,264 @@ try {
             });
             await context.close();
         }
+    }
+
+    // --- 1b. Swipes: gates, dots, announcement, focus, Reduce Motion.
+    const swipeCases = [];
+    for (const skin of SKINS)
+        for (const motion of [false, true])
+            swipeCases.push({ width: 390, height: 844, skin, motion });
+    swipeCases.push({
+        width: 320,
+        height: 568,
+        skin: "current",
+        motion: false,
+    });
+    for (const { width, height, skin, motion } of swipeCases) {
+        const tag = `swipe-${width}-${skin}${motion ? "-motion" : ""}`;
+        const { context, page, errors } = await newPage(browser, {
+            width,
+            height,
+            skin,
+            reducedMotion: !motion,
+        });
+        await page.goto(new URL("/onboarding", BASE_URL).toString());
+        await page
+            .getByTestId("onboarding-welcome-next")
+            .waitFor({ timeout: 120000 });
+        await page.waitForTimeout(800);
+        const steps = [];
+        const expectPage = async (title, position, label) => {
+            const state = await pagerState(page);
+            assert.equal(state.title, title, `${tag}: ${label}: title`);
+            assert.equal(
+                state.dots,
+                `Page ${position} of ${PAGE_COUNT}`,
+                `${tag}: ${label}: dots`,
+            );
+            steps.push({ label, ...state });
+            return state;
+        };
+        const restX = await titleX(page);
+        await expectPage(WELCOME[0], 1, "start");
+        // Nothing announced before a page change.
+        assert.equal((await pagerState(page)).announced, "");
+
+        // Only Welcome's buttons take keyboard focus.
+        const welcomeStops = await tabStops(page);
+        assert(
+            welcomeStops.every((stop) => !stop.hidden),
+            `${tag}: focus never lands on a hidden page (${JSON.stringify(welcomeStops)})`,
+        );
+        assert(
+            welcomeStops.some(
+                (stop) => stop.testID === "onboarding-welcome-next",
+            ),
+            `${tag}: Next is in the tab order`,
+        );
+        assert(
+            !welcomeStops.some((stop) =>
+                /Accept|Privacy Policy|notifications|Not now/.test(stop.text),
+            ),
+            `${tag}: the other pages' buttons are out of the tab order (${JSON.stringify(welcomeStops)})`,
+        );
+
+        // Back on Welcome: rubber band, stays.
+        await dragPager(page, width * 0.6);
+        await expectPage(WELCOME[0], 1, "back on Welcome");
+
+        // Mid-drag: the page follows, the dots share the light.
+        await dragPager(page, -width * 0.6, { hold: true });
+        await page.waitForTimeout(100);
+        const lights = await dotLights(page);
+        assert(
+            lights[0] > 0.2 &&
+                lights[0] < 0.6 &&
+                lights[1] > 0.4 &&
+                lights[1] < 0.8,
+            `${tag}: dots follow the drag (${lights})`,
+        );
+        await page.screenshot({ path: join(output, `${tag}-mid-drag.png`) });
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        const afterSwipe = await expectPage(
+            "Your privacy",
+            2,
+            "forward from Welcome",
+        );
+        assert.equal(afterSwipe.announced, `Page 2 of ${PAGE_COUNT}`);
+        assert.deepEqual(
+            (await dotLights(page)).map((level) => Math.round(level)),
+            [0, 1, 0].slice(0, PAGE_COUNT),
+            `${tag}: dots settle on page 2`,
+        );
+        assert(
+            Math.abs((await titleX(page)) - restX) <= 1,
+            `${tag}: Your privacy settles in place`,
+        );
+
+        // Your privacy, not accepted: no forward swipe, a rubber band.
+        await dragPager(page, -width * 0.8, { hold: true });
+        await page.waitForTimeout(100);
+        const pulled = restX - (await titleX(page));
+        assert(
+            pulled > 4 && pulled <= width * 0.3 + 1,
+            `${tag}: rubber band at Your privacy (${pulled}px)`,
+        );
+        await page.screenshot({
+            path: join(output, `${tag}-privacy-rubber-band.png`),
+        });
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        let state = await expectPage("Your privacy", 2, "gated forward");
+        assert.equal(state.hasOnboarded, null, `${tag}: nothing stored`);
+        // A drag that starts and ends on Accept and continue is not a click.
+        await dragPager(page, -60, { from: "onboarding-privacy-accept" });
+        state = await expectPage("Your privacy", 2, "drag on Accept");
+        assert.equal(
+            state.hasOnboarded,
+            null,
+            `${tag}: a drag on Accept and continue accepts nothing`,
+        );
+        // Nor one that comes back to where it started (the release is over
+        // the button again; the press-in may arrive after the drag began).
+        {
+            const box = await page
+                .getByTestId("onboarding-privacy-accept")
+                .boundingBox();
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            for (let i = 1; i <= 8; i++) await page.mouse.move(x - 8 * i, y);
+            for (let i = 7; i >= 0; i--) {
+                await page.mouse.move(x - 8 * i, y);
+                await page.waitForTimeout(16);
+            }
+            await page.waitForTimeout(150);
+            await page.mouse.up();
+            await page.waitForTimeout(1200);
+            assert.equal(
+                (await pagerState(page)).hasOnboarded,
+                null,
+                `${tag}: a drag there and back on Accept and continue accepts nothing`,
+            );
+            // Wherever it settled, back on Your privacy.
+            if ((await pagerState(page)).title !== "Your privacy") {
+                await page.getByTestId("onboarding-welcome-next").click();
+                await page.waitForTimeout(700);
+            }
+            await expectPage("Your privacy", 2, "drag there and back");
+        }
+        const privacyStops = await tabStops(page);
+        assert(
+            privacyStops.every((stop) => !stop.hidden) &&
+                !privacyStops.some(
+                    (stop) => stop.testID === "onboarding-welcome-next",
+                ),
+            `${tag}: only Your privacy is reachable (${JSON.stringify(privacyStops)})`,
+        );
+
+        // Back to Welcome, then Next: the button turns the page the same way.
+        await dragPager(page, width * 0.6);
+        state = await expectPage(WELCOME[0], 1, "back from Your privacy");
+        assert.equal(state.announced, `Page 1 of ${PAGE_COUNT}`);
+        // Frame by frame (robust to a slow machine): the current title's
+        // offset from its resting place, and the pager's opacity.
+        const offsets = (frames, ignore = []) =>
+            frames.filter(
+                (frame) =>
+                    frame.x !== null &&
+                    !ignore.some((x) => Math.abs(frame.x - x) <= 2),
+            );
+        const sliding = (frames, ignore) =>
+            offsets(frames, ignore).filter(
+                (frame) =>
+                    Math.abs(frame.x - restX) > 4 &&
+                    Math.abs(Math.abs(frame.x - restX) - width) > 4,
+            );
+        await recordFrames(page);
+        await page.getByTestId("onboarding-welcome-next").click();
+        await page.waitForTimeout(700);
+        const turn = await stopFrames(page);
+        const turnOpacity = Math.min(...turn.map((frame) => frame.opacity));
+        if (motion)
+            assert(
+                sliding(turn).length > 0,
+                `${tag}: Next slides the page (${JSON.stringify(turn.slice(0, 12))})`,
+            );
+        else
+            assert(
+                sliding(turn).length === 0 && turnOpacity < 0.95,
+                `${tag}: Next crossfades in place with Reduce Motion (opacity ≥ ${turnOpacity}, ${JSON.stringify(turn.slice(0, 12))})`,
+            );
+        await expectPage("Your privacy", 2, "Next");
+
+        // Swipes snap with Reduce Motion, slide otherwise.
+        await dragPager(page, width * 0.6, { hold: true });
+        await page.waitForTimeout(100);
+        const heldX = await titleX(page);
+        await recordFrames(page);
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        const release = await stopFrames(page);
+        if (motion)
+            assert(
+                sliding(release, [heldX]).length > 0,
+                `${tag}: a swipe slides to its page (${JSON.stringify(release.slice(0, 12))})`,
+            );
+        else
+            assert(
+                sliding(release, [heldX]).length === 0,
+                `${tag}: a swipe snaps with Reduce Motion (${JSON.stringify(release.slice(0, 12))})`,
+            );
+        const frames = {
+            turn: turn.slice(0, 20),
+            release: release.slice(0, 20),
+        };
+        await expectPage(WELCOME[0], 1, "back (release)");
+        await page.getByTestId("onboarding-welcome-next").click();
+        await page.waitForTimeout(700);
+
+        // Another drag on Accept and continue (its release accepts nothing:
+        // checked above), then at once a separate click on it, which must
+        // go through: no cooldown after a swipe.
+        const accept = await page
+            .getByTestId("onboarding-privacy-accept")
+            .boundingBox();
+        await dragPager(page, -60, {
+            from: "onboarding-privacy-accept",
+            settle: 0,
+        });
+        // Accepted: Stay up to date, which never swipes forward.
+        await page.mouse.click(
+            accept.x + accept.width / 2,
+            accept.y + accept.height / 2,
+        );
+        await page
+            .getByTestId("onboarding-notifications-not-now")
+            .waitFor({ timeout: 10000 });
+        await page.waitForTimeout(700);
+        state = await expectPage("Stay up to date", 3, "Accept and continue");
+        assert.equal(state.hasOnboarded, "true");
+        await dragPager(page, -width * 0.8);
+        await expectPage("Stay up to date", 3, "forward on Stay up to date");
+        assert.equal(
+            await page.getByTestId("home-screen").count(),
+            0,
+            `${tag}: a swipe never leaves Stay up to date`,
+        );
+        // Back is always allowed, and forward past Your privacy once
+        // accepted.
+        await dragPager(page, width * 0.6);
+        await expectPage("Your privacy", 2, "back from Stay up to date");
+        await dragPager(page, -width * 0.6);
+        await expectPage("Stay up to date", 3, "forward once accepted");
+        await page.screenshot({ path: join(output, `${tag}-end.png`) });
+        await noHorizontalOverflow(page, tag);
+        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+        report.swipes.push({ tag, steps, frames });
+        await context.close();
     }
 
     // --- 2. Web More Info opens Learn more (the onboarding replay and the
@@ -976,5 +1376,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, spotlit switch/orb/scrim inert, station unchanged, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

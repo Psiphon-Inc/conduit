@@ -31,11 +31,7 @@ import {
     View,
     useWindowDimensions,
 } from "react-native";
-import Animated, {
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
-} from "react-native-reanimated";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useAppAppearance } from "@/src/appearance/AppAppearance";
 import { isE2E } from "@/src/common/e2e";
@@ -48,9 +44,15 @@ import {
     OnboardingArt,
     WelcomeArt,
 } from "@/src/components/onboarding/OnboardingArt";
+import { OnboardingPager } from "@/src/components/onboarding/OnboardingPager";
 import { requestHomeTourReplay } from "@/src/components/onboarding/homeTourReplay";
 import { resolveNotificationsStep } from "@/src/components/onboarding/notificationsStep";
 import { acceptPrivacy } from "@/src/components/onboarding/onboardingState";
+import {
+    type OnboardingPage,
+    ONBOARDING_PAGES as PAGES,
+    onboardingSwipeBounds,
+} from "@/src/components/onboarding/onboardingSwipe";
 import { Button } from "@/src/components/ui/Button";
 import { APP_MAX_CONTENT_WIDTH, PRIVACY_POLICY_URL } from "@/src/constants";
 import {
@@ -59,13 +61,6 @@ import {
 } from "@/src/hooks";
 import { loadAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
 
-/** Pages in order; Stay up to date is left out when no prompt is needed. */
-const PAGES = ["welcome", "privacy", "notifications"] as const;
-type OnboardingPage = (typeof PAGES)[number];
-
-const PAGE_FADE_MS = 200;
-const PAGE_REDUCED_FADE_MS = 150;
-
 /**
  * First launch (Figma S1 `1469:6624`, each page's art in the illustration
  * panel: `OnboardingArt`): Welcome (what Conduit does) → Your privacy
@@ -73,6 +68,9 @@ const PAGE_REDUCED_FADE_MS = 150;
  * (Turn on notifications / Not now; skipped when notifications need no
  * prompt) → Home, where the Home tour starts (`HomeTour`). Full-screen:
  * the bottom nav is hidden on this route (`navigationPolicy.ts`).
+ * The pages also swipe (`OnboardingPager`), within the gates of
+ * `onboardingSwipeBounds`: never forward past Your privacy before it is
+ * accepted, never forward from Stay up to date.
  * Persistence and resume rules: `components/onboarding/onboardingState.ts`.
  *
  * `?replay=1` (Settings › Support › More Info, `useReplayOnboarding`):
@@ -100,18 +98,40 @@ export default function OnboardingScreen() {
     const pageCountKnown =
         permissions.data !== undefined || permissions.isError === true;
     const pageIndex = PAGES.indexOf(page);
+    // A replay comes from an onboarded install: its privacy is accepted, so
+    // it may swipe on past Your privacy; a first launch only once Accept and
+    // continue was tapped.
+    const [privacyAccepted, setPrivacyAccepted] = React.useState(replaying);
+    const shownPages = PAGES.slice(0, Math.max(pageCount, pageIndex + 1));
+    const swipeBounds = onboardingSwipeBounds({
+        pages: shownPages,
+        current: pageIndex,
+        privacyAccepted,
+        pageCountKnown,
+    });
+    const pagePosition = t("ONBOARDING_PAGE_POSITION_I18N.string", {
+        current: pageIndex + 1,
+        total: pageCount,
+    });
     const titleRef = React.useRef<Text>(null);
-    const opacity = useSharedValue(0);
-    const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+    const [announcement, setAnnouncement] = React.useState("");
+    const firstPage = React.useRef(true);
     React.useEffect(() => {
-        opacity.value = 0;
-        opacity.value = withTiming(1, {
-            duration: reducedMotion ? PAGE_REDUCED_FADE_MS : PAGE_FADE_MS,
-        });
-        // Screen readers start each page at its title.
+        // Screen readers start each page at its title, then hear where they
+        // are ("Page 2 of 3"), however the page changed.
         if (Platform.OS !== "web" && titleRef.current)
             AccessibilityInfo.sendAccessibilityEvent(titleRef.current, "focus");
-        // Only page changes fade (Reduce Motion is read at that moment).
+        if (firstPage.current) {
+            firstPage.current = false;
+            return;
+        }
+        if (Platform.OS === "web") setAnnouncement(pagePosition);
+        else
+            AccessibilityInfo.announceForAccessibilityWithOptions(
+                pagePosition,
+                { queue: true },
+            );
+        // Only page changes move focus and announce.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [page]);
 
@@ -162,6 +182,8 @@ export default function OnboardingScreen() {
                 );
             }
         }
+        // Tapped: from now on a swipe may pass Your privacy.
+        setPrivacyAccepted(true);
         const status =
             permissions.data ??
             (await permissions.refetch().catch(() => undefined))?.data;
@@ -189,8 +211,6 @@ export default function OnboardingScreen() {
         goHome();
     }
 
-    const privacy = page === "privacy";
-    const welcome = page === "welcome";
     const illustrationHeight = Math.round(
         Math.min(268, Math.max(132, win.height * 0.3)),
     );
@@ -214,8 +234,137 @@ export default function OnboardingScreen() {
         },
     };
 
+    /** A page's art, title and body (test IDs on the current page only). */
+    function renderPage(index: number, active: boolean): React.ReactNode {
+        const shown = PAGES[index];
+        return (
+            <ScrollView
+                style={styles.fill}
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+            >
+                <View
+                    accessible={false}
+                    importantForAccessibility="no-hide-descendants"
+                    aria-hidden={true}
+                    style={{
+                        height: illustrationHeight,
+                        borderRadius: 28,
+                        borderWidth: 1,
+                        borderColor: skin.firstRun.illustrationBorder,
+                        backgroundColor: skin.firstRun.illustrationSurface,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        overflow: "hidden",
+                    }}
+                >
+                    {shown === "welcome" ? (
+                        <WelcomeArt
+                            panelWidth={illustrationWidth}
+                            panelHeight={illustrationHeight - 2}
+                        />
+                    ) : (
+                        <OnboardingArt
+                            kind={shown}
+                            panelHeight={illustrationHeight}
+                        />
+                    )}
+                </View>
+                <Text
+                    ref={active ? titleRef : undefined}
+                    testID={active ? "onboarding-title" : undefined}
+                    accessibilityRole="header"
+                    style={[styles.title, { color: skin.home.text }]}
+                >
+                    {copy[shown].title}
+                </Text>
+                <View
+                    style={{
+                        marginTop: 8,
+                        padding: 16,
+                        borderRadius: 24,
+                        borderWidth: 0.5,
+                        borderColor: skin.firstRun.bodyBorder,
+                        backgroundColor: skin.firstRun.bodySurface,
+                    }}
+                >
+                    <Text
+                        testID={active ? "onboarding-body" : undefined}
+                        style={[styles.body, { color: skin.home.text }]}
+                    >
+                        {copy[shown].body}
+                    </Text>
+                </View>
+            </ScrollView>
+        );
+    }
+
+    /** A page's buttons (test IDs on the current page only). */
+    function renderActions(index: number, active: boolean): React.ReactNode {
+        const id = (testID: string) => (active ? testID : undefined);
+        const shown = PAGES[index];
+        if (shown === "welcome")
+            return (
+                <>
+                    <Button
+                        testID={id("onboarding-welcome-next")}
+                        label={t("ONBOARDING_WELCOME_BUTTON_I18N.string")}
+                        onPress={() => setPage("privacy")}
+                    />
+                    {/* Keeps the pager and Next where the later pages put
+                        them (their second, text action). */}
+                    <View style={styles.actionSpacer} />
+                </>
+            );
+        if (shown === "privacy")
+            return (
+                <>
+                    <Button
+                        testID={id("onboarding-privacy-accept")}
+                        label={t("ONBOARDING_PRIVACY_ACCEPT_I18N.string")}
+                        loading={busy}
+                        onPress={() => void onAccept()}
+                    />
+                    <Button
+                        testID={id("onboarding-privacy-policy")}
+                        variant="text"
+                        // APCA on the veiled sky (Figma's purple link
+                        // measures Lc 54–66 there).
+                        textColor={skin.home.text}
+                        label={t("PRIVACY_POLICY_I18N.string")}
+                        accessibilityLabel={t(
+                            "LINK_TO_PRIVACY_POLICY_ACCESSIBILITY_I18N.string",
+                        )}
+                        onPress={() =>
+                            void Linking.openURL(PRIVACY_POLICY_URL).catch(
+                                () => undefined,
+                            )
+                        }
+                    />
+                </>
+            );
+        return (
+            <>
+                <Button
+                    testID={id("onboarding-notifications-enable")}
+                    label={t("ONBOARDING_NOTIFICATIONS_ENABLE_I18N.string")}
+                    loading={busy}
+                    onPress={() => void onEnableNotifications()}
+                />
+                <Button
+                    testID={id("onboarding-notifications-not-now")}
+                    variant="text"
+                    textColor={skin.home.text}
+                    label={t("ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N.string")}
+                    disabled={busy}
+                    onPress={goHome}
+                />
+            </>
+        );
+    }
+
     return (
-        <View style={styles.fill}>
+        <GestureHandlerRootView style={styles.fill}>
             <HomeSky />
             <View
                 pointerEvents="none"
@@ -225,191 +374,40 @@ export default function OnboardingScreen() {
                 ]}
             />
             <SafeAreaView>
-                <Animated.View
+                <OnboardingPager
                     testID={`onboarding-${page}`}
-                    style={[styles.column, fadeStyle]}
-                >
-                    <ScrollView
-                        style={styles.fill}
-                        contentContainerStyle={styles.scrollContent}
-                        showsVerticalScrollIndicator={false}
-                    >
-                        <View
-                            accessible={false}
-                            importantForAccessibility="no-hide-descendants"
-                            aria-hidden={true}
-                            style={{
-                                height: illustrationHeight,
-                                borderRadius: 28,
-                                borderWidth: 1,
-                                borderColor: skin.firstRun.illustrationBorder,
-                                backgroundColor:
-                                    skin.firstRun.illustrationSurface,
-                                alignItems: "center",
-                                justifyContent: "center",
-                                overflow: "hidden",
-                            }}
-                        >
-                            {welcome ? (
-                                <WelcomeArt
-                                    panelWidth={illustrationWidth}
-                                    panelHeight={illustrationHeight - 2}
-                                />
-                            ) : (
-                                <OnboardingArt
-                                    kind={privacy ? "privacy" : "notifications"}
-                                    panelHeight={illustrationHeight}
-                                />
-                            )}
-                        </View>
-                        <Text
-                            ref={titleRef}
-                            testID="onboarding-title"
-                            accessibilityRole="header"
-                            style={[styles.title, { color: skin.home.text }]}
-                        >
-                            {copy[page].title}
-                        </Text>
-                        <View
-                            style={{
-                                marginTop: 8,
-                                padding: 16,
-                                borderRadius: 24,
-                                borderWidth: 0.5,
-                                borderColor: skin.firstRun.bodyBorder,
-                                backgroundColor: skin.firstRun.bodySurface,
-                            }}
-                        >
-                            <Text
-                                testID="onboarding-body"
-                                style={[styles.body, { color: skin.home.text }]}
-                            >
-                                {copy[page].body}
-                            </Text>
-                        </View>
-                    </ScrollView>
-                    <View style={styles.footer}>
-                        {!pageCountKnown ? (
-                            <View
-                                testID="onboarding-dots-pending"
-                                accessible={false}
-                                importantForAccessibility="no-hide-descendants"
-                                aria-hidden={true}
-                                style={[styles.dots, styles.dotsPending]}
-                            />
-                        ) : pageCount > 1 ? (
-                            <View
-                                testID="onboarding-dots"
-                                accessible={true}
-                                accessibilityLabel={t(
-                                    "ONBOARDING_PAGE_POSITION_I18N.string",
-                                    {
-                                        current: pageIndex + 1,
-                                        total: pageCount,
-                                    },
-                                )}
-                                style={styles.dots}
-                            >
-                                {PAGES.slice(0, pageCount).map((_, index) => (
-                                    <View
-                                        key={index}
-                                        style={[
-                                            styles.dot,
-                                            {
-                                                backgroundColor:
-                                                    index === pageIndex
-                                                        ? skin.firstRun
-                                                              .dotActive
-                                                        : skin.firstRun.dotIdle,
-                                            },
-                                        ]}
-                                    />
-                                ))}
-                            </View>
-                        ) : null}
-                        {welcome ? (
-                            <>
-                                <Button
-                                    testID="onboarding-welcome-next"
-                                    label={t(
-                                        "ONBOARDING_WELCOME_BUTTON_I18N.string",
-                                    )}
-                                    onPress={() => setPage("privacy")}
-                                />
-                                {/* Keeps the pager and Next where the later
-                                    pages put them (their second, text
-                                    action). */}
-                                <View style={styles.actionSpacer} />
-                            </>
-                        ) : privacy ? (
-                            <>
-                                <Button
-                                    testID="onboarding-privacy-accept"
-                                    label={t(
-                                        "ONBOARDING_PRIVACY_ACCEPT_I18N.string",
-                                    )}
-                                    loading={busy}
-                                    onPress={() => void onAccept()}
-                                />
-                                <Button
-                                    testID="onboarding-privacy-policy"
-                                    variant="text"
-                                    // APCA on the veiled sky (Figma's purple
-                                    // link measures Lc 54–66 there).
-                                    textColor={skin.home.text}
-                                    label={t("PRIVACY_POLICY_I18N.string")}
-                                    accessibilityLabel={t(
-                                        "LINK_TO_PRIVACY_POLICY_ACCESSIBILITY_I18N.string",
-                                    )}
-                                    onPress={() =>
-                                        void Linking.openURL(
-                                            PRIVACY_POLICY_URL,
-                                        ).catch(() => undefined)
-                                    }
-                                />
-                            </>
-                        ) : (
-                            <>
-                                <Button
-                                    testID="onboarding-notifications-enable"
-                                    label={t(
-                                        "ONBOARDING_NOTIFICATIONS_ENABLE_I18N.string",
-                                    )}
-                                    loading={busy}
-                                    onPress={() => void onEnableNotifications()}
-                                />
-                                <Button
-                                    testID="onboarding-notifications-not-now"
-                                    variant="text"
-                                    textColor={skin.home.text}
-                                    label={t(
-                                        "ONBOARDING_NOTIFICATIONS_NOT_NOW_I18N.string",
-                                    )}
-                                    disabled={busy}
-                                    onPress={goHome}
-                                />
-                            </>
-                        )}
-                    </View>
-                </Animated.View>
+                    pageCount={shownPages.length}
+                    index={pageIndex}
+                    bounds={swipeBounds}
+                    swipeEnabled={!busy}
+                    reducedMotion={reducedMotion}
+                    onSwipeTo={(index) => setPage(PAGES[index])}
+                    dots={{
+                        known: pageCountKnown,
+                        count: pageCount,
+                        accessibilityLabel: pagePosition,
+                    }}
+                    renderPage={renderPage}
+                    renderActions={renderActions}
+                />
             </SafeAreaView>
+            {Platform.OS === "web" ? (
+                // Web has no announcement API: a polite live region says
+                // where a page change landed ("Page 2 of 3").
+                <Text aria-live="polite" style={styles.liveRegion}>
+                    {announcement}
+                </Text>
+            ) : null}
             {/* Fresh first launch only: a replay runs on an onboarded
                 install, where rewriting storage mid-session is meaningless. */}
             {isE2E() && !replaying ? <E2EEarlierInstallSeed /> : null}
-        </View>
+        </GestureHandlerRootView>
     );
 }
 
 const styles = StyleSheet.create({
     fill: {
         flex: 1,
-    },
-    column: {
-        flex: 1,
-        width: "100%",
-        maxWidth: APP_MAX_CONTENT_WIDTH,
-        alignSelf: "center",
-        paddingHorizontal: 16,
     },
     scrollContent: {
         paddingTop: 36,
@@ -426,27 +424,15 @@ const styles = StyleSheet.create({
         fontSize: 16,
         lineHeight: 24,
     },
-    footer: {
-        paddingTop: 16,
-        paddingBottom: 8,
-        gap: 4,
-    },
-    dots: {
-        flexDirection: "row",
-        gap: 8,
-        alignSelf: "center",
-        marginBottom: 12,
-    },
-    dot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-    },
-    /** Same footprint as the dots row while the page count is unknown. */
-    dotsPending: {
-        height: 8,
-    },
     actionSpacer: {
         minHeight: 48,
+    },
+    /** Read by screen readers, never seen. */
+    liveRegion: {
+        position: "absolute",
+        width: 1,
+        height: 1,
+        overflow: "hidden",
+        opacity: 0,
     },
 });
