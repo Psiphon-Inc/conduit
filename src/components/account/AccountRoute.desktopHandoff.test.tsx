@@ -235,7 +235,7 @@ test("deletion of the shown account uses its own token, then ends with Return to
     await mountSignedIn(ACCOUNT_A);
     await openDeleteDialogAndConfirm();
     await until(() => harness.hcb.deletedAccounts.length > 0);
-    await settle(300);
+    await until(() => !has("account-delete-dialog"));
     expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
     expect(harness.auth.signOuts).toEqual([{ stayOnPage: true }]);
     expect(texts()).toContain(
@@ -261,7 +261,7 @@ test("a delete of A whose response arrives after B signed in never signs B out",
     await until(() => harness.hcb.requestsFor("DELETE /v1/account").length > 0);
     await switchBrowserAccount(harness, ACCOUNT_B);
     await act(async () => deletion.resolve());
-    await settle(300);
+    await until(() => !has("account-delete-dialog"));
     expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
     expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
     expect(harness.auth.signOuts).toEqual([]);
@@ -539,7 +539,8 @@ describe("delete × provider token refresh (corrective review)", () => {
         );
         await act(async () => refreshing.resolve());
         await until(() => harness.hcb.deletedAccounts.length > 0);
-        await settle(300);
+        // The dialog finishes (minimum pending, close morph) in this test.
+        await until(() => !has("account-delete-dialog"));
         expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
         expect(texts()).toContain(RETURN_AFTER_CHANGE);
     });
@@ -638,6 +639,7 @@ describe("W4 endings belong to the handoff and session that started them", () =>
         await openDeleteDialogAndConfirm();
         await until(() => harness.hcb.deletedAccounts.length > 0);
         await until(() => texts().includes(RETURN_AFTER_CHANGE));
+        await until(() => !has("account-delete-dialog"));
         expect(harness.hosted().state.session).toBeNull();
         // A re-render with the same link keeps it.
         await rerenderAccount(handoffA());
