@@ -86,6 +86,66 @@ test("a defect is recorded internally and becomes the generic failure, never a c
     }
 });
 
+describe("a recorded defect never carries the defect itself", () => {
+    const SENTINEL = "RawSentinel_synthetic_private_detail_4c17";
+    const EMAIL = "dana@example.com";
+    const ACCOUNT = "acct_synthetic_private_9a83";
+    const LINK = "https://wrapper.example.test/claim#synthetic-claim-key";
+    const withCause = new Error(`outer ${SENTINEL}`, {
+        cause: new Error(`inner ${EMAIL} ${ACCOUNT}`),
+    });
+    const aggregate = new AggregateError(
+        [new Error(`first ${ACCOUNT}`), new TypeError(`second ${LINK}`)],
+        `aggregate ${SENTINEL}`,
+    );
+    const custom = Object.assign(new Error(`storage ${SENTINEL}`), {
+        storageValue: JSON.stringify({ refreshToken: SENTINEL }),
+        accountId: ACCOUNT,
+    });
+
+    test.each([
+        ["an error with a nested cause", withCause, "error"],
+        ["an AggregateError", aggregate, "aggregate_error"],
+        ["a TypeError with a link", new TypeError(`bad ${LINK}`), "type_error"],
+        ["an error with private fields", custom, "error"],
+        ["a plain object", { message: SENTINEL, email: EMAIL }, "non_error"],
+        ["a string", `${SENTINEL} ${EMAIL}`, "non_error"],
+        [
+            "a URL-encoded value",
+            encodeURIComponent(`${EMAIL} ${SENTINEL} ${LINK}`),
+            "non_error",
+        ],
+    ] as const)("%s", (_label, defect, defectKind) => {
+        const consoleOutput = captureConsole();
+        let logged: string;
+        let reported: ReturnType<typeof reportHostedAccountActionDefect>;
+        try {
+            reported = reportHostedAccountActionDefect(
+                "delete_account",
+                defect,
+            );
+            logged = consoleOutput.text();
+        } finally {
+            consoleOutput.restore();
+        }
+        const leaked = [SENTINEL, EMAIL, ACCOUNT, LINK, "synthetic-claim-key"]
+            .flatMap((value) => [value, encodeURIComponent(value)])
+            .some(
+                (value) =>
+                    logged.includes(value) ||
+                    JSON.stringify(reported).includes(value) ||
+                    reported.message.includes(value),
+            );
+        expect(leaked).toBe(false);
+        // Still visible to us, by code.
+        expect(logged.includes("hosted.account_action.defect")).toBe(true);
+        expect(logged.includes("delete_account")).toBe(true);
+        expect(logged.includes(defectKind)).toBe(true);
+        expect(reported.defectKind).toBe(defectKind);
+        expect("cause" in reported).toBe(false);
+    });
+});
+
 test("every code has English copy", () => {
     for (const key of Object.values(
         HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS,
