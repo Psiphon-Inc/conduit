@@ -108,6 +108,23 @@ export class HostedApiClientRequestError extends Error {
     }
 }
 
+/**
+ * Deleting the account failed: no response (`network`: offline, aborted;
+ * HCB may still have deleted it) or HCB answered with an unsuccessful
+ * HTTP `status`. Carries no server message or body. Retryable.
+ */
+export class HostedAccountDeleteFailedError extends Error {
+    readonly _tag = "HostedAccountDeleteFailedError" as const;
+
+    constructor(
+        readonly reason: "network" | "http",
+        readonly status: number | null,
+    ) {
+        super(`Hosted account deletion failed: ${reason}`);
+        this.name = "HostedAccountDeleteFailedError";
+    }
+}
+
 export class HostedAccountProfileConflictError extends HostedApiClientRequestError {
     readonly currentProfile: AccountProfile;
 
@@ -238,15 +255,38 @@ export function createHostedApiClient(config: HostedApiClientConfig) {
         return parseAccountProfile(body);
     }
 
-    async function deleteAccount(accessToken: string): Promise<void> {
-        await requestWithBearer(
-            fetchImpl,
-            baseUrl + ACCOUNT_PATH,
-            accessToken,
-            {
-                method: "DELETE",
-            },
-        );
+    /**
+     * `DELETE /v1/account` with the account's own token. Expected failures
+     * are values (`HostedAccountDeleteFailedError`): no response at all
+     * (offline, aborted) or an unsuccessful HTTP status. Nothing of the
+     * response body is kept.
+     */
+    async function deleteAccount(
+        accessToken: string,
+    ): Promise<TaggedResult<void, HostedAccountDeleteFailedError>> {
+        let response: Response;
+        try {
+            response = await fetchHostedResponse(
+                fetchImpl,
+                baseUrl + ACCOUNT_PATH,
+                {
+                    method: "DELETE",
+                    cache: "no-store",
+                    headers: { authorization: `Bearer ${accessToken}` },
+                },
+                "hosted-api",
+            );
+        } catch {
+            return errResult(
+                new HostedAccountDeleteFailedError("network", null),
+            );
+        }
+        if (!response.ok) {
+            return errResult(
+                new HostedAccountDeleteFailedError("http", response.status),
+            );
+        }
+        return okResult(undefined);
     }
 
     async function createBillingPortalSession(

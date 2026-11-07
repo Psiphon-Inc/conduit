@@ -39,6 +39,7 @@ import {
 } from "@/src/components/account/accountModel";
 import {
     AccountDeletionBlockedError,
+    AccountDeletionCheckFailedError,
     useAccountConfirmations,
 } from "@/src/components/account/useAccountConfirmations";
 import { openAccountBillingPortal } from "@/src/hosted/accountBillingPortal";
@@ -68,6 +69,7 @@ import {
     type HostedAccountOperationName,
     useHostedAccountOperations,
 } from "@/src/hosted/experience/hostedAccountOperation";
+import { reportHostedAccountActionDefect } from "@/src/hosted/hostedAccountActionDefect";
 import {
     HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS,
     hostedAccountActionFeedback,
@@ -75,6 +77,7 @@ import {
 import { useRevenueCatContext } from "@/src/hosted/revenuecatContext";
 import { HostedCustomerInfo } from "@/src/hosted/revenuecatTypes";
 import type { HostedSessionOwner } from "@/src/hosted/sessionQueries";
+import { recordClientEventProblem } from "@/src/telemetry/clientEvents";
 
 /**
  * Account route owner: wires the hosted session, auth SDK identity,
@@ -401,11 +404,7 @@ export function HostedConduitAccountPage({
     );
     // Delete is captured when its row is pressed (the account, session and
     // handoff link shown), not when the dialog is confirmed.
-    const deleteRequest = React.useRef<{
-        readonly operation: HostedAccountOperation;
-        readonly handoffKey: string;
-        readonly fromDesktop: boolean;
-    } | null>(null);
+    const deleteRequest = React.useRef<DeleteRequest | null>(null);
     const { confirmSignOut, confirmDelete } = useAccountConfirmations({
         method,
         signOut: actions.signOut,
@@ -413,57 +412,107 @@ export function HostedConduitAccountPage({
             const request = deleteRequest.current;
             if (!request?.operation.isCurrent()) return OWNER_GONE;
             const { operation } = request;
-            // A web subscription keeps billing after deletion: open the
-            // billing portal and refuse until its cancellation is reflected.
-            if (Platform.OS === "web") {
-                // The operation's own store customer: never another account's.
-                const customer = await revenueCat.refreshCustomerInfoForAccount(
-                    {
-                        accountId: operation.accountId,
-                        isCurrent: operation.isCurrent,
-                    },
-                );
-                if (!operation.isCurrent()) return OWNER_GONE;
-                // The store had not finished signing in as this account:
-                // the subscription can't be checked yet (retryable).
-                if (customer._tag === "err") throw customer.error;
-                const customerInfo = customer.value;
-                if (
-                    status === "active" ||
-                    status === "grace" ||
-                    hasRenewingRevenueCatEntitlement(customerInfo)
-                ) {
-                    const portal = await openBillingPortal(operation);
+            // Every failure is checked against its owner when it completes
+            // and again when the dialog publishes it.
+            const failed = (error: unknown): AccountConfirmOutcome =>
+                operation.isCurrent()
+                    ? {
+                          kind: "failed",
+                          error,
+                          isFeedbackOwned: operation.isCurrent,
+                      }
+                    : OWNER_GONE;
+            async function deleteOwnAccount({
+                fromDesktop: requestFromDesktop,
+                handoffKey: requestHandoffKey,
+            }: DeleteRequest): Promise<AccountConfirmOutcome> {
+                // A web subscription keeps billing after deletion: open the
+                // billing portal and refuse until its cancellation is reflected.
+                if (Platform.OS === "web") {
+                    // The operation's own store customer: never another account's.
+                    let customer: Awaited<
+                        ReturnType<
+                            typeof revenueCat.refreshCustomerInfoForAccount
+                        >
+                    >;
+                    try {
+                        customer =
+                            await revenueCat.refreshCustomerInfoForAccount({
+                                accountId: operation.accountId,
+                                isCurrent: operation.isCurrent,
+                            });
+                    } catch {
+                        recordClientEventProblem(
+                            "hosted.account_delete.store_check_failed",
+                            "Hosted account deletion could not check the store subscription",
+                        );
+                        return failed(new AccountDeletionCheckFailedError());
+                    }
                     if (!operation.isCurrent()) return OWNER_GONE;
-                    setSubscriptionRefreshSuggested(true);
-                    throw new AccountDeletionBlockedError(portal._tag === "ok");
+                    // The store had not finished signing in as this account:
+                    // the subscription can't be checked yet (retryable).
+                    if (customer._tag === "err") return failed(customer.error);
+                    const customerInfo = customer.value;
+                    if (
+                        status === "active" ||
+                        status === "grace" ||
+                        hasRenewingRevenueCatEntitlement(customerInfo)
+                    ) {
+                        const portal = await openBillingPortal(operation);
+                        if (!operation.isCurrent()) return OWNER_GONE;
+                        setSubscriptionRefreshSuggested(true);
+                        return failed(
+                            new AccountDeletionBlockedError(
+                                portal._tag === "ok",
+                            ),
+                        );
+                    }
                 }
-            }
-            // Bound to the operation: the provider refuses (no API call)
-            // once its page, link or session is gone, after every await.
-            const deletion = await actions.deleteAccount({
-                operation,
-                // A desktop handoff stays on this page to say “Return to Conduit”.
-                stayOnPage: request.fromDesktop,
-            });
-            // Not this owner's to report (refused, or deleted after the
-            // page, link or session it was confirmed for went away): no
-            // toast, ending or error for whoever is on screen now.
-            if (deletion._tag === "err") return OWNER_GONE;
-            // The owner's own deletion (signed out since): its ending
-            // belongs to the handoff link and to this proof, not to an
-            // account, and so does the “Account deleted” toast.
-            if (request.fromDesktop) {
-                setDesktopEnding({
-                    kind: "deleted",
-                    handoffKey: request.handoffKey,
-                    deletion: deletion.value,
+                // Bound to the operation: the provider refuses (no API call)
+                // once its page, link or session is gone, after every await,
+                // and returns a completion (success or failure) only to a
+                // still-current owner.
+                const deletion = await actions.deleteAccount({
+                    operation,
+                    // A desktop handoff stays on this page to say “Return to Conduit”.
+                    stayOnPage: requestFromDesktop,
                 });
+                if (deletion._tag === "err") {
+                    // Not this owner's to report (refused, or completed after
+                    // the page, link or session it was confirmed for went
+                    // away; its remote outcome is unknown here): no toast,
+                    // ending or error for whoever is on screen now.
+                    return hostedAccountActionFeedback(deletion.error)?.kind ===
+                        "none"
+                        ? OWNER_GONE
+                        : failed(deletion.error);
+                }
+                // The owner's own deletion (signed out since): its ending
+                // and the “Account deleted” toast belong to its proof (the
+                // signed-out session and this page's intent), not to an
+                // account, and are published only while it holds.
+                if (requestFromDesktop) {
+                    setDesktopEnding({
+                        kind: "deleted",
+                        handoffKey: requestHandoffKey,
+                        deletion: deletion.value,
+                    });
+                }
+                return {
+                    kind: "completed",
+                    isFeedbackOwned: deletion.value.isFeedbackOwned,
+                };
             }
-            return {
-                kind: "completed",
-                isFeedbackOwned: deletion.value.isLatest,
-            };
+
+            try {
+                return await deleteOwnAccount(request);
+            } catch (defect) {
+                // Not an expected failure: a coded diagnostic for us, the
+                // generic failure for its owner, nothing for anyone else.
+                return failed(
+                    reportHostedAccountActionDefect("delete_account", defect),
+                );
+            }
         },
     });
 
@@ -596,7 +645,7 @@ function visibleDesktopReturnEnding(
         return { kind: "none" };
     }
     if (ending.kind === "deleted") {
-        return ending.deletion.isLatest() ? ending : { kind: "none" };
+        return ending.deletion.isFeedbackOwned() ? ending : { kind: "none" };
     }
     return observed.owner !== null &&
         observed.owner.accountId === ending.accountId &&
@@ -620,6 +669,13 @@ function observeDesktopReturnEnding(
               accountId: visible.accountId,
               sessionGeneration: visible.sessionGeneration,
           };
+}
+
+/** A Delete row press: the account, session and handoff link shown then. */
+interface DeleteRequest {
+    readonly operation: HostedAccountOperation;
+    readonly handoffKey: string;
+    readonly fromDesktop: boolean;
 }
 
 /** The delete dialog's outcome once its owner went away: no feedback. */

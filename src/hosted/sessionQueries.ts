@@ -513,17 +513,25 @@ function mergeHostedSessionState(
     };
 }
 
-/** Signs the stored session out: a new (signed-out) generation. */
-export async function clearHostedSessionState(
+/**
+ * Signs the stored session out: a new (signed-out) generation. Memory
+ * changes before this returns (no await); the returned promise is the
+ * storage delete, queued in decision order. A newer decision made before
+ * the delete's turn (a sign-in) owns storage: the delete is not sent, and
+ * its writes follow in the queue.
+ */
+export function clearHostedSessionState(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
 ): Promise<void> {
     const store = hostedSessionStore(queryClient, input.baseUrl);
     store.generation += 1;
+    const generation = store.generation;
     queryClient.setQueryData(hostedQueryKeys.session(input.baseUrl), null);
-    await enqueueSessionStorage(store, () =>
-        input.sessionClient.clearHostedSession(),
-    );
+    return enqueueSessionStorage(store, async () => {
+        if (store.generation !== generation) return;
+        await input.sessionClient.clearHostedSession();
+    });
 }
 
 /**

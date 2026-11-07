@@ -190,9 +190,10 @@ describe("hosted API client contracts", () => {
             fetchImpl,
         });
 
-        await expect(
-            client.deleteAccount("access-token"),
-        ).resolves.toBeUndefined();
+        await expect(client.deleteAccount("access-token")).resolves.toEqual({
+            _tag: "ok",
+            value: undefined,
+        });
 
         expect(fetchImpl).toHaveBeenCalledWith(
             "https://hcb.example.test/v1/account",
@@ -204,6 +205,48 @@ describe("hosted API client contracts", () => {
             }),
         );
     });
+
+    it.each([
+        [
+            "HTTP 500 with a server message",
+            async () => ({
+                ok: false,
+                status: 500,
+                text: async () =>
+                    JSON.stringify({
+                        error: {
+                            code: "synthetic_failure",
+                            message: "Synthetic server detail acct_synthetic_x",
+                        },
+                    }),
+            }),
+            { reason: "http", status: 500 },
+        ],
+        [
+            "no response (offline)",
+            async () => {
+                throw new TypeError("Synthetic network failure");
+            },
+            { reason: "network", status: null },
+        ],
+    ] as const)(
+        "a failed deletion (%s) is a value without the response",
+        async (_label, respond, expected) => {
+            const client = createHostedApiClient({
+                baseUrl: "https://hcb.example.test",
+                fetchImpl: jest.fn(respond) as unknown as typeof fetch,
+            });
+            const result = await client.deleteAccount("access-token");
+            expect(result).toMatchObject({
+                _tag: "err",
+                error: { _tag: "HostedAccountDeleteFailedError", ...expected },
+            });
+            expect(JSON.stringify(result)).not.toContain("acct_synthetic_x");
+            if (result._tag === "err") {
+                expect(result.error.message).not.toContain("Synthetic");
+            }
+        },
+    );
 
     it("creates a billing portal session with bearer auth", async () => {
         const fetchImpl = jest.fn().mockResolvedValue({

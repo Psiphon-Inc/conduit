@@ -43,15 +43,17 @@ import {
     useHostedAccountProfileQuery,
     useHostedUpdateAccountAliasMutation,
 } from "@/src/hosted/accountQueries";
-import { createHostedApiClient } from "@/src/hosted/apiClient";
+import {
+    type HostedAccountDeleteFailedError,
+    createHostedApiClient,
+} from "@/src/hosted/apiClient";
 import {
     HOSTED_SIGN_IN_CANCELLED_MESSAGE,
     HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
 } from "@/src/hosted/auth/messages";
 import {
-    clearHostedLastAuthProvider,
-    loadHostedLastAuthProvider,
-    persistHostedLastAuthProvider,
+    type HostedAuthProviderHintStorage,
+    secureHostedAuthProviderHintStorage,
 } from "@/src/hosted/auth/persistence";
 import { useOptionalHostedAuthService } from "@/src/hosted/auth/provider";
 import { runHostedAuthWithSignal } from "@/src/hosted/auth/service";
@@ -85,6 +87,10 @@ import {
     HostedRevenueCatPhase,
 } from "@/src/hosted/experience/types";
 import {
+    type HostedAccountActionDefectError,
+    reportHostedAccountActionDefect,
+} from "@/src/hosted/hostedAccountActionDefect";
+import {
     type HostedSessionLookupError,
     lookupHostedSessionForOperation,
 } from "@/src/hosted/hostedSessionLookup";
@@ -107,7 +113,6 @@ import {
 import {
     HostedSessionDependencies,
     type HostedSessionOwner,
-    HostedSessionSupersededError,
     clearHostedSessionState,
     commitHostedSessionSignIn,
     currentHostedSessionGeneration,
@@ -118,6 +123,7 @@ import {
     useHostedSessionQuery,
 } from "@/src/hosted/sessionQueries";
 import type { PersonalPairingIdentityChoiceController } from "@/src/pairing/identitySync";
+import { recordClientEventProblem } from "@/src/telemetry/clientEvents";
 
 type HostedSessionClient = ReturnType<typeof createHostedSessionClient>;
 type HostedApiClient = ReturnType<typeof createHostedApiClient>;
@@ -135,18 +141,54 @@ export interface HostedAccountScopedOptions {
 
 /**
  * Proof that an operation's own deletion completed while its owner was
- * current and signed its session out. `isLatest()` holds until anyone
- * signs in again; feedback about the deletion is published only then.
+ * current and signed its session out. `isFeedbackOwned()` holds while
+ * both the signed-out session this deletion produced is still the latest
+ * (nobody signed in since) and the operation's page and intent are still
+ * live (`HostedAccountOperation.intent`); feedback about the deletion
+ * (toast, desktop ending) is published only while it holds.
  */
 export interface HostedAccountDeletion {
     readonly operation: HostedAccountOperation;
-    isLatest(): boolean;
+    isFeedbackOwned(): boolean;
 }
 
 /** `deleteAccount` options: the bound account plus the sign-out behaviour. */
 export interface HostedAccountDeleteOptions
     extends HostedAccountScopedOptions,
         HostedSignOutOptions {}
+
+/** Every expected failure of `deleteAccount`. */
+export type HostedAccountDeleteError =
+    | HostedSessionLookupError
+    | HostedAccountDeleteFailedError
+    | HostedAccountActionDefectError;
+
+/**
+ * Signed out in memory, but the stored session could not be deleted
+ * (storage failed); a reload may restore it, so sign-out may be retried.
+ */
+export class HostedSignOutStorageError extends Error {
+    readonly _tag = "HostedSignOutStorageError" as const;
+
+    constructor() {
+        super("Hosted sign-out could not delete the stored session");
+        this.name = "HostedSignOutStorageError";
+    }
+}
+
+/**
+ * How an explicit sign-out ended: `superseded` when a newer session was
+ * committed while the auth SDK signed out (it is never touched), else the
+ * signed-out `generation` it started and whether its stored session was
+ * deleted (`stored`).
+ */
+type HostedSessionEnding =
+    | { readonly kind: "superseded" }
+    | {
+          readonly kind: "signed_out";
+          readonly generation: number;
+          readonly stored: boolean;
+      };
 
 /** Hosted account actions publish sign-in only while its initiating owner remains active. */
 export interface HostedExperienceActions {
@@ -156,20 +198,28 @@ export interface HostedExperienceActions {
     ): Promise<void>;
     startEmailCodeSignIn(email: string): Promise<void>;
     completeEmailCodeSignIn(code: string): Promise<void>;
-    /** `stayOnPage`: see `HostedSignOutOptions` (desktop handoff account switch). */
+    /**
+     * Signs the current logical session out (`stayOnPage`: see
+     * `HostedSignOutOptions`). A session committed while the auth SDK signs
+     * out is newer and is left alone. Rejects only with
+     * `HostedSignOutStorageError` (signed out in memory, stored session not
+     * deleted) while this sign-out is still the latest decision.
+     */
     signOut(options?: HostedSignOutOptions): Promise<void>;
     /**
      * Deletes the operation's account only, then signs that session out
      * with `options` unless a newer session already replaced it. The owner
      * is rechecked immediately before the API call (`HostedAccountChangedError`,
-     * no effect) and when it completes: only a deletion completed for a
-     * still-current owner yields `HostedAccountDeletion`, the proof its
-     * page may report; otherwise `HostedAccountChangedError` with
-     * `effectStarted` (the account is deleted, but nobody on screen asked).
+     * no effect) and when it completes, successfully or not: only a
+     * deletion completed for a still-current owner yields
+     * `HostedAccountDeletion`, the proof its page may report, and only a
+     * failure of a still-current owner is returned as such (retryable);
+     * otherwise `HostedAccountChangedError` with `effectStarted` (the
+     * request was sent; its outcome belongs to nobody on screen now).
      */
     deleteAccount(
         options: HostedAccountDeleteOptions,
-    ): Promise<TaggedResult<HostedAccountDeletion, HostedAccountChangedError>>;
+    ): Promise<TaggedResult<HostedAccountDeletion, HostedAccountDeleteError>>;
     pollConduitsOnce(): Promise<void>;
     refreshSessionIfNeeded(): Promise<HostedSession>;
     /**
@@ -219,6 +269,8 @@ interface HostedExperienceProviderProps extends React.PropsWithChildren {
     revenueCatPublicKeys?: RevenueCatPublicKeys;
     revenueCatEntitlementIds?: string[];
     authService?: HostedAuthService;
+    /** Where the sign-in provider hint is stored (secure storage by default). */
+    authProviderHintStorage?: HostedAuthProviderHintStorage;
     sessionClient?: HostedSessionClient;
     apiClient?: HostedApiClient;
     revenueCat?: RevenueCatContextValue;
@@ -336,13 +388,15 @@ function HostedExperienceProviderInner(
         isOffline,
         delay,
     });
+    const hintStorage =
+        props.authProviderHintStorage ?? secureHostedAuthProviderHintStorage;
     const authProviderHintQuery = useQuery({
         queryKey: hostedQueryKeys.authProviderHint(baseUrl),
         enabled: Boolean(baseUrl),
         staleTime: Infinity,
         gcTime: Infinity,
         retry: false,
-        queryFn: async () => loadHostedLastAuthProvider(baseUrl),
+        queryFn: async () => hintStorage.load(baseUrl),
     });
     const accountProfileQuery = useHostedAccountProfileQuery({
         ...sessionDeps,
@@ -399,18 +453,48 @@ function HostedExperienceProviderInner(
     });
 
     // Authentication.
-    const rememberAuthProvider = React.useCallback(
-        async (provider: OAuthProvider) => {
-            setCachedAuthProviderHint(queryClient, baseUrl, provider);
-            try {
-                await persistHostedLastAuthProvider(baseUrl, provider);
-            } catch (error) {
-                timedLog(
-                    `Hosted auth provider hint persistence deferred: ${toErrorMessage(error)}`,
-                );
-            }
+    // Provider hint writes: the cache changes at each decision; storage
+    // writes run one at a time in decision order, so the stored hint
+    // converges to the last decision. Nobody awaits them: a slow or held
+    // write never delays a sign-in. A failed write is logged by code only.
+    const hintWrites = React.useRef<Promise<void>>(Promise.resolve());
+    const enqueueHintWrite = React.useCallback(
+        (write: () => Promise<void>, failure: string): void => {
+            hintWrites.current = hintWrites.current
+                .then(write)
+                .catch(() => timedLog(failure));
         },
-        [baseUrl, queryClient],
+        [],
+    );
+    const rememberAuthProvider = React.useCallback(
+        (provider: OAuthProvider): void => {
+            setCachedAuthProviderHint(queryClient, baseUrl, provider);
+            enqueueHintWrite(
+                () => hintStorage.persist(baseUrl, provider),
+                "Hosted auth provider hint persistence deferred",
+            );
+        },
+        [baseUrl, enqueueHintWrite, hintStorage, queryClient],
+    );
+    /**
+     * Forgets the hint for the logical session `generation` (signed out):
+     * the cache at once, storage in order, and not at all once a newer
+     * session decision exists before the delete is sent.
+     */
+    const forgetAuthProvider = React.useCallback(
+        (generation: number): void => {
+            setCachedAuthProviderHint(queryClient, baseUrl, null);
+            enqueueHintWrite(async () => {
+                if (
+                    currentHostedSessionGeneration(queryClient, baseUrl) !==
+                    generation
+                ) {
+                    return;
+                }
+                await hintStorage.clear();
+            }, "Hosted auth provider hint cleanup deferred");
+        },
+        [baseUrl, enqueueHintWrite, hintStorage, queryClient],
     );
 
     const completeHostedAuth = React.useCallback(
@@ -465,7 +549,7 @@ function HostedExperienceProviderInner(
             }
 
             if (options.persistAuthProviderHint) {
-                await rememberAuthProvider(authResult.provider);
+                rememberAuthProvider(authResult.provider);
             }
             await queryClient.fetchQuery({
                 queryKey: hostedQueryKeys.revenueCat(
@@ -537,20 +621,21 @@ function HostedExperienceProviderInner(
                 signal: options?.signal,
             });
         },
-        onMutate: async ({ provider }) => {
+        onMutate: ({ provider }) => {
             const previousAuthProvider = authProviderHintQuery.data ?? null;
             setRevenuecatNotice(null);
-            await rememberAuthProvider(provider);
+            rememberAuthProvider(provider);
             return { previousAuthProvider };
         },
-        onError: async (_error, input, context) => {
+        onError: (_error, input, context) => {
             if (input.generation !== signInGeneration.current) return;
             if (context?.previousAuthProvider) {
-                await rememberAuthProvider(context.previousAuthProvider);
+                rememberAuthProvider(context.previousAuthProvider);
                 return;
             }
-            await clearHostedLastAuthProvider();
-            setCachedAuthProviderHint(queryClient, baseUrl, null);
+            forgetAuthProvider(
+                currentHostedSessionGeneration(queryClient, baseUrl),
+            );
         },
     });
     const startEmailCodeSignInMutation = useMutation({
@@ -1062,8 +1147,20 @@ function HostedExperienceProviderInner(
     );
 
     const stopPersonalCompartmentSync = personalCompartmentSync.stop;
-    const signOut = React.useCallback(
-        async (options?: HostedSignOutOptions) => {
+    /**
+     * Ends the current logical session (see `HostedSessionEnding`). The
+     * auth SDK signs out first (it can be slow; new sign-ins are not held
+     * back). Then one synchronous decision, for the session it ends only:
+     * memory (session, hosted caches, provider hint) is signed out and a
+     * new signed-out generation starts. The storage deletes follow in
+     * decision order and are not sent once a newer decision exists, so a
+     * session committed after this decision keeps its memory, caches and
+     * storage.
+     */
+    const endSession = React.useCallback(
+        async (
+            options?: HostedSignOutOptions,
+        ): Promise<HostedSessionEnding> => {
             stopPersonalCompartmentSync();
             signInMutation.reset();
             startEmailCodeSignInMutation.reset();
@@ -1079,8 +1176,8 @@ function HostedExperienceProviderInner(
             setRevenuecatNotice(null);
 
             // The logical session this sign-out ends: a sign-in that commits
-            // while the auth SDK signs out (it can be slow) is newer and is
-            // never signed out by this call.
+            // while the auth SDK signs out is newer and is never signed out
+            // by this call.
             const ending = currentHostedSessionGeneration(queryClient, baseUrl);
             try {
                 await authService.signOut(options);
@@ -1090,21 +1187,31 @@ function HostedExperienceProviderInner(
                     ending &&
                 currentHostedSessionOwner(queryClient, baseUrl) !== null
             ) {
-                return;
+                return { kind: "superseded" };
             }
 
+            // The decision, with no await until every memory change is made.
+            const sessionDeleted = clearHostedSessionState(
+                queryClient,
+                sessionDeps,
+            );
+            const generation = currentHostedSessionGeneration(
+                queryClient,
+                baseUrl,
+            );
+            clearHostedExperienceQueryCache(queryClient, baseUrl);
+            forgetAuthProvider(generation);
+
             try {
-                await clearHostedLastAuthProvider();
+                await sessionDeleted;
             } catch {
-                timedLog("Hosted auth provider hint cleanup deferred");
-            } finally {
-                setCachedAuthProviderHint(queryClient, baseUrl, null);
-                try {
-                    await clearHostedSessionState(queryClient, sessionDeps);
-                } finally {
-                    clearHostedExperienceQueryCache(queryClient, baseUrl);
-                }
+                recordClientEventProblem(
+                    "hosted.sign_out.storage_failed",
+                    "Hosted sign-out could not delete the stored session",
+                );
+                return { kind: "signed_out", generation, stored: false };
             }
+            return { kind: "signed_out", generation, stored: true };
         },
         [
             baseUrl,
@@ -1119,7 +1226,25 @@ function HostedExperienceProviderInner(
             completeEmailCodeSignInMutation,
             updateAccountAliasMutation,
             authService,
+            forgetAuthProvider,
         ],
+    );
+
+    const signOut = React.useCallback(
+        async (options?: HostedSignOutOptions) => {
+            const ended = await endSession(options);
+            // A failed delete is this sign-out's to report only while it is
+            // still the latest decision (nobody signed in or out since).
+            if (
+                ended.kind === "signed_out" &&
+                !ended.stored &&
+                currentHostedSessionGeneration(queryClient, baseUrl) ===
+                    ended.generation
+            ) {
+                throw new HostedSignOutStorageError();
+            }
+        },
+        [baseUrl, endSession, queryClient],
     );
 
     const deleteAccount = React.useCallback(
@@ -1127,7 +1252,7 @@ function HostedExperienceProviderInner(
             operation,
             stayOnPage,
         }: HostedAccountDeleteOptions): Promise<
-            TaggedResult<HostedAccountDeletion, HostedAccountChangedError>
+            TaggedResult<HostedAccountDeletion, HostedAccountDeleteError>
         > => {
             const changed = (effectStarted: boolean) =>
                 errResult(
@@ -1136,66 +1261,81 @@ function HostedExperienceProviderInner(
                         effectStarted,
                     ),
                 );
-            // May wait for a (shared) token refresh; the owner is checked
-            // after it, immediately before the effect.
-            let session: HostedSession;
+            // May wait for a (shared) token refresh. Expected lookup
+            // failures are values, already checked against the owner.
+            let session: Awaited<ReturnType<typeof requireSessionForAccount>>;
             try {
-                session = await ensureHostedSession(
-                    queryClient,
-                    sessionDeps,
-                    operation.sessionGeneration,
+                session = await requireSessionForAccount(operation);
+            } catch (defect) {
+                const reported = reportHostedAccountActionDefect(
+                    "delete_account",
+                    defect,
                 );
-            } catch (error) {
-                if (error instanceof HostedSessionSupersededError) {
-                    return changed(false);
-                }
-                throw error;
+                return isOperationCurrent(operation)
+                    ? errResult(reported)
+                    : changed(false);
             }
+            if (session._tag === "err") return session;
+            // Immediately before the effect.
             if (
                 !isOperationCurrent(operation) ||
-                session.accountId !== operation.accountId
+                session.value.accountId !== operation.accountId
             ) {
                 return changed(false);
             }
             // The deleted account's own token: a later session can't be substituted.
-            await apiClient.deleteAccount(session.accessToken);
-            // Whose deletion this is to report, decided when it completed
-            // (before the sign-out below ends the operation's session).
+            let deleted: Awaited<ReturnType<HostedApiClient["deleteAccount"]>>;
+            try {
+                deleted = await apiClient.deleteAccount(
+                    session.value.accessToken,
+                );
+            } catch (defect) {
+                const reported = reportHostedAccountActionDefect(
+                    "delete_account",
+                    defect,
+                );
+                return isOperationCurrent(operation)
+                    ? errResult(reported)
+                    : changed(true);
+            }
+            // The request was sent: whatever its outcome, it is reported
+            // only to a still-current owner (a failure as retryable, a
+            // success as below); otherwise it belongs to nobody on screen.
             const reportable = isOperationCurrent(operation);
+            if (deleted._tag === "err") {
+                return reportable ? deleted : changed(true);
+            }
             // The account is gone: sign its session out unless a newer one
             // already replaced it (the screen may have left meanwhile).
-            if (ownsCurrentSession(operation)) {
-                await signOut({ stayOnPage });
-            }
-            // Signed out by this deletion, and nobody signed in meanwhile:
-            // the proof that the owner's own deletion completed. Otherwise
-            // the effect stands (it can't be undone) but belongs to no one
-            // on screen now.
-            const signedOutGeneration = currentHostedSessionGeneration(
-                queryClient,
-                baseUrl,
-            );
-            if (
-                !reportable ||
-                currentHostedSessionOwner(queryClient, baseUrl) !== null
-            ) {
+            if (!ownsCurrentSession(operation)) return changed(true);
+            const ended = await endSession({ stayOnPage });
+            if (!reportable || ended.kind !== "signed_out") {
                 return changed(true);
             }
-            return okResult({
+            // Signed out by this deletion: the proof that the owner's own
+            // deletion completed, owned by the signed-out session it
+            // produced and by the operation's page and intent (which
+            // survive this sign-out, not a navigation or a new link).
+            const signedOut = ended.generation;
+            const deletion: HostedAccountDeletion = {
                 operation,
-                isLatest: () =>
+                isFeedbackOwned: () =>
+                    operation.intent.isLive() &&
                     currentHostedSessionGeneration(queryClient, baseUrl) ===
-                    signedOutGeneration,
-            });
+                        signedOut,
+            };
+            return deletion.isFeedbackOwned()
+                ? okResult(deletion)
+                : changed(true);
         },
         [
             apiClient,
             baseUrl,
+            endSession,
             isOperationCurrent,
             ownsCurrentSession,
             queryClient,
-            sessionDeps,
-            signOut,
+            requireSessionForAccount,
         ],
     );
 

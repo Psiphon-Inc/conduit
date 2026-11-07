@@ -454,7 +454,7 @@ test("Android deletion calls deleteAccount once, then closes to signed out with 
             _tag: "ok" as const,
             value: {
                 operation: options.operation,
-                isLatest: () => true,
+                isFeedbackOwned: () => true,
             },
         };
     });

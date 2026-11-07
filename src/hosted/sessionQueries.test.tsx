@@ -522,6 +522,28 @@ describe("hosted session generations (held storage)", () => {
         expect(storage.disk).toBeNull();
     });
 
+    it("a sign-out whose delete is still queued when B signs in never sends it; B is stored", async () => {
+        const { storage, queryClient, input } = await signedInAsA1();
+        await storage.settled();
+        // An earlier write holds the queue, so A's delete is not sent yet.
+        const heldWrite = storage.holdNextWrite();
+        const revising = commitHostedSessionSignIn(queryClient, input, A2());
+        await waitFor(() => expect(heldWrite.started).toBe(true));
+        const clearing = clearHostedSessionState(queryClient, input);
+        expect(memory(queryClient)).toBeNull();
+        const signingInB = commitHostedSessionSignIn(queryClient, input, B());
+        heldWrite.release();
+        await Promise.all([revising, clearing, signingInB]);
+        await storage.settled();
+        expect(memory(queryClient)).toEqual(B());
+        expect(storage.disk).toEqual(B());
+        // A2, then B: the superseded delete was refused before it was sent.
+        expect(
+            storage.writes.slice(-2).map((s) => s?.accountId ?? null),
+        ).toEqual(["acct_synthetic_a", "acct_synthetic_b"]);
+        expect(storage.writes).not.toContain(null);
+    });
+
     it("a stored session loaded after a newer sign-in never replaces it", async () => {
         const storage = new HeldSessionStorage();
         storage.disk = A1();

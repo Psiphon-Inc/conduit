@@ -31,7 +31,8 @@ export interface CurrentSessionOwnerSource {
 
 /**
  * An operation for the current logical session of `source()`; current while
- * `ownerAlive()` holds and the logical session is unchanged.
+ * `ownerAlive()` holds and the logical session is unchanged. Its page and
+ * intent (`intent.isLive()`) live while `ownerAlive()` holds.
  */
 export function hostedAccountOperationForTests(
     source: () => CurrentSessionOwnerSource,
@@ -53,5 +54,6 @@ export function hostedAccountOperationForTests(
                 now.generation === owner.generation
             );
         },
+        intent: { isLive: ownerAlive },
     };
 }

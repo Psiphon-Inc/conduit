@@ -69,6 +69,25 @@ export async function clearHostedLastAuthProvider(): Promise<void> {
     );
 }
 
+/**
+ * Where the remembered sign-in provider hint is stored. The hosted
+ * experience owns the order of these writes; tests inject a faithful
+ * implementation to hold or fail them.
+ */
+export interface HostedAuthProviderHintStorage {
+    load(baseUrl: string): Promise<OAuthProvider | null>;
+    persist(baseUrl: string, provider: OAuthProvider): Promise<void>;
+    clear(): Promise<void>;
+}
+
+/** The app's secure-storage hint storage. */
+export const secureHostedAuthProviderHintStorage: HostedAuthProviderHintStorage =
+    {
+        load: loadHostedLastAuthProvider,
+        persist: persistHostedLastAuthProvider,
+        clear: clearHostedLastAuthProvider,
+    };
+
 function normalizeBaseUrl(baseUrl: string): string {
     return baseUrl.trim().replace(/\/$/, "");
 }

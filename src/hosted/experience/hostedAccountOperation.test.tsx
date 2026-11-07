@@ -116,3 +116,34 @@ test("ends on sign-out", () => {
     owner = null;
     expect(operation.isCurrent()).toBe(false);
 });
+
+describe("its intent (page and scope) is independent of the session", () => {
+    test("survives the operation's own sign-out and any later session", () => {
+        mount();
+        const operation = begin();
+        owner = null;
+        act(() => renderer!.update(<Screen scopeKey="desktop:hint-a" />));
+        expect(operation.isCurrent()).toBe(false);
+        expect(operation.intent.isLive()).toBe(true);
+        owner = { accountId: "acct_synthetic_b", generation: 2 };
+        act(() => renderer!.update(<Screen scopeKey="desktop:hint-a" />));
+        expect(operation.intent.isLive()).toBe(true);
+    });
+
+    test("ends for good when the scope changes, even back to the same value", () => {
+        mount("desktop:hint-a");
+        const operation = begin();
+        owner = null;
+        act(() => renderer!.update(<Screen scopeKey="none" />));
+        act(() => renderer!.update(<Screen scopeKey="desktop:hint-a" />));
+        expect(operation.intent.isLive()).toBe(false);
+    });
+
+    test("ends on unmount", () => {
+        mount();
+        const operation = begin();
+        act(() => renderer!.unmount());
+        renderer = null;
+        expect(operation.intent.isLive()).toBe(false);
+    });
+});

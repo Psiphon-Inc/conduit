@@ -32,6 +32,19 @@ export class AccountDeletionBlockedError extends Error {
 }
 
 /**
+ * Deletion was refused before calling the API: the store subscription
+ * check failed (the store SDK rejected). Carries nothing of that failure.
+ */
+export class AccountDeletionCheckFailedError extends Error {
+    readonly _tag = "AccountDeletionCheckFailedError" as const;
+
+    constructor() {
+        super("Store subscription check failed before deletion");
+        this.name = "AccountDeletionCheckFailedError";
+    }
+}
+
+/**
  * Opens the row-origin Sign out / Delete account confirmations. Both are
  * nondismissible ModalStore entries focused on Cancel. Delete success toasts
  * “Account deleted”; a refused or failed deletion stays inline in the modal.

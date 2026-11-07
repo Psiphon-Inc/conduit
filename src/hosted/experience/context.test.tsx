@@ -3130,7 +3130,9 @@ function makeHostedClient(overrides?: Partial<HostedClient>): HostedClient {
             profile_version: 1,
         }),
         updateAccountProfile: jest.fn(),
-        deleteAccount: jest.fn().mockResolvedValue(undefined),
+        deleteAccount: jest
+            .fn()
+            .mockResolvedValue({ _tag: "ok", value: undefined }),
         createBillingPortalSession: jest.fn().mockResolvedValue({
             url: "https://billing.revenuecat.com/app/sub?token=abc",
         }),

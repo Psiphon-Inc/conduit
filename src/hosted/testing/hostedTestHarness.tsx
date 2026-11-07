@@ -26,10 +26,17 @@ import React from "react";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import { ToastProvider } from "@/src/components/ui/Toast";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
+import {
+    type HostedAuthProviderHintStorage,
+    clearHostedLastAuthProvider,
+    loadHostedLastAuthProvider,
+    persistHostedLastAuthProvider,
+} from "@/src/hosted/auth/persistence";
 import type {
     HostedAuthService,
     HostedAuthSignInResult,
 } from "@/src/hosted/auth/types";
+import type { OAuthProvider } from "@/src/hosted/contracts";
 import {
     type HostedExperienceContextValue,
     HostedExperienceProvider,
@@ -50,6 +57,7 @@ import {
     type HostedSession,
     clearHostedSession,
     createHostedSessionClient,
+    loadHostedSession,
     persistHostedSession,
 } from "@/src/hosted/sessionClient";
 import { hostedAccountOperationForTests } from "@/src/hosted/testing/hostedAccountOperationForTests";
@@ -502,12 +510,76 @@ export class ScriptedHostedAuthService implements HostedAuthService {
     }
 }
 
+/** A storage write the hosted experience makes (session or provider hint). */
+export type HostedStorageWrite =
+    | "session.persist"
+    | "session.clear"
+    | "hint.persist"
+    | "hint.clear";
+
+/**
+ * The app's real storage (the session client's and the provider hint's,
+ * over the test secure store) with barriers: `holdNext(write)` lets the
+ * next such write start (it is sent) but not finish until released;
+ * `failNext(write)` makes it fail instead of writing. `sent` lists every
+ * write in the order it was sent, so a refused (never sent) write shows.
+ */
+export class HeldHostedStorage {
+    readonly sent: HostedStorageWrite[] = [];
+    private readonly holds = new Map<HostedStorageWrite, Deferred<void>>();
+    private readonly failures = new Map<HostedStorageWrite, Error>();
+
+    /** The next `write` is sent, then waits until the deferred resolves. */
+    holdNext(write: HostedStorageWrite): Deferred<void> {
+        const held = createDeferred<void>();
+        this.holds.set(write, held);
+        return held;
+    }
+
+    /** The next `write` is sent and fails with `error`, writing nothing. */
+    failNext(write: HostedStorageWrite, error: Error): void {
+        this.failures.set(write, error);
+    }
+
+    async run(write: HostedStorageWrite, work: () => Promise<void>) {
+        this.sent.push(write);
+        const held = this.holds.get(write);
+        if (held) {
+            this.holds.delete(write);
+            await held.promise;
+        }
+        const failure = this.failures.get(write);
+        if (failure) {
+            this.failures.delete(write);
+            throw failure;
+        }
+        await work();
+    }
+
+    /** The provider hint storage over this storage. */
+    hintStorage(): HostedAuthProviderHintStorage {
+        return {
+            load: loadHostedLastAuthProvider,
+            persist: (baseUrl, provider) =>
+                this.run("hint.persist", () =>
+                    persistHostedLastAuthProvider(baseUrl, provider),
+                ),
+            clear: () => this.run("hint.clear", clearHostedLastAuthProvider),
+        };
+    }
+}
+
 /** Everything a harness test drives or inspects. */
 export interface HostedTestHarness {
     readonly hcb: FakeHcb;
     readonly revenueCat: InMemoryRevenueCatClient;
     readonly auth: ScriptedHostedAuthService;
     readonly queryClient: QueryClient;
+    readonly storage: HeldHostedStorage;
+    /** The session as stored now (what a reload would restore). */
+    storedSession(): Promise<HostedSession | null>;
+    /** The provider hint as stored now. */
+    storedAuthProviderHint(): Promise<OAuthProvider | null>;
     /** The live hosted experience (actions and state) of the mounted tree. */
     hosted(): HostedExperienceContextValue;
     /**
@@ -550,10 +622,23 @@ export function createHostedTestHarness(): HostedTestHarness & {
     globalThis.fetch = hcb.fetch;
     process.env.EXPO_PUBLIC_HOSTED_BASE_URL = SYNTHETIC_HCB_BASE_URL;
     process.env.EXPO_PUBLIC_REVENUECAT_WEB_PUBLIC_KEY = "rcb_synthetic_key";
-    const sessionClient = createHostedSessionClient({
+    const storage = new HeldHostedStorage();
+    const realSessionClient = createHostedSessionClient({
         baseUrl: SYNTHETIC_HCB_BASE_URL,
         fetchImpl: hcb.fetch,
     });
+    const sessionClient: typeof realSessionClient = {
+        ...realSessionClient,
+        persistHostedSession: (session) =>
+            storage.run("session.persist", () =>
+                realSessionClient.persistHostedSession(session),
+            ),
+        clearHostedSession: () =>
+            storage.run("session.clear", () =>
+                realSessionClient.clearHostedSession(),
+            ),
+    };
+    const hintStorage = storage.hintStorage();
     const apiClient = createHostedApiClient({
         baseUrl: SYNTHETIC_HCB_BASE_URL,
         fetchImpl: hcb.fetch,
@@ -571,6 +656,7 @@ export function createHostedTestHarness(): HostedTestHarness & {
                         baseUrl={SYNTHETIC_HCB_BASE_URL}
                         revenueCatPublicKeys={{ web: "rcb_synthetic_key" }}
                         authService={auth}
+                        authProviderHintStorage={hintStorage}
                         sessionClient={sessionClient}
                         apiClient={apiClient}
                     >
@@ -591,6 +677,10 @@ export function createHostedTestHarness(): HostedTestHarness & {
         revenueCat,
         auth,
         queryClient,
+        storage,
+        storedSession: () => loadHostedSession(SYNTHETIC_HCB_BASE_URL),
+        storedAuthProviderHint: () =>
+            loadHostedLastAuthProvider(SYNTHETIC_HCB_BASE_URL),
         Providers,
         hosted() {
             if (!current) throw new Error("Hosted test harness not mounted");
@@ -615,6 +705,7 @@ export function createHostedTestHarness(): HostedTestHarness & {
         },
         async restore() {
             await clearHostedSession(SYNTHETIC_HCB_BASE_URL);
+            await clearHostedLastAuthProvider();
             globalThis.fetch = previousFetch;
             restoreEnv("EXPO_PUBLIC_HOSTED_BASE_URL", previousBaseUrl);
             restoreEnv(

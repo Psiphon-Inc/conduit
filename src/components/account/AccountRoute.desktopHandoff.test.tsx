@@ -30,6 +30,7 @@ import { captureConsole } from "@/src/hosted/testing/consoleCapture";
 import {
     type HostedTestHarness,
     SYNTHETIC_HCB_BASE_URL,
+    createDeferred,
     createHostedTestHarness,
 } from "@/src/hosted/testing/hostedTestHarness";
 import i18nService from "@/src/i18n/i18n";
@@ -756,5 +757,244 @@ describe("owner-bound failures say only a safe, localized message (sentinel)", (
         noSentinelAnywhere();
         await press("account-delete-cancel");
         await until(() => !has("account-delete-dialog"));
+    });
+});
+
+// The delete dialog's feedback (toast, W4 ending, inline failure) belongs
+// to the owner whose DELETE completed: its session lineage and this page
+// instance with its intent, rechecked when the dialog publishes it.
+describe("delete feedback belongs to its page, intent and session", () => {
+    const handoffA = () => ({
+        from: "desktop",
+        desktop_account: computeDesktopAccountHint(ACCOUNT_A),
+    });
+    /** The auth SDK sign-out (after the DELETE) waits until released. */
+    function holdSdkSignOut() {
+        const held = createDeferred<void>();
+        const state = { started: false };
+        const real = harness.auth.signOut.bind(harness.auth);
+        harness.auth.signOut = async (options) => {
+            state.started = true;
+            await held.promise;
+            await real(options);
+        };
+        return { held, state };
+    }
+    const deleteFailure = (sentinel = "synthetic failure") =>
+        harness.hcb.respond("DELETE /v1/account", () => ({
+            status: 500,
+            body: { error: { code: "synthetic_failure", message: sentinel } },
+        }));
+    const feedback = () => ({
+        toast: texts().includes(en.ACCOUNT_DELETED_I18N.string),
+        ending: texts().includes(RETURN_AFTER_CHANGE),
+        failure: texts().includes(en.ACCOUNT_DELETE_FAILED_I18N.string),
+    });
+
+    test.each([
+        [
+            "the handoff params are removed and restored",
+            async () => {
+                await rerenderAccount({});
+                await rerenderAccount(handoffA());
+            },
+        ],
+        [
+            "the handoff link changes",
+            async () =>
+                rerenderAccount({
+                    ...handoffA(),
+                    desktop_account: computeDesktopAccountHint(ACCOUNT_B),
+                }),
+        ],
+    ] as const)(
+        "A deleted, then %s while A is signed out: no toast, no ending",
+        async (_label, changeIntent) => {
+            await mountSignedIn(ACCOUNT_A);
+            const sdk = holdSdkSignOut();
+            await openDeleteDialogAndConfirm();
+            await until(() => sdk.state.started);
+            expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+            await changeIntent();
+            await act(async () => sdk.held.resolve());
+            await until(() => !has("account-delete-dialog"));
+            await settle(200);
+            expect(feedback()).toEqual({
+                toast: false,
+                ending: false,
+                failure: false,
+            });
+            expect(harness.hosted().currentSessionOwner()).toBeNull();
+        },
+    );
+
+    test("A deleted, then the page is left while A is signed out: no toast", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        const sdk = holdSdkSignOut();
+        await openDeleteDialogAndConfirm();
+        await until(() => sdk.state.started);
+        const { Providers } = harness;
+        await act(async () => {
+            renderer!.update(<Providers>{null}</Providers>);
+        });
+        await act(async () => sdk.held.resolve());
+        await until(() => !has("account-delete-dialog"));
+        await settle(200);
+        expect(feedback().toast).toBe(false);
+    });
+
+    test.each(["desktop handoff", "ordinary /account"] as const)(
+        "%s: A's own deletion with a slow sign-out still says so on its page",
+        async (visit) => {
+            if (visit === "ordinary /account") mockParams.current = {};
+            await mountSignedIn(ACCOUNT_A);
+            const sdk = holdSdkSignOut();
+            await openDeleteDialogAndConfirm();
+            await until(() => sdk.state.started);
+            await act(async () => sdk.held.resolve());
+            await until(() => !has("account-delete-dialog"));
+            expect(feedback()).toEqual({
+                toast: true,
+                ending: visit === "desktop handoff",
+                failure: false,
+            });
+        },
+    );
+
+    test("HTTP 500 for the shown account: the failure inline, Retry deletes A", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        deleteFailure();
+        await openDeleteDialogAndConfirm();
+        await until(() => has("account-delete-dialog-error"));
+        expect(feedback().failure).toBe(true);
+        expect(harness.hcb.deletedAccounts).toEqual([]);
+        expect(harness.auth.signOuts).toEqual([]);
+        harness.hcb.respond("DELETE /v1/account", () => null);
+        await press("account-delete-confirm");
+        await until(() => !has("account-delete-dialog"));
+        expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+        expect(feedback()).toEqual({
+            toast: true,
+            ending: true,
+            failure: false,
+        });
+    });
+
+    test.each([
+        ["ordinary /account", "B signs in", "http"],
+        ["ordinary /account", "A signs in again", "http"],
+        ["desktop handoff", "B signs in", "http"],
+        ["ordinary /account", "B signs in", "network"],
+    ] as const)(
+        "%s: %s, then the held DELETE fails (%s): nothing for the new session",
+        async (visit, change, failure) => {
+            if (visit === "ordinary /account") mockParams.current = {};
+            await mountSignedIn(ACCOUNT_A);
+            const deleting = harness.hcb.hold("DELETE /v1/account");
+            if (failure === "http") deleteFailure();
+            else harness.hcb.failNetworkNext("DELETE /v1/account");
+            await openDeleteDialogAndConfirm();
+            await until(
+                () => harness.hcb.requestsFor("DELETE /v1/account").length > 0,
+            );
+            const next = change === "B signs in" ? ACCOUNT_B : ACCOUNT_A;
+            harness.hcb.entitlements.set(next, { status: "inactive" });
+            await switchBrowserAccount(harness, next);
+            const ownerAfter = harness.hosted().currentSessionOwner();
+            await act(async () => deleting.resolve());
+            await until(() => !has("account-delete-dialog"));
+            await settle(200);
+            expect(feedback()).toEqual({
+                toast: false,
+                ending: false,
+                failure: false,
+            });
+            expect(harness.hosted().currentSessionOwner()).toEqual(ownerAfter);
+            expect(harness.auth.signOuts).toEqual([]);
+            expect(harness.revenueCat.appUserId).toBe(next);
+        },
+    );
+
+    test("the page is left before the held DELETE fails: the dialog closes without a failure", async () => {
+        mockParams.current = {};
+        await mountSignedIn(ACCOUNT_A);
+        const deleting = harness.hcb.hold("DELETE /v1/account");
+        deleteFailure();
+        await openDeleteDialogAndConfirm();
+        await until(
+            () => harness.hcb.requestsFor("DELETE /v1/account").length > 0,
+        );
+        const { Providers } = harness;
+        await act(async () => {
+            renderer!.update(<Providers>{null}</Providers>);
+        });
+        await act(async () => deleting.resolve());
+        await until(() => !has("account-delete-dialog"));
+        await settle(200);
+        expect(feedback().failure).toBe(false);
+        expect(harness.hosted().currentSessionOwner()?.accountId).toBe(
+            ACCOUNT_A,
+        );
+    });
+
+    test("a failure owned when it completed, but B signs in before the dialog publishes it: nothing shown", async () => {
+        mockParams.current = {};
+        await mountSignedIn(ACCOUNT_A);
+        harness.hcb.entitlements.set(ACCOUNT_B, { status: "inactive" });
+        let failed = false;
+        harness.hcb.respond("DELETE /v1/account", () => {
+            failed = true;
+            return {
+                status: 500,
+                body: { error: { code: "synthetic_failure", message: "x" } },
+            };
+        });
+        await press("account-delete");
+        await settle(700);
+        // Within the dialog's minimum pending time.
+        await act(async () => {
+            renderer!.root
+                .findAll(
+                    (node) =>
+                        node.props.testID === "account-delete-confirm" &&
+                        typeof node.props.onPress === "function",
+                )[0]
+                .props.onPress();
+            for (let i = 0; i < 50 && !failed; i += 1) {
+                await new Promise((resolve) => setTimeout(resolve, 2));
+            }
+            // The failure has completed for A (still the owner); the
+            // dialog is still within its 400 ms minimum.
+            await new Promise((resolve) => setTimeout(resolve, 40));
+            expect(harness.hosted().currentSessionOwner()?.accountId).toBe(
+                ACCOUNT_A,
+            );
+            harness.auth.nextAccountId = ACCOUNT_B;
+            await harness.hosted().signIn("google");
+        });
+        await until(() => !has("account-delete-dialog"));
+        await settle(200);
+        expect(failed).toBe(true);
+        expect(feedback().failure).toBe(false);
+        expect(harness.hosted().currentSessionOwner()?.accountId).toBe(
+            ACCOUNT_B,
+        );
+    });
+
+    test("a raw server message reaches neither the screen nor any log", async () => {
+        const SENTINEL = "RawSentinel_acct_synthetic_delete_9f02";
+        const output = captureConsole();
+        try {
+            await mountSignedIn(ACCOUNT_A);
+            deleteFailure(SENTINEL);
+            await openDeleteDialogAndConfirm();
+            await until(() => has("account-delete-dialog-error"));
+            const leaked =
+                texts().join("\n").includes(SENTINEL) ||
+                output.text().includes(SENTINEL);
+            expect(leaked).toBe(false);
+        } finally {
+            output.restore();
+        }
     });
 });

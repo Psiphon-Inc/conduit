@@ -76,6 +76,20 @@ export interface HostedAccountOperation {
     readonly sessionGeneration: number;
     /** Same mounted owner, same scope (link/intent), same logical session. */
     isCurrent(): boolean;
+    /** The page and intent that started it; see `HostedAccountIntent`. */
+    readonly intent: HostedAccountIntent;
+}
+
+/**
+ * The lifetime of the page instance and intent (scope, for example the
+ * desktop handoff link) that started an operation, independent of the
+ * session: it survives the operation's own sign-out (a deletion ends its
+ * session and still reports on the same page), and ends for good when the
+ * page unmounts or its scope changes, even back to an equal value (a link
+ * removed and restored is another intent).
+ */
+export interface HostedAccountIntent {
+    isLive(): boolean;
 }
 
 /** Starts account-scoped operations for one screen; see `useHostedAccountOperations`. */
@@ -103,8 +117,13 @@ export function useHostedAccountOperations({
     readonly currentSessionOwner: CurrentHostedSessionOwner;
 }): HostedAccountOperations {
     const generation = React.useRef(0);
+    // Advances only with the scope and on unmount: the intent incarnation.
+    const incarnation = React.useRef(0);
     const owner = currentSessionOwner();
     const current = React.useRef({ owner, scopeKey });
+    if (current.current.scopeKey !== scopeKey) {
+        incarnation.current += 1;
+    }
     if (
         !sameHostedSessionOwner(current.current.owner, owner) ||
         current.current.scopeKey !== scopeKey
@@ -122,6 +141,7 @@ export function useHostedAccountOperations({
         return () => {
             mounted.current = false;
             generation.current += 1;
+            incarnation.current += 1;
         };
     }, []);
 
@@ -137,16 +157,23 @@ export function useHostedAccountOperations({
                     return errResult(new HostedAccountChangedError(name));
                 }
                 const capturedGeneration = generation.current;
+                const capturedIncarnation = incarnation.current;
                 const capturedScopeKey = current.current.scopeKey;
+                const intent: HostedAccountIntent = {
+                    isLive: () =>
+                        mounted.current &&
+                        incarnation.current === capturedIncarnation,
+                };
                 return okResult({
                     name,
                     accountId: captured.accountId,
                     sessionGeneration: captured.generation,
                     isCurrent: () =>
-                        mounted.current &&
+                        intent.isLive() &&
                         generation.current === capturedGeneration &&
                         current.current.scopeKey === capturedScopeKey &&
                         sameHostedSessionOwner(latestOwner.current(), captured),
+                    intent,
                 });
             },
         }),

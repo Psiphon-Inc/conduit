@@ -22,24 +22,34 @@ import { Button } from "@/src/components/ui/Button";
  * (Sign out) makes them Cancel while idle; initial focus is Cancel, so Enter
  * never confirms implicitly. Once closing starts no confirm can run. Confirming shows loading for at least 400ms, blocks duplicate
  * submits and hides Cancel; success closes the panel (then `onSucceeded`,
- * only while the outcome's feedback is still owned), failure stays inline
- * and the action can be retried; an action whose owner went away closes
- * the panel without feedback.
+ * only while the outcome's feedback is still owned), an owned failure (or
+ * a rejection) stays inline and the action can be retried; an action
+ * whose owner went away, or whose failure is no longer owned, closes the
+ * panel without feedback.
  */
 /**
- * What a confirmed action reports to its dialog: `completed` with the
- * check whether its feedback (`onSucceeded`) still belongs on screen when
- * the dialog publishes it, or `owner_gone` (the screen, session or link it
- * was confirmed for is gone; the dialog closes without saying anything).
+ * What a confirmed action reports to its dialog: `completed` or `failed`
+ * (shown inline, retryable), each with the check whether its feedback
+ * still belongs on screen when the dialog publishes it, after the minimum
+ * pending time; or `owner_gone` (the screen, session or link it was
+ * confirmed for is gone). Feedback no longer owned is dropped: the
+ * dialog closes without saying anything.
  */
 export type AccountConfirmOutcome =
     | { readonly kind: "completed"; readonly isFeedbackOwned: () => boolean }
+    | {
+          readonly kind: "failed";
+          readonly error: unknown;
+          readonly isFeedbackOwned: () => boolean;
+      }
     | { readonly kind: "owner_gone" };
+
+const always = () => true;
 
 /** A completed action whose feedback always belongs on screen. */
 export const ACCOUNT_CONFIRM_COMPLETED: AccountConfirmOutcome = {
     kind: "completed",
-    isFeedbackOwned: () => true,
+    isFeedbackOwned: always,
 };
 
 export function AccountConfirmModal({
@@ -100,10 +110,17 @@ export function AccountConfirmModal({
                 ACCOUNT_MINIMUM_PENDING_MS,
             );
         } catch (failure) {
+            outcome = {
+                kind: "failed",
+                error: failure,
+                isFeedbackOwned: always,
+            };
+        }
+        if (outcome.kind === "failed" && outcome.isFeedbackOwned()) {
             submitting.current = false;
             if (!mounted.current) return;
             setPending(false);
-            setError(failureMessage(failure));
+            setError(failureMessage(outcome.error));
             return;
         }
         // Stay pending (Cancel hidden, confirm busy) through the close morph.
