@@ -111,6 +111,7 @@ import {
     createHostedSessionClient,
 } from "@/src/hosted/sessionClient";
 import {
+    type HostedSessionClearRetryOutcome,
     HostedSessionDependencies,
     type HostedSessionOwner,
     clearHostedSessionState,
@@ -120,6 +121,7 @@ import {
     ensureHostedSession,
     isCurrentHostedSessionOwner,
     refreshHostedSession,
+    retryHostedSessionClear,
     useHostedSessionQuery,
 } from "@/src/hosted/sessionQueries";
 import type { PersonalPairingIdentityChoiceController } from "@/src/pairing/identitySync";
@@ -164,16 +166,22 @@ export type HostedAccountDeleteError =
     | HostedAccountActionDefectError;
 
 /**
- * Signed out in memory, but the stored session could not be deleted
- * (storage failed); a reload may restore it, so sign-out may be retried.
+ * The recovery handle of a sign-out (or a deletion's sign-out) whose
+ * stored session could not be deleted: signed out here, but the saved
+ * sign-in may be restored when the app opens again. It belongs to that
+ * sign-out's signed-out `generation` and is offered only while it is
+ * still the current one; anyone signing in retires it.
  */
-export class HostedSignOutStorageError extends Error {
-    readonly _tag = "HostedSignOutStorageError" as const;
-
-    constructor() {
-        super("Hosted sign-out could not delete the stored session");
-        this.name = "HostedSignOutStorageError";
-    }
+export interface HostedSignOutCleanup {
+    readonly generation: number;
+    /** A retry is running; another press joins it. */
+    readonly pending: boolean;
+    /**
+     * Deletes the stored session again, for `generation` only: no auth
+     * SDK call, no sign-out, never another session's storage. Never
+     * rejects; `superseded` when someone signed in meanwhile.
+     */
+    retry(): Promise<HostedSessionClearRetryOutcome>;
 }
 
 /**
@@ -201,9 +209,9 @@ export interface HostedExperienceActions {
     /**
      * Signs the current logical session out (`stayOnPage`: see
      * `HostedSignOutOptions`). A session committed while the auth SDK signs
-     * out is newer and is left alone. Rejects only with
-     * `HostedSignOutStorageError` (signed out in memory, stored session not
-     * deleted) while this sign-out is still the latest decision.
+     * out is newer and is left alone. If its stored session can't be
+     * deleted it still resolves (signed out here) and offers
+     * `signOutCleanup` for that signed-out session.
      */
     signOut(options?: HostedSignOutOptions): Promise<void>;
     /**
@@ -262,6 +270,11 @@ export interface HostedExperienceContextValue extends HostedExperienceActions {
     lastAuthProvider: OAuthProvider | null;
     /** Identity sync device/account pairing Choice (Android; inert elsewhere). */
     personalPairingIdentityChoice: PersonalPairingIdentityChoiceController;
+    /**
+     * Set while the current signed-out session's stored session could not
+     * be deleted (see `HostedSignOutCleanup`); null otherwise.
+     */
+    signOutCleanup: HostedSignOutCleanup | null;
 }
 
 interface HostedExperienceProviderProps extends React.PropsWithChildren {
@@ -347,6 +360,11 @@ function HostedExperienceProviderInner(
     const [revenuecatNotice, setRevenuecatNotice] = React.useState<
         string | null
     >(null);
+    // The signed-out generation whose stored session could not be deleted.
+    const [signOutCleanupState, setSignOutCleanupState] = React.useState<{
+        readonly generation: number;
+        readonly pending: boolean;
+    } | null>(null);
 
     const sessionClient = React.useMemo(
         () =>
@@ -1201,6 +1219,7 @@ function HostedExperienceProviderInner(
             );
             clearHostedExperienceQueryCache(queryClient, baseUrl);
             forgetAuthProvider(generation);
+            setSignOutCleanupState(null);
 
             try {
                 await sessionDeleted;
@@ -1209,6 +1228,14 @@ function HostedExperienceProviderInner(
                     "hosted.sign_out.storage_failed",
                     "Hosted sign-out could not delete the stored session",
                 );
+                // Recovery for this signed-out session only (retired as
+                // soon as anyone signs in).
+                if (
+                    currentHostedSessionGeneration(queryClient, baseUrl) ===
+                    generation
+                ) {
+                    setSignOutCleanupState({ generation, pending: false });
+                }
                 return { kind: "signed_out", generation, stored: false };
             }
             return { kind: "signed_out", generation, stored: true };
@@ -1232,20 +1259,90 @@ function HostedExperienceProviderInner(
 
     const signOut = React.useCallback(
         async (options?: HostedSignOutOptions) => {
-            const ended = await endSession(options);
-            // A failed delete is this sign-out's to report only while it is
-            // still the latest decision (nobody signed in or out since).
-            if (
-                ended.kind === "signed_out" &&
-                !ended.stored &&
-                currentHostedSessionGeneration(queryClient, baseUrl) ===
-                    ended.generation
-            ) {
-                throw new HostedSignOutStorageError();
-            }
+            // A failed stored-session delete is offered as `signOutCleanup`.
+            await endSession(options);
         },
-        [baseUrl, endSession, queryClient],
+        [endSession],
     );
+
+    /**
+     * `HostedSignOutCleanup.retry` for the signed-out `generation`: one at
+     * a time (a second press joins the running one). The warning ends
+     * only once the delete ran and succeeded for that generation, or once
+     * anyone signed in; a repeated failure keeps it.
+     */
+    const cleanupRetry = React.useRef<{
+        readonly generation: number;
+        readonly running: Promise<HostedSessionClearRetryOutcome>;
+    } | null>(null);
+    const retrySignOutCleanup = React.useCallback(
+        (generation: number): Promise<HostedSessionClearRetryOutcome> => {
+            const inFlight = cleanupRetry.current;
+            if (inFlight?.generation === generation) return inFlight.running;
+            if (
+                currentHostedSessionGeneration(queryClient, baseUrl) !==
+                generation
+            ) {
+                return Promise.resolve("superseded");
+            }
+            const settle = (
+                outcome: HostedSessionClearRetryOutcome,
+            ): HostedSessionClearRetryOutcome => {
+                if (cleanupRetry.current?.running === running) {
+                    cleanupRetry.current = null;
+                }
+                if (outcome === "failed") {
+                    recordClientEventProblem(
+                        "hosted.sign_out.storage_failed",
+                        "Hosted sign-out could not delete the stored session",
+                    );
+                }
+                setSignOutCleanupState((current) =>
+                    current?.generation !== generation
+                        ? current
+                        : outcome === "failed"
+                          ? { generation, pending: false }
+                          : null,
+                );
+                return outcome;
+            };
+            const running: Promise<HostedSessionClearRetryOutcome> =
+                retryHostedSessionClear(queryClient, sessionDeps, generation)
+                    .catch(() => "failed" as const)
+                    .then(settle);
+            cleanupRetry.current = { generation, running };
+            setSignOutCleanupState((current) =>
+                current?.generation === generation
+                    ? { generation, pending: true }
+                    : current,
+            );
+            return running;
+        },
+        [baseUrl, queryClient, sessionDeps],
+    );
+    const signOutCleanup = React.useMemo<HostedSignOutCleanup | null>(() => {
+        if (
+            !signOutCleanupState ||
+            // Retired by any newer decision (a sign-in).
+            currentHostedSessionGeneration(queryClient, baseUrl) !==
+                signOutCleanupState.generation ||
+            sessionQuery.data
+        ) {
+            return null;
+        }
+        const { generation, pending } = signOutCleanupState;
+        return {
+            generation,
+            pending,
+            retry: () => retrySignOutCleanup(generation),
+        };
+    }, [
+        baseUrl,
+        queryClient,
+        retrySignOutCleanup,
+        sessionQuery.data,
+        signOutCleanupState,
+    ]);
 
     const deleteAccount = React.useCallback(
         async ({
@@ -1350,6 +1447,7 @@ function HostedExperienceProviderInner(
             revenueCatNativeActionPending,
             lastAuthProvider,
             personalPairingIdentityChoice: personalCompartmentSync.choice,
+            signOutCleanup,
             signIn,
             startEmailCodeSignIn,
             completeEmailCodeSignIn,
@@ -1379,6 +1477,7 @@ function HostedExperienceProviderInner(
             hostedSnapshotBootstrapPending,
             lastAuthProvider,
             personalCompartmentSync.choice,
+            signOutCleanup,
             pollConduitsOnce,
             purchaseMutation,
             revenueCatNativeActionPending,

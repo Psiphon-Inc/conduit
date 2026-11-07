@@ -69,6 +69,7 @@ import {
     type HostedAccountOperationName,
     useHostedAccountOperations,
 } from "@/src/hosted/experience/hostedAccountOperation";
+import { useHostedSignOutCleanupNotice } from "@/src/hosted/experience/useHostedSignOutCleanupNotice";
 import { reportHostedAccountActionDefect } from "@/src/hosted/hostedAccountActionDefect";
 import {
     HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS,
@@ -108,6 +109,8 @@ export function HostedConduitAccountPage({
     const state = useHostedExperienceState();
     const actions = useHostedExperienceActions();
     const { authReadiness } = useHostedExperienceContext();
+    // A sign-out (or deletion) here whose saved sign-in couldn't be removed.
+    const signOutCleanup = useHostedSignOutCleanupNotice();
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
     const identity = useHostedAccountIdentity();
     const revenueCat = useRevenueCatContext();
@@ -529,6 +532,7 @@ export function HostedConduitAccountPage({
             }
             notice={actionNotice}
             error={actionError}
+            signOutCleanup={signOutCleanup}
             signIn={{
                 loading:
                     signInMutation.isPending ||

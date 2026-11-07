@@ -66,6 +66,10 @@ import {
     useHostedAccountOperations,
 } from "@/src/hosted/experience/hostedAccountOperation";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
+import {
+    signOutCleanupStatusMessage,
+    useHostedSignOutCleanupNotice,
+} from "@/src/hosted/experience/useHostedSignOutCleanupNotice";
 import type { HostedSessionLookupError } from "@/src/hosted/hostedSessionLookup";
 import type { HostedSessionOwner } from "@/src/hosted/sessionQueries";
 
@@ -161,6 +165,8 @@ function DesktopSignInFlow({
     const initialSessionResolved = useHostedExperienceInitialSessionResolved();
     const actions = useHostedExperienceActions();
     const { authReadiness } = useHostedExperienceContext();
+    // A switch's sign-out whose saved sign-in couldn't be removed.
+    const signOutCleanup = useHostedSignOutCleanupNotice();
     const identity = useHostedAccountIdentity();
     const config = React.useMemo(readHostedRuntimeConfig, []);
     const hasClerkKey = React.useMemo(
@@ -577,6 +583,9 @@ function DesktopSignInFlow({
             ...(signInNotice
                 ? [{ text: signInNotice, testID: "hosted-setup-notice" }]
                 : []),
+            ...(signOutCleanup
+                ? [signOutCleanupStatusMessage(signOutCleanup)]
+                : []),
         ];
         const setupReady = Boolean(config.baseUrl) && hasClerkKey;
         return (
@@ -587,6 +596,7 @@ function DesktopSignInFlow({
                 onClose={cancel}
                 setupIncomplete={!setupReady}
                 statusMessages={statusMessages}
+                signOutCleanup={signOutCleanup}
                 actions={{
                     setupReady,
                     authReadiness,

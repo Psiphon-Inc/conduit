@@ -39,10 +39,12 @@ import {
     HostedSessionSupersededError,
     clearHostedSessionState,
     commitHostedSessionSignIn,
+    currentHostedSessionGeneration,
     currentHostedSessionOwner,
     ensureHostedSession,
     isCurrentHostedSessionOwner,
     refreshHostedSession,
+    retryHostedSessionClear,
     reviseCurrentHostedSession,
     useHostedSessionQuery,
     withHostedSessionRecovery,
@@ -520,6 +522,59 @@ describe("hosted session generations (held storage)", () => {
         await Promise.all([signingIn, clearing]);
         expect(memory(queryClient)).toBeNull();
         expect(storage.disk).toBeNull();
+    });
+
+    it("a cleanup retry for a signed-out generation: refused once B signed in, before queueing or at its turn", async () => {
+        const { storage, queryClient, input } = await signedInAsA1();
+        await storage.settled();
+        const failing = jest.fn(async () => {
+            throw new Error("Synthetic storage failure");
+        });
+        const clearing = clearHostedSessionState(queryClient, {
+            ...input,
+            sessionClient: {
+                ...input.sessionClient,
+                clearHostedSession: failing,
+            },
+        });
+        await expect(clearing).rejects.toThrow();
+        const signedOut = currentHostedSessionGeneration(queryClient, BASE_URL);
+        // Fails again: still offered.
+        await expect(
+            retryHostedSessionClear(
+                queryClient,
+                {
+                    ...input,
+                    sessionClient: {
+                        ...input.sessionClient,
+                        clearHostedSession: failing,
+                    },
+                },
+                signedOut,
+            ),
+        ).resolves.toBe("failed");
+        // One retry is sent and held; a second is queued behind it; B
+        // commits. The sent one completes (in order, before B's write);
+        // the queued one is refused at its turn.
+        const heldWrite = storage.holdNextWrite();
+        const sent = retryHostedSessionClear(queryClient, input, signedOut);
+        await waitFor(() => expect(heldWrite.started).toBe(true));
+        const queued = retryHostedSessionClear(queryClient, input, signedOut);
+        const signingInB = commitHostedSessionSignIn(queryClient, input, B());
+        heldWrite.release();
+        await expect(sent).resolves.toBe("cleared");
+        await expect(queued).resolves.toBe("superseded");
+        await signingInB;
+        await storage.settled();
+        expect(storage.writes.slice(-2)).toEqual([null, B()]);
+        expect(storage.disk).toEqual(B());
+        // After B: refused before it is queued.
+        const writes = storage.writes.length;
+        await expect(
+            retryHostedSessionClear(queryClient, input, signedOut),
+        ).resolves.toBe("superseded");
+        await storage.settled();
+        expect(storage.writes).toHaveLength(writes);
     });
 
     it("a sign-out whose delete is still queued when B signs in never sends it; B is stored", async () => {

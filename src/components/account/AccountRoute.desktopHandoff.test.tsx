@@ -998,3 +998,115 @@ describe("delete feedback belongs to its page, intent and session", () => {
         }
     });
 });
+
+// A sign-out (or deletion) whose saved sign-in can't be removed: the
+// signed-out Account page says so and offers Try again, which only
+// retries that removal (no auth SDK sign-out, never another session).
+describe("signed out, but the saved sign-in can't be removed", () => {
+    const WARNING = en.HOSTED_SIGN_OUT_SAVED_SIGN_IN_KEPT_I18N.string;
+    const failClear = () =>
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+    const retryBusy = () =>
+        (renderer?.root.findAll(
+            (node) =>
+                node.props.testID === "hosted-sign-out-cleanup-retry" &&
+                node.props.loading === true,
+        ).length ?? 0) > 0;
+
+    async function signOutFromConfirmation() {
+        mockParams.current = {};
+        await mountSignedIn(ACCOUNT_A);
+        failClear();
+        await press("account-signout");
+        await settle(700);
+        await press("account-signout-confirm");
+        await until(() => !has("account-signout-dialog"));
+        await until(() => texts().includes(WARNING));
+        expect(has("account-signed-out")).toBe(true);
+        expect(has("account-signout-dialog-error")).toBe(false);
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+    }
+
+    test("ordinary sign-out confirmation: the dialog closes; the page warns; Try again removes it with no second sign-out", async () => {
+        await signOutFromConfirmation();
+        expect(harness.auth.signOuts).toHaveLength(1);
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !texts().includes(WARNING));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.auth.signOuts).toHaveLength(1);
+    });
+
+    test("Try again is busy while it runs; a failure keeps the warning", async () => {
+        await signOutFromConfirmation();
+        const held = harness.storage.holdNext("session.clear");
+        failClear();
+        await press("hosted-sign-out-cleanup-retry");
+        await until(retryBusy);
+        await act(async () => held.resolve());
+        await until(() => !retryBusy());
+        expect(texts()).toContain(WARNING);
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+    });
+
+    test("Try again held, then B signs in: the warning goes, B keeps memory, storage and store", async () => {
+        await signOutFromConfirmation();
+        const held = harness.storage.holdNext("session.clear");
+        await press("hosted-sign-out-cleanup-retry");
+        await until(retryBusy);
+        harness.hcb.entitlements.set(ACCOUNT_B, { status: "inactive" });
+        harness.auth.nextAccountId = ACCOUNT_B;
+        let signingIn: Promise<void> = Promise.resolve();
+        await act(async () => {
+            signingIn = harness.hosted().signIn("google");
+        });
+        await until(() => has("account-signed-in"));
+        expect(texts()).not.toContain(WARNING);
+        await act(async () => held.resolve());
+        await act(async () => {
+            await signingIn;
+        });
+        await settle(200);
+        expect(texts()).not.toContain(WARNING);
+        expect(harness.hosted().currentSessionOwner()?.accountId).toBe(
+            ACCOUNT_B,
+        );
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_B);
+        expect(harness.revenueCat.appUserId).toBe(ACCOUNT_B);
+    });
+
+    test("W3 Switch account: the signed-out page warns with Try again", async () => {
+        mockParams.current = {
+            from: "desktop",
+            desktop_account: computeDesktopAccountHint(ACCOUNT_B),
+        };
+        await mountSignedIn(ACCOUNT_A);
+        expect(has("desktop-handoff-mismatch")).toBe(true);
+        failClear();
+        await press("desktop-handoff-switch-account");
+        await until(() => has("account-signed-out"));
+        await until(() => texts().includes(WARNING));
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !texts().includes(WARNING));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.auth.signOuts).toHaveLength(1);
+    });
+
+    test("deleted, but the saved sign-in can't be removed: Account deleted, the warning, and Try again never repeats the DELETE", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        failClear();
+        await openDeleteDialogAndConfirm();
+        await until(() => !has("account-delete-dialog"));
+        expect(texts()).toContain(en.ACCOUNT_DELETED_I18N.string);
+        expect(texts()).not.toContain(en.ACCOUNT_DELETE_FAILED_I18N.string);
+        await until(() => texts().includes(WARNING));
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !texts().includes(WARNING));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.hcb.requestsFor("DELETE /v1/account")).toHaveLength(1);
+        expect(harness.auth.signOuts).toHaveLength(1);
+    });
+});

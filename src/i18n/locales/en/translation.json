@@ -775,6 +775,10 @@
         "string": "You’re still signed in. Try again.",
         "developer_comment": "Inline error in the sign out dialog when signing out failed."
     },
+    "HOSTED_SIGN_OUT_SAVED_SIGN_IN_KEPT_I18N": {
+        "string": "You’re signed out here, but the saved sign-in couldn’t be removed from this device. It may come back when you reopen Conduit.",
+        "developer_comment": "Warning after signing out (or after deleting the account) when the sign-in saved on this device could not be removed, so it may be restored the next time the app or web app opens. Shown on signed-out pages with a Try again button that only retries removing it."
+    },
     "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
         "string": "Delete your account?",
         "developer_comment": "Title of the confirmation dialog before deleting the account."

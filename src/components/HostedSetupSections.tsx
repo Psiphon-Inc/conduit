@@ -58,6 +58,7 @@ import {
 import { useReducedMotionPreference } from "@/src/hooks";
 import type { HostedAuthReadiness } from "@/src/hosted/auth/types";
 import { HostedOnboardingPrimaryAction } from "@/src/hosted/experience/onboarding";
+import type { HostedSignOutCleanupNotice } from "@/src/hosted/experience/useHostedSignOutCleanupNotice";
 import { HostedPlanOption, splitHostedPlanPrice } from "@/src/hosted/planUtils";
 import { palette } from "@/src/styles";
 
@@ -430,6 +431,7 @@ export function HostedSetupSignInStep({
     setupIncomplete,
     statusMessages,
     actions,
+    signOutCleanup = null,
 }: {
     readonly step: number | null;
     readonly headline: string;
@@ -438,6 +440,12 @@ export function HostedSetupSignInStep({
     readonly setupIncomplete: boolean;
     readonly statusMessages: readonly HostedSetupStatusMessage[];
     readonly actions: Omit<PrimaryActionProps, "onboardingAction">;
+    /**
+     * Signed out, but the saved sign-in couldn't be removed: its Try again,
+     * after the status messages (which carry its warning, see
+     * `signOutCleanupStatusMessage`).
+     */
+    readonly signOutCleanup?: HostedSignOutCleanupNotice | null;
 }) {
     const { t } = useTranslation();
     return (
@@ -450,6 +458,15 @@ export function HostedSetupSignInStep({
             footer={
                 <>
                     <StatusMessages messages={statusMessages} />
+                    {signOutCleanup ? (
+                        <ActionButton
+                            testID="hosted-sign-out-cleanup-retry"
+                            label={signOutCleanup.retryLabel}
+                            onPress={signOutCleanup.onRetry}
+                            disabled={signOutCleanup.pending}
+                            variant="outline"
+                        />
+                    ) : null}
                     <PrimaryActionBlock
                         {...actions}
                         onboardingAction="sign_in"

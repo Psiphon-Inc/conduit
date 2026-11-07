@@ -28,7 +28,6 @@
 // but not the logical session).
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
-import { HostedSignOutStorageError } from "@/src/hosted/experience/context";
 import { HostedAccountChangedError } from "@/src/hosted/experience/hostedAccountOperation";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import {
@@ -559,31 +558,6 @@ describe("sign-out cleanup × a newer sign-in at each storage barrier", () => {
         );
     });
 
-    test("the stored session can't be deleted: signed out here, a typed failure, Retry deletes it", async () => {
-        await mountSignedIn(ACCOUNT_A);
-        harness.storage.failNext(
-            "session.clear",
-            new Error("Synthetic storage failure"),
-        );
-        let signingOut = { done: Promise.resolve() as Promise<unknown> };
-        await act(async () => {
-            signingOut = signOutA();
-        });
-        let failure: unknown;
-        await act(async () => {
-            failure = await signingOut.done;
-        });
-        expect(failure).toBeInstanceOf(HostedSignOutStorageError);
-        expect(harness.hosted().currentSessionOwner()).toBeNull();
-        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
-        await act(async () => {
-            failure = await signOutA().done;
-        });
-        expect(failure).toBe("signed_out");
-        expect(await harness.storedSession()).toBeNull();
-        expect(await harness.storedAuthProviderHint()).toBeNull();
-    });
-
     test("a held delete that then fails after B committed: no failure for A's sign-out, B stays stored", async () => {
         await mountSignedIn(ACCOUNT_A);
         const sessionDelete = harness.storage.holdNext("session.clear");
@@ -726,6 +700,16 @@ describe("delete completions belong to their owner", () => {
         expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
         expect(result._tag).toBe("ok");
         expect(harness.hosted().currentSessionOwner()).toBeNull();
+        // Its own cleanup is offered; retrying it never repeats the DELETE.
+        await until(() => harness.hosted().signOutCleanup !== null);
+        let outcome: unknown;
+        await act(async () => {
+            outcome = await harness.hosted().signOutCleanup!.retry();
+        });
+        expect(outcome).toBe("cleared");
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.hcb.requestsFor("DELETE /v1/account")).toHaveLength(1);
+        expect(harness.auth.signOuts).toHaveLength(1);
     });
 
     test("the page or intent ends while A is signed out after the DELETE: no proof", async () => {
@@ -777,5 +761,178 @@ describe("delete completions belong to their owner", () => {
         expect(result.value.isFeedbackOwned()).toBe(true);
         owner.alive = false;
         expect(result.value.isFeedbackOwned()).toBe(false);
+    });
+});
+
+// A sign-out whose stored session could not be deleted: signed out here,
+// the saved sign-in may come back, and the provider offers a cleanup bound
+// to that signed-out generation only.
+describe("sign-out cleanup after a failed stored-session delete", () => {
+    const cleanup = () => harness.hosted().signOutCleanup;
+    const failClear = () =>
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+
+    async function signOutWithFailedClear() {
+        await mountSignedIn(ACCOUNT_A);
+        failClear();
+        await act(async () => {
+            await harness.hosted().signOut({ stayOnPage: true });
+        });
+        await until(() => cleanup() !== null);
+        expect(harness.hosted().currentSessionOwner()).toBeNull();
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+    }
+
+    /** Remounts the providers on fresh query state: what a reload reads. */
+    async function reload() {
+        await act(async () => renderer?.unmount());
+        harness.queryClient.clear();
+        await act(async () => {
+            renderer = create(<harness.Providers>{null}</harness.Providers>);
+        });
+        await settle(100);
+    }
+
+    test("signed out without a rejection; the saved session would return on reload", async () => {
+        await signOutWithFailedClear();
+        expect(cleanup()).toMatchObject({ pending: false });
+        await reload();
+        expect(harness.hosted().currentSessionOwner()?.accountId).toBe(
+            ACCOUNT_A,
+        );
+    });
+
+    test("Try again deletes it with no auth SDK call; reload restores nothing", async () => {
+        await signOutWithFailedClear();
+        const signOuts = harness.auth.signOuts.length;
+        let outcome: unknown;
+        await act(async () => {
+            outcome = await cleanup()!.retry();
+        });
+        expect(outcome).toBe("cleared");
+        expect(cleanup()).toBeNull();
+        expect(harness.auth.signOuts).toHaveLength(signOuts);
+        expect(await harness.storedSession()).toBeNull();
+        await reload();
+        expect(harness.hosted().currentSessionOwner()).toBeNull();
+    });
+
+    test("a repeated failure keeps the cleanup offered", async () => {
+        await signOutWithFailedClear();
+        failClear();
+        let outcome: unknown;
+        await act(async () => {
+            outcome = await cleanup()!.retry();
+        });
+        expect(outcome).toBe("failed");
+        expect(cleanup()).toMatchObject({ pending: false });
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+    });
+
+    test("a second press while it runs joins it: one delete", async () => {
+        await signOutWithFailedClear();
+        const held = harness.storage.holdNext("session.clear");
+        const sentBefore = harness.storage.sent.length;
+        let first: Promise<unknown> = Promise.resolve();
+        let second: Promise<unknown> = Promise.resolve();
+        await act(async () => {
+            first = cleanup()!.retry();
+        });
+        expect(cleanup()).toMatchObject({ pending: true });
+        await act(async () => {
+            second = cleanup()!.retry();
+        });
+        await act(async () => held.resolve());
+        await act(async () => {
+            await Promise.all([first, second]);
+        });
+        expect(harness.storage.sent.slice(sentBefore)).toEqual([
+            "session.clear",
+        ]);
+        expect(cleanup()).toBeNull();
+    });
+
+    test.each([
+        ["B signs in", ACCOUNT_B],
+        ["A signs in again", ACCOUNT_A],
+    ] as const)(
+        "%s while the retry is held: the cleanup retires and the new session keeps memory, storage, caches, hint and store",
+        async (_label, next) => {
+            await signOutWithFailedClear();
+            const held = harness.storage.holdNext("session.clear");
+            let retrying: Promise<unknown> = Promise.resolve();
+            await act(async () => {
+                retrying = cleanup()!.retry();
+            });
+            await until(() =>
+                harness.storage.sent.slice(-1).includes("session.clear"),
+            );
+            // Memory commits at once; its write waits for the held delete.
+            harness.auth.nextAccountId = next;
+            let signingIn: Promise<void> = Promise.resolve();
+            await act(async () => {
+                signingIn = harness.hosted().signIn("google");
+            });
+            await until(
+                () =>
+                    harness.hosted().currentSessionOwner()?.accountId ===
+                        next && cleanup() === null,
+            );
+            const after = harness.hosted().currentSessionOwner();
+            await act(async () => held.resolve());
+            await act(async () => {
+                await retrying;
+                await signingIn;
+            });
+            await settle(100);
+            expect(cleanup()).toBeNull();
+            expect(harness.hosted().currentSessionOwner()).toEqual(after);
+            expect((await harness.storedSession())?.accountId).toBe(next);
+            expect(await harness.storedAuthProviderHint()).toBe("google");
+            expect(
+                harness.queryClient.getQueryData(
+                    hostedQueryKeys.conduits(SYNTHETIC_HCB_BASE_URL, next),
+                ),
+            ).toBeTruthy();
+            expect(harness.revenueCat.appUserId).toBe(next);
+        },
+    );
+
+    test.each([
+        ["B signs in", ACCOUNT_B],
+        ["A signs in again", ACCOUNT_A],
+    ] as const)(
+        "%s before Try again: the old handler sends nothing and the new session is untouched",
+        async (_label, next) => {
+            await signOutWithFailedClear();
+            const stale = cleanup()!;
+            await signInAs(next);
+            await settle(50);
+            const after = harness.hosted().currentSessionOwner();
+            const sentBefore = harness.storage.sent.length;
+            let outcome: unknown;
+            await act(async () => {
+                outcome = await stale.retry();
+            });
+            expect(outcome).toBe("superseded");
+            expect(harness.storage.sent.slice(sentBefore)).toEqual([]);
+            expect(harness.hosted().currentSessionOwner()).toEqual(after);
+            expect((await harness.storedSession())?.accountId).toBe(next);
+            expect(cleanup()).toBeNull();
+        },
+    );
+
+    test("a later successful sign-out retires the earlier cleanup", async () => {
+        await signOutWithFailedClear();
+        await signInAs(ACCOUNT_B);
+        await act(async () => {
+            await harness.hosted().signOut();
+        });
+        await settle(50);
+        expect(cleanup()).toBeNull();
+        expect(await harness.storedSession()).toBeNull();
     });
 });

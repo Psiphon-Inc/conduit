@@ -67,6 +67,7 @@ const IDENTITY: HostedAccountIdentity = {
     linkedProviders: ["google"],
 };
 const CODES_ROUTE = "POST /v1/account/desktop-sign-in-codes";
+const SAVED_SIGN_IN_KEPT = en.HOSTED_SIGN_OUT_SAVED_SIGN_IN_KEPT_I18N.string;
 
 let harness: ReturnType<typeof createHostedTestHarness>;
 let renderer: ReactTestRenderer | null = null;
@@ -1070,7 +1071,7 @@ describe("Use a different account is bounded", () => {
         expect(retryShown()).toBe(false);
     });
 
-    it("the stored session can't be deleted after the timeout: signed out here, sign in, one sign-out", async () => {
+    it("the stored session can't be deleted after the timeout: sign in, with the saved sign-in warning and its own Try again", async () => {
         await stuckSwitch();
         harness.storage.failNext(
             "session.clear",
@@ -1078,9 +1079,15 @@ describe("Use a different account is bounded", () => {
         );
         await act(async () => signOut.resolve());
         await until(() => has("signin-google"));
-        expect(harness.hosted().state.session).toBeNull();
+        await until(() => shows(SAVED_SIGN_IN_KEPT));
+        expect(harness.hosted().currentSessionOwner()).toBeNull();
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
         expect(retryShown()).toBe(false);
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !shows(SAVED_SIGN_IN_KEPT));
+        expect(await harness.storedSession()).toBeNull();
         expect(signOutCalls).toBe(1);
+        expect(codeRequests()).toEqual([]);
     });
 
     it("a new link while stuck: the old switch no longer owns any page; its sign-out still completes once", async () => {
@@ -1174,5 +1181,67 @@ describe("W2 reload and route spellings through the shipped early script", () =>
         expect(new URL(captured.url).pathname).toBe("/desktop-sign-in");
         // The W1 query is still in memory for the page.
         expect(captured.search).toContain("port=49152");
+    });
+});
+
+describe("Use a different account when the saved sign-in can't be removed", () => {
+    const failClear = () =>
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+
+    async function switchWithFailedClear() {
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        failClear();
+        await press("desktop-sign-in-use-different-account");
+        await until(() => has("signin-google"));
+        await until(() => shows(SAVED_SIGN_IN_KEPT));
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+    }
+
+    it("the sign-in step warns; a repeated failure keeps it; Try again then removes it without another sign-out", async () => {
+        await switchWithFailedClear();
+        failClear();
+        await press("hosted-sign-out-cleanup-retry");
+        await settle(100);
+        expect(shows(SAVED_SIGN_IN_KEPT)).toBe(true);
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !shows(SAVED_SIGN_IN_KEPT));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.auth.signOuts).toHaveLength(1);
+        expect(codeRequests()).toEqual([]);
+    });
+
+    it("B signs in: the warning goes; an old Try again handler sends nothing and B stays", async () => {
+        await switchWithFailedClear();
+        const staleRetry = control("hosted-sign-out-cleanup-retry").props
+            .onPress as () => void;
+        await signInAs(ACCOUNT_B);
+        await until(() => has("desktop-sign-in-continue"));
+        expect(shows(SAVED_SIGN_IN_KEPT)).toBe(false);
+        const sent = harness.storage.sent.length;
+        await act(async () => staleRetry());
+        await settle(100);
+        expect(harness.storage.sent.slice(sent)).toEqual([]);
+        expect(harness.hosted().currentSessionOwner()?.accountId).toBe(
+            ACCOUNT_B,
+        );
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_B);
+        expect(harness.auth.signOuts).toHaveLength(1);
+    });
+
+    it("an SDK sign-out failure is still an ordinary sign-in (no warning)", async () => {
+        harness.auth.signOut = async () => {
+            throw new Error("Synthetic SDK failure");
+        };
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        await press("desktop-sign-in-use-different-account");
+        await until(() => has("signin-google"));
+        await settle(100);
+        expect(shows(SAVED_SIGN_IN_KEPT)).toBe(false);
+        expect(await harness.storedSession()).toBeNull();
     });
 });

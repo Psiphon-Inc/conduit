@@ -560,3 +560,57 @@ describe("desktop handoff gate on /hosted-setup (W3)", () => {
         expect(mockNavigation.calls).toEqual([]);
     });
 });
+
+// Switch account whose saved sign-in can't be removed: signed out here,
+// the setup sign-in step says so and offers a cleanup for that sign-out.
+describe("Switch account when the saved sign-in can't be removed", () => {
+    const WARNING = en.HOSTED_SIGN_OUT_SAVED_SIGN_IN_KEPT_I18N.string;
+    async function switchWithFailedClear() {
+        mockParams.current = {
+            from: "desktop",
+            desktop_account: computeDesktopAccountHint(ACCOUNT_B),
+        };
+        await mountSignedIn(ACCOUNT_A);
+        await until(() => has("desktop-handoff-mismatch"));
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+        await press("desktop-handoff-switch-account");
+        await until(() => has("signin-google"));
+        await until(() => texts().includes(WARNING));
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+    }
+
+    test("the warning with Try again; Try again removes it without another sign-out", async () => {
+        await switchWithFailedClear();
+        expect(enabled("hosted-sign-out-cleanup-retry")).toBe(true);
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !texts().includes(WARNING));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.auth.signOuts).toHaveLength(1);
+        expect(has("signin-google")).toBe(true);
+    });
+
+    test("a repeated failure keeps the warning and Try again", async () => {
+        await switchWithFailedClear();
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+        await press("hosted-sign-out-cleanup-retry");
+        await settle(100);
+        expect(texts()).toContain(WARNING);
+        expect(enabled("hosted-sign-out-cleanup-retry")).toBe(true);
+    });
+
+    test("signing in (B) retires it; B is untouched", async () => {
+        await switchWithFailedClear();
+        harness.hcb.entitlements.set(ACCOUNT_B, { status: "inactive" });
+        await switchBrowserAccount(ACCOUNT_B);
+        await settle(100);
+        expect(texts()).not.toContain(WARNING);
+        expect(has("hosted-sign-out-cleanup-retry")).toBe(false);
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_B);
+    });
+});

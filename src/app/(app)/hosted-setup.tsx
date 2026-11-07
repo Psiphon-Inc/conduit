@@ -90,6 +90,10 @@ import { createHostedOnboardingViewModel } from "@/src/hosted/experience/onboard
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
 import {
+    signOutCleanupStatusMessage,
+    useHostedSignOutCleanupNotice,
+} from "@/src/hosted/experience/useHostedSignOutCleanupNotice";
+import {
     HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS,
     type HostedAccountActionFailureCode,
     hostedAccountActionFeedback,
@@ -166,6 +170,7 @@ function HostedSetupScreen() {
         useHostedExperienceRevenueCatNativeActionPending();
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
     const { authReadiness } = useHostedExperienceContext();
+    const signOutCleanup = useHostedSignOutCleanupNotice();
     const revenueCat = useRevenueCatContext();
     const hostedClient = React.useMemo(
         () => createHostedApiClient({ baseUrl: config.baseUrl }),
@@ -973,8 +978,16 @@ function HostedSetupScreen() {
                 body={storyParagraph}
                 onClose={closeSetup}
                 setupIncomplete={!setupReady}
-                statusMessages={statusMessages}
+                statusMessages={
+                    signOutCleanup
+                        ? [
+                              ...statusMessages,
+                              signOutCleanupStatusMessage(signOutCleanup),
+                          ]
+                        : statusMessages
+                }
                 actions={actionProps}
+                signOutCleanup={signOutCleanup}
             />
         );
     } else {

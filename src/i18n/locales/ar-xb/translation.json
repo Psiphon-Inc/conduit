@@ -617,6 +617,9 @@
     "ACCOUNT_SIGN_OUT_FAILED_I18N": {
         "string": "‮ʎon‬’‮ɹǝ‬ ‮sʇıʅʅ‬ ‮sıƃuǝp‬ ‮ıu‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
     },
+    "HOSTED_SIGN_OUT_SAVED_SIGN_IN_KEPT_I18N": {
+        "string": "‮ʎon‬’‮ɹǝ‬ ‮sıƃuǝp‬ ‮onʇ‬ ‮ɥǝɹǝ‬, ‮qnʇ‬ ‮ʇɥǝ‬ ‮sɐʌǝp‬ ‮sıƃu‬-‮ıu‬ ‮ɔonʅpu‬’‮ʇ‬ ‮qǝ‬ ‮ɹǝɯoʌǝp‬ ‮ɟɹoɯ‬ ‮ʇɥıs‬ ‮pǝʌıɔǝ‬. ‮Iʇ‬ ‮ɯɐʎ‬ ‮ɔoɯǝ‬ ‮qɐɔʞ‬ ‮ʍɥǝu‬ ‮ʎon‬ ‮ɹǝodǝu‬ ‮Ↄoupnıʇ‬."
+    },
     "ACCOUNT_DELETE_CONFIRM_TITLE_I18N": {
         "string": "‮pǝʅǝʇǝ‬ ‮ʎonɹ‬ ‮ɐɔɔonuʇ‬?"
     },

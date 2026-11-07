@@ -10,8 +10,10 @@ import {
     accountMonogram,
     signInMethodKey,
 } from "@/src/components/account/accountModel";
+import { Button } from "@/src/components/ui/Button";
 import { ScreenHeader } from "@/src/components/ui/ScreenHeader";
 import type { HostedAccountSignInMethod } from "@/src/hosted/auth/accountIdentity";
+import type { HostedSignOutCleanupNotice } from "@/src/hosted/experience/useHostedSignOutCleanupNotice";
 
 export interface AccountSubscriptionAction {
     readonly label: string;
@@ -52,6 +54,7 @@ export function AccountView({
     notice,
     error,
     returnToConduitNotice = null,
+    signOutCleanup = null,
 }: {
     readonly signedIn: AccountSignedInModel | null;
     readonly signIn: AccountSignInModel;
@@ -59,6 +62,8 @@ export function AccountView({
     readonly error?: string | null;
     /** W4: after a change from a desktop handoff, “Return to Conduit to see the change.” */
     readonly returnToConduitNotice?: string | null;
+    /** Signed out, but the saved sign-in couldn't be removed: warning and Try again. */
+    readonly signOutCleanup?: HostedSignOutCleanupNotice | null;
 }) {
     const { t } = useTranslation();
     return (
@@ -82,7 +87,10 @@ export function AccountView({
                 {signedIn ? (
                     <SignedInGroups model={signedIn} />
                 ) : (
-                    <SignedOutGroups signIn={signIn} />
+                    <SignedOutGroups
+                        signIn={signIn}
+                        signOutCleanup={signOutCleanup}
+                    />
                 )}
                 <Caption text={notice} testID="account-notice" />
                 <Caption
@@ -95,10 +103,34 @@ export function AccountView({
     );
 }
 
-function SignedOutGroups({ signIn }: { readonly signIn: AccountSignInModel }) {
+function SignedOutGroups({
+    signIn,
+    signOutCleanup,
+}: {
+    readonly signIn: AccountSignInModel;
+    readonly signOutCleanup: HostedSignOutCleanupNotice | null;
+}) {
     const { t } = useTranslation();
     return (
         <>
+            {signOutCleanup ? (
+                <View testID="hosted-sign-out-cleanup" style={{ gap: 12 }}>
+                    <Caption
+                        text={signOutCleanup.message}
+                        testID="hosted-sign-out-cleanup-warning"
+                        error
+                    />
+                    <View style={{ paddingHorizontal: 18 }}>
+                        <Button
+                            testID="hosted-sign-out-cleanup-retry"
+                            variant="secondary"
+                            label={signOutCleanup.retryLabel}
+                            loading={signOutCleanup.pending}
+                            onPress={signOutCleanup.onRetry}
+                        />
+                    </View>
+                </View>
+            ) : null}
             <AccountGroup>
                 <AccountRow
                     testID="account-signin"

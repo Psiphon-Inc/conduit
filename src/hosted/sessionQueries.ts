@@ -534,6 +534,43 @@ export function clearHostedSessionState(
     });
 }
 
+/** How deleting the stored session again for a signed-out generation ended. */
+export type HostedSessionClearRetryOutcome =
+    /** Deleted while `generation` was still the current one. */
+    | "cleared"
+    /** The delete failed again; the stored session may still be restored. */
+    | "failed"
+    /** A newer decision (a sign-in) exists: nothing was sent. */
+    | "superseded";
+
+/**
+ * Deletes the stored session again for the signed-out `generation` whose
+ * earlier delete failed. Memory is not touched and nobody is signed out.
+ * Checked before it is queued and again when its turn comes: once a newer
+ * decision exists the delete is never sent, so a later session's storage
+ * is never touched.
+ */
+export async function retryHostedSessionClear(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    generation: number,
+): Promise<HostedSessionClearRetryOutcome> {
+    const store = hostedSessionStore(queryClient, input.baseUrl);
+    if (store.generation !== generation) return "superseded";
+    return enqueueSessionStorage(
+        store,
+        async (): Promise<HostedSessionClearRetryOutcome> => {
+            if (store.generation !== generation) return "superseded";
+            try {
+                await input.sessionClient.clearHostedSession();
+            } catch {
+                return "failed";
+            }
+            return "cleared";
+        },
+    );
+}
+
 /**
  * Loads the stored session in storage order. A sign-in or clear decided
  * while loading wins: the load returns the current state instead.
