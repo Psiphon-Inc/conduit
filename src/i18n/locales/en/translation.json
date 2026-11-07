@@ -2066,5 +2066,13 @@
     "DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N": {
         "string": "Return to Conduit to see the change.",
         "developer_comment": "Shown after the subscription or account was changed (manage, renew, cancel, delete) from a page the desktop app opened."
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N": {
+        "string": "After making changes, return to Conduit to see them.",
+        "developer_comment": "Shown while subscription management is open in the browser from a page the desktop app opened. It must not say that a change was made."
+    },
+    "DESKTOP_SIGN_IN_CODE_COPY_FAILED_I18N": {
+        "string": "Couldn't copy the code. Select it and copy it instead.",
+        "developer_comment": "Shown when copying the one-time desktop sign-in code to the clipboard failed; the person can select the code and copy it by hand."
     }
 }

@@ -61,6 +61,7 @@ import {
 } from "@/src/components/nav/navigationPolicy";
 import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
+import { openAccountBillingPortal } from "@/src/hosted/accountBillingPortal";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import { useHostedAccountIdentity } from "@/src/hosted/auth/accountIdentity";
 import { readHostedClerkPublishableKey } from "@/src/hosted/auth/clerk";
@@ -80,8 +81,15 @@ import {
     useHostedExperienceRevenueCatNativeActionPending,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
+import {
+    HostedAccountChangedError,
+    type HostedAccountOperation,
+    type HostedAccountOperationName,
+    useHostedAccountOperations,
+} from "@/src/hosted/experience/hostedAccountOperation";
 import { shouldRouteToHostedActiveExperience } from "@/src/hosted/experience/navigation";
 import { createHostedOnboardingViewModel } from "@/src/hosted/experience/onboarding";
+import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
 import { useHostedPlanOptionsQuery } from "@/src/hosted/planCatalogQueries";
 import {
@@ -118,8 +126,28 @@ function HostedSetupScreen() {
     const { intent } = useLocalSearchParams<{ intent?: string }>();
     const isRenewIntent = intent === "renew";
     // W3: opened by Conduit for desktop (`from=desktop&desktop_account=…`).
+    const state = useHostedExperienceState();
     const desktopHandoff = useDesktopAccountHandoff();
     const fromDesktop = desktopHandoff.status !== "none";
+    // Every account action is captured for the account shown when it was
+    // pressed and stops if the account, handoff link or screen goes away.
+    const accountOperations = useHostedAccountOperations({
+        accountId:
+            state.authPhase === "authenticated"
+                ? (state.session?.accountId ?? null)
+                : null,
+        scopeKey: desktopHandoff.scopeKey,
+    });
+    const beginAccountAction = (
+        name: HostedAccountOperationName,
+    ): HostedAccountOperation | null => {
+        const operation = accountOperations.begin(name);
+        if (operation._tag === "err") return null;
+        const handoff = desktopHandoff.checkAccountForAction(
+            operation.value.accountId,
+        );
+        return handoff._tag === "err" ? null : operation.value;
+    };
     const identity = useHostedAccountIdentity();
     const browserMaskedEmail = identity?.email
         ? maskAccountEmailForDisplay(identity.email)
@@ -129,7 +157,6 @@ function HostedSetupScreen() {
         readHostedClerkPublishableKey,
         [],
     );
-    const state = useHostedExperienceState();
     const initialSessionResolved = useHostedExperienceInitialSessionResolved();
     const revenueCatNativeActionPending =
         useHostedExperienceRevenueCatNativeActionPending();
@@ -378,26 +405,30 @@ function HostedSetupScreen() {
 
     const purchaseMutation = useMutation({
         mutationFn: async () => {
+            // Bound to the account shown when Continue was pressed; a
+            // desktop handoff also checks it against the desktop's hint.
+            const operation = beginAccountAction("purchase");
+            if (!operation) return;
             const selected =
                 selectedPlan?.package ??
                 (await resolveFirstHostedPackage(
                     activatePlansQuery.data?.options ?? [],
                 ));
+            if (!operation.isCurrent()) return;
             // No toast here: a completed purchase (or an unconfirmed
             // activation timeout) is not a ready station. The global
             // `CloudStationReadyToast` announces the observed transition.
-            // Desktop handoff: recheck the browser's account right before
-            // buying (it may have changed since the page was checked).
-            await desktopHandoff.assertAccountForAction();
-            await actions.purchasePackage(selected);
+            await actions.purchasePackage(selected, {
+                expectedAccountId: operation.accountId,
+            });
         },
         onMutate: () => {
             setActionError(null);
             setActionNotice(null);
         },
         onError: (error) => {
-            // The mismatch pause replaces the page; no error line.
-            if (error instanceof DesktopAccountMismatchError) return;
+            // The mismatch pause or account change replaces the page.
+            if (isAccountOwnershipStop(error)) return;
             const message = toErrorString(error);
             if (isCancelledPurchaseError(message)) {
                 // S3 5b: back on the chosen plan with an inline notice;
@@ -413,38 +444,54 @@ function HostedSetupScreen() {
     });
 
     const restorePurchasesMutation = useMutation({
-        mutationFn: async () => {
-            await desktopHandoff.assertAccountForAction();
-            await actions.restorePurchases();
+        mutationFn: async (): Promise<boolean> => {
+            const operation = beginAccountAction("restore_purchases");
+            if (!operation) return false;
+            await actions.restorePurchases({
+                expectedAccountId: operation.accountId,
+            });
+            return operation.isCurrent();
         },
         onMutate: () => {
             setActionError(null);
             setActionNotice(null);
         },
-        onSuccess: () => {
-            setActionNotice(t("PURCHASES_RESTORED_I18N.string"));
+        onSuccess: (applied) => {
+            if (applied) setActionNotice(t("PURCHASES_RESTORED_I18N.string"));
         },
         onError: (error) => {
-            if (error instanceof DesktopAccountMismatchError) return;
+            if (isAccountOwnershipStop(error)) return;
             setActionError(toErrorString(error));
         },
     });
+    // Web renewal of a cancelled subscription opens the account's billing
+    // portal: bound to the captured account, rechecked after every await
+    // and right before opening (and to the desktop hint in a handoff).
+    const [desktopPortalOpened, setDesktopPortalOpened] = React.useState(false);
     const openBillingPortalMutation = useMutation({
-        mutationFn: async () => {
-            const session = await actions.refreshSessionIfNeeded();
-            const response = await hostedClient.createBillingPortalSession(
-                session.accessToken,
-            );
-            await Linking.openURL(response.url);
+        mutationFn: async (): Promise<boolean> => {
+            const operation = beginAccountAction("billing_portal");
+            if (!operation) return false;
+            const opened = await openAccountBillingPortal(operation, {
+                requireSessionForAccount: actions.requireSessionForAccount,
+                createBillingPortalSession:
+                    hostedClient.createBillingPortalSession,
+                openUrl: Linking.openURL,
+            });
+            if (opened._tag === "err") throw opened.error;
+            return operation.isCurrent();
         },
         onMutate: () => {
             setActionError(null);
             setActionNotice(null);
         },
-        onSuccess: () => {
+        onSuccess: (opened) => {
+            if (!opened) return;
             setActionNotice(t("RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N.string"));
+            if (fromDesktop) setDesktopPortalOpened(true);
         },
         onError: (error) => {
+            if (isAccountOwnershipStop(error)) return;
             setActionError(toErrorString(error));
         },
     });
@@ -715,10 +762,25 @@ function HostedSetupScreen() {
                     ),
                 })}
                 onClose={closeSetup}
-                statusMessages={statusMessages}
+                statusMessages={[
+                    ...statusMessages,
+                    // W4 while the browser's billing management is open: what
+                    // to do after changes, never a claim that one was made.
+                    ...(desktopPortalOpened
+                        ? [
+                              {
+                                  text: t(
+                                      "DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string",
+                                  ),
+                                  testID: "desktop-handoff-return",
+                              },
+                          ]
+                        : []),
+                ]}
                 footer={
                     <>
                         <ActionButton
+                            testID="hosted-setup-renew-portal-open"
                             label={t("RENEW_SUBSCRIPTION_I18N.string")}
                             onPress={() => openBillingPortalMutation.mutate()}
                             disabled={
@@ -751,7 +813,11 @@ function HostedSetupScreen() {
             <HostedSetupSettingUp
                 onGoHome={goToHomeTab}
                 returnToConduitNotice={
-                    fromDesktop
+                    // W4 only once the purchase is observed (entitlement
+                    // allowed), never while checkout or restore is pending.
+                    fromDesktop &&
+                    !activationInFlight &&
+                    isEntitlementAllowed(state.entitlementSnapshot)
                         ? t("DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N.string")
                         : null
                 }
@@ -960,4 +1026,12 @@ function listRestoreOrManageReasons(
         reasons.push("revenuecat_error");
     }
     return reasons;
+}
+
+/** The account changed or the desktop handoff paused: not an inline error. */
+function isAccountOwnershipStop(error: unknown): boolean {
+    return (
+        error instanceof DesktopAccountMismatchError ||
+        error instanceof HostedAccountChangedError
+    );
 }

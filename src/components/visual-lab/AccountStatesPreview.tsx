@@ -39,8 +39,11 @@ interface AccountLabParams {
     readonly signIn: "idle" | "pending" | "error";
     readonly signOut: Outcome;
     readonly deleteOutcome: Outcome;
-    /** W4: the “Return to Conduit to see the change.” line of a desktop handoff. */
-    readonly desktopReturn: boolean;
+    /**
+     * W4 desktop handoff line: `changed` (an observed change) or `open`
+     * (browser billing management open, nothing observed yet).
+     */
+    readonly desktopReturn: "none" | "changed" | "open";
 }
 
 function readParams(): AccountLabParams {
@@ -74,7 +77,12 @@ function readParams(): AccountLabParams {
         ),
         signOut: pick("accountSignOut", outcomes, "succeed"),
         deleteOutcome: pick("accountDelete", outcomes, "succeed"),
-        desktopReturn: search.get("accountDesktopReturn") === "1",
+        desktopReturn:
+            search.get("accountDesktopReturn") === "1"
+                ? "changed"
+                : search.get("accountDesktopReturn") === "open"
+                  ? "open"
+                  : "none",
     };
 }
 
@@ -110,7 +118,8 @@ function outcomeAction(outcome: Outcome, onSuccess: () => void) {
  * `accountMethod=google|apple|email|unknown`, `accountEmail=0`,
  * `accountSignIn=idle|pending|error`, and outcomes for
  * `accountSignOut` / `accountDelete`: `succeed|fail|blocked|hang`;
- * `accountDesktopReturn=1` adds the desktop handoff's return line (W4).
+ * `accountDesktopReturn=1|open` adds the desktop handoff's W4 line (an
+ * observed change, or billing management open).
  */
 function AccountStatesPreview() {
     const params = React.useMemo(readParams, []);
@@ -178,11 +187,15 @@ function AccountLabContent({ params }: { readonly params: AccountLabParams }) {
             >
                 <AccountView
                     returnToConduitNotice={
-                        params.desktopReturn
+                        params.desktopReturn === "changed"
                             ? t(
                                   "DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string",
                               )
-                            : null
+                            : params.desktopReturn === "open"
+                              ? t(
+                                    "DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string",
+                                )
+                              : null
                     }
                     signedIn={signedIn ? model : null}
                     signIn={{

@@ -20,8 +20,12 @@ import { useLocalSearchParams } from "expo-router";
 import React from "react";
 
 import {
+    type TaggedResult,
+    errResult,
+    okResult,
+} from "@/src/common/taggedResult";
+import {
     type DesktopAccountHandoff,
-    type DesktopAccountHint,
     DesktopAccountMismatchError,
     desktopHandoffRouteParams,
     isDesktopAccountHintMatch,
@@ -47,17 +51,25 @@ export type DesktopAccountHandoffStatus =
 /** A page's desktop handoff guard; see `useDesktopAccountHandoff`. */
 export interface DesktopAccountHandoffGate {
     readonly status: DesktopAccountHandoffStatus;
+    /**
+     * Identifies the handoff link for account operation ownership: an
+     * operation started under one link ends when the link changes.
+     */
+    readonly scopeKey: string;
     /** `from` and `desktop_account` to keep on in-app links; null without a valid handoff. */
     readonly routeParams: ReturnType<typeof desktopHandoffRouteParams> | null;
     /** `desktop_return=account`: after sign-in on setup, go back to Account. */
     readonly returnToAccount: boolean;
     /**
-     * Rechecks the account immediately before a consequential action (buy,
-     * manage, renew, restore, delete). Throws `DesktopAccountMismatchError`
-     * and pauses the handoff when the browser's account no longer matches.
-     * A no-op for ordinary visits.
+     * UX check when a consequential action starts (buy, manage, renew,
+     * restore, delete) for the operation's captured account: a mismatch
+     * pauses the handoff. Not authorization — the action itself is bound
+     * to the captured account (`HostedAccountScopedOptions`). Always ok for
+     * ordinary visits.
      */
-    readonly assertAccountForAction: () => Promise<void>;
+    readonly checkAccountForAction: (
+        accountId: string,
+    ) => TaggedResult<void, DesktopAccountMismatchError>;
     /** Switch account: signs the browser out in place, keeping the link. */
     readonly switchAccount: () => Promise<void>;
 }
@@ -79,10 +91,8 @@ export function useDesktopAccountHandoff(): DesktopAccountHandoffGate {
         state.authPhase === "authenticated"
             ? (state.session?.accountId ?? null)
             : null;
-    const hint: DesktopAccountHint | null =
-        handoff.kind === "desktop" ? handoff.accountHint : null;
-    // A mismatch found at action time pauses the handoff for this account
-    // even before experience state catches up.
+    // A mismatch found when an action starts pauses the handoff for that
+    // account even before experience state catches up.
     const [mismatchAccountId, setMismatchAccountId] = React.useState<
         string | null
     >(null);
@@ -98,16 +108,24 @@ export function useDesktopAccountHandoff(): DesktopAccountHandoffGate {
                   ? "mismatch"
                   : "match";
     const returnToAccount =
-        hint !== null && params.desktop_return === "account";
+        handoff.kind === "desktop" && params.desktop_return === "account";
 
-    const assertAccountForAction = React.useCallback(async () => {
-        if (!hint) return;
-        const session = await actions.refreshSessionIfNeeded();
-        if (!isDesktopAccountHintMatch(hint, session.accountId)) {
-            setMismatchAccountId(accountId);
-            throw new DesktopAccountMismatchError();
-        }
-    }, [accountId, actions, hint]);
+    const checkAccountForAction = React.useCallback(
+        (
+            actionAccountId: string,
+        ): TaggedResult<void, DesktopAccountMismatchError> => {
+            if (handoff.kind === "none") return okResult(undefined);
+            if (
+                handoff.kind === "desktop" &&
+                isDesktopAccountHintMatch(handoff.accountHint, actionAccountId)
+            ) {
+                return okResult(undefined);
+            }
+            setMismatchAccountId(actionAccountId);
+            return errResult(new DesktopAccountMismatchError());
+        },
+        [handoff],
+    );
 
     const switchAccount = React.useCallback(async () => {
         setMismatchAccountId(null);
@@ -116,9 +134,16 @@ export function useDesktopAccountHandoff(): DesktopAccountHandoffGate {
 
     return {
         status,
-        routeParams: hint ? desktopHandoffRouteParams(hint) : null,
+        scopeKey:
+            handoff.kind === "desktop"
+                ? `desktop:${handoff.accountHint}`
+                : handoff.kind,
+        routeParams:
+            handoff.kind === "desktop"
+                ? desktopHandoffRouteParams(handoff.accountHint)
+                : null,
         returnToAccount,
-        assertAccountForAction,
+        checkAccountForAction,
         switchAccount,
     };
 }

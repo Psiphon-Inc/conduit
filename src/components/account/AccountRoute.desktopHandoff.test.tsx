@@ -16,55 +16,56 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import AccountScreen from "@/src/app/(app)/account";
-import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
-import { ToastProvider } from "@/src/components/ui/Toast";
 import {
     type HostedAccountIdentity,
     HostedAccountIdentityProvider,
 } from "@/src/hosted/auth/accountIdentity";
+import { computeDesktopAccountHint } from "@/src/hosted/desktop/desktopAccountHandoff";
+import {
+    type HostedTestHarness,
+    createHostedTestHarness,
+} from "@/src/hosted/testing/hostedTestHarness";
 import i18nService from "@/src/i18n/i18n";
 import en from "@/src/i18n/locales/en/translation.json";
 
-// The /account route (gate + page) in a W3/W4 desktop handoff against
-// recorded fakes: no network, SDK or real navigation. Synthetic IDs; the
-// hints are SHA-256("conduit-desktop-account:" + ID) prefixes computed
-// independently.
+// /account against the real hosted provider, RevenueCat provider, session
+// and API clients, with a faithful fake HCB/RevenueCat/auth SDK. Only
+// framework adapters (router, linking, layout insets) are stand-ins. Every
+// account-scoped action must act for the account it started for, or not
+// at all. Synthetic values only.
 const ACCOUNT_A = "acct_synthetic_desktop_a";
-const HINT_A = "b5992c4b7552984b";
-const HINT_B = "32b6d0af7d6bb1aa";
+const ACCOUNT_B = "acct_synthetic_browser_b";
+const DANA: HostedAccountIdentity = {
+    email: "dana@example.com",
+    linkedProviders: ["google"],
+};
 
 const mockParams: { current: Record<string, string | undefined> } = {
     current: {},
 };
-const mockState: { current: Record<string, unknown> } = { current: {} };
-const mockActions = {
-    signIn: jest.fn(),
-    signOut: jest.fn(async () => {}),
-    deleteAccount: jest.fn(async () => {}),
-    refreshSessionIfNeeded: jest.fn(async () => ({
-        accountId: ACCOUNT_A,
-        accessToken: "token-synthetic",
-    })),
-    restorePurchases: jest.fn(async () => {}),
-    pollConduitsOnce: jest.fn(async () => {}),
+const mockOpenedUrls: string[] = [];
+const mockNavigation: { push: unknown[]; replace: unknown[] } = {
+    push: [],
+    replace: [],
 };
-const mockRevenueCat = {
-    customerInfo: null,
-    refreshCustomerInfo: jest.fn(async () => null),
-};
-const mockPortal = jest.fn(async () => ({ url: "https://billing.test/p" }));
-const mockRouter = { push: jest.fn(), replace: jest.fn() };
-
 jest.mock("expo-router", () => ({
     useLocalSearchParams: () => mockParams.current,
-    useRouter: () => mockRouter,
+    useRouter: () => ({
+        push: (href: unknown) => mockNavigation.push.push(href),
+        replace: (href: unknown) => mockNavigation.replace.push(href),
+    }),
     usePathname: () => "/account",
-    router: { canGoBack: () => true, back: jest.fn(), replace: jest.fn() },
+    router: { canGoBack: () => true, back: () => {}, replace: () => {} },
+}));
+jest.mock("expo-linking", () => ({
+    openURL: async (url: string) => {
+        mockOpenedUrls.push(url);
+        return true;
+    },
 }));
 jest.mock("@/src/layout/NavigationScroll", () => ({
     useNavigationScroll: () => ({}),
@@ -73,277 +74,357 @@ jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
     SafeAreaInsetsContext: jest.requireActual("react").createContext(null),
 }));
-jest.mock("@/src/hosted/experience/hooks", () => ({
-    useHostedExperienceState: () => mockState.current,
-    useHostedExperienceActions: () => mockActions,
-    useHostedExperienceLastAuthProvider: () => "google",
-}));
-jest.mock("@/src/hosted/experience/context", () => ({
-    useHostedExperienceContext: () => ({
-        authReadiness: { status: "ready" },
-    }),
-}));
-jest.mock("@/src/hosted/revenuecatContext", () => ({
-    useRevenueCatContext: () => mockRevenueCat,
-}));
-jest.mock("@/src/hosted/apiClient", () => ({
-    createHostedApiClient: () => ({
-        createBillingPortalSession: mockPortal,
-    }),
-}));
-jest.mock("@/src/hosted/config", () => ({
-    readHostedRuntimeConfig: () => ({ baseUrl: "https://hosted.test" }),
-}));
-jest.mock("expo-linking", () => ({ openURL: jest.fn(async () => true) }));
-const Linking = jest.requireMock("expo-linking") as { openURL: jest.Mock };
-
-const signedIn = (status: string, accountId = ACCOUNT_A) => ({
-    authPhase: "authenticated",
-    session: { accountId, accessToken: "token-synthetic" },
-    authError: null,
-    entitlementSnapshot: status,
-    conduitsSnapshot: {
-        conduits: [],
-        entitlement: { status, expires_at: "2099-01-01T12:00:00Z" },
-    },
-});
-const signedOut = {
-    authPhase: "signed_out",
-    session: null,
-    authError: null,
-    entitlementSnapshot: "inactive",
-    conduitsSnapshot: null,
-};
-const DANA: HostedAccountIdentity = {
-    email: "dana@example.com",
-    linkedProviders: ["google"],
-};
 
 const platform = Platform.OS;
+let harness: ReturnType<typeof createHostedTestHarness>;
+let renderer: ReactTestRenderer | null = null;
+
 beforeAll(() => i18nService.initI18n());
 beforeEach(() => {
-    jest.useFakeTimers();
-    jest.clearAllMocks();
     Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
-    mockParams.current = { from: "desktop", desktop_account: HINT_A };
+    harness = createHostedTestHarness();
+    mockOpenedUrls.length = 0;
+    mockNavigation.push.length = 0;
+    mockNavigation.replace.length = 0;
+    mockParams.current = {
+        from: "desktop",
+        desktop_account: computeDesktopAccountHint(ACCOUNT_A),
+    };
 });
-afterEach(() => {
-    jest.useRealTimers();
+afterEach(async () => {
+    await act(async () => renderer?.unmount());
+    renderer = null;
+    await harness.restore();
     Object.defineProperty(Platform, "OS", {
         value: platform,
         configurable: true,
     });
 });
 
-const texts = (renderer: ReactTestRenderer) =>
-    renderer.root
+async function settle(ms = 30) {
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+}
+async function until(check: () => boolean) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+        if (check()) return;
+        await settle();
+    }
+    throw new Error("Account ownership test condition never held");
+}
+const has = (testID: string) =>
+    (renderer?.root.findAll((node) => node.props.testID === testID).length ??
+        0) > 0;
+const texts = () =>
+    renderer?.root
         .findAllByType(Text)
-        .map((node) => [node.props.children].flat().join(""));
-const exists = (renderer: ReactTestRenderer, testID: string) =>
-    renderer.root.findAll((node) => node.props.testID === testID).length > 0;
-const press = (renderer: ReactTestRenderer, testID: string) =>
-    act(async () =>
-        renderer.root
+        .map((node) => [node.props.children].flat().join("")) ?? [];
+async function press(testID: string) {
+    await act(async () => {
+        renderer!.root
             .findAll(
                 (node) =>
                     node.props.testID === testID &&
                     typeof node.props.onPress === "function",
             )[0]
-            .props.onPress(),
-    );
-async function advance(ms: number) {
-    await act(async () => {
-        jest.advanceTimersByTime(ms);
+            .props.onPress();
     });
 }
 
-/** Mutations chain through timers and microtasks. */
-async function settle() {
-    for (let step = 0; step < 6; step++) await advance(200);
-}
-
-async function mountRoute() {
-    const client = new QueryClient({
-        defaultOptions: { mutations: { retry: false } },
-    });
-    let renderer: ReactTestRenderer | undefined;
+async function mountSignedIn(
+    accountId: string,
+    entitlement: { status: string; expires_at?: string } = {
+        status: "inactive",
+    },
+) {
+    harness.hcb.entitlements.set(accountId, entitlement);
+    await harness.seedSignedIn(accountId);
+    const { Providers } = harness;
     await act(async () => {
         renderer = create(
-            <QueryClientProvider client={client}>
+            <Providers>
                 <HostedAccountIdentityProvider value={DANA}>
-                    <ToastProvider>
-                        <ModalProvider>
-                            <AccountScreen />
-                            <ModalHost />
-                        </ModalProvider>
-                    </ToastProvider>
+                    <AccountScreen />
                 </HostedAccountIdentityProvider>
-            </QueryClientProvider>,
+            </Providers>,
         );
     });
-    const mounted = renderer!;
-    return {
-        renderer: mounted,
-        dispose: async () => {
-            await act(async () => mounted.unmount());
-            client.clear();
-        },
-    };
+    await until(() => harness.hosted().state.session?.accountId === accountId);
+    await until(
+        () => has("account-signed-in") || has("desktop-handoff-mismatch"),
+    );
 }
 
-test("ordinary /account ignores a hint without from=desktop", async () => {
-    mockParams.current = { desktop_account: HINT_B };
-    mockState.current = signedIn("active");
-    const page = await mountRoute();
-    try {
-        expect(exists(page.renderer, "account-signed-in")).toBe(true);
-        expect(exists(page.renderer, "desktop-handoff-mismatch")).toBe(false);
-        await press(page.renderer, "account-subscription");
-        await settle();
-        // Ordinary: only the billing portal's own session read, no recheck.
-        expect(mockActions.refreshSessionIfNeeded).toHaveBeenCalledTimes(1);
-        expect(Linking.openURL).toHaveBeenCalledWith("https://billing.test/p");
-        expect(texts(page.renderer)).not.toContain(
-            en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string,
-        );
-    } finally {
-        await page.dispose();
-    }
+async function switchBrowserAccount(h: HostedTestHarness, accountId: string) {
+    h.auth.nextAccountId = accountId;
+    await act(async () => {
+        await h.hosted().signIn("google");
+    });
+    await until(() => h.hosted().state.session?.accountId === accountId);
+}
+
+async function openDeleteDialogAndConfirm() {
+    await press("account-delete");
+    await settle(700);
+    await press("account-delete-confirm");
+}
+
+test("deleting A while the browser switches to B during the store check deletes nobody (review repro)", async () => {
+    await mountSignedIn(ACCOUNT_A);
+    const storeCheck = harness.revenueCat.holdNext("getCustomerInfo");
+    await openDeleteDialogAndConfirm();
+    await switchBrowserAccount(harness, ACCOUNT_B);
+    expect(has("desktop-handoff-mismatch")).toBe(true);
+    await act(async () => storeCheck.resolve());
+    await settle(500);
+    expect(harness.hcb.deletedAccounts).toEqual([]);
+    expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
 });
 
-test("a malformed hint stops at the invalid handoff", async () => {
-    mockParams.current = { from: "desktop", desktop_account: "nothex" };
-    mockState.current = signedIn("active");
-    const page = await mountRoute();
-    try {
-        expect(texts(page.renderer)).toContain(
-            en.DESKTOP_HANDOFF_INVALID_BODY_I18N.string,
-        );
-        expect(exists(page.renderer, "account-signed-in")).toBe(false);
-    } finally {
-        await page.dispose();
-    }
+test("ordinary /account: an account switch during the store check also deletes nobody", async () => {
+    mockParams.current = {};
+    await mountSignedIn(ACCOUNT_A);
+    const storeCheck = harness.revenueCat.holdNext("getCustomerInfo");
+    await openDeleteDialogAndConfirm();
+    await switchBrowserAccount(harness, ACCOUNT_B);
+    await act(async () => storeCheck.resolve());
+    await settle(500);
+    expect(harness.hcb.deletedAccounts).toEqual([]);
+    expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
 });
 
-test("mismatch pauses the handoff, shows the masked browser account, Switch/Cancel", async () => {
-    mockParams.current = { from: "desktop", desktop_account: HINT_B };
-    mockState.current = signedIn("active");
-    const page = await mountRoute();
-    try {
-        expect(texts(page.renderer)).toEqual(
+test("leaving the page during the store check deletes nobody", async () => {
+    await mountSignedIn(ACCOUNT_A);
+    const storeCheck = harness.revenueCat.holdNext("getCustomerInfo");
+    await openDeleteDialogAndConfirm();
+    await act(async () => renderer?.unmount());
+    renderer = null;
+    await act(async () => storeCheck.resolve());
+    await settle(300);
+    expect(harness.hcb.deletedAccounts).toEqual([]);
+});
+
+test("a changed handoff link during the store check deletes nobody", async () => {
+    await mountSignedIn(ACCOUNT_A);
+    const storeCheck = harness.revenueCat.holdNext("getCustomerInfo");
+    await openDeleteDialogAndConfirm();
+    mockParams.current = { ...mockParams.current, desktop_return: "account" };
+    mockParams.current = {
+        from: "desktop",
+        desktop_account: "0000000000000000",
+    };
+    const { Providers } = harness;
+    await act(async () => {
+        renderer!.update(
+            <Providers>
+                <HostedAccountIdentityProvider value={DANA}>
+                    <AccountScreen />
+                </HostedAccountIdentityProvider>
+            </Providers>,
+        );
+    });
+    await act(async () => storeCheck.resolve());
+    await settle(300);
+    expect(harness.hcb.deletedAccounts).toEqual([]);
+});
+
+test("deletion of the shown account uses its own token, then ends with Return to Conduit", async () => {
+    await mountSignedIn(ACCOUNT_A);
+    await openDeleteDialogAndConfirm();
+    await until(() => harness.hcb.deletedAccounts.length > 0);
+    await settle(300);
+    expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+    expect(harness.auth.signOuts).toEqual([{ stayOnPage: true }]);
+    expect(texts()).toContain(
+        en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string,
+    );
+});
+
+test("the provider refuses a delete bound to A once B is signed in (no API call)", async () => {
+    await mountSignedIn(ACCOUNT_A);
+    await switchBrowserAccount(harness, ACCOUNT_B);
+    await expect(
+        harness.hosted().deleteAccount({ expectedAccountId: ACCOUNT_A }),
+    ).rejects.toMatchObject({ _tag: "HostedAccountChangedError" });
+    expect(harness.hcb.requestsFor("DELETE /v1/account")).toEqual([]);
+});
+
+test("a delete of A whose response arrives after B signed in never signs B out", async () => {
+    mockParams.current = {};
+    await mountSignedIn(ACCOUNT_A);
+    const deletion = harness.hcb.hold("DELETE /v1/account");
+    await openDeleteDialogAndConfirm();
+    await until(() => harness.hcb.requestsFor("DELETE /v1/account").length > 0);
+    await switchBrowserAccount(harness, ACCOUNT_B);
+    await act(async () => deletion.resolve());
+    await settle(300);
+    expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+    expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
+    expect(harness.auth.signOuts).toEqual([]);
+});
+
+test("Manage: a switch while the portal is being created never opens it", async () => {
+    await mountSignedIn(ACCOUNT_A, { status: "active" });
+    const portal = harness.hcb.hold("POST /v1/account/billing-portal");
+    await press("account-subscription");
+    await until(
+        () =>
+            harness.hcb.requestsFor("POST /v1/account/billing-portal").length >
+            0,
+    );
+    await switchBrowserAccount(harness, ACCOUNT_B);
+    await act(async () => portal.resolve());
+    await settle(300);
+    expect(mockOpenedUrls).toEqual([]);
+    expect(
+        harness.hcb
+            .requestsFor("POST /v1/account/billing-portal")
+            .map((request) => request.accountId),
+    ).toEqual([ACCOUNT_A]);
+});
+
+test("Manage opens only A's portal and says what to do after changes, never that one was made", async () => {
+    await mountSignedIn(ACCOUNT_A, { status: "active" });
+    await press("account-subscription");
+    await until(() => mockOpenedUrls.length > 0);
+    await settle(100);
+    expect(mockOpenedUrls).toEqual([
+        `https://billing.example.test/portal/${ACCOUNT_A}`,
+    ]);
+    expect(texts()).toContain(
+        en.DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string,
+    );
+    expect(texts()).not.toContain(
+        en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string,
+    );
+    // An observed change (cancelled in the portal) completes the ending.
+    harness.hcb.entitlements.set(ACCOUNT_A, {
+        status: "canceled_not_expired",
+        expires_at: "2099-01-01T12:00:00Z",
+    });
+    await act(async () => {
+        await harness.hosted().pollConduitsOnce();
+    });
+    await until(() =>
+        texts().includes(en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string),
+    );
+});
+
+test("ordinary /account: Manage opens the portal with no desktop wording", async () => {
+    mockParams.current = {};
+    await mountSignedIn(ACCOUNT_A, { status: "active" });
+    await press("account-subscription");
+    await until(() => mockOpenedUrls.length > 0);
+    await settle(100);
+    expect(texts()).not.toContain(
+        en.DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string,
+    );
+});
+
+test("Restore is attributed to A only; a switch mid-restore shows no notice", async () => {
+    await mountSignedIn(ACCOUNT_A);
+    const restore = harness.revenueCat.holdNext("restorePurchases");
+    await press("account-restore");
+    await until(() => harness.revenueCat.restores.length > 0);
+    expect(harness.revenueCat.restores).toEqual([ACCOUNT_A]);
+    await switchBrowserAccount(harness, ACCOUNT_B);
+    await act(async () => restore.resolve());
+    await settle(300);
+    expect(texts()).not.toContain(en.PURCHASES_RESTORED_I18N.string);
+});
+
+describe("desktop handoff gate on /account (W3)", () => {
+    test("ordinary /account ignores a hint without from=desktop", async () => {
+        mockParams.current = {
+            desktop_account: computeDesktopAccountHint(ACCOUNT_B),
+        };
+        await mountSignedIn(ACCOUNT_A, { status: "active" });
+        expect(has("account-signed-in")).toBe(true);
+        expect(has("desktop-handoff-mismatch")).toBe(false);
+    });
+
+    test("a malformed hint stops at the invalid handoff", async () => {
+        mockParams.current = { from: "desktop", desktop_account: "nothex" };
+        harness.hcb.entitlements.set(ACCOUNT_A, { status: "active" });
+        await harness.seedSignedIn(ACCOUNT_A);
+        const { Providers } = harness;
+        await act(async () => {
+            renderer = create(
+                <Providers>
+                    <AccountScreen />
+                </Providers>,
+            );
+        });
+        await until(() => has("desktop-handoff-invalid"));
+        expect(texts()).toContain(en.DESKTOP_HANDOFF_INVALID_BODY_I18N.string);
+        expect(has("account-signed-in")).toBe(false);
+    });
+
+    test("another browser account pauses with the masked account, Switch account and Cancel", async () => {
+        mockParams.current = {
+            from: "desktop",
+            desktop_account: computeDesktopAccountHint(ACCOUNT_B),
+        };
+        await mountSignedIn(ACCOUNT_A, { status: "active" });
+        expect(texts()).toEqual(
             expect.arrayContaining([
                 en.DESKTOP_HANDOFF_MISMATCH_BODY_I18N.string,
                 "Signed in on this browser as d•••@example.com",
             ]),
         );
-        expect(texts(page.renderer).join(" ")).not.toContain(
-            "dana@example.com",
-        );
-        expect(exists(page.renderer, "account-subscription")).toBe(false);
-        await press(page.renderer, "desktop-handoff-switch-account");
-        expect(mockActions.signOut).toHaveBeenCalledWith({ stayOnPage: true });
-        await press(page.renderer, "desktop-handoff-cancel");
-        expect(mockRouter.replace).toHaveBeenCalledWith("/(app)/account");
-    } finally {
-        await page.dispose();
-    }
-});
-
-test("match: Manage rechecks the account, opens billing, then says return to Conduit", async () => {
-    mockState.current = signedIn("active");
-    const page = await mountRoute();
-    try {
-        await press(page.renderer, "account-subscription");
-        await settle();
-        expect(mockActions.refreshSessionIfNeeded).toHaveBeenCalled();
-        expect(Linking.openURL).toHaveBeenCalledWith("https://billing.test/p");
-        expect(texts(page.renderer)).toContain(
-            en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string,
-        );
-    } finally {
-        await page.dispose();
-    }
-});
-
-test("the browser account changed before Manage: no billing, the handoff pauses", async () => {
-    mockState.current = signedIn("active");
-    mockActions.refreshSessionIfNeeded.mockResolvedValueOnce({
-        accountId: "acct_synthetic_browser_b",
-        accessToken: "token-synthetic-b",
+        expect(texts().join(" ").includes("dana@example.com")).toBe(false);
+        expect(has("account-subscription")).toBe(false);
+        await press("desktop-handoff-cancel");
+        expect(mockNavigation.replace).toEqual(["/(app)/account"]);
+        await press("desktop-handoff-switch-account");
+        await until(() => has("account-signed-out"));
+        expect(harness.auth.signOuts).toEqual([{ stayOnPage: true }]);
     });
-    const page = await mountRoute();
-    try {
-        await press(page.renderer, "account-subscription");
-        await settle();
-        expect(mockPortal).not.toHaveBeenCalled();
-        expect(Linking.openURL).not.toHaveBeenCalled();
-        expect(exists(page.renderer, "desktop-handoff-mismatch")).toBe(true);
-    } finally {
-        await page.dispose();
-    }
-});
 
-test("renew from the desktop keeps the handoff on setup", async () => {
-    Object.defineProperty(Platform, "OS", {
-        value: "android",
-        configurable: true,
-    });
-    mockState.current = signedIn("canceled_not_expired");
-    const page = await mountRoute();
-    try {
-        await press(page.renderer, "account-renew");
-        await settle();
-        expect(mockRouter.push).toHaveBeenCalledWith({
-            pathname: "/(app)/hosted-setup",
-            params: {
-                intent: "renew",
-                from: "desktop",
-                desktop_account: HINT_A,
+    test("renew from the desktop keeps the handoff on setup", async () => {
+        Object.defineProperty(Platform, "OS", {
+            value: "android",
+            configurable: true,
+        });
+        await mountSignedIn(ACCOUNT_A, {
+            status: "canceled_not_expired",
+            expires_at: "2099-01-01T12:00:00Z",
+        });
+        await press("account-renew");
+        await settle(100);
+        expect(mockNavigation.push).toEqual([
+            {
+                pathname: "/(app)/hosted-setup",
+                params: {
+                    intent: "renew",
+                    from: "desktop",
+                    desktop_account: computeDesktopAccountHint(ACCOUNT_A),
+                },
             },
-        });
-    } finally {
-        await page.dispose();
-    }
-});
-
-test("signed out: sign in on setup keeps the handoff and returns to Account", async () => {
-    mockState.current = signedOut;
-    const page = await mountRoute();
-    try {
-        await press(page.renderer, "account-signin");
-        expect(mockRouter.push).toHaveBeenCalledWith({
-            pathname: "/(app)/hosted-setup",
-            params: {
-                from: "desktop",
-                desktop_account: HINT_A,
-                desktop_return: "account",
-            },
-        });
-    } finally {
-        await page.dispose();
-    }
-});
-
-test("delete from the desktop stays on the page and says return to Conduit", async () => {
-    mockState.current = signedIn("inactive");
-    mockActions.deleteAccount.mockImplementationOnce(async () => {
-        mockState.current = signedOut;
+        ]);
     });
-    const page = await mountRoute();
-    try {
-        await press(page.renderer, "account-delete");
-        await advance(150);
-        await advance(500);
-        await press(page.renderer, "account-delete-confirm");
-        await advance(500);
-        await advance(500);
-        expect(mockActions.deleteAccount).toHaveBeenCalledWith({
-            stayOnPage: true,
+
+    test("signed out: sign-in on setup keeps the handoff and returns to Account", async () => {
+        const { Providers } = harness;
+        await act(async () => {
+            renderer = create(
+                <Providers>
+                    <AccountScreen />
+                </Providers>,
+            );
         });
-        expect(texts(page.renderer)).toContain(
-            en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string,
-        );
-    } finally {
-        await page.dispose();
-    }
+        await until(() => has("account-signin"));
+        await press("account-signin");
+        expect(mockNavigation.push).toEqual([
+            {
+                pathname: "/(app)/hosted-setup",
+                params: {
+                    from: "desktop",
+                    desktop_account: computeDesktopAccountHint(ACCOUNT_A),
+                    desktop_return: "account",
+                },
+            },
+        ]);
+    });
 });

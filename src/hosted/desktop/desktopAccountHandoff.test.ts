@@ -17,7 +17,6 @@
  *
  */
 import {
-    type DesktopAccountHint,
     computeDesktopAccountHint,
     desktopHandoffRouteParams,
     isDesktopAccountHintMatch,
@@ -96,14 +95,14 @@ describe("parseDesktopAccountHandoff", () => {
 
 describe("isDesktopAccountHintMatch", () => {
     it("matches only the hinted account", () => {
-        const hint = HINT_A as DesktopAccountHint;
+        const hint = computeDesktopAccountHint(ACCOUNT_A);
         expect(isDesktopAccountHintMatch(hint, ACCOUNT_A)).toBe(true);
         expect(isDesktopAccountHintMatch(hint, ACCOUNT_B)).toBe(false);
     });
 
     it("route params carry the hint, never the account ID", () => {
-        expect(desktopHandoffRouteParams(HINT_A as DesktopAccountHint)).toEqual(
-            { from: "desktop", desktop_account: HINT_A },
-        );
+        expect(
+            desktopHandoffRouteParams(computeDesktopAccountHint(ACCOUNT_A)),
+        ).toEqual({ from: "desktop", desktop_account: HINT_A });
     });
 });

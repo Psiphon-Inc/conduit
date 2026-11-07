@@ -212,7 +212,9 @@ describe("CloudStationReadyToast (Cloud setup readiness owner)", () => {
         const app = await mountApp(NOTHING);
         app.setSnapshot(PROVISIONING);
         await act(async () => {
-            await app.context().purchasePackage({} as HostedRevenueCatPackage);
+            await app.context().purchasePackage({} as HostedRevenueCatPackage, {
+                expectedAccountId: app.context().state.session!.accountId,
+            });
         });
         await flush();
         // The purchase completed and the entitlement is confirmed, but the
@@ -248,7 +250,9 @@ describe("CloudStationReadyToast (Cloud setup readiness owner)", () => {
         });
         timingOut = true;
         await act(async () => {
-            await app.context().purchasePackage({} as HostedRevenueCatPackage);
+            await app.context().purchasePackage({} as HostedRevenueCatPackage, {
+                expectedAccountId: app.context().state.session!.accountId,
+            });
         });
         await waitFor(() => {
             expect(app.context().state.revenuecatError).not.toBeNull();

@@ -22,21 +22,24 @@
 // web visits without `from=desktop` ignore it.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { z } from "zod";
 
 /** First 16 lowercase hex of SHA-256("conduit-desktop-account:" + account_id). */
-export type DesktopAccountHint = string & {
-    readonly __brand: "DesktopAccountHint";
-};
-
-const DESKTOP_ACCOUNT_HINT_PATTERN = /^[0-9a-f]{16}$/;
+const DesktopAccountHintSchema = z
+    .string()
+    .regex(/^[0-9a-f]{16}$/)
+    .brand<"DesktopAccountHint">();
+export type DesktopAccountHint = z.infer<typeof DesktopAccountHintSchema>;
 
 /** Computes the desktop account hint for an HCB account ID (never put the ID itself in a URL). */
 export function computeDesktopAccountHint(
     accountId: string,
 ): DesktopAccountHint {
-    return bytesToHex(
-        sha256(utf8ToBytes(`conduit-desktop-account:${accountId}`)),
-    ).slice(0, 16) as DesktopAccountHint;
+    return DesktopAccountHintSchema.parse(
+        bytesToHex(
+            sha256(utf8ToBytes(`conduit-desktop-account:${accountId}`)),
+        ).slice(0, 16),
+    );
 }
 
 /**
@@ -69,11 +72,10 @@ export function parseDesktopAccountHandoff(
             : { kind: "none" };
     }
     if (from !== "desktop") return { kind: "none" };
-    const hint = params.desktop_account;
-    if (typeof hint !== "string" || !DESKTOP_ACCOUNT_HINT_PATTERN.test(hint)) {
-        return { kind: "invalid" };
-    }
-    return { kind: "desktop", accountHint: hint as DesktopAccountHint };
+    const hint = DesktopAccountHintSchema.safeParse(params.desktop_account);
+    return hint.success
+        ? { kind: "desktop", accountHint: hint.data }
+        : { kind: "invalid" };
 }
 
 /** True when the browser's signed-in account is the one the desktop handed off. */
@@ -93,11 +95,13 @@ export function desktopHandoffRouteParams(accountHint: DesktopAccountHint): {
 }
 
 /**
- * Thrown when a consequential desktop handoff action (buy, manage, renew,
- * restore, delete) rechecks the account and finds the browser signed in to
- * a different account than the desktop.
+ * A consequential desktop handoff action (buy, manage, renew, restore,
+ * delete) started for a browser account that doesn't match the desktop's
+ * hint: the handoff pauses instead.
  */
 export class DesktopAccountMismatchError extends Error {
+    readonly _tag = "DesktopAccountMismatchError" as const;
+
     constructor() {
         super("Desktop account hint mismatch at action time");
         this.name = "DesktopAccountMismatchError";

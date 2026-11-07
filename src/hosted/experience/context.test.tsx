@@ -2248,7 +2248,10 @@ describe("hosted experience context", () => {
         });
 
         await act(async () => {
-            await contextValue!.deleteAccount({ stayOnPage: true });
+            await contextValue!.deleteAccount({
+                expectedAccountId: contextValue!.state.session!.accountId,
+                stayOnPage: true,
+            });
         });
 
         expect(hostedClient.deleteAccount).toHaveBeenCalledWith(
@@ -2364,7 +2367,9 @@ describe("hosted experience context", () => {
         });
 
         await act(async () => {
-            await contextValue!.restorePurchases();
+            await contextValue!.restorePurchases({
+                expectedAccountId: contextValue!.state.session!.accountId,
+            });
         });
 
         await waitFor(() => {
@@ -2421,7 +2426,9 @@ describe("hosted experience context", () => {
         });
 
         await act(async () => {
-            await contextValue!.restorePurchases();
+            await contextValue!.restorePurchases({
+                expectedAccountId: contextValue!.state.session!.accountId,
+            });
         });
 
         await waitFor(() => {
@@ -2484,7 +2491,9 @@ describe("hosted experience context", () => {
 
         shouldTimeoutPoll = true;
         await act(async () => {
-            await contextValue!.restorePurchases();
+            await contextValue!.restorePurchases({
+                expectedAccountId: contextValue!.state.session!.accountId,
+            });
         });
 
         await waitFor(() => {

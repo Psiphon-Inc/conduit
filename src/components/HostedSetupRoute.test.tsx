@@ -39,12 +39,7 @@ const mockRouter = {
     dismissAll: jest.fn(),
     dismissTo: jest.fn(),
 };
-const mockParams: {
-    intent?: string;
-    from?: string;
-    desktop_account?: string;
-    desktop_return?: string;
-} = {};
+const mockParams: { intent?: string } = {};
 jest.mock("expo-router", () => ({
     useRouter: () => mockRouter,
     useLocalSearchParams: () => mockParams,
@@ -236,12 +231,6 @@ const originalOs = Platform.OS;
 beforeEach(() => {
     jest.clearAllMocks();
     mockParams.intent = undefined;
-    mockParams.from = undefined;
-    mockParams.desktop_account = undefined;
-    mockParams.desktop_return = undefined;
-    mockActions.refreshSessionIfNeeded.mockImplementation(
-        async () => mockState.session,
-    );
     mockLastAuthProvider = null;
     mockRouter.canGoBack.mockReturnValue(true);
     Platform.OS = "android";
@@ -324,7 +313,9 @@ describe("hosted-setup route (Figma S3)", () => {
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
-        expect(mockActions.purchasePackage).toHaveBeenCalledWith(PLAN.package);
+        expect(mockActions.purchasePackage).toHaveBeenCalledWith(PLAN.package, {
+            expectedAccountId: "acc_1",
+        });
         expect(texts(route)).toContain(
             "Purchase cancelled. You haven’t been charged.",
         );
@@ -397,182 +388,5 @@ describe("hosted-setup route (Figma S3)", () => {
         expect(
             route.root.findAllByProps({ testID: "hosted-setup-close" }),
         ).not.toHaveLength(0);
-    });
-});
-
-// W3/W4 desktop handoff. Hints are SHA-256("conduit-desktop-account:" + ID)
-// prefixes of the synthetic IDs, computed independently.
-const HINT_ACC_1 = "427466339074745b";
-const HINT_ACC_2 = "9c54c0bd50d2096f";
-const ACTIVE: Partial<HostedExperienceState> = {
-    ...SIGNED_IN,
-    entitlementSnapshot: "active",
-    stationPhase: "active",
-    conduitsSnapshot: {
-        entitlement: { status: "active" },
-        conduits: [{ conduit_id: "c", proxy_id: "p", status: "active" }],
-    },
-};
-
-function fromDesktop(hint: string | undefined) {
-    mockParams.from = "desktop";
-    mockParams.desktop_account = hint;
-}
-
-describe("hosted-setup desktop handoff (W3/W4)", () => {
-    it("ordinary visits ignore an account hint and keep the normal plan step", async () => {
-        mockParams.desktop_account = HINT_ACC_2;
-        const route = await renderRoute(SIGNED_IN);
-        expect(texts(route)).toContain("Choose a plan");
-        expect(
-            route.root.findAllByProps({ testID: "hosted-plan-account" }),
-        ).toHaveLength(0);
-        expect(
-            route.root.findAllByProps({ testID: "desktop-handoff-mismatch" }),
-        ).toHaveLength(0);
-    });
-
-    it("ordinary active visits still go Home", async () => {
-        await renderRoute(ACTIVE);
-        expect(mockRouter.replace).toHaveBeenCalledWith("/(app)");
-    });
-
-    it.each([undefined, "", "XYZ", HINT_ACC_1.toUpperCase()])(
-        "from=desktop with hint %p stops at the invalid handoff, even signed out",
-        async (hint) => {
-            fromDesktop(hint);
-            for (const state of [{}, SIGNED_IN]) {
-                const route = await renderRoute(state);
-                expect(texts(route)).toEqual(
-                    expect.arrayContaining([
-                        translationEN.DESKTOP_HANDOFF_INVALID_TITLE_I18N.string,
-                        translationEN.DESKTOP_HANDOFF_INVALID_BODY_I18N.string,
-                    ]),
-                );
-                expect(
-                    route.root.findAllByProps({ testID: "hosted-purchase" }),
-                ).toHaveLength(0);
-            }
-        },
-    );
-
-    it("signed out: the existing sign-in, with the handoff kept for the check", async () => {
-        fromDesktop(HINT_ACC_1);
-        const route = await renderRoute();
-        expect(texts(route)).toContain("Sign in with Google");
-        expect(mockRouter.replace).not.toHaveBeenCalled();
-    });
-
-    it("match without a subscription: plan step showing the account it buys for", async () => {
-        fromDesktop(HINT_ACC_1);
-        const route = await renderRoute(SIGNED_IN);
-        expect(texts(route)).toEqual(
-            expect.arrayContaining([
-                "Choose a plan",
-                translationEN.DESKTOP_HANDOFF_BUYING_FOR_THIS_BROWSER_I18N
-                    .string,
-            ]),
-        );
-    });
-
-    it("match: rechecks the account right before buying", async () => {
-        fromDesktop(HINT_ACC_1);
-        const route = await renderRoute(SIGNED_IN);
-        await press(route, "hosted-purchase");
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
-        expect(mockActions.refreshSessionIfNeeded).toHaveBeenCalled();
-        expect(mockActions.purchasePackage).toHaveBeenCalledWith(PLAN.package);
-    });
-
-    it("a browser account change found at purchase time pauses the handoff without buying", async () => {
-        fromDesktop(HINT_ACC_1);
-        mockActions.refreshSessionIfNeeded.mockImplementation(async () => ({
-            ...SIGNED_IN.session!,
-            accountId: "acc_2",
-        }));
-        const route = await renderRoute(SIGNED_IN);
-        await press(route, "hosted-purchase");
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
-        expect(mockActions.purchasePackage).not.toHaveBeenCalled();
-        expect(texts(route)).toContain(
-            translationEN.DESKTOP_HANDOFF_MISMATCH_BODY_I18N.string,
-        );
-    });
-
-    it("mismatch pauses with Switch account (sign out in place) and Cancel", async () => {
-        fromDesktop(HINT_ACC_2);
-        const route = await renderRoute(SIGNED_IN);
-        expect(texts(route)).toEqual(
-            expect.arrayContaining([
-                translationEN.DESKTOP_HANDOFF_MISMATCH_TITLE_I18N.string,
-                translationEN.DESKTOP_HANDOFF_MISMATCH_BODY_I18N.string,
-            ]),
-        );
-        expect(
-            route.root.findAllByProps({ testID: "hosted-purchase" }),
-        ).toHaveLength(0);
-        await press(route, "desktop-handoff-switch-account");
-        expect(mockActions.signOut).toHaveBeenCalledWith({ stayOnPage: true });
-        await press(route, "desktop-handoff-cancel");
-        expect(mockRouter.dismissAll).toHaveBeenCalled();
-    });
-
-    it("already subscribed: the status step (never Home) with Manage subscription", async () => {
-        fromDesktop(HINT_ACC_1);
-        const route = await renderRoute(ACTIVE);
-        expect(texts(route)).toEqual(
-            expect.arrayContaining([
-                translationEN.DESKTOP_HANDOFF_ACTIVE_TITLE_I18N.string,
-                translationEN.DESKTOP_HANDOFF_ACTIVE_BODY_I18N.string,
-            ]),
-        );
-        expect(mockRouter.replace).not.toHaveBeenCalled();
-        await press(route, "desktop-handoff-manage");
-        expect(mockRouter.push).toHaveBeenCalledWith({
-            pathname: "/(app)/account",
-            params: { from: "desktop", desktop_account: HINT_ACC_1 },
-        });
-    });
-
-    it("setting up after a desktop purchase says to return to Conduit", async () => {
-        fromDesktop(HINT_ACC_1);
-        const route = await renderRoute({
-            ...ACTIVE,
-            stationPhase: "provisioning",
-            conduitsSnapshot: {
-                entitlement: { status: "active" },
-                conduits: [
-                    { conduit_id: "c", proxy_id: "p", status: "provisioning" },
-                ],
-            },
-        });
-        expect(texts(route)).toContain(
-            translationEN.DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N.string,
-        );
-    });
-
-    it("Account's signed-out handoff returns to Account after a matching sign-in", async () => {
-        fromDesktop(HINT_ACC_1);
-        mockParams.desktop_return = "account";
-        await renderRoute(SIGNED_IN);
-        expect(mockRouter.replace).toHaveBeenCalledWith({
-            pathname: "/(app)/account",
-            params: { from: "desktop", desktop_account: HINT_ACC_1 },
-        });
-    });
-
-    it("desktop_return goes nowhere else and never for a mismatch", async () => {
-        fromDesktop(HINT_ACC_2);
-        mockParams.desktop_return = "account";
-        await renderRoute(SIGNED_IN);
-        expect(mockRouter.replace).not.toHaveBeenCalled();
-        mockParams.desktop_account = HINT_ACC_1;
-        mockParams.desktop_return = "https://example.com/";
-        await renderRoute(SIGNED_IN);
-        expect(mockRouter.replace).not.toHaveBeenCalled();
     });
 });

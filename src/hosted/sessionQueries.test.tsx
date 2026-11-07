@@ -36,6 +36,7 @@ import {
 } from "@/src/hosted/sessionClient";
 import {
     HostedSessionDependencies,
+    HostedSessionSupersededError,
     clearHostedSessionState,
     ensureHostedSession,
     refreshHostedSession,
@@ -308,6 +309,96 @@ describe("refreshHostedSession", () => {
         (sessionClient.refresh as jest.Mock).mockResolvedValue(refreshed);
         await refreshHostedSession(queryClient, input);
         expect(sessionClient.refresh).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("refreshHostedSession across an account change (auth epoch)", () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        // @ts-expect-error test-only mock helper
+        SecureStore.__resetStore();
+    });
+
+    const sessionA = () =>
+        makeSession({
+            accountId: "acct_synthetic_a",
+            accessTokenExpiresAtMs: 1,
+        });
+    const sessionB = () =>
+        makeSession({
+            accountId: "acct_synthetic_b",
+            accessToken: "access.b",
+            accessTokenExpiresAtMs: 900_000,
+        });
+
+    it("a refresh of A finishing after B signed in keeps B (cache and storage)", async () => {
+        const deferred = createDeferred<HostedSession>();
+        const sessionClient = makeSessionClient({
+            refresh: jest.fn().mockReturnValue(deferred.promise),
+        });
+        const queryClient = makeQueryClient();
+        const input = makeInput({ sessionClient });
+        queryClient.setQueryData(SESSION_KEY, sessionA());
+
+        const refreshing = refreshHostedSession(queryClient, input);
+        queryClient.setQueryData(SESSION_KEY, sessionB());
+        deferred.resolve(
+            makeSession({ accountId: "acct_synthetic_a", accessToken: "a2" }),
+        );
+
+        await expect(refreshing).rejects.toBeInstanceOf(
+            HostedSessionSupersededError,
+        );
+        expect(queryClient.getQueryData(SESSION_KEY)).toEqual(sessionB());
+        expect(sessionClient.persistHostedSession).toHaveBeenCalledWith(
+            sessionB(),
+        );
+    });
+
+    it("a refresh finishing after sign-out never resurrects the session", async () => {
+        const deferred = createDeferred<HostedSession>();
+        const sessionClient = makeSessionClient({
+            refresh: jest.fn().mockReturnValue(deferred.promise),
+        });
+        const queryClient = makeQueryClient();
+        queryClient.setQueryData(SESSION_KEY, sessionA());
+
+        const refreshing = refreshHostedSession(
+            queryClient,
+            makeInput({ sessionClient }),
+        );
+        queryClient.setQueryData(SESSION_KEY, null);
+        deferred.resolve(makeSession({ accountId: "acct_synthetic_a" }));
+
+        await expect(refreshing).rejects.toBeInstanceOf(
+            HostedSessionSupersededError,
+        );
+        expect(queryClient.getQueryData(SESSION_KEY)).toBeNull();
+        expect(sessionClient.clearHostedSession).toHaveBeenCalled();
+    });
+
+    it("A's stale refresh 401 never signs B out", async () => {
+        let reject!: (error: unknown) => void;
+        const sessionClient = makeSessionClient({
+            refresh: jest.fn().mockReturnValue(
+                new Promise((_resolve, onReject) => {
+                    reject = onReject;
+                }),
+            ),
+        });
+        const queryClient = makeQueryClient();
+        queryClient.setQueryData(SESSION_KEY, sessionA());
+
+        const refreshing = refreshHostedSession(
+            queryClient,
+            makeInput({ sessionClient }),
+        );
+        queryClient.setQueryData(SESSION_KEY, sessionB());
+        reject(new HostedApiRequestError("refresh rejected", 401));
+
+        await expect(refreshing).rejects.toBeInstanceOf(HostedApiRequestError);
+        expect(queryClient.getQueryData(SESSION_KEY)).toEqual(sessionB());
+        expect(sessionClient.clearHostedSession).not.toHaveBeenCalled();
     });
 });
 

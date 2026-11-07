@@ -42,6 +42,7 @@ export function useHostedExperienceActions(): HostedExperienceActions {
         restorePurchases,
         purchasePackage,
         refreshSessionIfNeeded,
+        requireSessionForAccount,
         refreshSession,
         updateAccountAlias,
     } = useHostedExperienceContext();
@@ -57,6 +58,7 @@ export function useHostedExperienceActions(): HostedExperienceActions {
             restorePurchases,
             purchasePackage,
             refreshSessionIfNeeded,
+            requireSessionForAccount,
             refreshSession,
             updateAccountAlias,
         }),
@@ -66,6 +68,7 @@ export function useHostedExperienceActions(): HostedExperienceActions {
             purchasePackage,
             refreshSession,
             refreshSessionIfNeeded,
+            requireSessionForAccount,
             restorePurchases,
             startEmailCodeSignIn,
             completeEmailCodeSignIn,

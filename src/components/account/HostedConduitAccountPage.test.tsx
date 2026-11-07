@@ -21,6 +21,10 @@ const mockActions = {
     signOut: jest.fn(async () => {}),
     deleteAccount: jest.fn(async () => {}),
     refreshSessionIfNeeded: jest.fn(async () => ({ accessToken: "token" })),
+    requireSessionForAccount: jest.fn(async (accountId: string) => ({
+        _tag: "ok" as const,
+        value: { accountId, accessToken: "token" },
+    })),
     restorePurchases: jest.fn(async () => {}),
     pollConduitsOnce: jest.fn(async () => {}),
 };

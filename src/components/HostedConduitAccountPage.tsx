@@ -40,6 +40,7 @@ import {
     AccountDeletionBlockedError,
     useAccountConfirmations,
 } from "@/src/components/account/useAccountConfirmations";
+import { openAccountBillingPortal } from "@/src/hosted/accountBillingPortal";
 import { createHostedApiClient } from "@/src/hosted/apiClient";
 import {
     resolveHostedAccountSignInMethod,
@@ -59,6 +60,12 @@ import {
     useHostedExperienceLastAuthProvider,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
+import {
+    HostedAccountChangedError,
+    type HostedAccountOperation,
+    type HostedAccountOperationName,
+    useHostedAccountOperations,
+} from "@/src/hosted/experience/hostedAccountOperation";
 import { useRevenueCatContext } from "@/src/hosted/revenuecatContext";
 import { HostedCustomerInfo } from "@/src/hosted/revenuecatTypes";
 
@@ -104,25 +111,39 @@ export function HostedConduitAccountPage({
     const [actionNotice, setActionNotice] = React.useState<string | null>(null);
     const [subscriptionRefreshSuggested, setSubscriptionRefreshSuggested] =
         React.useState(false);
-    // W4: after a change from a desktop handoff, send the person back.
-    const [desktopChangeMade, setDesktopChangeMade] = React.useState(false);
     const fromDesktop =
         desktopHandoff != null && desktopHandoff.status !== "none";
-    const noteDesktopChange = () => {
-        if (fromDesktop) setDesktopChangeMade(true);
-    };
-    /** Rechecks the desktop handoff's account right before buy/manage (no-op otherwise). */
-    const assertDesktopAccount = async () => {
-        await desktopHandoff?.assertAccountForAction();
-    };
-    /** A paused handoff replaces the page; it is not an inline error. */
-    const showActionError = (error: unknown) => {
-        if (error instanceof DesktopAccountMismatchError) return;
-        setActionError(toErrorString(error));
-    };
     const desktopRouteParams = desktopHandoff?.routeParams ?? null;
 
     const signedIn = state.authPhase === "authenticated" && !!state.session;
+    const signedInAccountId = signedIn
+        ? (state.session?.accountId ?? null)
+        : null;
+    // Every account action is captured for the account shown when it was
+    // pressed and stops if the account, handoff link or page goes away.
+    const operations = useHostedAccountOperations({
+        accountId: signedInAccountId,
+        scopeKey: desktopHandoff?.scopeKey ?? "web",
+    });
+    const beginAccountAction = (
+        name: HostedAccountOperationName,
+    ): HostedAccountOperation | null => {
+        const operation = operations.begin(name);
+        if (operation._tag === "err") return null;
+        const handoff = desktopHandoff?.checkAccountForAction(
+            operation.value.accountId,
+        );
+        return handoff?._tag === "err" ? null : operation.value;
+    };
+    /** Account changes and paused handoffs replace the page; not inline errors. */
+    const showActionError = (error: unknown) => {
+        if (
+            error instanceof DesktopAccountMismatchError ||
+            error instanceof HostedAccountChangedError
+        )
+            return;
+        setActionError(toErrorString(error));
+    };
     const entitlementSnapshot =
         (state.conduitsSnapshot?.entitlement as Record<string, unknown>) ??
         null;
@@ -158,13 +179,39 @@ export function HostedConduitAccountPage({
         setActionNotice(null);
     };
 
-    const openBillingPortal = React.useCallback(async () => {
-        const session = await actions.refreshSessionIfNeeded();
-        const response = await hostedClient.createBillingPortalSession(
-            session.accessToken,
+    // W4: endings only for an observed change. While browser billing
+    // management is open the page can only say what to do after changes.
+    const entitlementKey = `${status ?? ""}|${expiresAt ?? ""}`;
+    const [desktopEnding, setDesktopEnding] =
+        React.useState<DesktopReturnEnding>({ kind: "none" });
+    React.useEffect(() => {
+        setDesktopEnding((current) =>
+            observeDesktopReturnEnding(current, {
+                accountId: signedInAccountId,
+                entitlementKey,
+            }),
         );
-        await Linking.openURL(response.url);
-    }, [actions, hostedClient]);
+    }, [entitlementKey, signedInAccountId]);
+    const watchForDesktopChange = (
+        operation: HostedAccountOperation,
+        browserManagementOpen: boolean,
+    ) => {
+        if (!fromDesktop || !operation.isCurrent()) return;
+        setDesktopEnding({
+            kind: "watching",
+            accountId: operation.accountId,
+            baseline: entitlementKey,
+            browserManagementOpen,
+        });
+    };
+
+    /** The operation's own billing portal; rechecked after every await. */
+    const openBillingPortal = (operation: HostedAccountOperation) =>
+        openAccountBillingPortal(operation, {
+            requireSessionForAccount: actions.requireSessionForAccount,
+            createBillingPortalSession: hostedClient.createBillingPortalSession,
+            openUrl: Linking.openURL,
+        });
 
     // Android: the hosted auth owner opens the system Google account chooser.
     const signInMutation = useMutation({
@@ -187,25 +234,27 @@ export function HostedConduitAccountPage({
               : null;
 
     const renewMutation = useMutation({
-        mutationFn: async () => {
-            await assertDesktopAccount();
+        mutationFn: async (): Promise<"portal" | "setup" | "stopped"> => {
+            const operation = beginAccountAction("billing_portal");
+            if (!operation) return "stopped";
             if (Platform.OS === "web" && status === "canceled_not_expired") {
-                await openBillingPortal();
-                return true;
+                const opened = await openBillingPortal(operation);
+                if (opened._tag === "err") throw opened.error;
+                watchForDesktopChange(operation, true);
+                return operation.isCurrent() ? "portal" : "stopped";
             }
             router.push({
                 pathname: "/(app)/hosted-setup",
                 params: { intent: "renew", ...desktopRouteParams },
             });
-            return false;
+            return "setup";
         },
         onMutate: () => {
             resetMessages();
             setSubscriptionRefreshSuggested(false);
         },
-        onSuccess: (openedBillingPortal) => {
-            if (!openedBillingPortal) return;
-            noteDesktopChange();
+        onSuccess: (outcome) => {
+            if (outcome !== "portal") return;
             setSubscriptionRefreshSuggested(true);
             setActionNotice(t("RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N.string"));
         },
@@ -213,28 +262,37 @@ export function HostedConduitAccountPage({
     });
 
     const restorePurchasesMutation = useMutation({
-        mutationFn: async () => {
-            await assertDesktopAccount();
-            await actions.restorePurchases();
+        mutationFn: async (): Promise<boolean> => {
+            const operation = beginAccountAction("restore_purchases");
+            if (!operation) return false;
+            watchForDesktopChange(operation, false);
+            await actions.restorePurchases({
+                expectedAccountId: operation.accountId,
+            });
+            return operation.isCurrent();
         },
         onMutate: () => {
             resetMessages();
             setSubscriptionRefreshSuggested(false);
         },
-        onSuccess: () => {
-            noteDesktopChange();
-            setActionNotice(t("PURCHASES_RESTORED_I18N.string"));
+        onSuccess: (applied) => {
+            if (applied) setActionNotice(t("PURCHASES_RESTORED_I18N.string"));
         },
         onError: showActionError,
     });
 
     const refreshSubscriptionMutation = useMutation({
-        mutationFn: async () => {
+        mutationFn: async (): Promise<boolean> => {
+            const operation = beginAccountAction("refresh_subscription");
+            if (!operation) return false;
             await revenueCat.refreshCustomerInfo();
+            if (!operation.isCurrent()) return false;
             await actions.pollConduitsOnce();
+            return operation.isCurrent();
         },
         onMutate: resetMessages,
-        onSuccess: () => {
+        onSuccess: (applied) => {
+            if (!applied) return;
             setSubscriptionRefreshSuggested(false);
             setActionNotice(t("SUBSCRIPTION_STATUS_REFRESHED_I18N.string"));
         },
@@ -242,10 +300,17 @@ export function HostedConduitAccountPage({
     });
 
     const openBilling = async () => {
-        await assertDesktopAccount();
-        if (manageBillingUrl) await Linking.openURL(manageBillingUrl);
-        else await openBillingPortal();
-        noteDesktopChange();
+        const operation = beginAccountAction("manage_billing");
+        if (!operation) return;
+        if (manageBillingUrl) {
+            // The URL belongs to the snapshot shown for this account.
+            await Linking.openURL(manageBillingUrl);
+        } else {
+            const opened = await openBillingPortal(operation);
+            if (opened._tag === "err") throw opened.error;
+        }
+        if (!operation.isCurrent()) return;
+        watchForDesktopChange(operation, true);
         // Web billing changes reach the entitlement asynchronously.
         if (Platform.OS === "web") setSubscriptionRefreshSuggested(true);
     };
@@ -300,44 +365,58 @@ export function HostedConduitAccountPage({
         lastAuthProvider,
         { trustLastProvider: !isE2E() },
     );
+    // Delete is captured when its row is pressed (the account shown), not
+    // when the dialog is confirmed.
+    const deleteOperation = React.useRef<HostedAccountOperation | null>(null);
     const { confirmSignOut, confirmDelete } = useAccountConfirmations({
         method,
         signOut: actions.signOut,
         deleteAccount: async () => {
-            await assertDesktopAccount();
+            const operation = deleteOperation.current;
+            if (!operation?.isCurrent()) {
+                throw new HostedAccountChangedError("delete_account");
+            }
             // A web subscription keeps billing after deletion: open the
             // billing portal and refuse until its cancellation is reflected.
             if (Platform.OS === "web") {
                 const customerInfo = await revenueCat.refreshCustomerInfo();
+                if (!operation.isCurrent()) {
+                    throw new HostedAccountChangedError("delete_account");
+                }
                 if (
                     status === "active" ||
                     status === "grace" ||
                     hasRenewingRevenueCatEntitlement(customerInfo)
                 ) {
-                    const portalOpened = await openBillingPortal().then(
-                        () => true,
-                        () => false,
-                    );
+                    const portal = await openBillingPortal(operation);
+                    if (!operation.isCurrent()) {
+                        throw new HostedAccountChangedError("delete_account");
+                    }
                     setSubscriptionRefreshSuggested(true);
-                    throw new AccountDeletionBlockedError(portalOpened);
+                    throw new AccountDeletionBlockedError(portal._tag === "ok");
                 }
             }
-            if (fromDesktop) {
-                // Stay on this page so it can say “Return to Conduit”.
-                await actions.deleteAccount({ stayOnPage: true });
-                setDesktopChangeMade(true);
-                return;
-            }
-            await actions.deleteAccount();
+            // Bound to the captured account: the provider refuses (no API
+            // call) if another account is signed in by now.
+            await actions.deleteAccount({
+                expectedAccountId: operation.accountId,
+                // A desktop handoff stays on this page to say “Return to Conduit”.
+                stayOnPage: fromDesktop,
+            });
+            if (fromDesktop) setDesktopEnding({ kind: "deleted" });
         },
     });
 
     return (
         <AccountView
             returnToConduitNotice={
-                desktopChangeMade
+                desktopEnding.kind === "changed" ||
+                desktopEnding.kind === "deleted"
                     ? t("DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string")
-                    : null
+                    : desktopEnding.kind === "watching" &&
+                        desktopEnding.browserManagementOpen
+                      ? t("DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string")
+                      : null
             }
             notice={actionNotice}
             error={actionError}
@@ -388,13 +467,48 @@ export function HostedConduitAccountPage({
                           },
                           onDelete: (source) => {
                               resetMessages();
-                              confirmDelete(source);
+                              deleteOperation.current =
+                                  beginAccountAction("delete_account");
+                              if (deleteOperation.current)
+                                  confirmDelete(source);
                           },
                       }
                     : null
             }
         />
     );
+}
+
+/**
+ * W4 ending for a desktop handoff on Account: `watching` after an action
+ * started (with browser billing management open or not), `changed` once
+ * the entitlement for that account actually changed, `deleted` after an
+ * actual deletion.
+ */
+type DesktopReturnEnding =
+    | { readonly kind: "none" }
+    | {
+          readonly kind: "watching";
+          readonly accountId: string;
+          readonly baseline: string;
+          readonly browserManagementOpen: boolean;
+      }
+    | { readonly kind: "changed" }
+    | { readonly kind: "deleted" };
+
+/** Advances the ending from the latest account and entitlement. */
+function observeDesktopReturnEnding(
+    ending: DesktopReturnEnding,
+    observed: {
+        readonly accountId: string | null;
+        readonly entitlementKey: string;
+    },
+): DesktopReturnEnding {
+    if (ending.kind !== "watching") return ending;
+    if (observed.accountId !== ending.accountId) return { kind: "none" };
+    return observed.entitlementKey === ending.baseline
+        ? ending
+        : { kind: "changed" };
 }
 
 function hasRenewingRevenueCatEntitlement(

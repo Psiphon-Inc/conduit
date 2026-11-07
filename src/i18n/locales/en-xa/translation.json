@@ -1585,5 +1585,11 @@
     },
     "DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N": {
         "string": "Řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ şḗḗḗḗ ŧħḗḗ ƈħȧȧƞɠḗḗ."
+    },
+    "DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N": {
+        "string": "Ȧȧƒŧḗḗř ḿȧȧķīīƞɠ ƈħȧȧƞɠḗḗş, řḗḗŧŭŭřƞ ŧǿǿ Ƈǿǿƞḓŭŭīīŧ ŧǿǿ şḗḗḗḗ ŧħḗḗḿ."
+    },
+    "DESKTOP_SIGN_IN_CODE_COPY_FAILED_I18N": {
+        "string": "Ƈǿǿŭŭŀḓƞ'ŧ ƈǿǿƥẏ ŧħḗḗ ƈǿǿḓḗḗ. Şḗḗŀḗḗƈŧ īīŧ ȧȧƞḓ ƈǿǿƥẏ īīŧ īīƞşŧḗḗȧȧḓ."
     }
 }

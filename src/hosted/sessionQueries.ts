@@ -113,16 +113,70 @@ async function refreshHostedSessionOnce(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
 ): Promise<HostedSession> {
+    const queryKey = hostedQueryKeys.session(input.baseUrl);
+    // The account epoch: a refresh that finishes after a sign-out or another
+    // account's sign-in must not resurrect, replace or sign out that state.
+    // `undefined` = the cache was never loaded (the stored session is used).
+    const before = queryClient.getQueryData<HostedSession | null>(queryKey);
+    const cachedAccountId = (): string | null | undefined => {
+        const current = queryClient.getQueryData<HostedSession | null>(
+            queryKey,
+        );
+        return current === undefined ? undefined : (current?.accountId ?? null);
+    };
+    const superseded = (refreshedAccountId?: string) => {
+        const now = cachedAccountId();
+        if (before !== undefined) {
+            return (
+                now !== (before?.accountId ?? null) ||
+                (refreshedAccountId !== undefined &&
+                    refreshedAccountId !== before?.accountId)
+            );
+        }
+        return (
+            now !== undefined &&
+            refreshedAccountId !== undefined &&
+            now !== refreshedAccountId
+        );
+    };
     try {
         const refreshed = await input.sessionClient.refresh();
+        if (superseded(refreshed.accountId)) {
+            // The session client persisted the stale refresh; put the
+            // current state back.
+            const current =
+                queryClient.getQueryData<HostedSession | null>(queryKey) ??
+                null;
+            if (current)
+                await input.sessionClient.persistHostedSession(current);
+            else await input.sessionClient.clearHostedSession();
+            throw new HostedSessionSupersededError();
+        }
         await setHostedSessionState(queryClient, input, refreshed);
         return refreshed;
     } catch (error) {
-        if (error instanceof HostedApiRequestError && error.status === 401) {
+        if (
+            error instanceof HostedApiRequestError &&
+            error.status === 401 &&
+            !superseded()
+        ) {
             await clearHostedSessionState(queryClient, input);
             throw new Error("Hosted session expired; please sign in again");
         }
         throw error;
+    }
+}
+
+/**
+ * A session refresh finished after the signed-in account changed (sign-out
+ * or another sign-in); its result was discarded and the current state kept.
+ */
+export class HostedSessionSupersededError extends Error {
+    readonly _tag = "HostedSessionSupersededError" as const;
+
+    constructor() {
+        super("Hosted session refresh superseded by an account change");
+        this.name = "HostedSessionSupersededError";
     }
 }
 
