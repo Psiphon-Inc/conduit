@@ -20,6 +20,7 @@ import { Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import HostedSetupRoute from "@/src/app/(app)/hosted-setup";
+import { DesktopSignInScreen } from "@/src/components/desktopSignIn/DesktopSignInScreen";
 import { computeDesktopAccountHint } from "@/src/hosted/desktop/desktopAccountHandoff";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import { captureConsole } from "@/src/hosted/testing/consoleCapture";
@@ -612,5 +613,48 @@ describe("Switch account when the saved sign-in can't be removed", () => {
         expect(texts()).not.toContain(WARNING);
         expect(has("hosted-sign-out-cleanup-retry")).toBe(false);
         expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_B);
+    });
+});
+
+describe("the saved sign-in cleanup crosses routes (separate providers, one QueryClient)", () => {
+    const WARNING = en.HOSTED_SIGN_OUT_SAVED_SIGN_IN_KEPT_I18N.string;
+    test("W1 Use a different account fails to remove it; setup, with its own provider, offers it and Try again removes it", async () => {
+        process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_test_synthetic";
+        harness.hcb.entitlements.set(ACCOUNT_A, { status: "inactive" });
+        await harness.seedSignedIn(ACCOUNT_A);
+        const { Providers } = harness;
+        const link =
+            "?code_challenge=SyntheticChallenge_0123456789-abcdefghijklm&code_challenge_method=S256&state=synthetic-state-0123456789&port=49152&next=done";
+        await act(async () => {
+            renderer = create(
+                <DesktopSignInScreen
+                    search={link}
+                    HostedProviders={Providers}
+                    navigateToLoopback={() => {}}
+                />,
+            );
+        });
+        await until(() => has("desktop-sign-in-use-different-account"));
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+        await press("desktop-sign-in-use-different-account");
+        await until(() => texts().includes(WARNING));
+        await act(async () => renderer?.unmount());
+        await act(async () => {
+            renderer = create(
+                <Providers>
+                    <HostedSetupRoute />
+                </Providers>,
+            );
+        });
+        await until(() => has("signin-google"));
+        await until(() => texts().includes(WARNING));
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !texts().includes(WARNING));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.auth.signOuts).toHaveLength(1);
     });
 });

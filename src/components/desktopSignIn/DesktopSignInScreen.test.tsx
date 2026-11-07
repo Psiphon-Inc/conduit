@@ -1245,3 +1245,67 @@ describe("Use a different account when the saved sign-in can't be removed", () =
         expect(await harness.storedSession()).toBeNull();
     });
 });
+
+// The cleanup belongs to the session store, not to this page's provider:
+// it survives the page's providers unmounting (a route change, an invalid
+// link in between) while the same QueryClient and signed-out session last.
+describe("the saved sign-in cleanup outlives the page's providers", () => {
+    async function switchWithFailedClear() {
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+        await press("desktop-sign-in-use-different-account");
+        await until(() => shows(SAVED_SIGN_IN_KEPT));
+    }
+    async function expectStillOffered() {
+        await until(() => has("signin-google"));
+        await until(() => shows(SAVED_SIGN_IN_KEPT));
+        expect(has("hosted-sign-out-cleanup-retry")).toBe(true);
+        expect(harness.hosted().currentSessionOwner()).toBeNull();
+        expect((await harness.storedSession())?.accountId).toBe(ACCOUNT_A);
+        expect(harness.auth.signOuts).toHaveLength(1);
+        expect(codeRequests()).toEqual([]);
+    }
+
+    it("the page unmounts and mounts again: still offered; Try again then removes it", async () => {
+        await switchWithFailedClear();
+        await act(async () => renderer?.unmount());
+        await act(async () => {
+            renderer = create(page(LINK, IDENTITY));
+        });
+        await expectStillOffered();
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !shows(SAVED_SIGN_IN_KEPT));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.auth.signOuts).toHaveLength(1);
+    });
+
+    it("valid, then an invalid link (no providers), then valid again: still offered", async () => {
+        await switchWithFailedClear();
+        let providerRenders = 0;
+        function CountingProviders(props: React.PropsWithChildren) {
+            providerRenders += 1;
+            return <harness.Providers {...props} />;
+        }
+        const counted = (search: string) => (
+            <HostedAccountIdentityProvider value={IDENTITY}>
+                <DesktopSignInScreen
+                    search={search}
+                    HostedProviders={CountingProviders}
+                    navigateToLoopback={(url) => navigations.push(url)}
+                />
+            </HostedAccountIdentityProvider>
+        );
+        await act(async () => renderer!.update(counted("?port=1")));
+        expect(has("desktop-sign-in-invalid")).toBe(true);
+        await settle(100);
+        expect(providerRenders).toBe(0);
+        expect(shows(SAVED_SIGN_IN_KEPT)).toBe(false);
+        await act(async () => renderer!.update(counted(LINK)));
+        expect(providerRenders).toBeGreaterThan(0);
+        await expectStillOffered();
+    });
+});

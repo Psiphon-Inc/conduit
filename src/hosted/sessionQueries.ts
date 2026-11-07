@@ -30,6 +30,7 @@ import {
     isHostedRefreshTokenExpired,
     shouldRefreshHostedSession,
 } from "@/src/hosted/sessionState";
+import { recordClientEventProblem } from "@/src/telemetry/clientEvents";
 
 // The authoritative hosted session store (per QueryClient and base URL).
 //
@@ -63,6 +64,22 @@ interface HostedSessionStore {
     generation: number;
     storage: Promise<void>;
     readonly refreshes: Map<number, Promise<HostedSession>>;
+    /** See `HostedSignOutCleanupRecord`; owned here, not by any screen. */
+    cleanup: HostedSignOutCleanupRecord | null;
+    readonly cleanupListeners: Set<() => void>;
+}
+
+/**
+ * A sign-out whose stored-session delete failed: its signed-out
+ * `generation` and the single running retry (`retrying`), if any. It
+ * belongs to the session store (one QueryClient and base URL), so every
+ * provider mounted on it, now or later, sees and joins the same record. It
+ * holds only while `generation` is the current one: any newer decision
+ * (a sign-in, another sign-out) retires it.
+ */
+export interface HostedSignOutCleanupRecord {
+    readonly generation: number;
+    readonly retrying: Promise<HostedSessionClearRetryOutcome> | null;
 }
 
 const sessionStores = new WeakMap<
@@ -85,10 +102,22 @@ function hostedSessionStore(
             generation: 0,
             storage: Promise.resolve(),
             refreshes: new Map(),
+            cleanup: null,
+            cleanupListeners: new Set(),
         };
         byBaseUrl.set(baseUrl, store);
     }
     return store;
+}
+
+/** Replaces the cleanup record and tells every subscribed provider. */
+function setSignOutCleanup(
+    store: HostedSessionStore,
+    cleanup: HostedSignOutCleanupRecord | null,
+): void {
+    if (store.cleanup === cleanup) return;
+    store.cleanup = cleanup;
+    for (const listener of store.cleanupListeners) listener();
 }
 
 /** Runs storage work after every earlier decision's storage work. */
@@ -419,6 +448,7 @@ export async function commitHostedSessionSignIn(
 ): Promise<HostedSessionOwner> {
     const store = hostedSessionStore(queryClient, input.baseUrl);
     store.generation += 1;
+    setSignOutCleanup(store, null);
     const owner = {
         accountId: session.accountId,
         generation: store.generation,
@@ -518,20 +548,99 @@ function mergeHostedSessionState(
  * changes before this returns (no await); the returned promise is the
  * storage delete, queued in decision order. A newer decision made before
  * the delete's turn (a sign-in) owns storage: the delete is not sent, and
- * its writes follow in the queue.
+ * its writes follow in the queue. With `offerCleanup` (an explicit
+ * sign-out), a failed delete for a still-current generation is recorded
+ * in the store (`HostedSignOutCleanupRecord`) whoever awaits it, even a
+ * screen that is gone.
  */
 export function clearHostedSessionState(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
+    options: { readonly offerCleanup?: boolean } = {},
 ): Promise<void> {
     const store = hostedSessionStore(queryClient, input.baseUrl);
     store.generation += 1;
     const generation = store.generation;
+    setSignOutCleanup(store, null);
     queryClient.setQueryData(hostedQueryKeys.session(input.baseUrl), null);
     return enqueueSessionStorage(store, async () => {
         if (store.generation !== generation) return;
-        await input.sessionClient.clearHostedSession();
+        try {
+            await input.sessionClient.clearHostedSession();
+        } catch (error) {
+            if (options.offerCleanup && store.generation === generation) {
+                setSignOutCleanup(store, { generation, retrying: null });
+            }
+            throw error;
+        }
     });
+}
+
+/**
+ * The current signed-out session's cleanup record, or null (none, or
+ * retired by a newer decision). The same object until it changes.
+ */
+export function currentHostedSignOutCleanup(
+    queryClient: QueryClient,
+    baseUrl: string,
+): HostedSignOutCleanupRecord | null {
+    const store = hostedSessionStore(queryClient, baseUrl);
+    return store.cleanup?.generation === store.generation
+        ? store.cleanup
+        : null;
+}
+
+/** Calls `listener` whenever the cleanup record of this store changes. */
+export function subscribeHostedSignOutCleanup(
+    queryClient: QueryClient,
+    baseUrl: string,
+    listener: () => void,
+): () => void {
+    const listeners = hostedSessionStore(queryClient, baseUrl).cleanupListeners;
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+/**
+ * Retries the cleanup of the signed-out `generation`: one delete at a
+ * time per store (every caller, from any provider, joins the running
+ * one), through `retryHostedSessionClear` (no auth SDK call, no sign-out,
+ * never a newer session's storage). Its outcome is published to the
+ * record once: `failed` keeps it (no longer retrying), `cleared` or
+ * `superseded` ends it. Never rejects.
+ */
+export function retryHostedSignOutCleanup(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    generation: number,
+): Promise<HostedSessionClearRetryOutcome> {
+    const store = hostedSessionStore(queryClient, input.baseUrl);
+    const record = currentHostedSignOutCleanup(queryClient, input.baseUrl);
+    if (!record || record.generation !== generation) {
+        return Promise.resolve("superseded");
+    }
+    if (record.retrying) return record.retrying;
+    const retrying = retryHostedSessionClear(queryClient, input, generation)
+        .catch((): HostedSessionClearRetryOutcome => "failed")
+        .then((outcome) => {
+            if (outcome === "failed") {
+                recordClientEventProblem(
+                    "hosted.sign_out.storage_failed",
+                    "Hosted sign-out could not delete the stored session",
+                );
+            }
+            if (store.cleanup?.retrying === retrying) {
+                setSignOutCleanup(
+                    store,
+                    outcome === "failed"
+                        ? { generation, retrying: null }
+                        : null,
+                );
+            }
+            return outcome;
+        });
+    setSignOutCleanup(store, { generation, retrying });
+    return retrying;
 }
 
 /** How deleting the stored session again for a signed-out generation ended. */
@@ -596,6 +705,9 @@ async function loadStoredHostedSession(
             ) ?? null
         );
     }
-    if (loaded) store.generation += 1;
+    if (loaded) {
+        store.generation += 1;
+        setSignOutCleanup(store, null);
+    }
     return loaded;
 }

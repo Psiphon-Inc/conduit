@@ -1110,3 +1110,74 @@ describe("signed out, but the saved sign-in can't be removed", () => {
         expect(harness.auth.signOuts).toHaveLength(1);
     });
 });
+
+describe("after a deletion whose saved sign-in stays, a remounted page", () => {
+    const WARNING = en.HOSTED_SIGN_OUT_SAVED_SIGN_IN_KEPT_I18N.string;
+    test("still offers the cleanup, but never the toast or the Return to Conduit ending", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+        await openDeleteDialogAndConfirm();
+        await until(() => !has("account-delete-dialog"));
+        expect(texts()).toContain(en.ACCOUNT_DELETED_I18N.string);
+        expect(texts()).toContain(RETURN_AFTER_CHANGE);
+        await until(() => texts().includes(WARNING));
+        // Leave the route (its providers too) and come back.
+        await act(async () => renderer?.unmount());
+        const { Providers } = harness;
+        await act(async () => {
+            renderer = create(
+                <Providers>
+                    <HostedAccountIdentityProvider value={DANA}>
+                        <AccountScreen />
+                    </HostedAccountIdentityProvider>
+                </Providers>,
+            );
+        });
+        await until(() => has("account-signed-out"));
+        await until(() => texts().includes(WARNING));
+        await settle(200);
+        expect(texts()).not.toContain(en.ACCOUNT_DELETED_I18N.string);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+        await press("hosted-sign-out-cleanup-retry");
+        await until(() => !texts().includes(WARNING));
+        expect(await harness.storedSession()).toBeNull();
+        expect(harness.hcb.requestsFor("DELETE /v1/account")).toHaveLength(1);
+        expect(harness.auth.signOuts).toHaveLength(1);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+    });
+
+    test("a DELETE completing after the page left: the next page offers the cleanup, not the deletion's feedback", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        const deleting = harness.hcb.hold("DELETE /v1/account");
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+        await openDeleteDialogAndConfirm();
+        await until(
+            () => harness.hcb.requestsFor("DELETE /v1/account").length > 0,
+        );
+        const { Providers } = harness;
+        await act(async () => renderer!.update(<Providers>{null}</Providers>));
+        await act(async () => deleting.resolve());
+        await settle(300);
+        await act(async () => {
+            renderer!.update(
+                <Providers>
+                    <HostedAccountIdentityProvider value={DANA}>
+                        <AccountScreen />
+                    </HostedAccountIdentityProvider>
+                </Providers>,
+            );
+        });
+        await until(() => has("account-signed-out"));
+        await until(() => texts().includes(WARNING));
+        await settle(200);
+        expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+        expect(texts()).not.toContain(en.ACCOUNT_DELETED_I18N.string);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+    });
+});

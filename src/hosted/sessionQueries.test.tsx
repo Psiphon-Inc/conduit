@@ -41,11 +41,14 @@ import {
     commitHostedSessionSignIn,
     currentHostedSessionGeneration,
     currentHostedSessionOwner,
+    currentHostedSignOutCleanup,
     ensureHostedSession,
     isCurrentHostedSessionOwner,
     refreshHostedSession,
     retryHostedSessionClear,
+    retryHostedSignOutCleanup,
     reviseCurrentHostedSession,
+    subscribeHostedSignOutCleanup,
     useHostedSessionQuery,
     withHostedSessionRecovery,
 } from "@/src/hosted/sessionQueries";
@@ -922,6 +925,106 @@ describe("reviseCurrentHostedSession", () => {
 
         expect(queryClient.getQueryData(SESSION_KEY)).toEqual(current);
         expect(currentHostedSessionOwner(queryClient, BASE_URL)).toEqual(owner);
+    });
+});
+
+describe("sign-out cleanup record (session store owned)", () => {
+    const failing = () =>
+        makeSessionClient({
+            clearHostedSession: jest.fn(async () => {
+                throw new Error("Synthetic storage failure");
+            }),
+        });
+
+    async function failedSignOut(queryClient: QueryClient, baseUrl = BASE_URL) {
+        const input = makeInput({ baseUrl, sessionClient: failing() });
+        await commitHostedSessionSignIn(queryClient, input, makeSession({}));
+        await expect(
+            clearHostedSessionState(queryClient, input, { offerCleanup: true }),
+        ).rejects.toThrow();
+        return input;
+    }
+
+    it("is recorded only for an explicit sign-out, and seen per QueryClient and base URL only", async () => {
+        const queryClient = makeQueryClient();
+        const other = makeQueryClient();
+        await failedSignOut(queryClient);
+        expect(currentHostedSignOutCleanup(queryClient, BASE_URL)).toEqual({
+            generation: currentHostedSessionGeneration(queryClient, BASE_URL),
+            retrying: null,
+        });
+        expect(currentHostedSignOutCleanup(other, BASE_URL)).toBeNull();
+        expect(
+            currentHostedSignOutCleanup(
+                queryClient,
+                "https://other.example.test",
+            ),
+        ).toBeNull();
+        // A clear without the option (an ended session) records nothing.
+        const plain = makeQueryClient();
+        const input = makeInput({ sessionClient: failing() });
+        await commitHostedSessionSignIn(plain, input, makeSession({}));
+        await expect(clearHostedSessionState(plain, input)).rejects.toThrow();
+        expect(currentHostedSignOutCleanup(plain, BASE_URL)).toBeNull();
+    });
+
+    it("one retry at a time, published once to subscribers; a sign-in retires it", async () => {
+        const queryClient = makeQueryClient();
+        const input = await failedSignOut(queryClient);
+        const generation = currentHostedSessionGeneration(
+            queryClient,
+            BASE_URL,
+        );
+        const changes: unknown[] = [];
+        const unsubscribe = subscribeHostedSignOutCleanup(
+            queryClient,
+            BASE_URL,
+            () =>
+                changes.push(
+                    currentHostedSignOutCleanup(queryClient, BASE_URL),
+                ),
+        );
+        const held = createDeferred<void>();
+        const clear = jest.fn(async () => {
+            await held.promise;
+        });
+        const retryInput = makeInput({
+            sessionClient: makeSessionClient({ clearHostedSession: clear }),
+        });
+        const first = retryHostedSignOutCleanup(
+            queryClient,
+            retryInput,
+            generation,
+        );
+        const second = retryHostedSignOutCleanup(
+            queryClient,
+            input,
+            generation,
+        );
+        expect(second).toBe(first);
+        held.resolve();
+        await expect(first).resolves.toBe("cleared");
+        expect(clear).toHaveBeenCalledTimes(1);
+        expect(changes).toEqual([{ generation, retrying: first }, null]);
+        // A new failure, then a sign-in: retired, and an old retry sends nothing.
+        await failedSignOut(queryClient);
+        const signedOut = currentHostedSessionGeneration(queryClient, BASE_URL);
+        await commitHostedSessionSignIn(queryClient, input, makeSession({}));
+        expect(currentHostedSignOutCleanup(queryClient, BASE_URL)).toBeNull();
+        const late = jest.fn();
+        await expect(
+            retryHostedSignOutCleanup(
+                queryClient,
+                makeInput({
+                    sessionClient: makeSessionClient({
+                        clearHostedSession: late,
+                    }),
+                }),
+                signedOut,
+            ),
+        ).resolves.toBe("superseded");
+        expect(late).not.toHaveBeenCalled();
+        unsubscribe();
     });
 });
 
