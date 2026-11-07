@@ -995,6 +995,110 @@ describe("Use a different account is bounded", () => {
         await settle(100);
         expect(codeRequests()).toEqual([]);
     });
+
+    // A late completion after the stuck step: the switch ends there, its
+    // Try again goes with it, and it never signs out whoever is signed in.
+    async function stuckSwitch() {
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        const from = harness.hosted().currentSessionOwner();
+        await withFakeTimers(async () => {
+            await press("desktop-sign-in-use-different-account");
+            await advance(DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS + 10);
+        });
+        expect(has("desktop-sign-in-switch-stuck")).toBe(true);
+        return from;
+    }
+    const retryShown = () => has("desktop-sign-in-switch-retry");
+
+    it.each(["resolves", "rejects"] as const)(
+        "unchanged A, the sign-out %s late: signed out, sign in, no Try again",
+        async (outcome) => {
+            await stuckSwitch();
+            await act(async () =>
+                outcome === "resolves"
+                    ? signOut.resolve()
+                    : signOut.reject(new Error("Synthetic SDK failure")),
+            );
+            await until(() => has("signin-google"));
+            expect(harness.hosted().state.session).toBeNull();
+            expect(retryShown()).toBe(false);
+            expect(signOutCalls).toBe(1);
+            expect(codeRequests()).toEqual([]);
+        },
+    );
+
+    it.each([
+        ["B signs in", ACCOUNT_B],
+        ["A signs in again (a new logical session)", ACCOUNT_A],
+    ] as const)(
+        "%s while stuck, then the old sign-out resolves: the new session stays, no Try again",
+        async (_label, next) => {
+            const from = await stuckSwitch();
+            await signInAs(next);
+            const ownerAfter = harness.hosted().currentSessionOwner();
+            expect(ownerAfter).not.toEqual(from);
+            await act(async () => signOut.resolve());
+            await until(() => has("desktop-sign-in-continue"));
+            expect(harness.hosted().currentSessionOwner()).toEqual(ownerAfter);
+            expect(shows(en.DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string)).toBe(
+                true,
+            );
+            expect(retryShown()).toBe(false);
+            expect(signOutCalls).toBe(1);
+            expect(harness.auth.signOuts).toHaveLength(1);
+            expect(codeRequests()).toEqual([]);
+        },
+    );
+
+    it("B signs in while stuck, Try again before the old sign-out settles: joins it, never signs B out", async () => {
+        await stuckSwitch();
+        await signInAs(ACCOUNT_B);
+        await withFakeTimers(async () => {
+            await press("desktop-sign-in-switch-retry");
+            expect(has("desktop-sign-in-switch-stuck")).toBe(false);
+            await advance(DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS + 10);
+            expect(has("desktop-sign-in-switch-stuck")).toBe(true);
+            await press("desktop-sign-in-switch-retry");
+            expect(has("desktop-sign-in-switch-stuck")).toBe(false);
+        });
+        expect(signOutCalls).toBe(1);
+        await act(async () => signOut.resolve());
+        await until(() => has("desktop-sign-in-continue"));
+        expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
+        expect(signOutCalls).toBe(1);
+        expect(retryShown()).toBe(false);
+    });
+
+    it("the stored session can't be deleted after the timeout: signed out here, sign in, one sign-out", async () => {
+        await stuckSwitch();
+        harness.storage.failNext(
+            "session.clear",
+            new Error("Synthetic storage failure"),
+        );
+        await act(async () => signOut.resolve());
+        await until(() => has("signin-google"));
+        expect(harness.hosted().state.session).toBeNull();
+        expect(retryShown()).toBe(false);
+        expect(signOutCalls).toBe(1);
+    });
+
+    it("a new link while stuck: the old switch no longer owns any page; its sign-out still completes once", async () => {
+        await stuckSwitch();
+        const otherLink = LINK.replace(STATE, `${STATE}-next`);
+        await act(async () => {
+            renderer!.update(page(otherLink, IDENTITY));
+        });
+        await until(() => has("desktop-sign-in-continue"));
+        expect(has("desktop-sign-in-switch-stuck")).toBe(false);
+        // The already dispatched sign-out can't be undone: the new page
+        // follows the session, and nothing is minted or sent twice.
+        await act(async () => signOut.resolve());
+        await until(() => has("signin-google"));
+        expect(signOutCalls).toBe(1);
+        expect(codeRequests()).toEqual([]);
+        expect(navigations).toEqual([]);
+    });
 });
 
 /**

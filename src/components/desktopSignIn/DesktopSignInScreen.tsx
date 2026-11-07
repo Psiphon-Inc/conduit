@@ -67,6 +67,7 @@ import {
 } from "@/src/hosted/experience/hostedAccountOperation";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
 import type { HostedSessionLookupError } from "@/src/hosted/hostedSessionLookup";
+import type { HostedSessionOwner } from "@/src/hosted/sessionQueries";
 
 /** W1 step 5: after this long on the page, the desktop isn't listening any more. */
 export const DESKTOP_LOOPBACK_STALLED_AFTER_MS = 10_000;
@@ -198,9 +199,13 @@ function DesktopSignInFlow({
     const attempt = React.useRef(0);
     const issueInFlight = React.useRef(false);
     // “Use a different account”: its own owner generation (bumped by each
-    // switch, Cancel and unmount) and the one sign-out it waits for.
+    // switch, Cancel and unmount), the page's current switch (see
+    // `AccountSwitch`) and its timeout.
     const switchAttempt = React.useRef(0);
-    const pendingSignOut = React.useRef<Promise<"signed_out"> | null>(null);
+    const accountSwitch = React.useRef<AccountSwitch | null>(null);
+    const switchTimer = React.useRef<ReturnType<typeof setTimeout> | null>(
+        null,
+    );
     const mounted = React.useRef(true);
     React.useEffect(() => {
         mounted.current = true;
@@ -208,6 +213,8 @@ function DesktopSignInFlow({
             mounted.current = false;
             attempt.current += 1;
             switchAttempt.current += 1;
+            accountSwitch.current = null;
+            if (switchTimer.current) clearTimeout(switchTimer.current);
         };
     }, []);
     const latestAccountId = React.useRef(accountId);
@@ -409,6 +416,9 @@ function DesktopSignInFlow({
     const cancel = React.useCallback(() => {
         attempt.current += 1;
         switchAttempt.current += 1;
+        // A dispatched sign-out can't be undone; it just no longer owns the page.
+        accountSwitch.current = null;
+        if (switchTimer.current) clearTimeout(switchTimer.current);
         setupSignIn.abandonSignIn();
         setPhase({ kind: "returning" });
         navigateToLoopback(
@@ -416,56 +426,89 @@ function DesktopSignInFlow({
         );
     }, [navigateToLoopback, request, setupSignIn]);
 
-    /**
-     * “Use a different account” (and its Try again): ends any code request
-     * and clears a shown code at once, then waits at most
-     * `DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS` for the browser sign-out. A retry
-     * waits for the same sign-out instead of starting another. Only the
-     * latest switch, still on this page and not cancelled, may change the
-     * phase when the sign-out settles.
-     */
-    const switchToDifferentAccount = React.useCallback(async () => {
-        attempt.current += 1;
-        const capturedSwitch = ++switchAttempt.current;
-        const switchedFrom = latestAccountId.current;
-        setPhase({ kind: "switching_account", stuck: false });
-        let signingOut = pendingSignOut.current;
-        if (!signingOut) {
-            const started = actions
-                .signOut({ stayOnPage: true })
-                .then(() => "signed_out" as const);
-            signingOut = started;
-            pendingSignOut.current = started;
-            const release = () => {
-                if (pendingSignOut.current === started) {
-                    pendingSignOut.current = null;
+    /** The page still belongs to `owned`: mounted, not cancelled, not replaced. */
+    const ownsSwitch = React.useCallback(
+        (owned: AccountSwitch) =>
+            mounted.current && accountSwitch.current === owned,
+        [],
+    );
+
+    /** Shows the stuck step for `owned` once it has been pending too long. */
+    const watchSwitch = React.useCallback(
+        (owned: AccountSwitch) => {
+            if (switchTimer.current) clearTimeout(switchTimer.current);
+            switchTimer.current = setTimeout(() => {
+                if (ownsSwitch(owned) && !owned.settled) {
+                    setPhase({ kind: "switching_account", stuck: true });
                 }
-            };
-            started.then(release, release);
-        }
-        const outcome = await settleWithin(
-            signingOut,
-            DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS,
-        );
-        if (!mounted.current || capturedSwitch !== switchAttempt.current) {
+            }, DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS);
+        },
+        [ownsSwitch],
+    );
+
+    /**
+     * `owned`'s sign-out settled (on time or late, resolved or rejected)
+     * while it still owns the page: the switch is over, and the page
+     * follows the session as it is now. Signed out: sign in. Another
+     * logical session (another account, or the same one signed in again):
+     * say so; it still needs an explicit Continue.
+     */
+    const finishSwitch = React.useCallback(
+        (owned: AccountSwitch) => {
+            if (switchTimer.current) clearTimeout(switchTimer.current);
+            accountSwitch.current = null;
+            const now = actions.currentSessionOwner();
+            setPhase({
+                kind: "confirm",
+                error:
+                    now !== null && !sameSessionOwner(now, owned.from)
+                        ? t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string")
+                        : null,
+            });
+        },
+        [actions, t],
+    );
+
+    /**
+     * “Use a different account”: ends any code request and clears a shown
+     * code at once, captures the logical session it leaves and dispatches
+     * its single sign-out. While one is pending it is joined instead.
+     */
+    const switchToDifferentAccount = React.useCallback(() => {
+        const pending = accountSwitch.current;
+        if (pending && ownsSwitch(pending)) {
+            setPhase({ kind: "switching_account", stuck: false });
+            watchSwitch(pending);
             return;
         }
-        if (outcome !== "signed_out") {
-            // Timed out or failed: nothing says the browser signed out.
-            setPhase({ kind: "switching_account", stuck: true });
-            return;
-        }
-        // Signed out. If another account signed in meanwhile, say so; it
-        // still needs an explicit Continue.
-        const signedInNow = latestAccountId.current;
-        setPhase({
-            kind: "confirm",
-            error:
-                signedInNow !== null && signedInNow !== switchedFrom
-                    ? t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string")
-                    : null,
-        });
-    }, [actions, t]);
+        attempt.current += 1;
+        switchAttempt.current += 1;
+        const owned: AccountSwitch = {
+            from: actions.currentSessionOwner(),
+            settled: false,
+        };
+        accountSwitch.current = owned;
+        setPhase({ kind: "switching_account", stuck: false });
+        watchSwitch(owned);
+        const settle = () => {
+            owned.settled = true;
+            if (ownsSwitch(owned)) finishSwitch(owned);
+        };
+        void actions.signOut({ stayOnPage: true }).then(settle, settle);
+    }, [actions, finishSwitch, ownsSwitch, watchSwitch]);
+
+    /**
+     * Try again on the stuck step: waits again for the same pending
+     * sign-out, never a second one. Once that settled, the page has
+     * already moved on (`finishSwitch`); a Try again still on screen then
+     * does nothing, and it never signs out a session signed in later.
+     */
+    const retrySwitch = React.useCallback(() => {
+        const owned = accountSwitch.current;
+        if (!owned || !ownsSwitch(owned) || owned.settled) return;
+        setPhase({ kind: "switching_account", stuck: false });
+        watchSwitch(owned);
+    }, [ownsSwitch, watchSwitch]);
 
     const copyCode = React.useCallback(
         async (code: DesktopSignInCode) => {
@@ -510,7 +553,7 @@ function DesktopSignInFlow({
     if (phase.kind === "switching_account" && phase.stuck) {
         return (
             <DesktopSignInSwitchAccountStuckStep
-                onRetry={() => void switchToDifferentAccount()}
+                onRetry={retrySwitch}
                 onCancel={cancel}
             />
         );
@@ -650,7 +693,7 @@ function DesktopSignInFlow({
                       : []
             }
             onContinue={() => void issueCode("confirm")}
-            onUseDifferentAccount={() => void switchToDifferentAccount()}
+            onUseDifferentAccount={switchToDifferentAccount}
             onCancel={cancel}
         />
     );
@@ -659,28 +702,27 @@ function DesktopSignInFlow({
 const noop = () => {};
 
 /**
- * Resolves `"signed_out"` with `work`, `"timed_out"` after `timeoutMs`, or
- * `"failed"` if `work` rejects first. `work` itself keeps running.
+ * One “Use a different account” on this page: the logical session it
+ * leaves (`from`, captured once when the person asked) and whether its
+ * single dispatched sign-out has settled. The page reacts to it only
+ * while it is the page's current switch (`accountSwitch`: not cancelled,
+ * finished or unmounted), and never re-targets it at a session signed in
+ * later.
  */
-async function settleWithin(
-    work: Promise<"signed_out">,
-    timeoutMs: number,
-): Promise<"signed_out" | "timed_out" | "failed"> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<"timed_out">((resolve) => {
-        timer = setTimeout(() => resolve("timed_out"), timeoutMs);
-    });
-    try {
-        return await Promise.race([
-            work.then(
-                (value) => value,
-                () => "failed" as const,
-            ),
-            timedOut,
-        ]);
-    } finally {
-        clearTimeout(timer);
-    }
+interface AccountSwitch {
+    readonly from: HostedSessionOwner | null;
+    settled: boolean;
+}
+
+function sameSessionOwner(
+    left: HostedSessionOwner,
+    right: HostedSessionOwner | null,
+): boolean {
+    return (
+        right !== null &&
+        left.accountId === right.accountId &&
+        left.generation === right.generation
+    );
 }
 
 function desktopSignInFailureMessage(
