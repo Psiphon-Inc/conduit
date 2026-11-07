@@ -41,6 +41,7 @@ import {
     DesktopSignInCodeExpiredStep,
     DesktopSignInCodeStep,
     DesktopSignInConfirmStep,
+    DesktopSignInSwitchAccountStuckStep,
 } from "@/src/components/desktopSignIn/DesktopSignInSections";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
 import { CLOUD_SETUP_LAB_PLANS } from "@/src/components/visual-lab/CloudSetupStatesPreview";
@@ -60,6 +61,10 @@ export const DESKTOP_HANDOFF_LAB_STEPS = [
     "issuing",
     "rate-limited",
     "account-changed",
+    "session-unavailable",
+    "sign-in-again",
+    "switching",
+    "switch-stuck",
     "returning",
     "stalled",
     "invalid-link",
@@ -180,6 +185,50 @@ function DesktopHandoffStatesPreview() {
                     { text: t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string") },
                 ],
             });
+        case "session-unavailable":
+            return confirm({
+                retry: true,
+                statusMessages: [
+                    {
+                        text: t(
+                            "DESKTOP_SIGN_IN_SESSION_UNAVAILABLE_I18N.string",
+                        ),
+                    },
+                ],
+            });
+        case "sign-in-again":
+            return (
+                <HostedSetupSignInStep
+                    step={null}
+                    headline={t("DESKTOP_SIGN_IN_TITLE_I18N.string")}
+                    body={t("DESKTOP_SIGN_IN_SIGN_IN_BODY_I18N.string")}
+                    onClose={noop}
+                    setupIncomplete={false}
+                    statusMessages={[
+                        {
+                            text: t(
+                                "DESKTOP_SIGN_IN_SIGN_IN_AGAIN_I18N.string",
+                            ),
+                            testID: "hosted-setup-notice",
+                        },
+                    ]}
+                    actions={LAB_SIGN_IN_ACTIONS}
+                />
+            );
+        case "switching":
+            return (
+                <HostedSetupBusyStep
+                    message={t("CONNECTING_TO_YOUR_HOSTED_CONDUIT_I18N.string")}
+                    onClose={noop}
+                />
+            );
+        case "switch-stuck":
+            return (
+                <DesktopSignInSwitchAccountStuckStep
+                    onRetry={noop}
+                    onCancel={noop}
+                />
+            );
         case "returning":
             return (
                 <HostedSetupBusyStep

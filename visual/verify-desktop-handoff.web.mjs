@@ -31,12 +31,13 @@ import {
 // Build the export from a .env-free copy with a synthetic auth SDK key so
 // isolation can see whether the SDK mounts (its loads are blocked):
 //   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2xlcmsuZXhhbXBsZS5pbnZhbGlkJA==
-// Options: --sections=lab,flow,routes,isolation  --widths=320,390,1280  --out=<dir>
+// Options: --sections=lab,flow,routes,corrective,isolation  --widths=320,390,1280  --out=<dir>
+// (`isolation` needs the export with the synthetic auth SDK key.)
 const args = parseArgs(process.argv);
 const FAKE_HCB_PORT = 18181;
 const FAKE_HCB_BASE_URL = `http://127.0.0.1:${FAKE_HCB_PORT}`;
 const SECTIONS = new Set(
-    String(args.sections ?? "lab,flow,routes,isolation").split(","),
+    String(args.sections ?? "lab,flow,routes,corrective,isolation").split(","),
 );
 const WIDTHS = String(args.widths ?? "320,390,1280")
     .split(",")
@@ -76,6 +77,7 @@ function startFakeHcb() {
         issuedCodes: [],
         createRequests: 0,
         rateLimitNext: false,
+        refreshMode: "ok",
         entitlementByAccount: new Map(),
         unexpected: [],
     };
@@ -122,6 +124,22 @@ function startFakeHcb() {
                                   },
                               ]
                             : [],
+                });
+                return;
+            }
+            if (url.pathname === "/auth/refresh" && request.method === "POST") {
+                if (state.refreshMode === "unavailable") {
+                    json(503, {
+                        error: { code: "unavailable", message: "unavailable" },
+                    });
+                    return;
+                }
+                const refreshed = String(
+                    JSON.parse(body || "{}").refresh_token ?? "",
+                ).replace(/^refresh-/, "");
+                json(200, {
+                    access_token: `access-${refreshed}`,
+                    access_token_expires_in_seconds: 3600,
                 });
                 return;
             }
@@ -230,14 +248,14 @@ function sessionStorageKey() {
     return `hostedSession.${Buffer.from(FAKE_HCB_BASE_URL).toString("base64url")}`;
 }
 
-function storedSession(accountId) {
+function storedSession(accountId, { accessExpired = false } = {}) {
     const far = Date.UTC(2099, 0, 1);
     return JSON.stringify({
         baseUrl: FAKE_HCB_BASE_URL,
         session: {
             accountId,
             accessToken: `access-${accountId}`,
-            accessTokenExpiresAtMs: far,
+            accessTokenExpiresAtMs: accessExpired ? 1 : far,
             refreshToken: `refresh-${accountId}`,
             refreshTokenExpiresAtMs: far,
             personalPairingWrapperBaseUrl: null,
@@ -247,7 +265,10 @@ function storedSession(accountId) {
 }
 
 /** A fresh browser context: skin, optional synthetic session, loopback-only network. */
-async function openContext(browser, { width, skin, accountId = null }) {
+async function openContext(
+    browser,
+    { width, skin, accountId = null, accessExpired = false },
+) {
     const context = await browser.newContext({
         viewport: { width, height: width >= 1000 ? 800 : 844 },
         deviceScaleFactor: 1,
@@ -260,7 +281,9 @@ async function openContext(browser, { width, skin, accountId = null }) {
         },
         {
             key: sessionStorageKey(),
-            value: accountId ? storedSession(accountId) : null,
+            value: accountId
+                ? storedSession(accountId, { accessExpired })
+                : null,
             skinId: skin,
         },
     );
@@ -304,6 +327,10 @@ const LAB_STEPS = [
     "issuing",
     "rate-limited",
     "account-changed",
+    "session-unavailable",
+    "sign-in-again",
+    "switching",
+    "switch-stuck",
     "returning",
     "stalled",
     "invalid-link",
@@ -593,6 +620,189 @@ async function verifyLoopbackFlow(browser, hcb, desktop) {
 }
 
 /**
+ * Corrective review states, on the real routes: W2 results survive a
+ * reload (canonical query), look-alike paths are canonicalized or scrubbed
+ * before anything loads, and a session refresh failure leaves Try again.
+ */
+async function verifyCorrectiveStates(browser, hcb, desktop) {
+    for (const skin of SKINS) {
+        for (const width of WIDTHS) {
+            const label = `corrective ${skin} ${width}`;
+            const { context, page, consoleText } = await openContext(browser, {
+                width,
+                skin,
+                accountId: ACCOUNT_A,
+                accessExpired: true,
+            });
+            // HCB can't refresh the (expired) session in this context until
+            // the refresh-failure check below has run.
+            hcb.state.refreshMode = "unavailable";
+            try {
+                // W2: reload keeps the same (canonical) result.
+                for (const [query, testID, canonical, name] of [
+                    [
+                        `?status=pending&state=${STATE}`,
+                        "desktop-sign-in-pending",
+                        "?status=pending",
+                        "pending",
+                    ],
+                    [
+                        `?error=sign_in.denied&state=${STATE}`,
+                        "desktop-sign-in-failed",
+                        "?error=sign_in.denied",
+                        "denied",
+                    ],
+                    [
+                        `?state=${STATE}`,
+                        "desktop-sign-in-failed",
+                        "?error=generic",
+                        "unknown-only",
+                    ],
+                ]) {
+                    await page.goto(`${BASE_URL}/desktop-sign-in/done${query}`);
+                    await page.getByTestId(testID).waitFor();
+                    check(
+                        `${label}: W2 ${name} keeps only its canonical query`,
+                        new URL(page.url()).search === canonical,
+                        new URL(page.url()).search,
+                    );
+                    await page.reload();
+                    await page.getByTestId(testID).waitFor();
+                    const text = await page.textContent("body");
+                    check(
+                        `${label}: W2 ${name} after reload is still not a success`,
+                        !text.includes("You're signed in"),
+                    );
+                    if (name !== "unknown-only") {
+                        await shoot(
+                            page,
+                            `after-w2-reload-${name}-${skin}-${width}`,
+                        );
+                    }
+                }
+
+                // Look-alike paths before anything loads.
+                await page.goto(
+                    `${BASE_URL}/%64esktop-sign-in?code_challenge=${CHALLENGE}&code_challenge_method=S256&state=${STATE}&port=${desktop.port}&next=done&client_version=verify-1`,
+                );
+                await page.getByTestId("desktop-sign-in-confirm").waitFor();
+                check(
+                    `${label}: encoded W1 path becomes the route, without its query`,
+                    new URL(page.url()).pathname === "/desktop-sign-in" &&
+                        new URL(page.url()).search === "",
+                    page.url(),
+                );
+                await page.goto(`${BASE_URL}/Desktop-Sign-In?state=${STATE}`);
+                await page.waitForTimeout(500);
+                check(
+                    `${label}: a look-alike path loses its query`,
+                    !page.url().includes(STATE),
+                    page.url(),
+                );
+
+                // A refresh failure (HCB 503): nothing minted, Try again.
+                const createsBefore = hcb.state.createRequests;
+                desktop.state.callbacks.length = 0;
+                desktop.state.finish = "done";
+                await page.goto(desktopSignInUrl(desktop.port));
+                await page.getByTestId("desktop-sign-in-continue").click();
+                const error = page.getByTestId("desktop-sign-in-error");
+                await error.waitFor();
+                check(
+                    `${label}: refresh failure says try again`,
+                    (await error.textContent()).includes(
+                        "couldn't reach your Conduit account",
+                    ),
+                );
+                check(
+                    `${label}: refresh failure mints nothing`,
+                    hcb.state.createRequests === createsBefore,
+                );
+                check(
+                    `${label}: Try again is enabled`,
+                    await page
+                        .getByTestId("desktop-sign-in-continue")
+                        .isEnabled(),
+                );
+                await shoot(
+                    page,
+                    `after-w1-refresh-unavailable-${skin}-${width}`,
+                );
+                hcb.state.refreshMode = "ok";
+                await page.getByTestId("desktop-sign-in-continue").click();
+                await page.getByTestId("desktop-sign-in-done").waitFor();
+                check(
+                    `${label}: Try again signs in for A`,
+                    hcb.state.issuedCodes.at(-1)?.accountId === ACCOUNT_A &&
+                        desktop.state.callbacks.length === 1,
+                );
+                assertNoSecretsLogged(
+                    consoleText,
+                    [STATE, CHALLENGE, hcb.state.issuedCodes.at(-1)?.code],
+                    label,
+                );
+            } finally {
+                hcb.state.refreshMode = "ok";
+                await context.close();
+            }
+        }
+    }
+}
+
+/**
+ * “Use a different account” when the auth SDK cannot finish signing out
+ * (its script is blocked here, as when it fails to load): after the bound
+ * the page offers Try again / Cancel and never claims a sign-out.
+ */
+async function verifySwitchAccountBound(browser, desktop) {
+    for (const skin of SKINS) {
+        for (const width of WIDTHS) {
+            const label = `switch ${skin} ${width}`;
+            const { context, page } = await openContext(browser, {
+                width,
+                skin,
+                accountId: ACCOUNT_A,
+            });
+            try {
+                desktop.state.callbacks.length = 0;
+                await page.goto(desktopSignInUrl(desktop.port));
+                await page
+                    .getByTestId("desktop-sign-in-use-different-account")
+                    .click();
+                check(
+                    `${label}: switching keeps Close`,
+                    await page.getByTestId("hosted-setup-close").isVisible(),
+                );
+                await shoot(page, `after-w1-switching-${skin}-${width}`);
+                await page
+                    .getByTestId("desktop-sign-in-switch-stuck")
+                    .waitFor({ timeout: 20_000 });
+                check(
+                    `${label}: no Continue while the sign-out is unresolved`,
+                    (await page
+                        .getByTestId("desktop-sign-in-continue")
+                        .count()) === 0,
+                );
+                check(
+                    `${label}: never claims it signed out`,
+                    !(await page.textContent("body")).includes("signed out"),
+                );
+                await shoot(page, `after-w1-switch-stuck-${skin}-${width}`);
+                await page.getByTestId("desktop-sign-in-cancel").click();
+                await page.getByTestId("desktop-sign-in-failed").waitFor();
+                check(
+                    `${label}: Cancel reports access_denied`,
+                    desktop.state.callbacks.length === 1 &&
+                        desktop.state.callbacks[0].error === "access_denied",
+                );
+            } finally {
+                await context.close();
+            }
+        }
+    }
+}
+
+/**
  * W1/W2 isolation with a saved session and a configured (synthetic) auth
  * SDK: an invalid W1 link and the W2 result page mount no auth SDK and make
  * no HCB request at all; a valid W1 link does both (proving the setup).
@@ -773,7 +983,12 @@ try {
     if (SECTIONS.has("lab")) await verifyLabStates(browser);
     if (SECTIONS.has("flow")) await verifyLoopbackFlow(browser, hcb, desktop);
     if (SECTIONS.has("routes")) await verifyHandoffRoutes(browser, hcb);
-    if (SECTIONS.has("isolation")) await verifyIsolation(browser, hcb);
+    if (SECTIONS.has("corrective"))
+        await verifyCorrectiveStates(browser, hcb, desktop);
+    if (SECTIONS.has("isolation")) {
+        await verifyIsolation(browser, hcb);
+        await verifySwitchAccountBound(browser, desktop);
+    }
     // Every non-loopback attempt was aborted; the only allowed target is
     // the synthetic auth host (no real auth, store or font service).
     check(
