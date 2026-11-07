@@ -20,6 +20,11 @@
 import { z } from "zod";
 
 import {
+    type TaggedResult,
+    errResult,
+    okResult,
+} from "@/src/common/taggedResult";
+import {
     AccountProfile,
     AccountProfileSchema,
     BillingPortalResponse,
@@ -31,6 +36,7 @@ import {
     CreateDesktopSignInCodeRequestSchema,
     CreateDesktopSignInCodeResponseSchema,
     DesktopSignInCodeRateLimitResponseSchema,
+    HostedApiErrorSchema,
     HostedCatalogPlatform,
     HostedPlanCatalogQuery,
     HostedPlanCatalogQuerySchema,
@@ -56,6 +62,15 @@ import {
     UpdateAccountProfileRequest,
     UpdateAccountProfileRequestSchema,
 } from "@/src/hosted/contracts";
+import {
+    DesktopSignInCode,
+    type DesktopSignInCodeError,
+    DesktopSignInCodeRateLimitedError,
+    DesktopSignInCodeRejectedError,
+    DesktopSignInCodeUnauthorizedError,
+    DesktopSignInCodeUnavailableError,
+    type IssuedDesktopSignInCode,
+} from "@/src/hosted/desktop/desktopSignInCode";
 import {
     createHostedResponseError,
     fetchHostedResponse,
@@ -515,33 +530,10 @@ export type HostedPersonalCompartmentIdClient = ReturnType<
     typeof createHostedPersonalCompartmentIdClient
 >;
 
-/** `429 rate_limited` from desktop sign-in code creation; wait, then Try again. */
-export class HostedDesktopSignInCodeRateLimitedError extends HostedApiClientRequestError {
-    readonly retryAfterSeconds: number | null;
-
-    constructor(retryAfterSeconds: number | null) {
-        super(
-            "Hosted desktop sign-in code creation was rate limited",
-            429,
-            "rate_limited",
-        );
-        this.name = "HostedDesktopSignInCodeRateLimitedError";
-        this.retryAfterSeconds = retryAfterSeconds;
-    }
-}
-
-/**
- * A one-time desktop sign-in code (HCB S1). The code is a credential:
- * keep it only in memory until it is handed to the desktop, never log it.
- */
-export interface HostedDesktopSignInCode {
-    readonly code: string;
-    readonly expiresInSeconds: number;
-}
-
 /**
  * Desktop sign-in code endpoint (W1). Separate from
- * `createHostedApiClient` so existing client fakes stay complete.
+ * `createHostedApiClient` so existing client fakes stay complete. Expected
+ * failures are values; request/response bodies are never logged or echoed.
  */
 export function createHostedDesktopSignInCodeClient(
     config: HostedApiClientConfig,
@@ -550,60 +542,87 @@ export function createHostedDesktopSignInCodeClient(
     const baseUrl = normalizeHostedBaseUrl(config.baseUrl);
 
     /**
-     * Creates a desktop sign-in code with the web app's own bearer. `401`
-     * → `HostedApiClientRequestError` (status 401; callers refresh once and
-     * retry), `429` → `HostedDesktopSignInCodeRateLimitedError`. Request and
-     * response bodies are never logged or echoed in errors.
+     * Creates a one-time desktop sign-in code with the web app's own bearer
+     * (`201`). `401` → `DesktopSignInCodeUnauthorizedError` (refresh once,
+     * retry once), `429` → `DesktopSignInCodeRateLimitedError`.
      */
     async function createDesktopSignInCode(
         accessToken: string,
         request: CreateDesktopSignInCodeRequest,
-    ): Promise<HostedDesktopSignInCode> {
+    ): Promise<TaggedResult<IssuedDesktopSignInCode, DesktopSignInCodeError>> {
         const parsedRequest =
             CreateDesktopSignInCodeRequestSchema.parse(request);
-        const response = await fetchHostedResponse(
-            fetchImpl,
-            baseUrl + DESKTOP_SIGN_IN_CODES_PATH,
-            {
-                method: "POST",
-                cache: "no-store",
-                headers: {
-                    authorization: `Bearer ${accessToken}`,
-                    "content-type": "application/json",
+        let response: Response;
+        let body: unknown;
+        try {
+            response = await fetchHostedResponse(
+                fetchImpl,
+                baseUrl + DESKTOP_SIGN_IN_CODES_PATH,
+                {
+                    method: "POST",
+                    cache: "no-store",
+                    headers: {
+                        authorization: `Bearer ${accessToken}`,
+                        "content-type": "application/json",
+                    },
+                    body: JSON.stringify(parsedRequest),
                 },
-                body: JSON.stringify(parsedRequest),
-            },
-            "hosted-api",
-        );
-        const body = await parseHostedResponseBody(response);
+                "hosted-api",
+            );
+            body = await parseHostedResponseBody(response);
+        } catch (cause) {
+            return errResult(
+                new DesktopSignInCodeUnavailableError("network", null, cause),
+            );
+        }
         if (response.status === 429) {
             const limited =
                 DesktopSignInCodeRateLimitResponseSchema.safeParse(body);
-            throw new HostedDesktopSignInCodeRateLimitedError(
-                limited.success
-                    ? (limited.data.retry_after_seconds ?? null)
-                    : null,
+            return errResult(
+                new DesktopSignInCodeRateLimitedError(
+                    limited.success
+                        ? (limited.data.retry_after_seconds ?? null)
+                        : null,
+                ),
+            );
+        }
+        if (response.status === 401) {
+            return errResult(new DesktopSignInCodeUnauthorizedError());
+        }
+        if (response.status >= 500) {
+            return errResult(
+                new DesktopSignInCodeUnavailableError(
+                    "server",
+                    response.status,
+                ),
             );
         }
         if (!response.ok) {
-            throw createHostedResponseError(
-                body,
-                response.status,
-                createApiClientRequestError,
+            const apiError = HostedApiErrorSchema.safeParse(body);
+            return errResult(
+                new DesktopSignInCodeRejectedError(
+                    response.status,
+                    apiError.success ? apiError.data.error.code : null,
+                ),
             );
         }
         const parsed = CreateDesktopSignInCodeResponseSchema.safeParse(body);
-        if (!parsed.success) {
-            // Zod errors could echo the code; report shape only.
-            throw new HostedApiClientRequestError(
-                "Hosted desktop sign-in code response was invalid",
-                response.status,
+        const code = parsed.success
+            ? DesktopSignInCode.parseDesktopSignInCode(parsed.data.code)
+            : null;
+        if (!parsed.success || !code) {
+            // Shape only: a Zod error could echo the code.
+            return errResult(
+                new DesktopSignInCodeUnavailableError(
+                    "invalid_response",
+                    response.status,
+                ),
             );
         }
-        return {
-            code: parsed.data.code,
+        return okResult({
+            code,
             expiresInSeconds: parsed.data.expires_in_seconds,
-        };
+        });
     }
 
     return { createDesktopSignInCode };

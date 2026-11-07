@@ -21,13 +21,15 @@ import React from "react";
 import { DesktopSignInDoneScreen } from "@/src/components/desktopSignIn/DesktopSignInDoneScreen";
 import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
 import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
+import { readDesktopSignInPageQuery } from "@/src/hosted/desktop/desktopSignInPageQuery";
 
 /**
  * W2 `/desktop-sign-in/done`: outside the `(app)` group on purpose, so no
- * hosted session, polling or sign-in restore runs; the page is static.
+ * auth SDK, hosted session, polling or sign-in restore mounts; the page is
+ * static.
  */
 export default function DesktopSignInDoneRoute() {
-    const search = React.useMemo(() => window.location.search, []);
+    const search = React.useMemo(readDesktopSignInPageQuery, []);
     return (
         <CardBlurScope style={{ flex: 1 }}>
             <ScreenGradient fill="window" />

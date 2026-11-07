@@ -18,18 +18,10 @@ export function isNavigationTabRoot(path: string): boolean {
     return ["", "/hosted-dashboard", "/settings"].includes(normalized);
 }
 
-/**
- * Onboarding, sign-in callbacks, the entire setup/payment flow and the
- * desktop sign-in page (web) hide navigation.
- */
+/** Onboarding, sign-in callbacks and the entire setup/payment flow hide navigation. */
 export function isNavigationVisible(path: string): boolean {
     const normalized = path.replace(/^\/\(app\)/, "");
-    return ![
-        "/onboarding",
-        "/sso-callback",
-        "/hosted-setup",
-        "/desktop-sign-in",
-    ].some(
+    return !["/onboarding", "/sso-callback", "/hosted-setup"].some(
         (route) => normalized === route || normalized.startsWith(`${route}/`),
     );
 }

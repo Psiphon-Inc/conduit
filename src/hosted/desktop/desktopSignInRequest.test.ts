@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { DesktopSignInCode } from "@/src/hosted/desktop/desktopSignInCode";
 import {
     buildDesktopLoopbackCallbackUrl,
     parseDesktopSignInLink,
@@ -200,13 +201,17 @@ describe("buildDesktopLoopbackCallbackUrl", () => {
     if (request.kind !== "valid") throw new Error("fixture link is invalid");
 
     it("targets IPv4 loopback on the validated port with the code and state", () => {
+        const code = DesktopSignInCode.parseDesktopSignInCode(
+            "synthetic_code-1234567890",
+        );
+        if (!code) throw new Error("fixture code is invalid");
         expect(
             buildDesktopLoopbackCallbackUrl(request.request, {
                 kind: "code",
-                code: "synthetic_code-123",
+                code,
             }),
         ).toBe(
-            `http://127.0.0.1:49152/callback?code=synthetic_code-123&state=${STATE}`,
+            `http://127.0.0.1:49152/callback?code=synthetic_code-1234567890&state=${STATE}`,
         );
     });
 
@@ -219,4 +224,13 @@ describe("buildDesktopLoopbackCallbackUrl", () => {
             `http://127.0.0.1:49152/callback?error=access_denied&state=${STATE}`,
         );
     });
+});
+
+describe("DesktopSignInCode", () => {
+    it.each(["", "short", "has spaces in it ok", "a".repeat(257), 42, null])(
+        "rejects %p",
+        (value) => {
+            expect(DesktopSignInCode.parseDesktopSignInCode(value)).toBeNull();
+        },
+    );
 });

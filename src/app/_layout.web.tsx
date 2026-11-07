@@ -11,7 +11,6 @@ import { AppStartupGate } from "@/src/appearance/AppStartupGate";
 import { AppearanceChrome } from "@/src/appearance/AppearanceChrome";
 import { PERF_ENABLED, PerfRecorderHost } from "@/src/common/perfProbe";
 import { ToastProvider } from "@/src/components/ui/Toast";
-import { HostedAuthProvider } from "@/src/hosted/auth/provider";
 import i18nService from "@/src/i18n/i18n";
 import { NavigationClearanceProvider } from "@/src/layout/NavigationClearance";
 import { hydrateSoundPreference } from "@/src/sound";
@@ -54,19 +53,22 @@ function WebRootContent() {
     return (
         <AppStartupGate assetsReady={loaded || Boolean(fontError)}>
             <AppearanceChrome>
-                <HostedAuthProvider>
-                    {PERF_ENABLED ? <PerfRecorderHost /> : null}
-                    <Stack
-                        screenOptions={{
-                            headerShown: false,
-                            animation: "none",
-                            contentStyle: { backgroundColor: skin.background },
-                        }}
-                    >
-                        <Stack.Screen name="index" />
-                        <Stack.Screen name="(app)" />
-                    </Stack>
-                </HostedAuthProvider>
+                {PERF_ENABLED ? <PerfRecorderHost /> : null}
+                {/* The auth SDK mounts with the app (`(app)/_layout.web`)
+                    and the valid desktop sign-in page, never on the static
+                    desktop sign-in result page. */}
+                <Stack
+                    screenOptions={{
+                        headerShown: false,
+                        animation: "none",
+                        contentStyle: { backgroundColor: skin.background },
+                    }}
+                >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(app)" />
+                    <Stack.Screen name="desktop-sign-in/index" />
+                    <Stack.Screen name="desktop-sign-in/done" />
+                </Stack>
             </AppearanceChrome>
         </AppStartupGate>
     );

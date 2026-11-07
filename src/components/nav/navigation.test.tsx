@@ -37,8 +37,6 @@ test.each([
     "/hosted-setup",
     "/sso-callback",
     "/(app)/hosted-setup/payment",
-    "/desktop-sign-in",
-    "/(app)/desktop-sign-in",
 ])("navigation is hidden during %s", (path) =>
     expect(isNavigationVisible(path)).toBe(false),
 );

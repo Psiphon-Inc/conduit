@@ -28,11 +28,16 @@ import {
 //   CI=1 EXPO_NO_DOTENV=1 EXPO_PUBLIC_HOSTED_BASE_URL=http://127.0.0.1:18181 \
 //     EXPO_PUBLIC_VISUAL_LAB=1 npx expo start --port 8197
 //   CONDUIT_WEB_URL=http://localhost:8197 node visual/verify-desktop-handoff.web.mjs
-// Options: --sections=lab,flow,routes  --widths=320,390,1280  --out=<dir>
+// Build the export from a .env-free copy with a synthetic auth SDK key so
+// isolation can see whether the SDK mounts (its loads are blocked):
+//   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2xlcmsuZXhhbXBsZS5pbnZhbGlkJA==
+// Options: --sections=lab,flow,routes,isolation  --widths=320,390,1280  --out=<dir>
 const args = parseArgs(process.argv);
 const FAKE_HCB_PORT = 18181;
 const FAKE_HCB_BASE_URL = `http://127.0.0.1:${FAKE_HCB_PORT}`;
-const SECTIONS = new Set(String(args.sections ?? "lab,flow,routes").split(","));
+const SECTIONS = new Set(
+    String(args.sections ?? "lab,flow,routes,isolation").split(","),
+);
 const WIDTHS = String(args.widths ?? "320,390,1280")
     .split(",")
     .map(Number);
@@ -45,7 +50,13 @@ const output = ensureDir(
             "desktop-handoff",
         ),
 );
-const report = { checks: [], screenshots: [], external: [], apca: [] };
+const report = { checks: [], screenshots: [], blocked: [], apca: [] };
+/**
+ * The synthetic auth SDK host the export is built with (publishable key
+ * `pk_test_` + base64("clerk.example.invalid$")): requests to it are
+ * blocked and only prove whether the auth SDK mounted.
+ */
+const SYNTHETIC_AUTH_HOST = "clerk.example.invalid";
 
 // Synthetic values only: PKCE-shaped, never a real account or credential.
 const CHALLENGE = "SyntheticChallenge_0123456789-abcdefghijklm";
@@ -61,6 +72,7 @@ function check(name, ok, detail = "") {
 /** In-memory fake HCB; records request shapes, never secret values in the report. */
 function startFakeHcb() {
     const state = {
+        requests: [],
         issuedCodes: [],
         createRequests: 0,
         rateLimitNext: false,
@@ -90,6 +102,7 @@ function startFakeHcb() {
             response.end(JSON.stringify(body));
         };
         const url = new URL(request.url, FAKE_HCB_BASE_URL);
+        state.requests.push(`${request.method} ${url.pathname}`);
         let body = "";
         request.on("data", (chunk) => (body += chunk));
         request.on("end", () => {
@@ -251,17 +264,19 @@ async function openContext(browser, { width, skin, accountId = null }) {
             skinId: skin,
         },
     );
+    const blocked = [];
     await context.route("**/*", (route) => {
         const host = new URL(route.request().url()).hostname;
         if (["localhost", "127.0.0.1"].includes(host)) return route.continue();
-        report.external.push(new URL(route.request().url()).origin);
+        blocked.push(host);
+        report.blocked.push(host);
         return route.abort();
     });
     const page = await context.newPage();
     const consoleText = [];
     page.on("console", (message) => consoleText.push(message.text()));
     page.on("pageerror", (error) => consoleText.push(String(error)));
-    return { context, page, consoleText };
+    return { context, page, consoleText, blocked };
 }
 
 async function shoot(page, name, options = {}) {
@@ -294,6 +309,7 @@ const LAB_STEPS = [
     "invalid-link",
     "code",
     "code-copied",
+    "code-copy-failed",
     "code-expired",
     "done",
     "done-pending",
@@ -305,6 +321,7 @@ const LAB_STEPS = [
     "handoff-plan",
     "handoff-active",
     "handoff-setting-up",
+    "handoff-renew-portal-open",
 ];
 
 async function verifyLabStates(browser) {
@@ -352,6 +369,26 @@ async function verifyLabStates(browser) {
                         }
                     }
                     await shoot(page, `lab-${step}-${skin}-${width}`);
+                }
+                // W4 on Account (lab fixture): an observed change vs billing
+                // management still open (no completion claim).
+                for (const ending of ["1", "open"]) {
+                    await page.goto(
+                        labUrl({
+                            scenario: "account-states",
+                            accountDesktopReturn: ending,
+                            skin,
+                            chrome: "0",
+                            viewport: "fit",
+                        }),
+                    );
+                    await page.waitForSelector(READY_SELECTOR, {
+                        timeout: 120_000,
+                    });
+                    await shoot(
+                        page,
+                        `lab-account-return-${ending === "1" ? "changed" : "management-open"}-${skin}-${width}`,
+                    );
                 }
                 check(
                     `lab ${skin} ${width}: no page errors`,
@@ -404,6 +441,10 @@ async function verifyLoopbackFlow(browser, hcb, desktop) {
                 check(`${label}: noindex`, meta.robots === "noindex, nofollow");
                 check(`${label}: no-referrer`, meta.referrer === "no-referrer");
                 check(`${label}: no navigation shell`, !meta.nav);
+                check(
+                    `${label}: the link's query left the address bar`,
+                    !page.url().includes("?"),
+                );
                 await shoot(page, `w1-confirm-${skin}-${width}`);
                 const historyBefore = await page.evaluate(
                     () => window.history.length,
@@ -551,6 +592,64 @@ async function verifyLoopbackFlow(browser, hcb, desktop) {
     }
 }
 
+/**
+ * W1/W2 isolation with a saved session and a configured (synthetic) auth
+ * SDK: an invalid W1 link and the W2 result page mount no auth SDK and make
+ * no HCB request at all; a valid W1 link does both (proving the setup).
+ */
+async function verifyIsolation(browser, hcb) {
+    const cases = [
+        ["w1-invalid", `${BASE_URL}/desktop-sign-in?port=1`, false],
+        [
+            "w2-pending",
+            `${BASE_URL}/desktop-sign-in/done?status=pending`,
+            false,
+        ],
+        ["w2-error", `${BASE_URL}/desktop-sign-in/done?error=x`, false],
+        ["w1-valid", desktopSignInUrl(49152), true],
+    ];
+    for (const [name, url, expectsProviders] of cases) {
+        const opened = await openContext(browser, {
+            width: 390,
+            skin: "current",
+            accountId: ACCOUNT_A,
+        });
+        try {
+            const before = hcb.state.requests.length;
+            await opened.page.goto(url);
+            await opened.page.waitForTimeout(3000);
+            const hcbRequests = hcb.state.requests.slice(before);
+            const authAttempts = opened.blocked.filter(
+                (host) => host === SYNTHETIC_AUTH_HOST,
+            );
+            if (expectsProviders) {
+                check(
+                    `${name}: restores its session (HCB used)`,
+                    hcbRequests.length > 0,
+                );
+                check(`${name}: auth SDK mounts`, authAttempts.length > 0);
+            } else {
+                check(
+                    `${name}: no HCB request (incl. profile/conduits)`,
+                    hcbRequests.length === 0,
+                    hcbRequests.join(", "),
+                );
+                check(
+                    `${name}: auth SDK never mounts`,
+                    authAttempts.length === 0,
+                );
+                check(
+                    `${name}: no non-loopback request at all`,
+                    opened.blocked.length === 0,
+                    opened.blocked.join(", "),
+                );
+            }
+        } finally {
+            await opened.context.close();
+        }
+    }
+}
+
 /** W3/W4 on the real /hosted-setup and /account routes (synthetic sessions). */
 async function verifyHandoffRoutes(browser, hcb) {
     hcb.state.entitlementByAccount.set(ACCOUNT_A, "active");
@@ -674,10 +773,13 @@ try {
     if (SECTIONS.has("lab")) await verifyLabStates(browser);
     if (SECTIONS.has("flow")) await verifyLoopbackFlow(browser, hcb, desktop);
     if (SECTIONS.has("routes")) await verifyHandoffRoutes(browser, hcb);
+    if (SECTIONS.has("isolation")) await verifyIsolation(browser, hcb);
+    // Every non-loopback attempt was aborted; the only allowed target is
+    // the synthetic auth host (no real auth, store or font service).
     check(
-        "no request left loopback",
-        report.external.length === 0,
-        [...new Set(report.external)].join(", "),
+        "nothing left loopback except blocked synthetic auth SDK loads",
+        report.blocked.every((host) => host === SYNTHETIC_AUTH_HOST),
+        [...new Set(report.blocked)].join(", "),
     );
 } finally {
     report.durationMs = Date.now() - startedAt;

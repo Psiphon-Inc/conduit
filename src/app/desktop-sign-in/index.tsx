@@ -16,22 +16,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import React from "react";
+import { Redirect } from "expo-router";
 
-import { DesktopSignInScreen } from "@/src/components/desktopSignIn/DesktopSignInScreen";
-import { CardBlurScope } from "@/src/components/ui/GlassCardBlur";
-import { ScreenGradient } from "@/src/components/ui/ScreenGradient";
-
-/**
- * W1 `/desktop-sign-in`: Conduit for desktop's browser sign-in. The query is
- * read once from the address bar so repeated parameters stay detectable.
- */
+// Desktop sign-in (W1) is a web-app page; see index.web.tsx.
 export default function DesktopSignInRoute() {
-    const search = React.useMemo(() => window.location.search, []);
-    return (
-        <CardBlurScope style={{ flex: 1 }}>
-            <ScreenGradient fill="window" />
-            <DesktopSignInScreen search={search} />
-        </CardBlurScope>
-    );
+    return <Redirect href="/" />;
 }

@@ -16,127 +16,165 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { createHostedDesktopSignInCodeClient } from "@/src/hosted/apiClient";
+import { DesktopSignInCodeChallengeSchema } from "@/src/hosted/contracts";
 import {
-    HostedApiClientRequestError,
-    HostedDesktopSignInCodeRateLimitedError,
-    createHostedDesktopSignInCodeClient,
-} from "@/src/hosted/apiClient";
-import type { DesktopSignInCodeChallenge } from "@/src/hosted/contracts";
+    FakeHcb,
+    SYNTHETIC_HCB_BASE_URL,
+} from "@/src/hosted/testing/hostedTestHarness";
 
-// Synthetic values shaped like hosted-conduit HCB S1 (fixture values are not reused).
-const CHALLENGE =
-    "SyntheticChallenge_0123456789-abcdefghijklm" as DesktopSignInCodeChallenge;
-const CODE = "SyntheticOneTimeCode_0123456789-abcdefghijk";
+// The desktop sign-in code client against the in-memory fake HCB. Expected
+// failures are values; the code is wrapped and never echoed. Synthetic only.
+const CHALLENGE = DesktopSignInCodeChallengeSchema.parse(
+    "SyntheticChallenge_0123456789-abcdefghijklm",
+);
+const ACCOUNT = "acct_synthetic_desktop_a";
+const ROUTE = "POST /v1/account/desktop-sign-in-codes";
 
-function respond(status: number, body: unknown) {
-    return jest.fn().mockResolvedValue({
-        ok: status >= 200 && status < 300,
-        status,
-        text: async () =>
-            typeof body === "string" ? body : JSON.stringify(body),
+function setup() {
+    const hcb = new FakeHcb();
+    const session = hcb.issueSession(ACCOUNT);
+    const client = createHostedDesktopSignInCodeClient({
+        baseUrl: `${SYNTHETIC_HCB_BASE_URL}/`,
+        fetchImpl: hcb.fetch,
     });
+    return { hcb, session, client };
 }
 
-function client(fetchImpl: jest.Mock) {
-    return createHostedDesktopSignInCodeClient({
-        baseUrl: "https://hcb.example.test/",
-        fetchImpl,
-    });
-}
+const request = {
+    code_challenge: CHALLENGE,
+    code_challenge_method: "S256" as const,
+};
 
 describe("createDesktopSignInCode", () => {
-    it("posts the S256 challenge and display email with the bearer and returns the 201 code", async () => {
-        const fetchImpl = respond(201, {
-            code: CODE,
-            expires_in_seconds: 60,
-        });
-        await expect(
-            client(fetchImpl).createDesktopSignInCode("access-synthetic", {
-                code_challenge: CHALLENGE,
-                code_challenge_method: "S256",
-                display_email: "dana@example.com",
-            }),
-        ).resolves.toEqual({ code: CODE, expiresInSeconds: 60 });
-        expect(fetchImpl).toHaveBeenCalledWith(
-            "https://hcb.example.test/v1/account/desktop-sign-in-codes",
-            expect.objectContaining({
-                method: "POST",
-                cache: "no-store",
-                headers: {
-                    authorization: "Bearer access-synthetic",
-                    "content-type": "application/json",
-                },
-            }),
+    it("posts the S256 challenge and display email with the bearer and returns the wrapped 201 code", async () => {
+        const { hcb, session, client } = setup();
+        const result = await client.createDesktopSignInCode(
+            session.accessToken,
+            { ...request, display_email: "dana@example.com" },
         );
-        expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
-            code_challenge: CHALLENGE,
-            code_challenge_method: "S256",
-            display_email: "dana@example.com",
-        });
+        expect(result._tag).toBe("ok");
+        if (result._tag !== "ok") return;
+        expect(result.value.expiresInSeconds).toBe(60);
+        expect(
+            result.value.code.revealDesktopSignInCode() ===
+                hcb.desktopCodes[0].code,
+        ).toBe(true);
+        expect(hcb.requestsFor(ROUTE)).toEqual([
+            {
+                method: "POST",
+                path: "/v1/account/desktop-sign-in-codes",
+                accountId: ACCOUNT,
+                body: { ...request, display_email: "dana@example.com" },
+            },
+        ]);
     });
 
-    it("omits display_email when not given and rejects unknown request fields before fetching", async () => {
-        const fetchImpl = respond(201, { code: CODE, expires_in_seconds: 60 });
-        await client(fetchImpl).createDesktopSignInCode("access", {
-            code_challenge: CHALLENGE,
-            code_challenge_method: "S256",
-        });
-        expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
-            code_challenge: CHALLENGE,
-            code_challenge_method: "S256",
-        });
-        const unused = respond(201, {});
+    it("the wrapped code never appears in logs, JSON or strings", async () => {
+        const { hcb, session, client } = setup();
+        const result = await client.createDesktopSignInCode(
+            session.accessToken,
+            request,
+        );
+        if (result._tag !== "ok") throw new Error("expected a code");
+        const raw = hcb.desktopCodes[0].code;
+        expect(String(result.value.code).includes(raw)).toBe(false);
+        expect(JSON.stringify(result).includes(raw)).toBe(false);
+    });
+
+    it("rejects unknown request fields before any request", async () => {
+        const { hcb, session, client } = setup();
+        const withAccount = { ...request, account_id: ACCOUNT };
         await expect(
-            client(unused).createDesktopSignInCode("access", {
-                code_challenge: CHALLENGE,
-                code_challenge_method: "S256",
-                account_id: "acct_synthetic",
-            } as never),
+            client.createDesktopSignInCode(session.accessToken, withAccount),
         ).rejects.toThrow();
-        expect(unused).not.toHaveBeenCalled();
-    });
-
-    it("maps 429 rate_limited with retry_after_seconds", async () => {
-        const fetchImpl = respond(429, {
-            error: { code: "rate_limited", message: "Too many requests" },
-            retry_after_seconds: 7,
-        });
-        const error = await client(fetchImpl)
-            .createDesktopSignInCode("access", {
-                code_challenge: CHALLENGE,
-                code_challenge_method: "S256",
-            })
-            .catch((caught: unknown) => caught);
-        expect(error).toBeInstanceOf(HostedDesktopSignInCodeRateLimitedError);
-        expect(error).toMatchObject({ status: 429, retryAfterSeconds: 7 });
+        expect(hcb.requests).toEqual([]);
     });
 
     it.each([
-        [401, "auth.unauthorized"],
-        [400, "desktop_sign_in.invalid_challenge"],
-        [500, "desktop_sign_in.code_create_failed"],
-    ])("maps %s to a request error with its code", async (status, code) => {
-        const fetchImpl = respond(status, {
-            error: { code, message: "synthetic" },
+        [
+            429,
+            {
+                error: { code: "rate_limited", message: "Too many" },
+                retry_after_seconds: 7,
+            },
+            { _tag: "DesktopSignInCodeRateLimitedError", retryAfterSeconds: 7 },
+        ],
+        [
+            401,
+            { error: { code: "auth.unauthorized", message: "no" } },
+            { _tag: "DesktopSignInCodeUnauthorizedError" },
+        ],
+        [
+            400,
+            {
+                error: {
+                    code: "desktop_sign_in.invalid_challenge",
+                    message: "bad",
+                },
+            },
+            {
+                _tag: "DesktopSignInCodeRejectedError",
+                status: 400,
+                code: "desktop_sign_in.invalid_challenge",
+            },
+        ],
+        [
+            503,
+            { error: { code: "unavailable", message: "down" } },
+            {
+                _tag: "DesktopSignInCodeUnavailableError",
+                reason: "server",
+                status: 503,
+            },
+        ],
+    ])("maps %s to a typed failure value", async (status, body, expected) => {
+        const { hcb, session, client } = setup();
+        hcb.respond(ROUTE, () => ({ status, body }));
+        const result = await client.createDesktopSignInCode(
+            session.accessToken,
+            request,
+        );
+        expect(result).toEqual({
+            _tag: "err",
+            error: expect.objectContaining(expected),
         });
-        await expect(
-            client(fetchImpl).createDesktopSignInCode("access", {
-                code_challenge: CHALLENGE,
-                code_challenge_method: "S256",
-            }),
-        ).rejects.toMatchObject({ status, code });
     });
 
-    it("reports an invalid success body by shape only, never echoing it", async () => {
-        const leaked = "LeakyUnexpectedValue_0123456789";
-        const fetchImpl = respond(201, { code: `${leaked}!`, extra: leaked });
-        const error = await client(fetchImpl)
-            .createDesktopSignInCode("access", {
-                code_challenge: CHALLENGE,
-                code_challenge_method: "S256",
-            })
-            .catch((caught: unknown) => caught);
-        expect(error).toBeInstanceOf(HostedApiClientRequestError);
-        expect(String((error as Error).message)).not.toContain(leaked);
+    it("a network failure is a value, not a rejection", async () => {
+        const client = createHostedDesktopSignInCodeClient({
+            baseUrl: SYNTHETIC_HCB_BASE_URL,
+            fetchImpl: async () => {
+                throw new TypeError("Synthetic network down");
+            },
+        });
+        jest.spyOn(console, "error").mockImplementation(() => {});
+        jest.spyOn(console, "log").mockImplementation(() => {});
+        const result = await client.createDesktopSignInCode("token", request);
+        expect(result).toEqual({
+            _tag: "err",
+            error: expect.objectContaining({
+                _tag: "DesktopSignInCodeUnavailableError",
+                reason: "network",
+            }),
+        });
+        jest.restoreAllMocks();
+    });
+
+    it("an invalid success body is reported by shape only, never echoing it", async () => {
+        const { hcb, session, client } = setup();
+        const leaked = "LeakyUnexpectedValue_0123456789!";
+        hcb.respond(ROUTE, () => ({
+            status: 201,
+            body: { code: leaked, expires_in_seconds: 60 },
+        }));
+        const result = await client.createDesktopSignInCode(
+            session.accessToken,
+            request,
+        );
+        expect(result._tag).toBe("err");
+        expect(JSON.stringify(result).includes(leaked)).toBe(false);
+        if (result._tag === "err")
+            expect(result.error.message.includes(leaked)).toBe(false);
     });
 });

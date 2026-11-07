@@ -26,6 +26,7 @@ import {
     type DesktopSignInCodeChallenge,
     DesktopSignInCodeChallengeSchema,
 } from "@/src/hosted/contracts";
+import type { DesktopSignInCode } from "@/src/hosted/desktop/desktopSignInCode";
 
 /** Opaque desktop sign-in state: 22–128 base64url characters, echoed back to the loopback. */
 const DesktopSignInStateSchema = z
@@ -150,7 +151,7 @@ export function parseDesktopSignInLink(
 
 /** What the desktop loopback callback receives: the one-time code, or the user's Cancel. */
 export type DesktopLoopbackCallbackOutcome =
-    | { readonly kind: "code"; readonly code: string }
+    | { readonly kind: "code"; readonly code: DesktopSignInCode }
     | { readonly kind: "access_denied" };
 
 /**
@@ -163,7 +164,8 @@ export function buildDesktopLoopbackCallbackUrl(
     outcome: DesktopLoopbackCallbackOutcome,
 ): string {
     const query = new URLSearchParams();
-    if (outcome.kind === "code") query.set("code", outcome.code);
+    if (outcome.kind === "code")
+        query.set("code", outcome.code.revealDesktopSignInCode());
     else query.set("error", "access_denied");
     query.set("state", request.state);
     return `http://127.0.0.1:${request.port}/callback?${query.toString()}`;

@@ -17,6 +17,32 @@
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
         <title>%WEB_TITLE%</title>
+        <!-- Desktop sign-in pages (W1/W2): keep the link's query (PKCE
+             challenge, state) in memory only and remove it from the address
+             bar before any asset or font loads, so no request or history
+             entry carries it. See src/hosted/desktop/desktopSignInPageQuery.ts. -->
+        <script>
+            (function () {
+                try {
+                    var path = window.location.pathname;
+                    if (
+                        path !== "/desktop-sign-in" &&
+                        path.indexOf("/desktop-sign-in/") !== 0
+                    )
+                        return;
+                    window.__conduitDesktopSignInQuery = {
+                        path: path,
+                        search: window.location.search,
+                    };
+                    if (window.location.search || window.location.hash)
+                        window.history.replaceState(
+                            window.history.state,
+                            "",
+                            path,
+                        );
+                } catch (error) {}
+            })();
+        </script>
         <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
         <style id="expo-reset">
             /* These styles make the body full-height */

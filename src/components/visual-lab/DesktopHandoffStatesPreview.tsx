@@ -65,6 +65,7 @@ export const DESKTOP_HANDOFF_LAB_STEPS = [
     "invalid-link",
     "code",
     "code-copied",
+    "code-copy-failed",
     "code-expired",
     "done",
     "done-pending",
@@ -76,6 +77,7 @@ export const DESKTOP_HANDOFF_LAB_STEPS = [
     "handoff-plan",
     "handoff-active",
     "handoff-setting-up",
+    "handoff-renew-portal-open",
 ] as const;
 type DesktopHandoffLabStep = (typeof DESKTOP_HANDOFF_LAB_STEPS)[number];
 
@@ -196,6 +198,7 @@ function DesktopHandoffStatesPreview() {
             return <DesktopSignInScreen search="?port=1" />;
         case "code":
         case "code-copied":
+        case "code-copy-failed":
             return (
                 <DesktopSignInCodeStep
                     code={LAB_REDACTED_CODE}
@@ -209,7 +212,15 @@ function DesktopHandoffStatesPreview() {
                                       ),
                                   },
                               ]
-                            : []
+                            : step === "code-copy-failed"
+                              ? [
+                                    {
+                                        text: t(
+                                            "DESKTOP_SIGN_IN_CODE_COPY_FAILED_I18N.string",
+                                        ),
+                                    },
+                                ]
+                              : []
                     }
                     onCopy={noop}
                     onCancel={noop}
@@ -289,6 +300,35 @@ function DesktopHandoffStatesPreview() {
                             label={t(
                                 "DESKTOP_HANDOFF_MANAGE_SUBSCRIPTION_I18N.string",
                             )}
+                            onPress={noop}
+                            variant="primary"
+                        />
+                    }
+                />
+            );
+        case "handoff-renew-portal-open":
+            // Setup's web renewal after the desktop opened the portal (W4):
+            // only what to do after changes, never a completion claim.
+            return (
+                <HostedSetupMessageStep
+                    testID="hosted-setup-renew-portal"
+                    title={t("RENEW_SUBSCRIPTION_I18N.string")}
+                    onClose={noop}
+                    statusMessages={[
+                        {
+                            text: t(
+                                "RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N.string",
+                            ),
+                        },
+                        {
+                            text: t(
+                                "DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string",
+                            ),
+                        },
+                    ]}
+                    footer={
+                        <ActionButton
+                            label={t("RENEW_SUBSCRIPTION_I18N.string")}
                             onPress={noop}
                             variant="primary"
                         />

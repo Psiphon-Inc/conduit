@@ -16,227 +16,187 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createInstance } from "i18next";
-import { I18nextProvider } from "react-i18next";
+import { QueryClientProvider } from "@tanstack/react-query";
+import React from "react";
 import { Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
+import { DesktopSignInHostedProviders } from "@/src/components/desktopSignIn/DesktopSignInHostedProviders";
 import {
     DESKTOP_LOOPBACK_STALLED_AFTER_MS,
     DesktopSignInScreen,
 } from "@/src/components/desktopSignIn/DesktopSignInScreen";
-import {
-    HostedApiClientRequestError,
-    type HostedDesktopSignInCodeClient,
-    HostedDesktopSignInCodeRateLimitedError,
-} from "@/src/hosted/apiClient";
+import { createHostedDesktopSignInCodeClient } from "@/src/hosted/apiClient";
 import {
     type HostedAccountIdentity,
     HostedAccountIdentityProvider,
 } from "@/src/hosted/auth/accountIdentity";
-import { createInitialHostedExperienceState } from "@/src/hosted/experience/stateMachine";
-import type { HostedExperienceState } from "@/src/hosted/experience/types";
-import type { HostedSession } from "@/src/hosted/sessionClient";
-import translationEN from "@/src/i18n/locales/en/translation.json";
+import {
+    SYNTHETIC_HCB_BASE_URL,
+    createDeferred,
+    createHostedTestHarness,
+} from "@/src/hosted/testing/hostedTestHarness";
+import i18nService from "@/src/i18n/i18n";
+import en from "@/src/i18n/locales/en/translation.json";
 
-// The W1 page against faked owners: no auth SDK, HCB or navigation is
-// touched. All values are synthetic.
+// The W1 page (and its W6 code mode) against the real hosted provider,
+// session client and desktop sign-in code client, with a faithful fake HCB
+// and auth SDK. Loopback navigation, the clipboard and the clock are
+// injected. Only framework adapters (focus, insets) are stand-ins. Every
+// value is synthetic; code values are compared, never printed.
 jest.mock("expo-router", () => ({ useFocusEffect: () => {} }));
-jest.mock("expo-clipboard", () => ({
-    setStringAsync: jest.fn(async () => true),
-}));
 jest.mock("react-native-safe-area-context", () => ({
-    useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }),
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+    SafeAreaInsetsContext: jest.requireActual("react").createContext(null),
 }));
-jest.mock("@/src/hosted/config", () => ({
-    readHostedRuntimeConfig: () => ({ baseUrl: "https://hcb.example.test" }),
-}));
-jest.mock("@/src/hosted/auth/clerk", () => ({
-    readHostedClerkPublishableKey: () => "pk_test_synthetic",
-}));
+jest.setTimeout(30_000);
 
+const ACCOUNT_A = "acct_synthetic_desktop_a";
+const ACCOUNT_B = "acct_synthetic_browser_b";
 const CHALLENGE = "SyntheticChallenge_0123456789-abcdefghijklm";
 const STATE = "synthetic-state-0123456789";
-const CODE = "SyntheticOneTimeCode_0123456789-abcdefghijk";
 const LINK = `?code_challenge=${CHALLENGE}&code_challenge_method=S256&state=${STATE}&port=49152&next=done&client_version=2.7.0`;
-
-function session(accountId: string): HostedSession {
-    return {
-        accountId,
-        accessToken: `access-${accountId}`,
-        accessTokenExpiresAtMs: 1,
-        refreshToken: `refresh-${accountId}`,
-        refreshTokenExpiresAtMs: 2,
-        personalPairingWrapperBaseUrl: null,
-        accountProfile: null,
-    };
-}
-
-function signedIn(accountId: string): Partial<HostedExperienceState> {
-    return { authPhase: "authenticated", session: session(accountId) };
-}
-
-let mockState: HostedExperienceState = createInitialHostedExperienceState();
-let mockInitialSessionResolved = true;
-const mockActions = {
-    signIn: jest.fn(async () => {}),
-    startEmailCodeSignIn: jest.fn(async () => {}),
-    completeEmailCodeSignIn: jest.fn(async () => {}),
-    signOut: jest.fn(async () => {}),
-    deleteAccount: jest.fn(async () => {}),
-    pollConduitsOnce: jest.fn(async () => {}),
-    refreshSessionIfNeeded: jest.fn(async () => mockState.session!),
-    refreshSession: jest.fn(async () => mockState.session!),
-    restorePurchases: jest.fn(async () => {}),
-    purchasePackage: jest.fn(async () => {}),
-    updateAccountAlias: jest.fn(),
-};
-jest.mock("@/src/hosted/experience/hooks", () => ({
-    useHostedExperienceState: () => mockState,
-    useHostedExperienceInitialSessionResolved: () => mockInitialSessionResolved,
-    useHostedExperienceActions: () => mockActions,
-}));
-jest.mock("@/src/hosted/experience/context", () => ({
-    useHostedExperienceContext: () => ({ authReadiness: { status: "ready" } }),
-}));
-
-const createDesktopSignInCode = jest.fn<
-    ReturnType<HostedDesktopSignInCodeClient["createDesktopSignInCode"]>,
-    Parameters<HostedDesktopSignInCodeClient["createDesktopSignInCode"]>
->();
-const codeClient: HostedDesktopSignInCodeClient = { createDesktopSignInCode };
-const navigateToLoopback = jest.fn();
-let nowMs = 1_000_000;
-const now = () => nowMs;
-
+const CODE_LINK = `${LINK}&mode=code`;
 const IDENTITY: HostedAccountIdentity = {
     email: "dana@example.com",
     linkedProviders: ["google"],
 };
+const CODES_ROUTE = "POST /v1/account/desktop-sign-in-codes";
 
-const mounted: { renderer: ReactTestRenderer; client: QueryClient }[] = [];
-let i18n: ReturnType<typeof createInstance>;
-
-function tree(search: string, identity: HostedAccountIdentity | null) {
-    return (
-        <QueryClientProvider client={mounted[mounted.length - 1].client}>
-            <I18nextProvider i18n={i18n}>
-                <HostedAccountIdentityProvider value={identity}>
-                    <DesktopSignInScreen
-                        search={search}
-                        codeClient={codeClient}
-                        navigateToLoopback={navigateToLoopback}
-                        now={now}
-                    />
-                </HostedAccountIdentityProvider>
-            </I18nextProvider>
-        </QueryClientProvider>
-    );
-}
-
-async function renderPage(
-    state: Partial<HostedExperienceState> = {},
-    { search = LINK, identity = IDENTITY as HostedAccountIdentity | null } = {},
-) {
-    mockState = { ...createInitialHostedExperienceState(), ...state };
-    i18n = createInstance();
-    await i18n.init({
-        lng: "en",
-        resources: { en: { translation: translationEN } },
-    });
-    const client = new QueryClient({
-        defaultOptions: {
-            queries: { retry: false, gcTime: Infinity },
-            mutations: { retry: false, gcTime: Infinity },
-        },
-    });
-    mounted.push({ renderer: undefined as never, client });
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-        renderer = create(tree(search, identity));
-    });
-    mounted[mounted.length - 1].renderer = renderer;
-    const rerender = async (
-        next: Partial<HostedExperienceState>,
-        nextIdentity: HostedAccountIdentity | null = identity,
-    ) => {
-        mockState = { ...createInitialHostedExperienceState(), ...next };
-        await act(async () => {
-            renderer.update(tree(search, nextIdentity));
-        });
-    };
-    return { renderer, rerender };
-}
-
-function texts(renderer: ReactTestRenderer): string[] {
-    return renderer.root
-        .findAllByType(Text)
-        .map((text) => [text.props.children].flat().join(""));
-}
-
-function hasTestID(renderer: ReactTestRenderer, testID: string): boolean {
-    return (
-        renderer.root.findAll((node) => node.props.testID === testID).length > 0
-    );
-}
-
-function press(renderer: ReactTestRenderer, testID: string) {
-    return act(async () => {
-        renderer.root
-            .find(
-                (node) =>
-                    node.props.testID === testID &&
-                    typeof node.props.onPress === "function",
-            )
-            .props.onPress();
-    });
-}
-
-async function flush() {
-    await act(async () => {
-        await new Promise((resolve) => setImmediate(resolve));
-    });
-}
-
+let harness: ReturnType<typeof createHostedTestHarness>;
+let renderer: ReactTestRenderer | null = null;
+let navigations: string[] = [];
+let copied: string[] = [];
+let copyImpl: (text: string) => Promise<unknown>;
+let nowMs = 1_000_000;
 const consoleCalls: unknown[][] = [];
-const originalOs = Platform.OS;
+const platform = Platform.OS;
+
+beforeAll(() => i18nService.initI18n());
 beforeEach(() => {
-    jest.clearAllMocks();
-    mockInitialSessionResolved = true;
+    Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
+    process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_test_synthetic";
+    harness = createHostedTestHarness();
+    navigations = [];
+    copied = [];
+    copyImpl = async (text) => {
+        copied.push(text);
+    };
     nowMs = 1_000_000;
-    Platform.OS = "web";
     consoleCalls.length = 0;
     for (const method of ["log", "info", "warn", "error"] as const) {
         jest.spyOn(console, method).mockImplementation((...args) => {
             consoleCalls.push(args);
         });
     }
-    createDesktopSignInCode.mockResolvedValue({
-        code: CODE,
-        expiresInSeconds: 60,
-    });
 });
 afterEach(async () => {
-    // Privacy: the code, the state and the challenge never reach logs or
-    // client events (console-only telemetry).
-    const logged = JSON.stringify(consoleCalls, (_key, value) =>
+    // Privacy: no code, state or challenge in any log or client event.
+    const logged = JSON.stringify(consoleCalls, (_key, value: unknown) =>
         value instanceof Error ? `${value.name}:${value.message}` : value,
     );
-    for (const secret of [CODE, STATE, CHALLENGE]) {
-        expect(logged).not.toContain(secret);
-    }
+    const secrets = [
+        STATE,
+        CHALLENGE,
+        ...harness.hcb.desktopCodes.map((entry) => entry.code),
+    ];
+    const leaked = secrets.some((secret) => logged.includes(secret));
     jest.restoreAllMocks();
-    Platform.OS = originalOs;
-    await act(async () => {
-        for (const { renderer, client } of mounted.splice(0)) {
-            renderer?.unmount();
-            client.clear();
-        }
+    await act(async () => renderer?.unmount());
+    renderer = null;
+    await harness.restore();
+    delete process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+    Object.defineProperty(Platform, "OS", {
+        value: platform,
+        configurable: true,
     });
+    expect(leaked).toBe(false);
 });
 
-describe("W1 /desktop-sign-in", () => {
+async function settle(ms = 30) {
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+}
+async function until(check: () => boolean) {
+    for (let attempt = 0; attempt < 150; attempt += 1) {
+        if (check()) return;
+        await settle();
+    }
+    throw new Error("Desktop sign-in test condition never held");
+}
+const has = (testID: string) =>
+    (renderer?.root.findAll((node) => node.props.testID === testID).length ??
+        0) > 0;
+const texts = () =>
+    renderer?.root
+        .findAllByType(Text)
+        .map((node) => [node.props.children].flat().join("")) ?? [];
+const shows = (text: string) => texts().includes(text);
+function control(testID: string) {
+    return renderer!.root.findAll(
+        (node) =>
+            node.props.testID === testID &&
+            typeof node.props.onPress === "function",
+    )[0];
+}
+async function press(testID: string) {
+    await act(async () => {
+        control(testID).props.onPress();
+    });
+}
+const codeRequests = () => harness.hcb.requestsFor(CODES_ROUTE);
+const issuedCodes = () => harness.hcb.desktopCodes.map((entry) => entry.code);
+const isLoopback = (url: string, code: string) =>
+    url === `http://127.0.0.1:49152/callback?code=${code}&state=${STATE}`;
+
+function page(search: string, identity: HostedAccountIdentity | null) {
+    const { Providers } = harness;
+    return (
+        <HostedAccountIdentityProvider value={identity}>
+            <DesktopSignInScreen
+                search={search}
+                HostedProviders={Providers}
+                codeClient={createHostedDesktopSignInCodeClient({
+                    baseUrl: SYNTHETIC_HCB_BASE_URL,
+                    fetchImpl: harness.hcb.fetch,
+                })}
+                navigateToLoopback={(url) => navigations.push(url)}
+                copyToClipboard={(text) => copyImpl(text)}
+                now={() => nowMs}
+            />
+        </HostedAccountIdentityProvider>
+    );
+}
+
+async function mount(
+    search = LINK,
+    {
+        signedIn = ACCOUNT_A as string | null,
+        identity = IDENTITY as HostedAccountIdentity | null,
+        accessExpiresInMs = 3_600_000,
+    } = {},
+) {
+    if (signedIn) await harness.seedSignedIn(signedIn, { accessExpiresInMs });
+    await act(async () => {
+        renderer = create(page(search, identity));
+    });
+    if (signedIn) {
+        await until(
+            () => harness.hosted().state.session?.accountId === signedIn,
+        );
+    }
+}
+
+async function signInAs(accountId: string) {
+    harness.auth.nextAccountId = accountId;
+    await act(async () => {
+        await harness.hosted().signIn("google");
+    });
+    await until(() => harness.hosted().state.session?.accountId === accountId);
+}
+
+describe("W1 link validation happens before any provider", () => {
     it.each([
         ["missing port", LINK.replace("&port=49152", "")],
         [
@@ -245,369 +205,493 @@ describe("W1 /desktop-sign-in", () => {
         ],
         ["a repeated state", `${LINK}&state=${STATE}`],
         ["a short challenge", LINK.replace(CHALLENGE, CHALLENGE.slice(1))],
-    ])(
-        "rejects %s before sign-in or any account step",
-        async (_label, search) => {
-            const { renderer } = await renderPage({}, { search });
-            expect(texts(renderer)).toEqual(
-                expect.arrayContaining([
-                    "This sign-in link isn't valid",
-                    "Return to Conduit and try again.",
-                ]),
+        ["a bad port", LINK.replace("port=49152", "port=1")],
+    ])("%s: static page, no providers mounted", async (_label, search) => {
+        let providerMounts = 0;
+        function RecordingProviders(props: React.PropsWithChildren) {
+            providerMounts += 1;
+            return <>{props.children}</>;
+        }
+        await act(async () => {
+            renderer = create(
+                <DesktopSignInScreen
+                    search={search}
+                    HostedProviders={RecordingProviders}
+                />,
             );
-            expect(hasTestID(renderer, "signin-google")).toBe(false);
-            expect(mockActions.signIn).not.toHaveBeenCalled();
-            expect(mockActions.refreshSessionIfNeeded).not.toHaveBeenCalled();
-        },
-    );
-
-    it("an invalid link stays invalid even when signed in", async () => {
-        const { renderer } = await renderPage(signedIn("acct_a"), {
-            search: `${LINK}&next=elsewhere`,
         });
-        expect(hasTestID(renderer, "desktop-sign-in-invalid")).toBe(true);
-        expect(hasTestID(renderer, "desktop-sign-in-continue")).toBe(false);
-    });
-
-    it("signed out → existing setup sign-in → confirm → code → loopback redirect", async () => {
-        const { renderer, rerender } = await renderPage();
-        expect(texts(renderer)).toEqual(
+        expect(texts()).toEqual(
             expect.arrayContaining([
-                "Sign in to Conduit on this computer",
-                "Sign in with Google",
+                "This sign-in link isn't valid",
+                "Return to Conduit and try again.",
             ]),
         );
-        await press(renderer, "signin-google");
-        expect(mockActions.signIn).toHaveBeenCalledWith("google", {
-            signal: expect.any(AbortSignal),
+        expect(providerMounts).toBe(0);
+        expect(has("signin-google")).toBe(false);
+    });
+
+    it("with a restored session and the real providers: invalid makes no HCB request, valid does", async () => {
+        // Real providers with no auth SDK key: the stub auth service.
+        delete process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+        await harness.seedSignedIn(ACCOUNT_A);
+        await act(async () => {
+            renderer = create(
+                <QueryClientProvider client={harness.queryClient}>
+                    <DesktopSignInScreen
+                        search={`${LINK}&port=80`}
+                        HostedProviders={DesktopSignInHostedProviders}
+                    />
+                </QueryClientProvider>,
+            );
         });
-        await rerender(signedIn("acct_a"));
-        expect(texts(renderer)).toContain(
-            "Continue to Conduit for desktop as d•••@example.com",
-        );
-        expect(texts(renderer).join(" ")).not.toContain("dana@example.com");
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(createDesktopSignInCode).toHaveBeenCalledWith("access-acct_a", {
+        await settle(300);
+        expect(has("desktop-sign-in-invalid")).toBe(true);
+        expect(harness.hcb.requests).toEqual([]);
+        await act(async () => renderer?.unmount());
+        await act(async () => {
+            // The app root provides React Query; nothing else is mounted.
+            renderer = create(
+                <QueryClientProvider client={harness.queryClient}>
+                    <DesktopSignInScreen
+                        search={LINK}
+                        HostedProviders={DesktopSignInHostedProviders}
+                        navigateToLoopback={(url) => navigations.push(url)}
+                    />
+                </QueryClientProvider>,
+            );
+        });
+        await until(() => has("desktop-sign-in-continue"));
+        // The valid page restores the session it needs (and nothing from
+        // the store: no RevenueCat keys are configured here).
+        expect(
+            harness.hcb.requests.some(
+                (request) => request.path === "/v1/conduits",
+            ),
+        ).toBe(true);
+        expect(harness.revenueCat.appUserId).toBeNull();
+    });
+});
+
+describe("W1 sign-in, confirmation and hand-off", () => {
+    it("signed out → existing sign-in → masked confirm → code for that account → loopback", async () => {
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        expect(shows("Sign in to Conduit on this computer")).toBe(true);
+        harness.auth.nextAccountId = ACCOUNT_A;
+        await press("signin-google");
+        await until(() => has("desktop-sign-in-continue"));
+        expect(
+            shows("Continue to Conduit for desktop as d•••@example.com"),
+        ).toBe(true);
+        expect(texts().join(" ").includes("dana@example.com")).toBe(false);
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length > 0);
+        expect(
+            harness.hcb.desktopCodes.map((entry) => entry.accountId),
+        ).toEqual([ACCOUNT_A]);
+        expect(codeRequests()[0].body).toEqual({
             code_challenge: CHALLENGE,
             code_challenge_method: "S256",
             display_email: "dana@example.com",
         });
-        expect(navigateToLoopback).toHaveBeenCalledTimes(1);
-        expect(navigateToLoopback).toHaveBeenCalledWith(
-            `http://127.0.0.1:49152/callback?code=${CODE}&state=${STATE}`,
-        );
-        expect(texts(renderer)).toContain("Returning to Conduit for desktop…");
+        expect(isLoopback(navigations[0], issuedCodes()[0])).toBe(true);
+        expect(shows("Returning to Conduit for desktop…")).toBe(true);
     });
 
-    it("never sends display_email when the browser identity has no email", async () => {
-        const { renderer } = await renderPage(signedIn("acct_a"), {
-            identity: null,
-        });
-        expect(texts(renderer)).toContain(
-            translationEN.DESKTOP_SIGN_IN_CONFIRM_I18N.string,
-        );
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(createDesktopSignInCode.mock.calls[0][1]).toEqual({
+    it("omits display_email when the browser identity has no email", async () => {
+        await mount(LINK, { identity: null });
+        await until(() => has("desktop-sign-in-continue"));
+        expect(shows(en.DESKTOP_SIGN_IN_CONFIRM_I18N.string)).toBe(true);
+        await press("desktop-sign-in-continue");
+        await until(() => codeRequests().length > 0);
+        expect(codeRequests()[0].body).toEqual({
             code_challenge: CHALLENGE,
             code_challenge_method: "S256",
         });
     });
 
-    it("Use a different account signs out in place, then shows sign-in with the link kept", async () => {
-        const { renderer, rerender } = await renderPage(signedIn("acct_a"));
-        await press(renderer, "desktop-sign-in-use-different-account");
-        expect(mockActions.signOut).toHaveBeenCalledWith({ stayOnPage: true });
-        await rerender({});
-        expect(hasTestID(renderer, "signin-google")).toBe(true);
-        await rerender(signedIn("acct_b"));
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(createDesktopSignInCode.mock.calls[0][0]).toBe("access-acct_b");
+    it("Use a different account signs out in place; the next account gets the code", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-use-different-account");
+        await until(() => has("signin-google"));
+        expect(harness.auth.signOuts).toEqual([{ stayOnPage: true }]);
+        harness.auth.nextAccountId = ACCOUNT_B;
+        await press("signin-google");
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length > 0);
+        expect(
+            harness.hcb.desktopCodes.map((entry) => entry.accountId),
+        ).toEqual([ACCOUNT_B]);
     });
 
     it.each([
-        ["confirmation", signedIn("acct_a"), "desktop-sign-in-cancel"],
-        ["sign-in", {}, "hosted-setup-close"],
+        ["confirmation", ACCOUNT_A, "desktop-sign-in-cancel"],
+        ["sign-in", null, "hosted-setup-close"],
     ])(
-        "Cancel on the %s step redirects with error=access_denied",
-        async (_label, state, testID) => {
-            const { renderer } = await renderPage(state);
-            await press(renderer, testID);
-            expect(navigateToLoopback).toHaveBeenCalledWith(
+        "Cancel on the %s step reports access_denied and mints nothing",
+        async (_label, signedIn, testID) => {
+            await mount(LINK, { signedIn });
+            await until(() => has(testID));
+            await press(testID);
+            expect(navigations).toEqual([
                 `http://127.0.0.1:49152/callback?error=access_denied&state=${STATE}`,
-            );
-            expect(createDesktopSignInCode).not.toHaveBeenCalled();
+            ]);
+            expect(codeRequests()).toEqual([]);
         },
     );
 
     it("429 shows the rate-limit message with Try again, then succeeds", async () => {
-        createDesktopSignInCode.mockRejectedValueOnce(
-            new HostedDesktopSignInCodeRateLimitedError(30),
-        );
-        const { renderer } = await renderPage(signedIn("acct_a"));
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(texts(renderer)).toEqual(
-            expect.arrayContaining([
-                translationEN.DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string,
-                "Try again",
-            ]),
-        );
-        expect(navigateToLoopback).not.toHaveBeenCalled();
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(navigateToLoopback).toHaveBeenCalledTimes(1);
+        let limited = true;
+        harness.hcb.respond(CODES_ROUTE, () => {
+            if (!limited) return null;
+            limited = false;
+            return {
+                status: 429,
+                body: {
+                    error: { code: "rate_limited", message: "Too many" },
+                    retry_after_seconds: 6,
+                },
+            };
+        });
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => shows(en.DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string));
+        expect(shows("Try again")).toBe(true);
+        expect(navigations).toEqual([]);
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length > 0);
     });
 
     it("5xx shows the generic error and never redirects", async () => {
-        createDesktopSignInCode.mockRejectedValueOnce(
-            new HostedApiClientRequestError("synthetic", 503),
-        );
-        const { renderer } = await renderPage(signedIn("acct_a"));
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(texts(renderer)).toContain(
-            translationEN.DESKTOP_SIGN_IN_CODE_ERROR_I18N.string,
-        );
-        expect(navigateToLoopback).not.toHaveBeenCalled();
+        harness.hcb.respond(CODES_ROUTE, () => ({
+            status: 503,
+            body: { error: { code: "unavailable", message: "down" } },
+        }));
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => shows(en.DESKTOP_SIGN_IN_CODE_ERROR_I18N.string));
+        expect(navigations).toEqual([]);
     });
 
-    it("401 forces one refresh and retries exactly once", async () => {
-        createDesktopSignInCode.mockRejectedValueOnce(
-            new HostedApiClientRequestError("synthetic", 401),
-        );
-        mockActions.refreshSession.mockResolvedValueOnce({
-            ...session("acct_a"),
-            accessToken: "access-acct_a-refreshed",
+    it("401 forces one refresh and retries exactly once for the same account", async () => {
+        let unauthorizedOnce = true;
+        harness.hcb.respond(CODES_ROUTE, () => {
+            if (!unauthorizedOnce) return null;
+            unauthorizedOnce = false;
+            return {
+                status: 401,
+                body: { error: { code: "auth.unauthorized", message: "no" } },
+            };
         });
-        const { renderer } = await renderPage(signedIn("acct_a"));
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(mockActions.refreshSession).toHaveBeenCalledTimes(1);
-        expect(
-            createDesktopSignInCode.mock.calls.map((call) => call[0]),
-        ).toEqual(["access-acct_a", "access-acct_a-refreshed"]);
-        expect(navigateToLoopback).toHaveBeenCalledTimes(1);
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length > 0);
+        expect(harness.hcb.requestsFor("POST /auth/refresh")).toHaveLength(1);
+        expect(codeRequests().map((request) => request.accountId)).toEqual([
+            ACCOUNT_A,
+            ACCOUNT_A,
+        ]);
     });
 
-    it("a second 401 after the retry is an error, not another retry", async () => {
-        createDesktopSignInCode.mockRejectedValue(
-            new HostedApiClientRequestError("synthetic", 401),
-        );
-        const { renderer } = await renderPage(signedIn("acct_a"));
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(createDesktopSignInCode).toHaveBeenCalledTimes(2);
-        expect(navigateToLoopback).not.toHaveBeenCalled();
-        expect(hasTestID(renderer, "desktop-sign-in-error")).toBe(true);
-    });
-
-    it("a code issued while the browser account changes is discarded", async () => {
-        let resolveCode!: (value: {
-            code: string;
-            expiresInSeconds: number;
-        }) => void;
-        createDesktopSignInCode.mockImplementationOnce(
-            () => new Promise((resolve) => (resolveCode = resolve)),
-        );
-        const { renderer, rerender } = await renderPage(signedIn("acct_a"));
-        await press(renderer, "desktop-sign-in-continue");
-        await rerender(signedIn("acct_b"));
-        await act(async () => {
-            resolveCode({ code: CODE, expiresInSeconds: 60 });
-        });
-        await flush();
-        expect(navigateToLoopback).not.toHaveBeenCalled();
-        expect(texts(renderer)).toContain(
-            translationEN.DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string,
-        );
-        expect(texts(renderer).join(" ")).not.toContain(CODE);
-    });
-
-    it("a session that already belongs to another account is never used", async () => {
-        mockActions.refreshSessionIfNeeded.mockResolvedValueOnce(
-            session("acct_b"),
-        );
-        const { renderer } = await renderPage(signedIn("acct_a"));
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(createDesktopSignInCode).not.toHaveBeenCalled();
-        expect(texts(renderer)).toContain(
-            translationEN.DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string,
-        );
+    it("a second 401 is an error, not another retry", async () => {
+        harness.hcb.respond(CODES_ROUTE, () => ({
+            status: 401,
+            body: { error: { code: "auth.unauthorized", message: "no" } },
+        }));
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-error"));
+        expect(codeRequests()).toHaveLength(2);
+        expect(navigations).toEqual([]);
     });
 
     it("Continue twice creates one code", async () => {
-        const { renderer } = await renderPage(signedIn("acct_a"));
-        const onPress = renderer.root.find(
-            (node) =>
-                node.props.testID === "desktop-sign-in-continue" &&
-                typeof node.props.onPress === "function",
-        ).props.onPress;
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        const onPress = control("desktop-sign-in-continue").props.onPress;
         await act(async () => {
             onPress();
             onPress();
         });
-        await flush();
-        expect(createDesktopSignInCode).toHaveBeenCalledTimes(1);
-        expect(navigateToLoopback).toHaveBeenCalledTimes(1);
+        await until(() => navigations.length > 0);
+        expect(codeRequests()).toHaveLength(1);
+    });
+
+    it("a code issued while the browser account changes is dropped and the change is said", async () => {
+        const held = harness.hcb.hold(CODES_ROUTE);
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => codeRequests().length > 0);
+        await signInAs(ACCOUNT_B);
+        await act(async () => held.resolve());
+        await settle(200);
+        expect(navigations).toEqual([]);
+        expect(shows(en.DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string)).toBe(
+            true,
+        );
     });
 
     it("tells the person to return to Conduit when the page is still showing after 10 s", async () => {
-        jest.useFakeTimers();
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        jest.useFakeTimers({
+            doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+        });
         try {
-            const { renderer } = await renderPage(signedIn("acct_a"));
-            await press(renderer, "desktop-sign-in-continue");
+            await press("desktop-sign-in-continue");
+            for (let step = 0; step < 50 && navigations.length === 0; step++) {
+                await act(async () => {
+                    await jest.advanceTimersByTimeAsync(20);
+                });
+            }
+            expect(navigations).toHaveLength(1);
+            expect(has("desktop-sign-in-stalled")).toBe(false);
             await act(async () => {
-                await Promise.resolve();
-                await Promise.resolve();
+                await jest.advanceTimersByTimeAsync(
+                    DESKTOP_LOOPBACK_STALLED_AFTER_MS,
+                );
             });
-            expect(navigateToLoopback).toHaveBeenCalledTimes(1);
-            expect(hasTestID(renderer, "desktop-sign-in-stalled")).toBe(false);
-            await act(async () => {
-                jest.advanceTimersByTime(DESKTOP_LOOPBACK_STALLED_AFTER_MS);
-            });
-            expect(texts(renderer)).toContain(
-                translationEN.DESKTOP_SIGN_IN_STALLED_BODY_I18N.string,
+            expect(shows(en.DESKTOP_SIGN_IN_STALLED_BODY_I18N.string)).toBe(
+                true,
             );
         } finally {
             jest.useRealTimers();
         }
     });
+});
 
-    it("waits for the stored session before choosing sign-in or confirmation", async () => {
-        mockInitialSessionResolved = false;
-        const { renderer } = await renderPage();
-        expect(hasTestID(renderer, "hosted-setup-busy")).toBe(true);
-        expect(hasTestID(renderer, "signin-google")).toBe(false);
+describe("W1 mint guard: the S1 request is only sent for the current attempt", () => {
+    async function startWithHeldRefresh(): Promise<
+        ReturnType<typeof createDeferred<void>>
+    > {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(100);
+        // The access token is now nearly expired: Continue first refreshes.
+        const sessionKey = ["hostedStation", SYNTHETIC_HCB_BASE_URL, "session"];
+        const session = harness.hosted().state.session!;
+        harness.queryClient.setQueryData(sessionKey, {
+            ...session,
+            accessTokenExpiresAtMs: Date.now() + 5_000,
+        });
+        const refresh = harness.hcb.hold("POST /auth/refresh");
+        await press("desktop-sign-in-continue");
+        await until(
+            () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
+        );
+        return refresh;
+    }
+
+    it.each([
+        [
+            "an account switch",
+            async () => {
+                harness.auth.nextAccountId = ACCOUNT_B;
+                await act(async () => {
+                    await harness.hosted().signIn("google");
+                });
+            },
+        ],
+        ["Cancel", async () => press("desktop-sign-in-cancel")],
+        [
+            "leaving the page",
+            async () => {
+                await act(async () => renderer?.unmount());
+                renderer = null;
+            },
+        ],
+        [
+            "a changed link",
+            async () => {
+                await act(async () => {
+                    renderer!.update(
+                        page(LINK.replace(STATE, `${STATE}x`), IDENTITY),
+                    );
+                });
+            },
+        ],
+    ])(
+        "%s during the initial session refresh: no code is minted",
+        async (_label, interrupt) => {
+            const refresh = await startWithHeldRefresh();
+            await interrupt();
+            await act(async () => refresh.resolve());
+            await settle(300);
+            expect(codeRequests()).toEqual([]);
+            expect(navigations.filter((url) => url.includes("code="))).toEqual(
+                [],
+            );
+        },
+    );
+
+    it.each([
+        [
+            "an account switch",
+            async () => {
+                harness.auth.nextAccountId = ACCOUNT_B;
+                await act(async () => {
+                    await harness.hosted().signIn("google");
+                });
+            },
+        ],
+        ["Cancel", async () => press("desktop-sign-in-cancel")],
+        [
+            "leaving the page",
+            async () => {
+                await act(async () => renderer?.unmount());
+                renderer = null;
+            },
+        ],
+        [
+            "a changed link",
+            async () => {
+                await act(async () => {
+                    renderer!.update(
+                        page(LINK.replace(STATE, `${STATE}x`), IDENTITY),
+                    );
+                });
+            },
+        ],
+    ])(
+        "%s during the 401 refresh: the retry is never sent",
+        async (_label, interrupt) => {
+            harness.hcb.respond(CODES_ROUTE, () => ({
+                status: 401,
+                body: { error: { code: "auth.unauthorized", message: "no" } },
+            }));
+            await mount();
+            await until(() => has("desktop-sign-in-continue"));
+            const refresh = harness.hcb.hold("POST /auth/refresh");
+            await press("desktop-sign-in-continue");
+            await until(
+                () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
+            );
+            expect(codeRequests()).toHaveLength(1);
+            await interrupt();
+            await act(async () => refresh.resolve());
+            await settle(300);
+            expect(codeRequests()).toHaveLength(1);
+        },
+    );
+
+    it("a same-account token rotation still mints one code", async () => {
+        const refresh = await startWithHeldRefresh();
+        await act(async () => refresh.resolve());
+        await until(() => navigations.length > 0);
+        expect(codeRequests().map((request) => request.accountId)).toEqual([
+            ACCOUNT_A,
+        ]);
     });
 });
 
 describe("W6 /desktop-sign-in?mode=code", () => {
-    const CODE_LINK = `${LINK}&mode=code`;
-
-    it("shows the code (never redirects) until its 60 s expiry, then reissues for the same challenge", async () => {
-        jest.useFakeTimers();
-        try {
-            const { renderer } = await renderPage(signedIn("acct_a"), {
-                search: CODE_LINK,
-            });
-            await press(renderer, "desktop-sign-in-continue");
-            await act(async () => {
-                await Promise.resolve();
-                await Promise.resolve();
-            });
-            expect(navigateToLoopback).not.toHaveBeenCalled();
-            expect(texts(renderer)).toEqual(
-                expect.arrayContaining([
-                    "Paste this into Conduit for desktop",
-                    CODE,
-                    "Expires in 60 s",
-                ]),
-            );
-            nowMs += 59_000;
-            await act(async () => {
-                jest.advanceTimersByTime(1_000);
-            });
-            expect(texts(renderer)).toContain("Expires in 1 s");
-            nowMs += 1_000;
-            await act(async () => {
-                jest.advanceTimersByTime(1_000);
-            });
-            expect(texts(renderer)).toContain("This code has expired");
-            expect(texts(renderer).join(" ")).not.toContain(CODE);
-            createDesktopSignInCode.mockResolvedValueOnce({
-                code: `${CODE}2`,
-                expiresInSeconds: 60,
-            });
-            await press(renderer, "desktop-sign-in-new-code");
-            await act(async () => {
-                await Promise.resolve();
-                await Promise.resolve();
-            });
-            expect(createDesktopSignInCode).toHaveBeenCalledTimes(2);
-            expect(
-                createDesktopSignInCode.mock.calls[1][1].code_challenge,
-            ).toBe(CHALLENGE);
-            expect(texts(renderer)).toContain(`${CODE}2`);
-        } finally {
-            jest.useRealTimers();
-        }
+    it("shows the code (never redirects) until its 60 s deadline, then reissues for the same challenge", async () => {
+        await mount(CODE_LINK);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-code"));
+        expect(navigations).toEqual([]);
+        expect(shows(issuedCodes()[0])).toBe(true);
+        expect(shows("Expires in 60 s")).toBe(true);
+        nowMs += 60_000;
+        await until(() => has("desktop-sign-in-code-expired"));
+        expect(shows(issuedCodes()[0])).toBe(false);
+        await press("desktop-sign-in-new-code");
+        await until(() => has("desktop-sign-in-code"));
+        expect(codeRequests()).toHaveLength(2);
+        expect(
+            codeRequests().map(
+                (request) =>
+                    (request.body as { code_challenge: string }).code_challenge,
+            ),
+        ).toEqual([CHALLENGE, CHALLENGE]);
+        expect(shows(issuedCodes()[1])).toBe(true);
     });
 
-    it("copies the code to the clipboard", async () => {
-        const Clipboard = jest.requireMock("expo-clipboard") as {
-            setStringAsync: jest.Mock;
+    it("copies the code", async () => {
+        await mount(CODE_LINK);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-code"));
+        await press("desktop-sign-in-copy-code");
+        await until(() => shows("Code copied"));
+        expect(copied.length === 1 && copied[0] === issuedCodes()[0]).toBe(
+            true,
+        );
+    });
+
+    it("a rejected copy says so without the code", async () => {
+        copyImpl = async () => {
+            throw new Error("Synthetic clipboard denied");
         };
-        const { renderer } = await renderPage(signedIn("acct_a"), {
-            search: CODE_LINK,
-        });
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        await press(renderer, "desktop-sign-in-copy-code");
-        await flush();
-        expect(Clipboard.setStringAsync).toHaveBeenCalledWith(CODE);
-        expect(texts(renderer)).toContain("Code copied");
+        await mount(CODE_LINK);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-code"));
+        await press("desktop-sign-in-copy-code");
+        await until(() =>
+            shows(en.DESKTOP_SIGN_IN_CODE_COPY_FAILED_I18N.string),
+        );
+        expect(shows("Code copied")).toBe(false);
+    });
+
+    it("a copy finishing after an account switch shows no copied notice", async () => {
+        const copy = createDeferred<void>();
+        copyImpl = async () => copy.promise;
+        await mount(CODE_LINK);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-code"));
+        await press("desktop-sign-in-copy-code");
+        await signInAs(ACCOUNT_B);
+        await act(async () => copy.resolve());
+        await settle(100);
+        expect(shows("Code copied")).toBe(false);
+        expect(has("desktop-sign-in-code")).toBe(false);
     });
 
     it("an account switch clears the shown code", async () => {
-        const { renderer, rerender } = await renderPage(signedIn("acct_a"), {
-            search: CODE_LINK,
-        });
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        expect(texts(renderer)).toContain(CODE);
-        await rerender(signedIn("acct_b"));
-        expect(texts(renderer).join(" ")).not.toContain(CODE);
-        expect(hasTestID(renderer, "desktop-sign-in-confirm")).toBe(true);
+        await mount(CODE_LINK);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-code"));
+        await signInAs(ACCOUNT_B);
+        expect(shows(issuedCodes()[0])).toBe(false);
+        expect(has("desktop-sign-in-confirm")).toBe(true);
     });
 
     it("Cancel clears the code and reports access_denied", async () => {
-        const { renderer } = await renderPage(signedIn("acct_a"), {
-            search: CODE_LINK,
-        });
-        await press(renderer, "desktop-sign-in-continue");
-        await flush();
-        await press(renderer, "desktop-sign-in-cancel");
-        expect(navigateToLoopback).toHaveBeenCalledWith(
+        await mount(CODE_LINK);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-code"));
+        await press("desktop-sign-in-cancel");
+        expect(navigations).toEqual([
             `http://127.0.0.1:49152/callback?error=access_denied&state=${STATE}`,
-        );
-        expect(texts(renderer).join(" ")).not.toContain(CODE);
+        ]);
+        expect(shows(issuedCodes()[0])).toBe(false);
     });
 
-    it("a failed reissue stays on the expired step with Try again semantics", async () => {
-        jest.useFakeTimers();
-        try {
-            const { renderer } = await renderPage(signedIn("acct_a"), {
-                search: CODE_LINK,
-            });
-            await press(renderer, "desktop-sign-in-continue");
-            await act(async () => {
-                await Promise.resolve();
-                await Promise.resolve();
-            });
-            nowMs += 60_000;
-            await act(async () => {
-                jest.advanceTimersByTime(1_000);
-            });
-            createDesktopSignInCode.mockRejectedValueOnce(
-                new HostedDesktopSignInCodeRateLimitedError(null),
-            );
-            await press(renderer, "desktop-sign-in-new-code");
-            await act(async () => {
-                await Promise.resolve();
-                await Promise.resolve();
-            });
-            expect(hasTestID(renderer, "desktop-sign-in-code-expired")).toBe(
-                true,
-            );
-            expect(texts(renderer)).toContain(
-                translationEN.DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string,
-            );
-        } finally {
-            jest.useRealTimers();
-        }
+    it("a failed reissue stays on the expired step", async () => {
+        await mount(CODE_LINK);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => has("desktop-sign-in-code"));
+        nowMs += 60_000;
+        await until(() => has("desktop-sign-in-code-expired"));
+        harness.hcb.respond(CODES_ROUTE, () => ({
+            status: 429,
+            body: { error: { code: "rate_limited", message: "Too many" } },
+        }));
+        await press("desktop-sign-in-new-code");
+        await until(() => shows(en.DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string));
+        expect(has("desktop-sign-in-code-expired")).toBe(true);
     });
 });

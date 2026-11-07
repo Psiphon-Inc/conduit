@@ -20,11 +20,13 @@ import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { useTranslation } from "react-i18next";
 
+import { type TaggedResult, errResult } from "@/src/common/taggedResult";
 import {
     HostedSetupBusyStep,
     HostedSetupSignInStep,
     type HostedSetupStatusMessage,
 } from "@/src/components/HostedSetupSections";
+import { DesktopSignInHostedProviders } from "@/src/components/desktopSignIn/DesktopSignInHostedProviders";
 import {
     DesktopNoticeStep,
     DesktopSignInCodeExpiredStep,
@@ -33,16 +35,18 @@ import {
 } from "@/src/components/desktopSignIn/DesktopSignInSections";
 import { useDesktopPagePrivacyMeta } from "@/src/components/desktopSignIn/useDesktopPagePrivacyMeta";
 import {
-    HostedApiClientRequestError,
-    type HostedDesktopSignInCode,
     type HostedDesktopSignInCodeClient,
-    HostedDesktopSignInCodeRateLimitedError,
     createHostedDesktopSignInCodeClient,
 } from "@/src/hosted/apiClient";
 import { useHostedAccountIdentity } from "@/src/hosted/auth/accountIdentity";
 import { readHostedClerkPublishableKey } from "@/src/hosted/auth/clerk";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
 import { navigateToDesktopLoopback } from "@/src/hosted/desktop/desktopLoopbackNavigation";
+import type {
+    DesktopSignInCode,
+    DesktopSignInCodeError,
+    IssuedDesktopSignInCode,
+} from "@/src/hosted/desktop/desktopSignInCode";
 import {
     type DesktopSignInRequest,
     buildDesktopLoopbackCallbackUrl,
@@ -55,6 +59,11 @@ import {
     useHostedExperienceInitialSessionResolved,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
+import {
+    HostedAccountChangedError,
+    type HostedAccountOperation,
+    useHostedAccountOperations,
+} from "@/src/hosted/experience/hostedAccountOperation";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
 
 /** W1 step 5: after this long on the page, the desktop isn't listening any more. */
@@ -70,30 +79,37 @@ type DesktopSignInPhase =
     | { readonly kind: "switching_account" }
     | {
           readonly kind: "code";
-          readonly code: string;
+          readonly code: DesktopSignInCode;
           readonly expiresAtMs: number;
-          readonly copied: boolean;
+          readonly copy: "idle" | "copied" | "failed";
       }
     | { readonly kind: "code_expired"; readonly error: string | null }
     | { readonly kind: "returning" }
     | { readonly kind: "stalled" };
 
-/** Test seams; production uses HCB, `window.location.replace` and the wall clock. */
+/** Test seams; production uses HCB, `window.location.replace`, the clipboard and the wall clock. */
 export interface DesktopSignInScreenDependencies {
     readonly codeClient?: HostedDesktopSignInCodeClient;
     readonly navigateToLoopback?: (url: string) => void;
+    readonly copyToClipboard?: (text: string) => Promise<unknown>;
     readonly now?: () => number;
+    /**
+     * The providers mounted only for a valid link (auth SDK, hosted session,
+     * HCB). Defaults to `DesktopSignInHostedProviders`.
+     */
+    readonly HostedProviders?: React.ComponentType<React.PropsWithChildren>;
 }
 
 /**
- * W1 `/desktop-sign-in` (conduit-go hosted-conduit doc 13): validates the
- * link before anything else, signs in with the existing setup sign-in,
- * confirms the account, creates a one-time code and hands it to the
- * desktop's loopback listener (or shows it, `mode=code`, W6). The code,
- * state and challenge are never logged, persisted or cached.
+ * W1 `/desktop-sign-in` (conduit-go hosted-conduit doc 13). The link is
+ * validated first; an invalid link renders a static page without mounting
+ * the auth SDK, hosted session, HCB or RevenueCat. A valid link mounts them
+ * and the sign-in flow, keyed by the link so a changed link starts over.
+ * The code, state and challenge are never logged, persisted or cached.
  */
 export function DesktopSignInScreen({
     search,
+    HostedProviders = DesktopSignInHostedProviders,
     ...dependencies
 }: { readonly search: string } & DesktopSignInScreenDependencies) {
     useDesktopPagePrivacyMeta();
@@ -108,17 +124,29 @@ export function DesktopSignInScreen({
             />
         );
     }
-    return <DesktopSignInFlow request={link.request} {...dependencies} />;
+    return (
+        <HostedProviders>
+            <DesktopSignInFlow
+                key={search}
+                linkKey={search}
+                request={link.request}
+                {...dependencies}
+            />
+        </HostedProviders>
+    );
 }
 
 function DesktopSignInFlow({
     request,
+    linkKey,
     codeClient: injectedCodeClient,
     navigateToLoopback = navigateToDesktopLoopback,
+    copyToClipboard = Clipboard.setStringAsync,
     now = Date.now,
 }: {
     readonly request: DesktopSignInRequest;
-} & DesktopSignInScreenDependencies) {
+    readonly linkKey: string;
+} & Omit<DesktopSignInScreenDependencies, "HostedProviders">) {
     const { t } = useTranslation();
     const state = useHostedExperienceState();
     const initialSessionResolved = useHostedExperienceInitialSessionResolved();
@@ -151,26 +179,31 @@ function DesktopSignInFlow({
         state.authPhase === "authenticated"
             ? (state.session?.accountId ?? null)
             : null;
-    // Account epoch: a code issued for one account is discarded if the
-    // browser's account changes (switch, sign-out, another sign-in) before
-    // it is handed over.
-    const accountIdRef = React.useRef(accountId);
-    accountIdRef.current = accountId;
-    const attemptRef = React.useRef(0);
-    const issueInFlightRef = React.useRef(false);
-    const mountedRef = React.useRef(true);
-    React.useEffect(
-        () => () => {
-            mountedRef.current = false;
-            attemptRef.current += 1;
-        },
-        [],
-    );
-    const previousAccountIdRef = React.useRef(accountId);
+    // Ownership of each code request: the account it was confirmed for, this
+    // link and this page. An account switch, sign-out, a changed link,
+    // Cancel or leaving the page ends it, so no code is minted or handed
+    // over for anything else.
+    const operations = useHostedAccountOperations({
+        accountId,
+        scopeKey: linkKey,
+    });
+    const attempt = React.useRef(0);
+    const issueInFlight = React.useRef(false);
+    const mounted = React.useRef(true);
     React.useEffect(() => {
-        if (previousAccountIdRef.current === accountId) return;
-        previousAccountIdRef.current = accountId;
-        attemptRef.current += 1;
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+            attempt.current += 1;
+        };
+    }, []);
+    const latestAccountId = React.useRef(accountId);
+    latestAccountId.current = accountId;
+    const previousAccountId = React.useRef(accountId);
+    React.useEffect(() => {
+        if (previousAccountId.current === accountId) return;
+        previousAccountId.current = accountId;
+        attempt.current += 1;
         // Account switch: drop any shown code and in-flight result.
         setPhase((current) =>
             current.kind === "returning" || current.kind === "stalled"
@@ -197,6 +230,7 @@ function DesktopSignInFlow({
             const current = now();
             setClockMs(current);
             if (current >= codeExpiresAtMs) {
+                // Deadline: the code leaves the page state.
                 setPhase({ kind: "code_expired", error: null });
             }
         };
@@ -205,39 +239,62 @@ function DesktopSignInFlow({
         return () => clearInterval(timer);
     }, [codeExpiresAtMs, now]);
 
+    /**
+     * Creates the code for `operation` only: its account's own session,
+     * rechecked after every await and immediately before each S1 request
+     * (the first and the single 401 retry).
+     */
     const createCodeFor = React.useCallback(
-        async (issuingAccountId: string): Promise<HostedDesktopSignInCode> => {
+        async (
+            operation: HostedAccountOperation,
+            isCurrent: () => boolean,
+        ): Promise<
+            TaggedResult<
+                IssuedDesktopSignInCode,
+                DesktopSignInCodeError | HostedAccountChangedError
+            >
+        > => {
+            const changed = () =>
+                errResult(new HostedAccountChangedError(operation.name));
+            const email = identity?.email ?? null;
             const codeRequest = {
                 code_challenge: request.codeChallenge,
                 code_challenge_method: "S256" as const,
-                ...displayEmailField(identity?.email ?? null),
+                ...(email && email.length <= 254
+                    ? { display_email: email }
+                    : {}),
             };
-            const session = await actions.refreshSessionIfNeeded();
-            if (session.accountId !== issuingAccountId) {
-                throw new DesktopSignInAccountChangedError();
+            const session = await actions.requireSessionForAccount(
+                operation.accountId,
+                operation.name,
+            );
+            if (session._tag === "err") return session;
+            if (!isCurrent()) return changed();
+            const first = await codeClient.createDesktopSignInCode(
+                session.value.accessToken,
+                codeRequest,
+            );
+            if (
+                first._tag === "ok" ||
+                first.error._tag !== "DesktopSignInCodeUnauthorizedError"
+            ) {
+                return first;
             }
+            if (!isCurrent()) return changed();
+            // One forced refresh and exactly one retry, same account only.
+            let refreshed;
             try {
-                return await codeClient.createDesktopSignInCode(
-                    session.accessToken,
-                    codeRequest,
-                );
-            } catch (error) {
-                if (
-                    !(error instanceof HostedApiClientRequestError) ||
-                    error.status !== 401
-                ) {
-                    throw error;
-                }
-                // One forced refresh and exactly one retry.
-                const refreshed = await actions.refreshSession();
-                if (refreshed.accountId !== issuingAccountId) {
-                    throw new DesktopSignInAccountChangedError();
-                }
-                return codeClient.createDesktopSignInCode(
-                    refreshed.accessToken,
-                    codeRequest,
-                );
+                refreshed = await actions.refreshSession();
+            } catch {
+                return first;
             }
+            if (refreshed.accountId !== operation.accountId || !isCurrent()) {
+                return changed();
+            }
+            return codeClient.createDesktopSignInCode(
+                refreshed.accessToken,
+                codeRequest,
+            );
         },
         [actions, codeClient, identity?.email, request.codeChallenge],
     );
@@ -245,23 +302,42 @@ function DesktopSignInFlow({
     /** Continue (or Try again) from the confirmation, or Get a new code (W6 reissue). */
     const issueCode = React.useCallback(
         async (origin: "confirm" | "reissue") => {
-            const issuingAccountId = accountIdRef.current;
             // One code request at a time (a double click creates one code).
-            if (!issuingAccountId || issueInFlightRef.current) return;
-            issueInFlightRef.current = true;
-            const attempt = ++attemptRef.current;
+            if (issueInFlight.current) return;
+            const operation = operations.begin("desktop_sign_in_code");
+            if (operation._tag === "err") return;
+            issueInFlight.current = true;
+            const capturedAttempt = ++attempt.current;
             const isCurrent = () =>
-                mountedRef.current &&
-                attempt === attemptRef.current &&
-                accountIdRef.current === issuingAccountId;
+                capturedAttempt === attempt.current &&
+                operation.value.isCurrent();
             setPhase({ kind: "issuing", origin });
-            let issued: HostedDesktopSignInCode;
+            let issued: Awaited<ReturnType<typeof createCodeFor>>;
             try {
-                issued = await createCodeFor(issuingAccountId);
-            } catch (error) {
-                issueInFlightRef.current = false;
-                if (!isCurrent()) return;
-                const message = desktopSignInCodeErrorMessage(error, t);
+                issued = await createCodeFor(operation.value, isCurrent);
+            } finally {
+                issueInFlight.current = false;
+            }
+            if (!isCurrent()) {
+                // Stale: the code (if any) is dropped unseen. Cancel, a
+                // switch, a new link or leaving set their own state; an
+                // account change on this page says so.
+                if (!mounted.current) return;
+                setPhase((current) =>
+                    current.kind === "confirm" &&
+                    latestAccountId.current !== operation.value.accountId
+                        ? {
+                              kind: "confirm",
+                              error: t(
+                                  "DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string",
+                              ),
+                          }
+                        : current,
+                );
+                return;
+            }
+            if (issued._tag === "err") {
+                const message = desktopSignInCodeErrorMessage(issued.error, t);
                 setPhase(
                     origin === "reissue"
                         ? { kind: "code_expired", error: message }
@@ -269,25 +345,12 @@ function DesktopSignInFlow({
                 );
                 return;
             }
-            issueInFlightRef.current = false;
-            if (!isCurrent()) {
-                // Stale: the account changed or the page left; the code is dropped.
-                if (
-                    mountedRef.current &&
-                    accountIdRef.current !== issuingAccountId
-                )
-                    setPhase({
-                        kind: "confirm",
-                        error: t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string"),
-                    });
-                return;
-            }
             if (request.delivery === "code") {
                 setPhase({
                     kind: "code",
-                    code: issued.code,
-                    expiresAtMs: now() + issued.expiresInSeconds * 1000,
-                    copied: false,
+                    code: issued.value.code,
+                    expiresAtMs: now() + issued.value.expiresInSeconds * 1000,
+                    copy: "idle",
                 });
                 return;
             }
@@ -295,15 +358,15 @@ function DesktopSignInFlow({
             navigateToLoopback(
                 buildDesktopLoopbackCallbackUrl(request, {
                     kind: "code",
-                    code: issued.code,
+                    code: issued.value.code,
                 }),
             );
         },
-        [createCodeFor, navigateToLoopback, now, request, t],
+        [createCodeFor, navigateToLoopback, now, operations, request, t],
     );
 
     const cancel = React.useCallback(() => {
-        attemptRef.current += 1;
+        attempt.current += 1;
         setupSignIn.abandonSignIn();
         setPhase({ kind: "returning" });
         navigateToLoopback(
@@ -312,14 +375,38 @@ function DesktopSignInFlow({
     }, [navigateToLoopback, request, setupSignIn]);
 
     const switchToDifferentAccount = React.useCallback(async () => {
-        attemptRef.current += 1;
+        attempt.current += 1;
         setPhase({ kind: "switching_account" });
         try {
             await actions.signOut({ stayOnPage: true });
         } finally {
-            if (mountedRef.current) setPhase({ kind: "confirm", error: null });
+            if (mounted.current) setPhase({ kind: "confirm", error: null });
         }
     }, [actions]);
+
+    const copyCode = React.useCallback(
+        async (code: DesktopSignInCode) => {
+            const capturedAttempt = attempt.current;
+            const stillShown = (current: DesktopSignInPhase) =>
+                capturedAttempt === attempt.current &&
+                current.kind === "code" &&
+                current.code.isSameDesktopSignInCode(code);
+            let copied = true;
+            try {
+                await copyToClipboard(code.revealDesktopSignInCode());
+            } catch {
+                // Never surfaced with the code; the person can select it.
+                copied = false;
+            }
+            if (!mounted.current) return;
+            setPhase((current) =>
+                stillShown(current) && current.kind === "code"
+                    ? { ...current, copy: copied ? "copied" : "failed" }
+                    : current,
+            );
+        },
+        [copyToClipboard],
+    );
 
     if (phase.kind === "returning") {
         return (
@@ -399,10 +486,10 @@ function DesktopSignInFlow({
         );
         return (
             <DesktopSignInCodeStep
-                code={phase.code}
+                code={phase.code.revealDesktopSignInCode()}
                 remainingSeconds={remainingSeconds}
                 statusMessages={
-                    phase.copied
+                    phase.copy === "copied"
                         ? [
                               {
                                   text: t(
@@ -411,18 +498,18 @@ function DesktopSignInFlow({
                                   testID: "desktop-sign-in-code-copied",
                               },
                           ]
-                        : []
+                        : phase.copy === "failed"
+                          ? [
+                                {
+                                    text: t(
+                                        "DESKTOP_SIGN_IN_CODE_COPY_FAILED_I18N.string",
+                                    ),
+                                    testID: "desktop-sign-in-code-copy-failed",
+                                },
+                            ]
+                          : []
                 }
-                onCopy={() => {
-                    void Clipboard.setStringAsync(phase.code).then(() =>
-                        setPhase((current) =>
-                            current.kind === "code" &&
-                            current.code === phase.code
-                                ? { ...current, copied: true }
-                                : current,
-                        ),
-                    );
-                }}
+                onCopy={() => void copyCode(phase.code)}
                 onCancel={cancel}
             />
         );
@@ -482,27 +569,18 @@ function DesktopSignInFlow({
 
 const noop = () => {};
 
-/** The browser's account changed between Continue and the code request. */
-class DesktopSignInAccountChangedError extends Error {
-    constructor() {
-        super("Desktop sign-in account changed before the code was created");
-        this.name = "DesktopSignInAccountChangedError";
-    }
-}
-
-function displayEmailField(email: string | null): { display_email?: string } {
-    return email && email.length <= 254 ? { display_email: email } : {};
-}
-
 function desktopSignInCodeErrorMessage(
-    error: unknown,
+    error: DesktopSignInCodeError | HostedAccountChangedError,
     t: ReturnType<typeof useTranslation>["t"],
 ): string {
-    if (error instanceof DesktopSignInAccountChangedError) {
-        return t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string");
+    switch (error._tag) {
+        case "HostedAccountChangedError":
+            return t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string");
+        case "DesktopSignInCodeRateLimitedError":
+            return t("DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string");
+        case "DesktopSignInCodeUnauthorizedError":
+        case "DesktopSignInCodeRejectedError":
+        case "DesktopSignInCodeUnavailableError":
+            return t("DESKTOP_SIGN_IN_CODE_ERROR_I18N.string");
     }
-    if (error instanceof HostedDesktopSignInCodeRateLimitedError) {
-        return t("DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string");
-    }
-    return t("DESKTOP_SIGN_IN_CODE_ERROR_I18N.string");
 }

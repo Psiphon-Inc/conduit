@@ -173,10 +173,11 @@ export type CreateDesktopSignInCodeRequest = z.input<
 
 /**
  * `201` from desktop sign-in code creation: a single-use credential that
- * lives `expires_in_seconds` (60). Never log, persist or cache it.
+ * lives `expires_in_seconds` (60). The code is validated and wrapped by
+ * `DesktopSignInCode`; never log, persist or cache it.
  */
 export const CreateDesktopSignInCodeResponseSchema = z.object({
-    code: z.string().regex(/^[A-Za-z0-9_-]{16,256}$/),
+    code: z.string(),
     expires_in_seconds: z.number().int().positive(),
 });
 
