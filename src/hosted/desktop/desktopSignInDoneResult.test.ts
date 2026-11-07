@@ -19,12 +19,17 @@
 import { resolveDesktopSignInDoneResult } from "@/src/hosted/desktop/desktopSignInDoneResult";
 
 describe("resolveDesktopSignInDoneResult", () => {
-    it("is signed in only without status and error", () => {
+    it("is signed in only with an empty query", () => {
         expect(resolveDesktopSignInDoneResult("")).toEqual({
             kind: "signed_in",
         });
-        expect(resolveDesktopSignInDoneResult("?utm=x")).toEqual({
+        expect(resolveDesktopSignInDoneResult("?")).toEqual({
             kind: "signed_in",
+        });
+        // Unknown-only parameters are never a success claim.
+        expect(resolveDesktopSignInDoneResult("?utm=x")).toEqual({
+            kind: "failed",
+            reason: "generic",
         });
     });
 

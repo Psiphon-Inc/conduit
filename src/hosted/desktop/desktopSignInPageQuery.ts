@@ -29,10 +29,13 @@ declare global {
 }
 
 /**
- * The query of a desktop sign-in page (W1/W2). On a full page load,
- * `public/index.html` keeps it in memory and removes it from the address
- * bar before any asset, font or history entry can carry it; in-app
- * navigation still has it in `location.search`. Memory only, never stored.
+ * The query of a desktop sign-in page. On a full page load,
+ * `public/index.html` has already rewritten the URL before the app starts:
+ * W1's query (PKCE challenge, state) is only in memory (captured here) and
+ * gone from the address bar, so no asset, font or history entry carries
+ * it; W2's query is reduced to its canonical result, which stays in the
+ * address bar so a reload shows the same result. In-app navigation still
+ * has the query in `location.search`. Memory only, never stored.
  */
 export function readDesktopSignInPageQuery(): string {
     if (typeof window === "undefined") return "";

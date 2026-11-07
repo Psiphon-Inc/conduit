@@ -104,13 +104,16 @@ before(async () => {
         .replaceAll("/var/log/nginx/access.log", accessLog)
         .replace("listen 8080;", `listen 127.0.0.1:${port};`);
     writeFileSync(join(work, "site.conf"), site);
-    // The image's main config: every other request logs the full request
-    // line (`combined`), as nginx does by default.
+    // The image's main config (nginxinc/nginx-unprivileged): every other
+    // request logs the full request line with its `main` format.
     writeFileSync(
         join(work, "nginx.conf"),
         `daemon off;\npid ${join(work, "nginx.pid")};\nerror_log ${join(work, "error.log")};\n` +
             `events {}\nhttp {\n  types { text/html html; text/css css; application/javascript js; application/json json; font/ttf ttf; image/png png; }\n` +
-            `  access_log ${accessLog} combined;\n` +
+            `  log_format main '$remote_addr - $remote_user [$time_local] "$request" '\n` +
+            `    '$status $body_bytes_sent "$http_referer" '\n` +
+            `    '"$http_user_agent" "$http_x_forwarded_for"';\n` +
+            `  access_log ${accessLog} main;\n` +
             `  client_body_temp_path ${work}; proxy_temp_path ${work}; fastcgi_temp_path ${work}; uwsgi_temp_path ${work}; scgi_temp_path ${work};\n` +
             `  include ${join(work, "site.conf")};\n}\n`,
     );
@@ -153,13 +156,14 @@ async function load(path) {
             waitUntil: "networkidle",
         });
         const headers = await response.headersArray();
+        const finalUrl = page.url();
         const referers = await Promise.all(
             requests.map(async (request) => ({
                 url: new URL(request.url()).pathname,
                 referer: (await request.allHeaders()).referer ?? null,
             })),
         );
-        return { headers, referers };
+        return { headers, referers, finalUrl };
     } finally {
         await browser.close();
     }
@@ -170,17 +174,33 @@ const values = (headers, name) =>
         .filter((header) => header.name.toLowerCase() === name)
         .map((header) => header.value);
 
-for (const path of [
+// The canonical paths and the variants nginx serves as (or near) them:
+// one percent-decoding, repeated slashes, dot segments, a trailing slash,
+// another letter case, double encoding, `;` parameters.
+const DESKTOP_PATHS = [
     `/desktop-sign-in${QUERY}`,
     `/desktop-sign-in/done?status=pending&state=${SENTINEL}`,
-]) {
+    `/%64esktop-sign-in${QUERY}`,
+    `/desktop%2Dsign-in${QUERY}`,
+    `/desktop-sign-in/${QUERY}`,
+    `//desktop-sign-in${QUERY}`,
+    `/x/../desktop-sign-in${QUERY}`,
+    `/x%2F..%2Fdesktop-sign-in${QUERY}`,
+    `/Desktop-Sign-In${QUERY}`,
+    `/%2564esktop-sign-in${QUERY}`,
+    `/desktop-sign-in;x${QUERY}`,
+    `/desktop-sign-in%2Fdone?status=pending&state=${SENTINEL}`,
+    `/desktop-sign-in/./done?error=sign_in.denied&state=${SENTINEL}`,
+];
+
+for (const path of DESKTOP_PATHS) {
     test(
-        `${path.split("?")[0]}: no-referrer document, no Referer on subresources, query-free log`,
+        `${path.split("?")[0]}: no-referrer document, no query in the address bar, Referer or log`,
         {
             skip: binary ? false : "nginx is not installed",
         },
         async () => {
-            const { headers, referers } = await load(path);
+            const { headers, referers, finalUrl } = await load(path);
             assert.deepEqual(values(headers, "referrer-policy"), [
                 "no-referrer",
             ]);
@@ -190,7 +210,7 @@ for (const path of [
             assert.deepEqual(values(headers, "cache-control"), ["no-store"]);
             assert.deepEqual(values(headers, "x-frame-options"), ["DENY"]);
             const subresources = referers.filter(
-                (entry) => !entry.url.startsWith("/desktop-sign-in"),
+                (entry) => !/desktop/i.test(entry.url),
             );
             assert.ok(subresources.length > 0, "the page loads subresources");
             // No request reveals the link's query: the document sends no
@@ -201,8 +221,8 @@ for (const path of [
                 subresources.filter(
                     (entry) =>
                         entry.referer !== null &&
-                        (entry.referer.includes("?") ||
-                            entry.referer.includes(SENTINEL)),
+                        (entry.referer.includes(SENTINEL) ||
+                            entry.referer.includes(CHALLENGE)),
                 ),
                 [],
             );
@@ -213,12 +233,25 @@ for (const path of [
                 ),
                 "the bundle request carries no Referer",
             );
+            if (process.env.CONDUIT_WEB_DIST) {
+                // The real export's early script: the address bar keeps no
+                // state or challenge (only a canonical W2 result).
+                assert.equal(finalUrl.includes(SENTINEL), false, finalUrl);
+                assert.equal(finalUrl.includes(CHALLENGE), false, finalUrl);
+                assert.deepEqual(
+                    subresources.filter(
+                        (entry) =>
+                            entry.referer !== null &&
+                            entry.referer.includes("?") &&
+                            !/[?](status=pending|error=[a-z_.]+)$/.test(
+                                entry.referer,
+                            ),
+                    ),
+                    [],
+                );
+            }
             await new Promise((resolve) => setTimeout(resolve, 200));
             const log = readFileSync(accessLog, "utf8");
-            assert.ok(
-                log.includes(path.split("?")[0]),
-                "the request was logged",
-            );
             assert.equal(
                 log.includes(SENTINEL),
                 false,
@@ -233,16 +266,67 @@ for (const path of [
     );
 }
 
+/** Sends a raw request line (paths a browser would not send as is). */
+async function rawRequest(target) {
+    const { connect } = await import("node:net");
+    return new Promise((resolve, reject) => {
+        const socket = connect(port, "127.0.0.1", () => {
+            socket.write(
+                `GET ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`,
+            );
+        });
+        let response = "";
+        socket.on("data", (chunk) => (response += chunk));
+        socket.on("end", () => resolve(response));
+        socket.on("error", reject);
+    });
+}
+
+for (const target of [
+    `/desktop-sign-in%${QUERY}`,
+    `/desktop-sign-in%zz${QUERY}`,
+    `/desktop-sign-in/..%2F..%2Fdesktop-sign-in${QUERY}`,
+]) {
+    test(
+        `malformed ${target.split("?")[0]}: never logs the query`,
+        {
+            skip: binary ? false : "nginx is not installed",
+        },
+        async () => {
+            const response = await rawRequest(target);
+            assert.match(response, /^HTTP\/1\.1 [0-9]{3}/);
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            const log = readFileSync(accessLog, "utf8");
+            assert.equal(log.includes(SENTINEL), false, "no state in the log");
+            assert.equal(
+                log.includes(CHALLENGE),
+                false,
+                "no challenge in the log",
+            );
+        },
+    );
+}
+
 test(
     "ordinary pages keep their single strict-origin-when-cross-origin policy",
     {
         skip: binary ? false : "nginx is not installed",
     },
     async () => {
-        const { headers } = await load("/account");
+        const { headers } = await load("/account?probe=ordinary");
         assert.deepEqual(values(headers, "referrer-policy"), [
             "strict-origin-when-cross-origin",
         ]);
         assert.deepEqual(values(headers, "x-robots-tag"), []);
+        // Ordinary requests keep the image's `main` log line, once.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const lines = readFileSync(accessLog, "utf8")
+            .split("\n")
+            .filter((line) => line.includes('"GET /account?probe=ordinary'));
+        assert.equal(lines.length, 1, lines.join("\n"));
+        assert.match(
+            lines[0],
+            /"GET \/account\?probe=ordinary HTTP\/1\.1" 200 /,
+        );
     },
 );

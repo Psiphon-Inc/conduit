@@ -39,15 +39,19 @@ const DESKTOP_SIGN_IN_ERROR_REASONS: Readonly<
 };
 
 /**
- * Resolves the desktop sign-in done page from its query. Success only with
- * neither `status` nor `error`; `status` other than `pending`, a duplicate
- * or an unknown error code is the generic failure, never success.
+ * Resolves the desktop sign-in done page from its query. Success only for
+ * an empty query (conduit-go's success redirect is the bare path): a
+ * duplicate, an unknown `status` or error code, or only unknown parameters
+ * are the generic failure, never success. Mirrors the inline script in
+ * `public/index.html`, which reduces the page's query to
+ * `canonicalDesktopSignInDoneSearch` before the app starts.
  */
 export function resolveDesktopSignInDoneResult(
-    search: string | URLSearchParams,
+    search: string,
 ): DesktopSignInDoneResult {
-    const params =
-        typeof search === "string" ? new URLSearchParams(search) : search;
+    // `location.search` is "" for both no query and a bare "?".
+    if (search === "" || search === "?") return { kind: "signed_in" };
+    const params = new URLSearchParams(search);
     const statuses = params.getAll("status");
     const errors = params.getAll("error");
     if (statuses.length > 1 || errors.length > 1) {
@@ -66,7 +70,31 @@ export function resolveDesktopSignInDoneResult(
         };
     }
     const [status] = statuses;
-    if (status === undefined) return { kind: "signed_in" };
     if (status === "pending") return { kind: "pending" };
     return { kind: "failed", reason: "generic" };
+}
+
+/**
+ * The canonical, non-sensitive query for a done page query: what the
+ * address bar keeps so a reload shows the same result. `""` only for
+ * success; every other parameter (state, challenge, unknown) is dropped.
+ */
+export function canonicalDesktopSignInDoneSearch(search: string): string {
+    const result = resolveDesktopSignInDoneResult(search);
+    if (result.kind === "signed_in") return "";
+    const params = new URLSearchParams(search);
+    const errors = params.getAll("error");
+    const [error] = errors;
+    if (
+        params.getAll("status").length <= 1 &&
+        errors.length === 1 &&
+        error !== undefined &&
+        Object.prototype.hasOwnProperty.call(
+            DESKTOP_SIGN_IN_ERROR_REASONS,
+            error,
+        )
+    ) {
+        return `?error=${error}`;
+    }
+    return result.kind === "pending" ? "?status=pending" : "?error=generic";
 }

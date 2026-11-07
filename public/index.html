@@ -17,30 +17,120 @@
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
         <title>%WEB_TITLE%</title>
-        <!-- Desktop sign-in pages (W1/W2): keep the link's query (PKCE
-             challenge, state) in memory only and remove it from the address
-             bar before any asset or font loads, so no request or history
-             entry carries it. See src/hosted/desktop/desktopSignInPageQuery.ts. -->
+        <!-- Desktop sign-in pages (W1/W2), before any asset or font loads:
+             - W1 /desktop-sign-in: the link's query (PKCE challenge, state)
+               is kept in memory only and removed from the address bar, so
+               no request, Referer or history entry carries it (a reload
+               shows the invalid link page).
+             - W2 /desktop-sign-in/done: the result is reduced to its
+               canonical, non-sensitive query (`?status=pending`,
+               `?error=<known code>` or `?error=generic`; success only with
+               no query at all), which stays in the URL so a reload shows the
+               same result. Everything else is dropped.
+             - Paths the server serves as these pages (one percent-decoding,
+               repeated slashes, dot segments, a trailing slash) are first
+               rewritten to the route's own path (same origin only).
+             - Any other path that looks like a desktop sign-in page (case,
+               double encoding, `;`, malformed escapes) loses its query and
+               fragment and is not treated as one (fail closed).
+             Mirrored by src/hosted/desktop/desktopSignInPageQuery.ts and
+             desktopSignInDoneResult.ts;
+             src/hosted/desktop/desktopSignInEarlyScript.test.ts
+             executes this script. -->
         <script>
             (function () {
+                var W1 = "/desktop-sign-in";
+                var W2 = "/desktop-sign-in/done";
+                var KNOWN_ERRORS = {
+                    "sign_in.cancelled": true,
+                    "sign_in.denied": true,
+                    "sign_in.timed_out": true,
+                };
+                var loc = window.location;
+                var history = window.history;
+                function replaceWith(pathAndQuery) {
+                    history.replaceState(
+                        history.state,
+                        "",
+                        loc.origin + pathAndQuery,
+                    );
+                }
+                function squash(path) {
+                    var out = [];
+                    var parts = path.split("/");
+                    for (var i = 0; i < parts.length; i++) {
+                        var part = parts[i];
+                        if (part === "" || part === ".") continue;
+                        if (part === "..") out.pop();
+                        else out.push(part);
+                    }
+                    return "/" + out.join("/");
+                }
+                function looksLikeDesktopSignIn(path) {
+                    var probe = path;
+                    for (var round = 0; round < 3; round++) {
+                        var decoded;
+                        try {
+                            decoded = decodeURIComponent(probe);
+                        } catch (error) {
+                            break;
+                        }
+                        if (decoded === probe) break;
+                        probe = decoded;
+                    }
+                    return (
+                        probe
+                            .toLowerCase()
+                            .replace(/[^a-z]/g, "")
+                            .indexOf("desktopsignin") !== -1
+                    );
+                }
+                function canonicalDoneQuery(search) {
+                    if (search === "") return "";
+                    var params = new URLSearchParams(search);
+                    var statuses = params.getAll("status");
+                    var errors = params.getAll("error");
+                    if (statuses.length > 1 || errors.length > 1)
+                        return "?error=generic";
+                    if (errors.length === 1)
+                        return Object.prototype.hasOwnProperty.call(
+                            KNOWN_ERRORS,
+                            errors[0],
+                        )
+                            ? "?error=" + errors[0]
+                            : "?error=generic";
+                    if (statuses.length === 1 && statuses[0] === "pending")
+                        return "?status=pending";
+                    return "?error=generic";
+                }
+                var raw = loc.pathname;
                 try {
-                    var path = window.location.pathname;
-                    if (
-                        path !== "/desktop-sign-in" &&
-                        path.indexOf("/desktop-sign-in/") !== 0
-                    )
+                    var route = null;
+                    try {
+                        route = squash(decodeURIComponent(raw));
+                    } catch (error) {}
+                    if (route !== W1 && route !== W2) {
+                        if (
+                            (loc.search || loc.hash) &&
+                            looksLikeDesktopSignIn(raw)
+                        )
+                            replaceWith(raw);
                         return;
-                    window.__conduitDesktopSignInQuery = {
-                        path: path,
-                        search: window.location.search,
-                    };
-                    if (window.location.search || window.location.hash)
-                        window.history.replaceState(
-                            window.history.state,
-                            "",
-                            path,
-                        );
-                } catch (error) {}
+                    }
+                    var search = loc.search;
+                    var target =
+                        route === W1 ? W1 : W2 + canonicalDoneQuery(search);
+                    if (route === W1)
+                        window.__conduitDesktopSignInQuery = {
+                            path: W1,
+                            search: search,
+                        };
+                    if (raw + search + loc.hash !== target) replaceWith(target);
+                } catch (error) {
+                    try {
+                        if (looksLikeDesktopSignIn(raw)) replaceWith(raw);
+                    } catch (ignored) {}
+                }
             })();
         </script>
         <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
