@@ -2,6 +2,7 @@ import { BackHandler, Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import { ACCOUNT_CONFIRM_COMPLETED } from "@/src/components/account/AccountConfirmModal";
 import {
     type AccountSignedInModel,
     AccountView,
@@ -71,7 +72,8 @@ function SignedIn({
 }) {
     const { confirmSignOut, confirmDelete } = useAccountConfirmations({
         signOut,
-        deleteAccount,
+        deleteAccount: () =>
+            deleteAccount().then(() => ACCOUNT_CONFIRM_COMPLETED),
         method: "google",
     });
     const model: AccountSignedInModel = {

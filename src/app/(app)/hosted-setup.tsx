@@ -70,7 +70,6 @@ import {
     orderedConduitsForDisplay,
 } from "@/src/hosted/conduitDisplay";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
-import { DesktopAccountMismatchError } from "@/src/hosted/desktop/desktopAccountHandoff";
 import { maskAccountEmailForDisplay } from "@/src/hosted/desktop/maskedAccountEmail";
 import { useDesktopAccountHandoff } from "@/src/hosted/desktop/useDesktopAccountHandoff";
 import { useHostedExperienceContext } from "@/src/hosted/experience/context";
@@ -82,7 +81,6 @@ import {
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
 import {
-    HostedAccountChangedError,
     type HostedAccountOperation,
     type HostedAccountOperationName,
     useHostedAccountOperations,
@@ -91,7 +89,11 @@ import { shouldRouteToHostedActiveExperience } from "@/src/hosted/experience/nav
 import { createHostedOnboardingViewModel } from "@/src/hosted/experience/onboarding";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
-import { HostedSessionSignInRequiredError } from "@/src/hosted/hostedSessionLookup";
+import {
+    HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS,
+    type HostedAccountActionFailureCode,
+    hostedAccountActionFeedback,
+} from "@/src/hosted/hostedAccountActionFeedback";
 import { useHostedPlanOptionsQuery } from "@/src/hosted/planCatalogQueries";
 import {
     HostedPlanOption,
@@ -178,7 +180,31 @@ function HostedSetupScreen() {
         isRenewIntent &&
         state.entitlementSnapshot === "canceled_not_expired";
 
-    const [actionError, setActionError] = React.useState<string | null>(null);
+    const [actionError, setRawActionError] = React.useState<string | null>(
+        null,
+    );
+    // An owner-bound action's failure: shown by its safe code, localized,
+    // never as error text.
+    const [accountActionFailure, setAccountActionFailure] =
+        React.useState<HostedAccountActionFailureCode | null>(null);
+    const setActionError = (message: string | null) => {
+        setRawActionError(message);
+        setAccountActionFailure(null);
+    };
+    /**
+     * Feedback for an owner-bound account action failure (true when it was
+     * one): nothing once the owner is gone, else its safe localized message.
+     * Other (older) failures keep their existing handling.
+     */
+    const showAccountActionFeedback = (error: unknown): boolean => {
+        const feedback = hostedAccountActionFeedback(error);
+        if (!feedback) return false;
+        setActionError(null);
+        setAccountActionFailure(
+            feedback.kind === "retry" ? feedback.code : null,
+        );
+        return true;
+    };
     const [actionNotice, setActionNotice] = React.useState<string | null>(null);
     const [selectedPlanKey, setSelectedPlanKey] = React.useState<string | null>(
         null,
@@ -426,8 +452,9 @@ function HostedSetupScreen() {
             setActionNotice(null);
         },
         onError: (error) => {
-            // The mismatch pause or account change replaces the page.
-            if (isAccountOwnershipStop(error)) return;
+            // The mismatch pause or account change replaces the page; the
+            // owner-bound failures say only their localized, safe message.
+            if (showAccountActionFeedback(error)) return;
             const message = toErrorString(error);
             if (isCancelledPurchaseError(message)) {
                 // S3 5b: back on the chosen plan with an inline notice;
@@ -457,7 +484,7 @@ function HostedSetupScreen() {
             if (applied) setActionNotice(t("PURCHASES_RESTORED_I18N.string"));
         },
         onError: (error) => {
-            if (isAccountOwnershipStop(error)) return;
+            if (showAccountActionFeedback(error)) return;
             setActionError(toErrorString(error));
         },
     });
@@ -512,7 +539,7 @@ function HostedSetupScreen() {
                 });
         },
         onError: (error) => {
-            if (isAccountOwnershipStop(error)) return;
+            if (showAccountActionFeedback(error)) return;
             setActionError(toErrorString(error));
         },
     });
@@ -675,6 +702,18 @@ function HostedSetupScreen() {
         ...(currentStatusError ? [{ text: currentStatusError }] : []),
         ...(dedupedActionError
             ? [{ text: `Error: ${dedupedActionError}` }]
+            : []),
+        ...(accountActionFailure
+            ? [
+                  {
+                      text: t(
+                          HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS[
+                              accountActionFailure
+                          ],
+                      ),
+                      testID: "hosted-setup-action-failure",
+                  },
+              ]
             : []),
         ...(actionNotice
             ? [{ text: actionNotice, testID: "hosted-setup-notice" }]
@@ -1050,11 +1089,3 @@ function listRestoreOrManageReasons(
 }
 
 /** The account changed or the desktop handoff paused: not an inline error. */
-/** The page is replaced (mismatch pause, another session, signed out): no inline error. */
-function isAccountOwnershipStop(error: unknown): boolean {
-    return (
-        error instanceof DesktopAccountMismatchError ||
-        error instanceof HostedAccountChangedError ||
-        error instanceof HostedSessionSignInRequiredError
-    );
-}

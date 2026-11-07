@@ -23,7 +23,10 @@ import type { View } from "react-native";
 
 import { useOptionalConduitActions } from "@/src/components/ConduitActionsContext";
 import { useModal } from "@/src/components/ModalStore";
-import { AccountConfirmModal } from "@/src/components/account/AccountConfirmModal";
+import {
+    ACCOUNT_CONFIRM_COMPLETED,
+    AccountConfirmModal,
+} from "@/src/components/account/AccountConfirmModal";
 import {
     type ModalSourceRect,
     measureModalSource,
@@ -134,7 +137,9 @@ function PairingResetConfirmModal({
             confirmLabel={t("PAIRING_RESET_LINK_I18N.string")}
             confirmVariant="danger"
             source={source}
-            onConfirm={() => reset(attempt)}
+            onConfirm={() =>
+                reset(attempt).then(() => ACCOUNT_CONFIRM_COMPLETED)
+            }
             failureMessage={(error) => t(pairingResetFailureKey(error))}
             onSucceeded={onSucceeded}
         />

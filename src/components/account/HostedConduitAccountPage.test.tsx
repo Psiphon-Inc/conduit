@@ -19,7 +19,12 @@ const mockState: { current: Record<string, unknown> } = { current: {} };
 const mockActions = {
     signIn: jest.fn(),
     signOut: jest.fn(async () => {}),
-    deleteAccount: jest.fn(async () => {}),
+    deleteAccount: jest.fn(
+        async (_options: { operation: unknown }): Promise<unknown> => ({
+            _tag: "err" as const,
+            error: { _tag: "HostedAccountChangedError" },
+        }),
+    ),
     refreshSessionIfNeeded: jest.fn(async () => ({ accessToken: "token" })),
     requireSessionForAccount: jest.fn(
         async (operation: { accountId: string }) => ({
@@ -72,6 +77,7 @@ jest.mock("@/src/hosted/revenuecatContext", () => ({
     useRevenueCatContext: () => mockRevenueCat,
 }));
 jest.mock("@/src/hosted/apiClient", () => ({
+    ...jest.requireActual("@/src/hosted/apiClient"),
     createHostedApiClient: () => ({
         createBillingPortalSession: mockPortal,
     }),
@@ -441,8 +447,16 @@ test("web refusal never claims a billing portal that failed to open", async () =
 test("Android deletion calls deleteAccount once, then closes to signed out with a toast", async () => {
     setPlatform("android");
     mockState.current = signedInState("active");
-    mockActions.deleteAccount.mockImplementationOnce(async () => {
+    mockActions.deleteAccount.mockImplementationOnce(async (options) => {
         mockState.current = signedOutState("signed_out");
+        // The provider's proof of the owner's own completed deletion.
+        return {
+            _tag: "ok" as const,
+            value: {
+                operation: options.operation,
+                isLatest: () => true,
+            },
+        };
     });
     const page = await mountPage();
     try {

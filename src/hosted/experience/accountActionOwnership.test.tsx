@@ -136,9 +136,8 @@ describe("delete × shared token refresh", () => {
                 outcome = harness
                     .hosted()
                     .deleteAccount({ operation, stayOnPage: true })
-                    .then(
-                        () => "deleted",
-                        (error: unknown) => error,
+                    .then((result) =>
+                        result._tag === "ok" ? "deleted" : result.error,
                     );
             });
             await until(
@@ -165,7 +164,7 @@ describe("delete × shared token refresh", () => {
         const operation = harness.operation("delete_account");
         await expireAccessToken(ACCOUNT_A);
         const refreshing = harness.hcb.hold("POST /auth/refresh");
-        let deleting: Promise<void> = Promise.resolve();
+        let deleting: ReturnType<HostedDelete> = Promise.resolve(NOT_RUN);
         await act(async () => {
             deleting = harness
                 .hosted()
@@ -175,11 +174,74 @@ describe("delete × shared token refresh", () => {
             () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
         );
         await act(async () => refreshing.resolve());
-        await act(async () => deleting);
+        const settled: { result: Awaited<ReturnType<HostedDelete>> } = {
+            result: NOT_RUN,
+        };
+        await act(async () => {
+            settled.result = await deleting;
+        });
+        const { result } = settled;
         // A same-account token refresh is not a new logical session.
         expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
         expect(harness.auth.signOuts).toEqual([{ stayOnPage: true }]);
+        // The owner's own deletion: the proof its page may report.
+        expect(result._tag).toBe("ok");
+        if (result._tag === "ok") {
+            expect(result.value.operation).toBe(operation);
+            expect(result.value.isLatest()).toBe(true);
+            await signInAs(ACCOUNT_B);
+            expect(result.value.isLatest()).toBe(false);
+        }
     });
+});
+
+type HostedDelete = ReturnType<typeof harness.hosted>["deleteAccount"];
+const NOT_RUN = {
+    _tag: "err",
+    error: new HostedAccountChangedError("delete_account"),
+} as const;
+
+describe("delete × a newer session while DELETE is in flight", () => {
+    test.each(["B signs in", "A signs in again"] as const)(
+        "%s: A is deleted (it can't be undone) but reported to nobody; the new session is untouched",
+        async (change) => {
+            await mountSignedIn(ACCOUNT_A);
+            const operation = harness.operation("delete_account");
+            const deletion = harness.hcb.hold("DELETE /v1/account");
+            let deleting: ReturnType<HostedDelete> = Promise.resolve(NOT_RUN);
+            await act(async () => {
+                deleting = harness
+                    .hosted()
+                    .deleteAccount({ operation, stayOnPage: true });
+            });
+            await until(
+                () => harness.hcb.requestsFor("DELETE /v1/account").length > 0,
+            );
+            const next = change === "B signs in" ? ACCOUNT_B : ACCOUNT_A;
+            await signInAs(next);
+            const ownerAfter = harness.hosted().currentSessionOwner();
+            const signOutsBefore = harness.auth.signOuts.length;
+            await act(async () => deletion.resolve());
+            const settled: { result: Awaited<ReturnType<HostedDelete>> } = {
+                result: NOT_RUN,
+            };
+            await act(async () => {
+                settled.result = await deleting;
+            });
+            const { result } = settled;
+            expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+            expect(result).toMatchObject({
+                _tag: "err",
+                error: {
+                    _tag: "HostedAccountChangedError",
+                    effectStarted: true,
+                },
+            });
+            expect(harness.hosted().currentSessionOwner()).toEqual(ownerAfter);
+            expect(harness.auth.signOuts.length).toBe(signOutsBefore);
+            expect(harness.revenueCat.appUserId).toBe(next);
+        },
+    );
 });
 
 type StoreAction = "purchase" | "restore";

@@ -5,6 +5,7 @@ import { ScrollView, View } from "react-native";
 import { AppSkinPreview } from "@/src/appearance/AppAppearance";
 import { type AppSkinId } from "@/src/appearance/appSkins";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
+import { ACCOUNT_CONFIRM_COMPLETED } from "@/src/components/account/AccountConfirmModal";
 import {
     type AccountSignedInModel,
     AccountView,
@@ -145,9 +146,12 @@ function AccountLabContent({ params }: { readonly params: AccountLabParams }) {
     const { confirmSignOut, confirmDelete } = useAccountConfirmations({
         method,
         signOut: outcomeAction(params.signOut, () => setSignedIn(false)),
-        deleteAccount: outcomeAction(params.deleteOutcome, () =>
-            setSignedIn(false),
-        ),
+        deleteAccount: async () => {
+            await outcomeAction(params.deleteOutcome, () =>
+                setSignedIn(false),
+            )();
+            return ACCOUNT_CONFIRM_COMPLETED;
+        },
     });
     const fixture = SUBSCRIPTION_FIXTURES[params.subscription];
     const model: AccountSignedInModel = {

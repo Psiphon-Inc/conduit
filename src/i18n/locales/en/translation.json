@@ -2090,5 +2090,17 @@
     "DESKTOP_SIGN_IN_SWITCH_STUCK_BODY_I18N": {
         "string": "This browser hasn't finished signing out. Try again, or cancel and return to Conduit.",
         "developer_comment": "Explanation on the desktop sign-in web page when signing this browser out is taking too long. Try again waits for the sign-out again; Cancel returns to the desktop app."
+    },
+    "HOSTED_ACCOUNT_SESSION_UNAVAILABLE_I18N": {
+        "string": "We couldn't reach your Conduit account. Check your connection, then try again.",
+        "developer_comment": "Error on the Conduit Cloud setup and Account pages when the account's sign-in couldn't be checked because of a network or server problem. The person can try the same action again."
+    },
+    "HOSTED_ACCOUNT_BILLING_PORTAL_UNAVAILABLE_I18N": {
+        "string": "We couldn't open billing management. Try again.",
+        "developer_comment": "Error on the Conduit Cloud setup and Account pages when the subscription's billing management page couldn't be created or opened. Nothing was changed; the person can try again."
+    },
+    "HOSTED_ACCOUNT_ACTION_FAILED_I18N": {
+        "string": "Something went wrong. Try again.",
+        "developer_comment": "Generic error on the Conduit Cloud setup and Account pages when an account action failed unexpectedly. Must not say it was a connection problem."
     }
 }

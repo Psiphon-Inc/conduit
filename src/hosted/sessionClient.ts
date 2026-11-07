@@ -67,17 +67,21 @@ export class HostedApiRequestError extends Error {
 
 /**
  * The hosted session request failed before any response (offline, DNS,
- * TLS): retryable, says nothing about the session's validity.
+ * TLS): retryable, says nothing about the session's validity. Keeps only
+ * the failure's error name (`causeName`), never its message, so it cannot
+ * carry raw runtime or server text into feedback or logs.
  */
 export class HostedSessionNetworkError extends Error {
     readonly _tag = "HostedSessionNetworkError" as const;
+    readonly causeName: string;
 
     constructor(
         readonly operation: "login" | "refresh",
         cause: unknown,
     ) {
-        super(`Hosted session ${operation} request failed`, { cause });
+        super(`Hosted session ${operation} request failed`);
         this.name = "HostedSessionNetworkError";
+        this.causeName = cause instanceof Error ? cause.name : "NonError";
     }
 }
 

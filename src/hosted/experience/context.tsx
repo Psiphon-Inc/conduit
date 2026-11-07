@@ -26,7 +26,11 @@ import * as Network from "expo-network";
 import React from "react";
 
 import { loadCachedAlias } from "@/src/common/conduitAlias";
-import { type TaggedResult, errResult } from "@/src/common/taggedResult";
+import {
+    type TaggedResult,
+    errResult,
+    okResult,
+} from "@/src/common/taggedResult";
 import { timedLog } from "@/src/common/utils";
 import {
     QUERYKEY_HOSTED_STATS_LIVE,
@@ -129,6 +133,16 @@ export interface HostedAccountScopedOptions {
     readonly operation: HostedAccountOperation;
 }
 
+/**
+ * Proof that an operation's own deletion completed while its owner was
+ * current and signed its session out. `isLatest()` holds until anyone
+ * signs in again; feedback about the deletion is published only then.
+ */
+export interface HostedAccountDeletion {
+    readonly operation: HostedAccountOperation;
+    isLatest(): boolean;
+}
+
 /** `deleteAccount` options: the bound account plus the sign-out behaviour. */
 export interface HostedAccountDeleteOptions
     extends HostedAccountScopedOptions,
@@ -145,12 +159,17 @@ export interface HostedExperienceActions {
     /** `stayOnPage`: see `HostedSignOutOptions` (desktop handoff account switch). */
     signOut(options?: HostedSignOutOptions): Promise<void>;
     /**
-     * Deletes the operation's account only: rejects with
-     * `HostedAccountChangedError` (no API call) once its owner is gone,
-     * then signs that session out with `options` unless a newer session
-     * already replaced it.
+     * Deletes the operation's account only, then signs that session out
+     * with `options` unless a newer session already replaced it. The owner
+     * is rechecked immediately before the API call (`HostedAccountChangedError`,
+     * no effect) and when it completes: only a deletion completed for a
+     * still-current owner yields `HostedAccountDeletion`, the proof its
+     * page may report; otherwise `HostedAccountChangedError` with
+     * `effectStarted` (the account is deleted, but nobody on screen asked).
      */
-    deleteAccount(options: HostedAccountDeleteOptions): Promise<void>;
+    deleteAccount(
+        options: HostedAccountDeleteOptions,
+    ): Promise<TaggedResult<HostedAccountDeletion, HostedAccountChangedError>>;
     pollConduitsOnce(): Promise<void>;
     refreshSessionIfNeeded(): Promise<HostedSession>;
     /**
@@ -1104,34 +1123,74 @@ function HostedExperienceProviderInner(
     );
 
     const deleteAccount = React.useCallback(
-        async ({ operation, stayOnPage }: HostedAccountDeleteOptions) => {
+        async ({
+            operation,
+            stayOnPage,
+        }: HostedAccountDeleteOptions): Promise<
+            TaggedResult<HostedAccountDeletion, HostedAccountChangedError>
+        > => {
+            const changed = (effectStarted: boolean) =>
+                errResult(
+                    new HostedAccountChangedError(
+                        "delete_account",
+                        effectStarted,
+                    ),
+                );
             // May wait for a (shared) token refresh; the owner is checked
             // after it, immediately before the effect.
-            const session = await ensureHostedSession(
-                queryClient,
-                sessionDeps,
-                operation.sessionGeneration,
-            ).catch((error: unknown) => {
+            let session: HostedSession;
+            try {
+                session = await ensureHostedSession(
+                    queryClient,
+                    sessionDeps,
+                    operation.sessionGeneration,
+                );
+            } catch (error) {
                 if (error instanceof HostedSessionSupersededError) {
-                    throw new HostedAccountChangedError("delete_account");
+                    return changed(false);
                 }
                 throw error;
-            });
+            }
             if (
                 !isOperationCurrent(operation) ||
                 session.accountId !== operation.accountId
             ) {
-                throw new HostedAccountChangedError("delete_account");
+                return changed(false);
             }
             // The deleted account's own token: a later session can't be substituted.
             await apiClient.deleteAccount(session.accessToken);
+            // Whose deletion this is to report, decided when it completed
+            // (before the sign-out below ends the operation's session).
+            const reportable = isOperationCurrent(operation);
             // The account is gone: sign its session out unless a newer one
             // already replaced it (the screen may have left meanwhile).
-            if (!ownsCurrentSession(operation)) return;
-            await signOut({ stayOnPage });
+            if (ownsCurrentSession(operation)) {
+                await signOut({ stayOnPage });
+            }
+            // Signed out by this deletion, and nobody signed in meanwhile:
+            // the proof that the owner's own deletion completed. Otherwise
+            // the effect stands (it can't be undone) but belongs to no one
+            // on screen now.
+            const signedOutGeneration = currentHostedSessionGeneration(
+                queryClient,
+                baseUrl,
+            );
+            if (
+                !reportable ||
+                currentHostedSessionOwner(queryClient, baseUrl) !== null
+            ) {
+                return changed(true);
+            }
+            return okResult({
+                operation,
+                isLatest: () =>
+                    currentHostedSessionGeneration(queryClient, baseUrl) ===
+                    signedOutGeneration,
+            });
         },
         [
             apiClient,
+            baseUrl,
             isOperationCurrent,
             ownsCurrentSession,
             queryClient,

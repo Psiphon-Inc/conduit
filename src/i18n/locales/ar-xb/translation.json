@@ -1603,5 +1603,14 @@
     },
     "DESKTOP_SIGN_IN_SWITCH_STUCK_BODY_I18N": {
         "string": "‮⊥ɥıs‬ ‮qɹoʍsǝɹ‬ ‮ɥɐsu‬'‮ʇ‬ ‮ɟıuısɥǝp‬ ‮sıƃuıuƃ‬ ‮onʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬, ‮oɹ‬ ‮ɔɐuɔǝʅ‬ ‮ɐup‬ ‮ɹǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬."
+    },
+    "HOSTED_ACCOUNT_SESSION_UNAVAILABLE_I18N": {
+        "string": "‮Ｍǝ‬ ‮ɔonʅpu‬'‮ʇ‬ ‮ɹǝɐɔɥ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮ɐɔɔonuʇ‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬, ‮ʇɥǝu‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "HOSTED_ACCOUNT_BILLING_PORTAL_UNAVAILABLE_I18N": {
+        "string": "‮Ｍǝ‬ ‮ɔonʅpu‬'‮ʇ‬ ‮odǝu‬ ‮qıʅʅıuƃ‬ ‮ɯɐuɐƃǝɯǝuʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "HOSTED_ACCOUNT_ACTION_FAILED_I18N": {
+        "string": "‮Soɯǝʇɥıuƃ‬ ‮ʍǝuʇ‬ ‮ʍɹouƃ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬."
     }
 }

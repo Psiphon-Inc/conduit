@@ -21,21 +21,30 @@ import {
     errResult,
     okResult,
 } from "@/src/common/taggedResult";
+import { HostedApiClientRequestError } from "@/src/hosted/apiClient";
 import type { BillingPortalResponse } from "@/src/hosted/contracts";
 import {
     HostedAccountChangedError,
     type HostedAccountOperation,
 } from "@/src/hosted/experience/hostedAccountOperation";
+import {
+    type HostedAccountActionDefectError,
+    reportHostedAccountActionDefect,
+} from "@/src/hosted/hostedAccountActionDefect";
 import type { HostedSessionLookupError } from "@/src/hosted/hostedSessionLookup";
 import type { HostedSession } from "@/src/hosted/sessionClient";
 
-/** The billing portal could not be created or opened; nothing was changed. */
+/**
+ * The billing portal could not be created or opened; nothing was changed.
+ * Carries only the step and HCB's HTTP status (when it answered), never
+ * the underlying error, so no server message or body reaches feedback.
+ */
 export class HostedBillingPortalUnavailableError extends Error {
     readonly _tag = "HostedBillingPortalUnavailableError" as const;
 
     constructor(
         readonly step: "create" | "open",
-        readonly cause: unknown,
+        readonly status: number | null,
     ) {
         super(`Hosted billing portal unavailable at ${step}`);
         this.name = "HostedBillingPortalUnavailableError";
@@ -64,13 +73,26 @@ export async function openAccountBillingPortal(
 ): Promise<
     TaggedResult<
         "opened",
-        HostedSessionLookupError | HostedBillingPortalUnavailableError
+        | HostedSessionLookupError
+        | HostedBillingPortalUnavailableError
+        | HostedAccountActionDefectError
     >
 > {
     const changed = () =>
         errResult(new HostedAccountChangedError(operation.name));
     if (!operation.isCurrent()) return changed();
-    const session = await dependencies.requireSessionForAccount(operation);
+    let session: Awaited<
+        ReturnType<AccountBillingPortalDependencies["requireSessionForAccount"]>
+    >;
+    try {
+        session = await dependencies.requireSessionForAccount(operation);
+    } catch (defect) {
+        // Not an expected session failure: recorded for us, reported as a
+        // generic failure (never as a network problem).
+        return errResult(
+            reportHostedAccountActionDefect(operation.name, defect),
+        );
+    }
     if (session._tag === "err") return session;
     if (!operation.isCurrent()) return changed();
     let portal: BillingPortalResponse;
@@ -80,16 +102,19 @@ export async function openAccountBillingPortal(
         );
     } catch (cause) {
         return errResult(
-            new HostedBillingPortalUnavailableError("create", cause),
+            new HostedBillingPortalUnavailableError(
+                "create",
+                cause instanceof HostedApiClientRequestError
+                    ? cause.status
+                    : null,
+            ),
         );
     }
     if (!operation.isCurrent()) return changed();
     try {
         await dependencies.openUrl(portal.url);
-    } catch (cause) {
-        return errResult(
-            new HostedBillingPortalUnavailableError("open", cause),
-        );
+    } catch {
+        return errResult(new HostedBillingPortalUnavailableError("open", null));
     }
     return okResult("opened");
 }

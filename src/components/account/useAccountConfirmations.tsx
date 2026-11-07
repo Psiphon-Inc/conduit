@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 import type { View } from "react-native";
 
 import { useModal } from "@/src/components/ModalStore";
-import { AccountConfirmModal } from "@/src/components/account/AccountConfirmModal";
+import {
+    ACCOUNT_CONFIRM_COMPLETED,
+    AccountConfirmModal,
+    type AccountConfirmOutcome,
+} from "@/src/components/account/AccountConfirmModal";
 import { signOutBodyKey } from "@/src/components/account/accountModel";
 import {
     type ModalSourceRect,
@@ -38,7 +42,8 @@ export function useAccountConfirmations({
     method,
 }: {
     readonly signOut: () => Promise<void>;
-    readonly deleteAccount: () => Promise<void>;
+    /** Its outcome decides whether “Account deleted” is shown (`AccountConfirmOutcome`). */
+    readonly deleteAccount: () => Promise<AccountConfirmOutcome>;
     readonly method: HostedAccountSignInMethod | null;
 }): {
     readonly confirmSignOut: (source: View | null) => void;
@@ -82,7 +87,11 @@ export function useAccountConfirmations({
                         confirmVariant="primary"
                         cancelOnBack
                         source={source}
-                        onConfirm={() => latest.current.signOut()}
+                        onConfirm={() =>
+                            latest.current
+                                .signOut()
+                                .then(() => ACCOUNT_CONFIRM_COMPLETED)
+                        }
                         failureMessage={() =>
                             t("ACCOUNT_SIGN_OUT_FAILED_I18N.string")
                         }

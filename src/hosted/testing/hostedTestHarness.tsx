@@ -103,7 +103,7 @@ export class FakeHcb {
     private readonly tokens = new Map<string, string>();
     private readonly refreshTokens = new Map<string, string>();
     private readonly holds = new Map<FakeHcbRoute, Deferred<void>>();
-    private readonly networkFailures = new Set<FakeHcbRoute>();
+    private readonly networkFailures = new Map<FakeHcbRoute, string>();
     private readonly responders = new Map<
         FakeHcbRoute,
         (request: FakeHcbRequest) => { status: number; body: unknown } | null
@@ -141,9 +141,12 @@ export class FakeHcb {
         return held;
     }
 
-    /** The next request for `route` fails before any response (offline). */
-    failNetworkNext(route: FakeHcbRoute): void {
-        this.networkFailures.add(route);
+    /** The next request for `route` fails before any response (offline), with `message`. */
+    failNetworkNext(
+        route: FakeHcbRoute,
+        message = "Synthetic network failure",
+    ): void {
+        this.networkFailures.set(route, message);
     }
 
     /** Overrides the response for `route` while `respond` returns non-null. */
@@ -193,8 +196,10 @@ export class FakeHcb {
             this.holds.delete(route);
             await held.promise;
         }
-        if (this.networkFailures.delete(route)) {
-            throw new TypeError("Synthetic network failure");
+        const networkFailure = this.networkFailures.get(route);
+        if (networkFailure !== undefined) {
+            this.networkFailures.delete(route);
+            throw new TypeError(networkFailure);
         }
         const custom = this.responders.get(route)?.(request);
         const { status, body } = custom ?? this.handle(route, request);
@@ -407,7 +412,7 @@ export class InMemoryRevenueCatClient implements RevenueCatClient {
 
     /** The next call of `method` rejects with `error` (after any hold). */
     failNext(
-        method: "purchasePackage" | "restorePurchases",
+        method: "getCustomerInfo" | "purchasePackage" | "restorePurchases",
         error: Error,
     ): void {
         this.failures.set(method, error);

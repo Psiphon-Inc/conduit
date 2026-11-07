@@ -21,9 +21,27 @@ import { Button } from "@/src/components/ui/Button";
  * nothing, and Escape/Android Back do nothing either unless `cancelOnBack`
  * (Sign out) makes them Cancel while idle; initial focus is Cancel, so Enter
  * never confirms implicitly. Once closing starts no confirm can run. Confirming shows loading for at least 400ms, blocks duplicate
- * submits and hides Cancel; success closes the panel (then `onSucceeded`),
- * failure stays inline and the action can be retried.
+ * submits and hides Cancel; success closes the panel (then `onSucceeded`,
+ * only while the outcome's feedback is still owned), failure stays inline
+ * and the action can be retried; an action whose owner went away closes
+ * the panel without feedback.
  */
+/**
+ * What a confirmed action reports to its dialog: `completed` with the
+ * check whether its feedback (`onSucceeded`) still belongs on screen when
+ * the dialog publishes it, or `owner_gone` (the screen, session or link it
+ * was confirmed for is gone; the dialog closes without saying anything).
+ */
+export type AccountConfirmOutcome =
+    | { readonly kind: "completed"; readonly isFeedbackOwned: () => boolean }
+    | { readonly kind: "owner_gone" };
+
+/** A completed action whose feedback always belongs on screen. */
+export const ACCOUNT_CONFIRM_COMPLETED: AccountConfirmOutcome = {
+    kind: "completed",
+    isFeedbackOwned: () => true,
+};
+
 export function AccountConfirmModal({
     testID,
     confirmTestID,
@@ -48,7 +66,7 @@ export function AccountConfirmModal({
     /** Figma Primary (Sign out) or Danger (Delete account). */
     readonly confirmVariant: "primary" | "danger";
     readonly source: ModalSourceRect | null;
-    readonly onConfirm: () => Promise<void>;
+    readonly onConfirm: () => Promise<AccountConfirmOutcome>;
     readonly failureMessage: (error: unknown) => string;
     readonly onSucceeded?: () => void;
     /** Android Back / web Escape cancel while idle (Sign out); never while pending. */
@@ -75,8 +93,12 @@ export function AccountConfirmModal({
         submitting.current = true;
         setPending(true);
         setError(null);
+        let outcome: AccountConfirmOutcome;
         try {
-            await settleAfterMinimum(onConfirm, ACCOUNT_MINIMUM_PENDING_MS);
+            outcome = await settleAfterMinimum(
+                onConfirm,
+                ACCOUNT_MINIMUM_PENDING_MS,
+            );
         } catch (failure) {
             submitting.current = false;
             if (!mounted.current) return;
@@ -86,7 +108,10 @@ export function AccountConfirmModal({
         }
         // Stay pending (Cancel hidden, confirm busy) through the close morph.
         close();
-        onSucceeded?.();
+        // Published only while it still belongs to whoever is on screen.
+        if (outcome.kind === "completed" && outcome.isFeedbackOwned()) {
+            onSucceeded?.();
+        }
     };
 
     return (

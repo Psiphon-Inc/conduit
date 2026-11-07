@@ -21,7 +21,10 @@ import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import HostedSetupRoute from "@/src/app/(app)/hosted-setup";
 import { computeDesktopAccountHint } from "@/src/hosted/desktop/desktopAccountHandoff";
+import { hostedQueryKeys } from "@/src/hosted/queryKeys";
+import { captureConsole } from "@/src/hosted/testing/consoleCapture";
 import {
+    SYNTHETIC_HCB_BASE_URL,
     SYNTHETIC_PLAN_PACKAGE,
     createHostedTestHarness,
 } from "@/src/hosted/testing/hostedTestHarness";
@@ -333,6 +336,93 @@ describe("web renewal portal (setup)", () => {
         await switchBrowserAccount(ACCOUNT_A);
         await settle(100);
         expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+    });
+
+    describe("session failures say only a safe, localized message (sentinel)", () => {
+        const SENTINEL = "RawSentinel_acct_synthetic_9f3c_server_detail";
+        const UNAVAILABLE = en.HOSTED_ACCOUNT_SESSION_UNAVAILABLE_I18N.string;
+        let consoleOutput: ReturnType<typeof captureConsole>;
+        beforeEach(() => {
+            consoleOutput = captureConsole();
+        });
+        afterEach(() => consoleOutput.restore());
+
+        async function expireAccessToken() {
+            const expired = harness.hcb.issueSession(ACCOUNT_A, {
+                accessExpiresInMs: 0,
+            });
+            await act(async () => {
+                harness.queryClient.setQueryData(
+                    hostedQueryKeys.session(SYNTHETIC_HCB_BASE_URL),
+                    expired,
+                );
+            });
+        }
+        const noSentinelAnywhere = () => {
+            expect(texts().join("\n")).not.toContain(SENTINEL);
+            expect(consoleOutput.text()).not.toContain(SENTINEL);
+        };
+
+        test.each([
+            [
+                "HCB 503 with a raw body",
+                () =>
+                    harness.hcb.respond("POST /auth/refresh", () => ({
+                        status: 503,
+                        body: { error: { code: SENTINEL, message: SENTINEL } },
+                    })),
+            ],
+            [
+                "offline with a raw runtime message",
+                () =>
+                    harness.hcb.failNetworkNext("POST /auth/refresh", SENTINEL),
+            ],
+        ])(
+            "%s: the localized retry message, no raw text in feedback or logs, and Retry opens A's portal",
+            async (_label, fail) => {
+                renew(computeDesktopAccountHint(ACCOUNT_A));
+                await mountSignedIn(ACCOUNT_A, cancelled);
+                await until(() => enabled("hosted-setup-renew-portal-open"));
+                await expireAccessToken();
+                fail();
+                await press("hosted-setup-renew-portal-open");
+                await until(() => texts().includes(UNAVAILABLE));
+                expect(mockOpenedUrls).toEqual([]);
+                noSentinelAnywhere();
+                // Retry, once HCB answers again.
+                harness.hcb.respond("POST /auth/refresh", () => null);
+                await until(() => enabled("hosted-setup-renew-portal-open"));
+                await press("hosted-setup-renew-portal-open");
+                await until(() => mockOpenedUrls.length > 0);
+                expect(mockOpenedUrls).toEqual([
+                    `https://billing.example.test/portal/${ACCOUNT_A}`,
+                ]);
+                expect(texts()).not.toContain(UNAVAILABLE);
+                noSentinelAnywhere();
+            },
+        );
+
+        test("a defect is recorded for us and shown as a generic failure, never as a connection problem", async () => {
+            renew(computeDesktopAccountHint(ACCOUNT_A));
+            await mountSignedIn(ACCOUNT_A, cancelled);
+            await until(() => enabled("hosted-setup-renew-portal-open"));
+            await expireAccessToken();
+            // A refresh answer that breaks the contract: not an expected
+            // session failure.
+            harness.hcb.respond("POST /auth/refresh", () => ({
+                status: 200,
+                body: { access_token: 42 },
+            }));
+            await press("hosted-setup-renew-portal-open");
+            await until(() =>
+                texts().includes(en.HOSTED_ACCOUNT_ACTION_FAILED_I18N.string),
+            );
+            expect(texts()).not.toContain(UNAVAILABLE);
+            expect(mockOpenedUrls).toEqual([]);
+            expect(consoleOutput.text()).toContain(
+                "hosted.account_action.defect",
+            );
+        });
     });
 
     test("ordinary renewal is unchanged: portal opens, no desktop wording", async () => {

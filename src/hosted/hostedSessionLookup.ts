@@ -36,6 +36,10 @@ import {
     HostedSessionSupersededError,
 } from "@/src/hosted/sessionQueries";
 
+// These carry only safe classification (reason, HTTP status): never the
+// underlying error, so no server message, body or identifier can reach
+// feedback or logs through them.
+
 /** The session could not be checked right now (offline, HCB `5xx`): retry. */
 export class HostedSessionUnavailableError extends Error {
     readonly _tag = "HostedSessionUnavailableError" as const;
@@ -43,7 +47,6 @@ export class HostedSessionUnavailableError extends Error {
     constructor(
         readonly reason: "network" | "server",
         readonly status: number | null,
-        readonly cause: unknown,
     ) {
         super(`Hosted session unavailable: ${reason}`);
         this.name = "HostedSessionUnavailableError";
@@ -54,7 +57,7 @@ export class HostedSessionUnavailableError extends Error {
 export class HostedSessionSignInRequiredError extends Error {
     readonly _tag = "HostedSessionSignInRequiredError" as const;
 
-    constructor(readonly cause: unknown) {
+    constructor(readonly reason: "ended" | "refused") {
         super("Hosted session requires sign-in");
         this.name = "HostedSessionSignInRequiredError";
     }
@@ -115,15 +118,15 @@ function classifyHostedSessionLookupFailure(
         error instanceof HostedSessionExpiredError ||
         error instanceof HostedSessionMissingError
     ) {
-        return new HostedSessionSignInRequiredError(error);
+        return new HostedSessionSignInRequiredError("ended");
     }
     if (error instanceof HostedSessionNetworkError) {
-        return new HostedSessionUnavailableError("network", null, error);
+        return new HostedSessionUnavailableError("network", null);
     }
     if (error instanceof HostedApiRequestError) {
         return error.status === 401
-            ? new HostedSessionSignInRequiredError(error)
-            : new HostedSessionUnavailableError("server", error.status, error);
+            ? new HostedSessionSignInRequiredError("refused")
+            : new HostedSessionUnavailableError("server", error.status);
     }
     return null;
 }

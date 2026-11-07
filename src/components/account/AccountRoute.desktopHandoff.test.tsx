@@ -26,6 +26,7 @@ import {
 } from "@/src/hosted/auth/accountIdentity";
 import { computeDesktopAccountHint } from "@/src/hosted/desktop/desktopAccountHandoff";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
+import { captureConsole } from "@/src/hosted/testing/consoleCapture";
 import {
     type HostedTestHarness,
     SYNTHETIC_HCB_BASE_URL,
@@ -238,6 +239,8 @@ test("deletion of the shown account uses its own token, then ends with Return to
     await until(() => !has("account-delete-dialog"));
     expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
     expect(harness.auth.signOuts).toEqual([{ stayOnPage: true }]);
+    // The owner's own deletion: the toast and the ending are published.
+    expect(texts()).toContain(en.ACCOUNT_DELETED_I18N.string);
     expect(texts()).toContain(
         en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string,
     );
@@ -249,22 +252,47 @@ test("the provider refuses a delete bound to A once B is signed in (no API call)
     await switchBrowserAccount(harness, ACCOUNT_B);
     await expect(
         harness.hosted().deleteAccount({ operation: operationForA }),
-    ).rejects.toMatchObject({ _tag: "HostedAccountChangedError" });
+    ).resolves.toMatchObject({
+        _tag: "err",
+        error: { _tag: "HostedAccountChangedError", effectStarted: false },
+    });
     expect(harness.hcb.requestsFor("DELETE /v1/account")).toEqual([]);
 });
 
-test("a delete of A whose response arrives after B signed in never signs B out", async () => {
-    mockParams.current = {};
-    await mountSignedIn(ACCOUNT_A);
-    const deletion = harness.hcb.hold("DELETE /v1/account");
-    await openDeleteDialogAndConfirm();
-    await until(() => harness.hcb.requestsFor("DELETE /v1/account").length > 0);
-    await switchBrowserAccount(harness, ACCOUNT_B);
-    await act(async () => deletion.resolve());
-    await until(() => !has("account-delete-dialog"));
-    expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
-    expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
-    expect(harness.auth.signOuts).toEqual([]);
+describe("a delete of A whose response arrives after a newer session", () => {
+    test.each([
+        ["ordinary /account", "B signs in"],
+        ["ordinary /account", "A signs in again"],
+        ["desktop handoff", "B signs in"],
+        ["desktop handoff", "A signs in again"],
+    ] as const)(
+        "%s, %s: A is deleted, but no toast, ending, error or sign-out reaches the new session",
+        async (visit, change) => {
+            if (visit === "ordinary /account") mockParams.current = {};
+            await mountSignedIn(ACCOUNT_A);
+            const deletion = harness.hcb.hold("DELETE /v1/account");
+            await openDeleteDialogAndConfirm();
+            await until(
+                () => harness.hcb.requestsFor("DELETE /v1/account").length > 0,
+            );
+            const next = change === "B signs in" ? ACCOUNT_B : ACCOUNT_A;
+            harness.hcb.entitlements.set(next, { status: "inactive" });
+            await switchBrowserAccount(harness, next);
+            const ownerAfter = harness.hosted().currentSessionOwner();
+            await act(async () => deletion.resolve());
+            await until(() => !has("account-delete-dialog"));
+            await settle(200);
+            // The remote effect stands; it is presented to nobody.
+            expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+            expect(harness.hosted().currentSessionOwner()).toEqual(ownerAfter);
+            expect(harness.auth.signOuts).toEqual([]);
+            expect(harness.revenueCat.appUserId).toBe(next);
+            expect(texts()).not.toContain(en.ACCOUNT_DELETED_I18N.string);
+            expect(texts()).not.toContain(en.ACCOUNT_DELETE_FAILED_I18N.string);
+            expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+            expect(has("account-delete-dialog-error")).toBe(false);
+        },
+    );
 });
 
 test("Manage: a switch while the portal is being created never opens it", async () => {
@@ -634,6 +662,17 @@ describe("W4 endings belong to the handoff and session that started them", () =>
         expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
     });
 
+    test("an actual deletion's ending ends once anyone signs in again (its proof is no longer the latest)", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        await openDeleteDialogAndConfirm();
+        await until(() => texts().includes(RETURN_AFTER_CHANGE));
+        await until(() => !has("account-delete-dialog"));
+        harness.hcb.entitlements.set(ACCOUNT_A, { status: "inactive" });
+        await switchBrowserAccount(harness, ACCOUNT_A);
+        await until(() => has("account-signed-in"));
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+    });
+
     test("an actual deletion keeps its ending signed out, until its handoff link changes", async () => {
         await mountSignedIn(ACCOUNT_A);
         await openDeleteDialogAndConfirm();
@@ -641,6 +680,7 @@ describe("W4 endings belong to the handoff and session that started them", () =>
         await until(() => texts().includes(RETURN_AFTER_CHANGE));
         await until(() => !has("account-delete-dialog"));
         expect(harness.hosted().state.session).toBeNull();
+        expect(texts()).toContain(en.ACCOUNT_DELETED_I18N.string);
         // A re-render with the same link keeps it.
         await rerenderAccount(handoffA());
         await settle(100);
@@ -649,5 +689,72 @@ describe("W4 endings belong to the handoff and session that started them", () =>
         await rerenderAccount({});
         await settle(100);
         expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+    });
+});
+
+describe("owner-bound failures say only a safe, localized message (sentinel)", () => {
+    const SENTINEL = "RawSentinel_acct_synthetic_7d21_server_detail";
+    let consoleOutput: ReturnType<typeof captureConsole>;
+    beforeEach(() => {
+        consoleOutput = captureConsole();
+    });
+    afterEach(() => consoleOutput.restore());
+    const noSentinelAnywhere = () => {
+        expect(texts().join("\n")).not.toContain(SENTINEL);
+        expect(consoleOutput.text()).not.toContain(SENTINEL);
+    };
+
+    test("Manage: HCB 503 while refreshing the session, then Retry opens A's portal", async () => {
+        await mountSignedIn(ACCOUNT_A, { status: "active" });
+        await expireAccessToken(ACCOUNT_A);
+        harness.hcb.respond("POST /auth/refresh", () => ({
+            status: 503,
+            body: { error: { code: SENTINEL, message: SENTINEL } },
+        }));
+        await press("account-subscription");
+        await until(() =>
+            texts().includes(en.HOSTED_ACCOUNT_SESSION_UNAVAILABLE_I18N.string),
+        );
+        expect(mockOpenedUrls).toEqual([]);
+        noSentinelAnywhere();
+        harness.hcb.respond("POST /auth/refresh", () => null);
+        await press("account-subscription");
+        await until(() => mockOpenedUrls.length > 0);
+        expect(mockOpenedUrls).toEqual([
+            `https://billing.example.test/portal/${ACCOUNT_A}`,
+        ]);
+        noSentinelAnywhere();
+    });
+
+    test("Manage: the portal can't be created (HCB 500 with a raw body): billing message, Retry works", async () => {
+        await mountSignedIn(ACCOUNT_A, { status: "active" });
+        harness.hcb.respond("POST /v1/account/billing-portal", () => ({
+            status: 500,
+            body: { error: { code: SENTINEL, message: SENTINEL } },
+        }));
+        await press("account-subscription");
+        await until(() =>
+            texts().includes(
+                en.HOSTED_ACCOUNT_BILLING_PORTAL_UNAVAILABLE_I18N.string,
+            ),
+        );
+        expect(mockOpenedUrls).toEqual([]);
+        noSentinelAnywhere();
+        harness.hcb.respond("POST /v1/account/billing-portal", () => null);
+        await press("account-subscription");
+        await until(() => mockOpenedUrls.length > 0);
+        noSentinelAnywhere();
+    });
+
+    test("delete: a store failure with a raw message shows the localized delete failure only", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        harness.revenueCat.failNext("getCustomerInfo", new Error(SENTINEL));
+        await openDeleteDialogAndConfirm();
+        await until(() => has("account-delete-dialog-error"));
+        expect(texts()).toContain(en.ACCOUNT_DELETE_FAILED_I18N.string);
+        expect(harness.hcb.deletedAccounts).toEqual([]);
+        noSentinelAnywhere();
+        await press("account-delete-cancel");
+        await until(() => !has("account-delete-dialog"));
     });
 });

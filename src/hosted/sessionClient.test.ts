@@ -234,7 +234,10 @@ describe("hosted session client", () => {
         const failure = await client.refresh(session).catch((e) => e);
         expect(failure).toBeInstanceOf(HostedSessionNetworkError);
         expect(failure.operation).toBe("refresh");
-        expect(failure.cause).toBe(cause);
+        // Only the error's name: never its (raw) message.
+        expect(failure.causeName).toBe("TypeError");
+        expect(failure.cause).toBeUndefined();
+        expect(JSON.stringify(failure)).not.toContain("Network request failed");
     });
 
     it("surfaces api contract errors", async () => {

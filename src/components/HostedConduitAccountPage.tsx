@@ -26,6 +26,7 @@ import { Platform } from "react-native";
 import { isE2E } from "@/src/common/e2e";
 import { toErrorString } from "@/src/common/errors";
 import { readOptionalStringField } from "@/src/common/recordUtils";
+import type { AccountConfirmOutcome } from "@/src/components/account/AccountConfirmModal";
 import {
     type AccountSubscriptionAction,
     AccountView,
@@ -52,21 +53,25 @@ import {
     resolveManageBillingUrl,
 } from "@/src/hosted/billingUtils";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
-import { DesktopAccountMismatchError } from "@/src/hosted/desktop/desktopAccountHandoff";
 import type { DesktopAccountHandoffGate } from "@/src/hosted/desktop/useDesktopAccountHandoff";
-import { useHostedExperienceContext } from "@/src/hosted/experience/context";
+import {
+    type HostedAccountDeletion,
+    useHostedExperienceContext,
+} from "@/src/hosted/experience/context";
 import {
     useHostedExperienceActions,
     useHostedExperienceLastAuthProvider,
     useHostedExperienceState,
 } from "@/src/hosted/experience/hooks";
 import {
-    HostedAccountChangedError,
     type HostedAccountOperation,
     type HostedAccountOperationName,
     useHostedAccountOperations,
 } from "@/src/hosted/experience/hostedAccountOperation";
-import { HostedSessionSignInRequiredError } from "@/src/hosted/hostedSessionLookup";
+import {
+    HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS,
+    hostedAccountActionFeedback,
+} from "@/src/hosted/hostedAccountActionFeedback";
 import { useRevenueCatContext } from "@/src/hosted/revenuecatContext";
 import { HostedCustomerInfo } from "@/src/hosted/revenuecatTypes";
 import type { HostedSessionOwner } from "@/src/hosted/sessionQueries";
@@ -138,15 +143,22 @@ export function HostedConduitAccountPage({
         );
         return handoff?._tag === "err" ? null : operation.value;
     };
-    /** Account changes, paused handoffs and sign-outs replace the page; not inline errors. */
+    /**
+     * Owner-bound account action failures: nothing once the owner is gone
+     * (another account or session, a paused handoff, signed out), else
+     * their safe localized message. Other (older) failures keep theirs.
+     */
     const showActionError = (error: unknown) => {
-        if (
-            error instanceof DesktopAccountMismatchError ||
-            error instanceof HostedAccountChangedError ||
-            error instanceof HostedSessionSignInRequiredError
-        )
+        const feedback = hostedAccountActionFeedback(error);
+        if (!feedback) {
+            setActionError(toErrorString(error));
             return;
-        setActionError(toErrorString(error));
+        }
+        if (feedback.kind === "retry") {
+            setActionError(
+                t(HOSTED_ACCOUNT_ACTION_FAILURE_MESSAGE_KEYS[feedback.code]),
+            );
+        }
     };
     const entitlementSnapshot =
         (state.conduitsSnapshot?.entitlement as Record<string, unknown>) ??
@@ -387,17 +399,20 @@ export function HostedConduitAccountPage({
         lastAuthProvider,
         { trustLastProvider: !isE2E() },
     );
-    // Delete is captured when its row is pressed (the account shown), not
-    // when the dialog is confirmed.
-    const deleteOperation = React.useRef<HostedAccountOperation | null>(null);
+    // Delete is captured when its row is pressed (the account, session and
+    // handoff link shown), not when the dialog is confirmed.
+    const deleteRequest = React.useRef<{
+        readonly operation: HostedAccountOperation;
+        readonly handoffKey: string;
+        readonly fromDesktop: boolean;
+    } | null>(null);
     const { confirmSignOut, confirmDelete } = useAccountConfirmations({
         method,
         signOut: actions.signOut,
-        deleteAccount: async () => {
-            const operation = deleteOperation.current;
-            if (!operation?.isCurrent()) {
-                throw new HostedAccountChangedError("delete_account");
-            }
+        deleteAccount: async (): Promise<AccountConfirmOutcome> => {
+            const request = deleteRequest.current;
+            if (!request?.operation.isCurrent()) return OWNER_GONE;
+            const { operation } = request;
             // A web subscription keeps billing after deletion: open the
             // billing portal and refuse until its cancellation is reflected.
             if (Platform.OS === "web") {
@@ -408,9 +423,7 @@ export function HostedConduitAccountPage({
                         isCurrent: operation.isCurrent,
                     },
                 );
-                if (!operation.isCurrent()) {
-                    throw new HostedAccountChangedError("delete_account");
-                }
+                if (!operation.isCurrent()) return OWNER_GONE;
                 // The store had not finished signing in as this account:
                 // the subscription can't be checked yet (retryable).
                 if (customer._tag === "err") throw customer.error;
@@ -421,23 +434,36 @@ export function HostedConduitAccountPage({
                     hasRenewingRevenueCatEntitlement(customerInfo)
                 ) {
                     const portal = await openBillingPortal(operation);
-                    if (!operation.isCurrent()) {
-                        throw new HostedAccountChangedError("delete_account");
-                    }
+                    if (!operation.isCurrent()) return OWNER_GONE;
                     setSubscriptionRefreshSuggested(true);
                     throw new AccountDeletionBlockedError(portal._tag === "ok");
                 }
             }
             // Bound to the operation: the provider refuses (no API call)
             // once its page, link or session is gone, after every await.
-            await actions.deleteAccount({
+            const deletion = await actions.deleteAccount({
                 operation,
                 // A desktop handoff stays on this page to say “Return to Conduit”.
-                stayOnPage: fromDesktop,
+                stayOnPage: request.fromDesktop,
             });
-            // The account is gone (and signed out): the ending belongs to
-            // the handoff link it was deleted under, not to an account.
-            if (fromDesktop) setDesktopEnding({ kind: "deleted", handoffKey });
+            // Not this owner's to report (refused, or deleted after the
+            // page, link or session it was confirmed for went away): no
+            // toast, ending or error for whoever is on screen now.
+            if (deletion._tag === "err") return OWNER_GONE;
+            // The owner's own deletion (signed out since): its ending
+            // belongs to the handoff link and to this proof, not to an
+            // account, and so does the “Account deleted” toast.
+            if (request.fromDesktop) {
+                setDesktopEnding({
+                    kind: "deleted",
+                    handoffKey: request.handoffKey,
+                    deletion: deletion.value,
+                });
+            }
+            return {
+                kind: "completed",
+                isFeedbackOwned: deletion.value.isLatest,
+            };
         },
     });
 
@@ -501,10 +527,12 @@ export function HostedConduitAccountPage({
                           },
                           onDelete: (source) => {
                               resetMessages();
-                              deleteOperation.current =
+                              const operation =
                                   beginAccountAction("delete_account");
-                              if (deleteOperation.current)
-                                  confirmDelete(source);
+                              deleteRequest.current = operation
+                                  ? { operation, handoffKey, fromDesktop }
+                                  : null;
+                              if (operation) confirmDelete(source);
                           },
                       }
                     : null
@@ -519,8 +547,9 @@ export function HostedConduitAccountPage({
  *   not) for the handoff link `handoffKey` and the logical session
  *   (`accountId`, `sessionGeneration`), with the entitlement `baseline`;
  * - `changed`: that session's entitlement actually changed;
- * - `deleted`: the account was actually deleted under `handoffKey`; it is
- *   signed out afterwards, so only the link owns it.
+ * - `deleted`: the owner's own deletion completed under `handoffKey`
+ *   (`HostedAccountDeletion`); it is signed out afterwards, so the link and
+ *   that proof own it, until anyone signs in again.
  * Each is shown only while its owner is still the page's (see
  * `visibleDesktopReturnEnding`) and dropped once it is not.
  */
@@ -540,7 +569,11 @@ type DesktopReturnEnding =
           readonly accountId: string;
           readonly sessionGeneration: number;
       }
-    | { readonly kind: "deleted"; readonly handoffKey: string };
+    | {
+          readonly kind: "deleted";
+          readonly handoffKey: string;
+          readonly deletion: HostedAccountDeletion;
+      };
 
 /** What the page shows now: its handoff link and logical session. */
 interface DesktopReturnObservation {
@@ -562,7 +595,9 @@ function visibleDesktopReturnEnding(
     ) {
         return { kind: "none" };
     }
-    if (ending.kind === "deleted") return ending;
+    if (ending.kind === "deleted") {
+        return ending.deletion.isLatest() ? ending : { kind: "none" };
+    }
     return observed.owner !== null &&
         observed.owner.accountId === ending.accountId &&
         observed.owner.generation === ending.sessionGeneration
@@ -586,6 +621,9 @@ function observeDesktopReturnEnding(
               sessionGeneration: visible.sessionGeneration,
           };
 }
+
+/** The delete dialog's outcome once its owner went away: no feedback. */
+const OWNER_GONE: AccountConfirmOutcome = { kind: "owner_gone" };
 
 function hasRenewingRevenueCatEntitlement(
     customerInfo: HostedCustomerInfo | null,
