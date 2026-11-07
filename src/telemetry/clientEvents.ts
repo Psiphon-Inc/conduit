@@ -28,7 +28,11 @@ export function recordClientEvent(
     name: string,
     properties: ClientEventProperties = {},
 ): void {
-    console.log("[client-event]", name, properties);
+    console.log(
+        "[client-event]",
+        name,
+        redactClientEventProperties(properties),
+    );
 }
 
 export function recordClientEventError(
@@ -36,7 +40,12 @@ export function recordClientEventError(
     error: unknown,
     properties: ClientEventProperties = {},
 ): void {
-    console.error("[client-event-error]", name, properties, error);
+    console.error(
+        "[client-event-error]",
+        name,
+        redactClientEventProperties(properties),
+        redactClientEventError(error),
+    );
     recordClientEvent(name, {
         ...properties,
         error: summarizeError(error),
@@ -74,7 +83,11 @@ export function recordClientEventProblem(
             message,
         },
     };
-    console.error("[client-event-error]", name, nextProperties);
+    console.error(
+        "[client-event-error]",
+        name,
+        redactClientEventProperties(nextProperties),
+    );
     recordClientEvent(name, nextProperties);
 }
 
@@ -100,6 +113,19 @@ export function recordVisibleClientError(
         ...properties,
         message,
     });
+}
+
+/**
+ * Removes query strings and fragments from every URL or path in client
+ * event text (`…/desktop-sign-in?state=…` → `…/desktop-sign-in?[redacted]`),
+ * so route parameters such as a desktop sign-in state or challenge never
+ * reach logs, whatever event or error carries them.
+ */
+export function redactUrlQueriesInText(text: string): string {
+    return text.replace(
+        /((?:[a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)|(?:\/[^\s?#"'<>]*))[?#][^\s"'<>]*/gi,
+        "$1?[redacted]",
+    );
 }
 
 export function sanitizeUrlForClientEvent(url: string): string {
@@ -140,12 +166,62 @@ function summarizeError(error: unknown): ClientEventProperties {
     if (error instanceof Error) {
         return {
             name: error.name,
-            message: error.message,
+            message: redactUrlQueriesInText(error.message),
         };
     }
 
     return {
         name: "NonError",
-        message: String(error),
+        message: redactUrlQueriesInText(String(error)),
     };
+}
+
+/**
+ * The logged error: the original when it carries no URL query (keeping it
+ * inspectable), else its name, message and stack with queries removed.
+ */
+function redactClientEventError(error: unknown): unknown {
+    if (!(error instanceof Error)) {
+        const text = String(error);
+        return redactUrlQueriesInText(text) === text
+            ? error
+            : summarizeError(error);
+    }
+    const stack = error.stack ?? "";
+    if (
+        redactUrlQueriesInText(error.message) === error.message &&
+        redactUrlQueriesInText(stack) === stack
+    ) {
+        return error;
+    }
+    return {
+        ...summarizeError(error),
+        stack: redactUrlQueriesInText(stack),
+    };
+}
+
+/** Shallow and nested string values with URL queries removed. */
+function redactClientEventProperties(
+    properties: ClientEventProperties,
+): ClientEventProperties {
+    return Object.fromEntries(
+        Object.entries(properties).map(([key, value]) => [
+            key,
+            redactClientEventValue(value, 0),
+        ]),
+    );
+}
+
+function redactClientEventValue(value: unknown, depth: number): unknown {
+    if (typeof value === "string") return redactUrlQueriesInText(value);
+    if (depth >= 3 || value === null || typeof value !== "object") return value;
+    if (Array.isArray(value))
+        return value.map((item) => redactClientEventValue(item, depth + 1));
+    if (value instanceof Error) return redactClientEventError(value);
+    return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [
+            key,
+            redactClientEventValue(item, depth + 1),
+        ]),
+    );
 }
