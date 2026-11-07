@@ -17,13 +17,18 @@
  *
  */
 import { QueryClientProvider } from "@tanstack/react-query";
+import { readFileSync } from "fs";
+import path from "path";
 import React from "react";
 import { Platform, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
+import ts from "typescript";
+import vm from "vm";
 
 import { DesktopSignInHostedProviders } from "@/src/components/desktopSignIn/DesktopSignInHostedProviders";
 import {
     DESKTOP_LOOPBACK_STALLED_AFTER_MS,
+    DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS,
     DesktopSignInScreen,
 } from "@/src/components/desktopSignIn/DesktopSignInScreen";
 import { createHostedDesktopSignInCodeClient } from "@/src/hosted/apiClient";
@@ -693,5 +698,377 @@ describe("W6 /desktop-sign-in?mode=code", () => {
         await press("desktop-sign-in-new-code");
         await until(() => shows(en.DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string));
         expect(has("desktop-sign-in-code-expired")).toBe(true);
+    });
+});
+
+/** Replaces the session with one whose access token needs a refresh (same logical session). */
+async function needsRefresh(
+    overrides: { refreshTokenExpiresAtMs?: number } = {},
+) {
+    await act(async () => {
+        harness.queryClient.setQueryData(
+            ["hostedStation", SYNTHETIC_HCB_BASE_URL, "session"],
+            {
+                ...harness.hosted().state.session!,
+                accessTokenExpiresAtMs: Date.now() + 5_000,
+                ...overrides,
+            },
+        );
+    });
+}
+
+describe("corrective review repros (W1)", () => {
+    it("review: refresh 503 must return to actionable retry, not stay issuing", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(100);
+        await needsRefresh();
+        harness.hcb.respond("POST /auth/refresh", () => ({
+            status: 503,
+            body: {
+                error: {
+                    code: "unavailable",
+                    message: "Synthetic refresh unavailable",
+                },
+            },
+        }));
+        await press("desktop-sign-in-continue");
+        await settle(200);
+        expect(codeRequests()).toEqual([]);
+        expect(has("desktop-sign-in-error")).toBe(true);
+        expect(control("desktop-sign-in-continue").props.disabled).toBe(false);
+    });
+
+    it("review: an unavailable sign-out SDK must retain a cancellation escape", async () => {
+        const signOut = createDeferred<void>();
+        harness.auth.signOut = async () => signOut.promise;
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        await press("desktop-sign-in-use-different-account");
+        jest.useFakeTimers({
+            doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+        });
+        try {
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(30_000);
+            });
+            expect(
+                has("hosted-setup-close") || has("desktop-sign-in-cancel"),
+            ).toBe(true);
+        } finally {
+            jest.useRealTimers();
+            await act(async () => signOut.resolve());
+        }
+    });
+});
+
+describe("session lookup failures stay actionable", () => {
+    const unavailable = en.DESKTOP_SIGN_IN_SESSION_UNAVAILABLE_I18N.string;
+    const signInAgain = en.DESKTOP_SIGN_IN_SIGN_IN_AGAIN_I18N.string;
+
+    it.each([
+        [
+            "HCB 503",
+            () =>
+                harness.hcb.respond("POST /auth/refresh", (request) =>
+                    harness.hcb
+                        .requestsFor("POST /auth/refresh")
+                        .indexOf(request) === 0
+                        ? {
+                              status: 503,
+                              body: { error: { code: "x", message: "x" } },
+                          }
+                        : null,
+                ),
+        ],
+        ["offline", () => harness.hcb.failNetworkNext("POST /auth/refresh")],
+    ])(
+        "a refresh failing (%s) mints nothing, says try again, and Try again works",
+        async (_label, fail) => {
+            await mount();
+            await until(() => has("desktop-sign-in-continue"));
+            await needsRefresh();
+            fail();
+            await press("desktop-sign-in-continue");
+            await until(() => shows(unavailable));
+            expect(codeRequests()).toEqual([]);
+            expect(control("desktop-sign-in-continue").props.disabled).toBe(
+                false,
+            );
+            await press("desktop-sign-in-continue");
+            await until(() => navigations.length === 1);
+            expect(harness.hcb.desktopCodes.map((c) => c.accountId)).toEqual([
+                ACCOUNT_A,
+            ]);
+        },
+    );
+
+    it("a refused refresh (401) ends the session: sign in again, nothing minted, then it works", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await needsRefresh();
+        harness.hcb.respond("POST /auth/refresh", () => ({
+            status: 401,
+            body: { error: { code: "auth.unauthorized", message: "no" } },
+        }));
+        await press("desktop-sign-in-continue");
+        await until(() => shows(signInAgain));
+        expect(codeRequests()).toEqual([]);
+        expect(harness.hosted().state.session).toBeNull();
+        harness.hcb.respond("POST /auth/refresh", () => null);
+        await signInAs(ACCOUNT_A);
+        await until(() => has("desktop-sign-in-continue"));
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length === 1);
+        expect(harness.hcb.desktopCodes.map((c) => c.accountId)).toEqual([
+            ACCOUNT_A,
+        ]);
+    });
+
+    it("an expired refresh token asks to sign in again and mints nothing", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await needsRefresh({ refreshTokenExpiresAtMs: Date.now() - 1 });
+        await press("desktop-sign-in-continue");
+        await until(() => shows(signInAgain));
+        expect(codeRequests()).toEqual([]);
+        expect(harness.hcb.requestsFor("POST /auth/refresh")).toEqual([]);
+    });
+
+    it("Cancel while the refresh is held: access_denied, and the late refresh mints nothing", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await needsRefresh();
+        const refreshing = harness.hcb.hold("POST /auth/refresh");
+        await press("desktop-sign-in-continue");
+        await until(
+            () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
+        );
+        await press("desktop-sign-in-cancel");
+        expect(navigations).toEqual([
+            `http://127.0.0.1:49152/callback?error=access_denied&state=${STATE}`,
+        ]);
+        await act(async () => refreshing.resolve());
+        await settle(200);
+        expect(codeRequests()).toEqual([]);
+        expect(navigations).toHaveLength(1);
+    });
+
+    it("the S1 401 retry's refresh failing (503) mints nothing and stays retryable", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        harness.hcb.respond(CODES_ROUTE, () => ({
+            status: 401,
+            body: { error: { code: "auth.unauthorized", message: "no" } },
+        }));
+        harness.hcb.respond("POST /auth/refresh", () => ({
+            status: 503,
+            body: { error: { code: "x", message: "x" } },
+        }));
+        await press("desktop-sign-in-continue");
+        await until(() => shows(unavailable));
+        expect(issuedCodes()).toEqual([]);
+        expect(codeRequests()).toHaveLength(1);
+        expect(control("desktop-sign-in-continue").props.disabled).toBe(false);
+    });
+
+    it("a same-account token refresh is not an account change: the code is minted for A", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-continue"));
+        await needsRefresh();
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length === 1);
+        expect(harness.hcb.requestsFor("POST /auth/refresh")).toHaveLength(1);
+        expect(harness.hcb.desktopCodes.map((c) => c.accountId)).toEqual([
+            ACCOUNT_A,
+        ]);
+    });
+});
+
+describe("Use a different account is bounded", () => {
+    const stuckTitle = en.DESKTOP_SIGN_IN_SWITCH_STUCK_TITLE_I18N.string;
+    let signOutCalls = 0;
+    let signOut = createDeferred<void>();
+
+    beforeEach(() => {
+        signOutCalls = 0;
+        signOut = createDeferred<void>();
+        const realSignOut = harness.auth.signOut.bind(harness.auth);
+        harness.auth.signOut = async (options) => {
+            signOutCalls += 1;
+            await signOut.promise;
+            await realSignOut(options);
+        };
+    });
+
+    async function withFakeTimers(run: () => Promise<void>) {
+        jest.useFakeTimers({
+            doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+        });
+        try {
+            await run();
+        } finally {
+            jest.useRealTimers();
+        }
+    }
+    const advance = async (ms: number) =>
+        act(async () => {
+            await jest.advanceTimersByTimeAsync(ms);
+        });
+
+    it("from the confirmation: busy with Close, then the stuck step; Try again reuses the same sign-out", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        await withFakeTimers(async () => {
+            await press("desktop-sign-in-use-different-account");
+            expect(has("desktop-sign-in-continue")).toBe(false);
+            expect(has("hosted-setup-close")).toBe(true);
+            await advance(DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS + 10);
+            expect(shows(stuckTitle)).toBe(true);
+            expect(has("desktop-sign-in-continue")).toBe(false);
+            expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_A);
+            await press("desktop-sign-in-switch-retry");
+            expect(signOutCalls).toBe(1);
+            await act(async () => signOut.resolve());
+            await advance(10);
+        });
+        await until(
+            () =>
+                has("hosted-setup-sign-in-google") ||
+                !has("desktop-sign-in-switch-stuck"),
+        );
+        expect(signOutCalls).toBe(1);
+        expect(harness.hosted().state.session).toBeNull();
+        expect(has("desktop-sign-in-switch-stuck")).toBe(false);
+        expect(codeRequests()).toEqual([]);
+    });
+
+    it.each(["resolves", "rejects"] as const)(
+        "a sign-out that %s after Cancel changes nothing on the page",
+        async (outcome) => {
+            await mount();
+            await until(() => has("desktop-sign-in-use-different-account"));
+            await withFakeTimers(async () => {
+                await press("desktop-sign-in-use-different-account");
+                await advance(DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS + 10);
+                await press("desktop-sign-in-cancel");
+            });
+            expect(navigations).toEqual([
+                `http://127.0.0.1:49152/callback?error=access_denied&state=${STATE}`,
+            ]);
+            await act(async () =>
+                outcome === "resolves"
+                    ? signOut.resolve()
+                    : signOut.reject(new Error("Synthetic sign-out failure")),
+            );
+            await settle(200);
+            expect(has("desktop-sign-in-switch-stuck")).toBe(false);
+            expect(has("desktop-sign-in-confirm")).toBe(false);
+            expect(navigations).toHaveLength(1);
+            expect(codeRequests()).toEqual([]);
+        },
+    );
+
+    it("a sign-out finishing after B signed in elsewhere keeps B and asks again", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        await press("desktop-sign-in-use-different-account");
+        await signInAs(ACCOUNT_B);
+        // Still switching: B is not offered while the sign-out is pending.
+        expect(has("desktop-sign-in-continue")).toBe(false);
+        await act(async () => signOut.resolve());
+        await until(() => has("desktop-sign-in-continue"));
+        expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
+        expect(shows(en.DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string)).toBe(
+            true,
+        );
+        expect(codeRequests()).toEqual([]);
+    });
+
+    it("a sign-out finishing after the page left changes nothing", async () => {
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        await press("desktop-sign-in-use-different-account");
+        await act(async () => renderer?.unmount());
+        renderer = null;
+        await act(async () => signOut.resolve());
+        await settle(100);
+        expect(codeRequests()).toEqual([]);
+    });
+});
+
+/**
+ * Loads a page through the shipped inline script of public/index.html and
+ * the app's own route readers, in fresh VM globals per load: a browser
+ * reload discards the old globals but keeps the address bar.
+ */
+function loadThroughShippedScript(url: string) {
+    const html = readFileSync(
+        path.join(__dirname, "../../../public/index.html"),
+        "utf8",
+    );
+    const inlineScript = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+    if (!inlineScript) throw new Error("inline script not found");
+    let location = new URL(url);
+    const exports: {
+        readDesktopSignInPageQuery?: () => string;
+        resolveDesktopSignInDoneResult?: (search: string) => { kind: string };
+    } = {};
+    const context: Record<string, unknown> = { URL, URLSearchParams, exports };
+    Object.defineProperty(context, "location", { get: () => location });
+    context.window = context;
+    context.history = {
+        state: null,
+        replaceState(_state: unknown, _title: string, target: string) {
+            location = new URL(target, location.href);
+        },
+    };
+    vm.createContext(context);
+    vm.runInContext(inlineScript, context);
+    for (const file of ["desktopSignInPageQuery", "desktopSignInDoneResult"]) {
+        const code = readFileSync(
+            path.join(__dirname, `../../hosted/desktop/${file}.ts`),
+            "utf8",
+        );
+        vm.runInContext(
+            ts.transpileModule(code, {
+                compilerOptions: {
+                    module: ts.ModuleKind.CommonJS,
+                    target: ts.ScriptTarget.ES2022,
+                },
+            }).outputText,
+            context,
+        );
+    }
+    const search = exports.readDesktopSignInPageQuery!();
+    return {
+        url: location.href,
+        search,
+        result: exports.resolveDesktopSignInDoneResult!(search),
+    };
+}
+
+describe("W2 reload and route spellings through the shipped early script", () => {
+    it.each(["status=pending", "error=sign_in.denied"])(
+        "review: reload of W2 %s must never become signed-in",
+        (query) => {
+            const first = loadThroughShippedScript(
+                `https://app.example.test/desktop-sign-in/done?${query}`,
+            );
+            expect(first.result.kind).not.toBe("signed_in");
+            const reloaded = loadThroughShippedScript(first.url);
+            expect(reloaded.result.kind).not.toBe("signed_in");
+            expect(reloaded.result).toEqual(first.result);
+        },
+    );
+
+    it("review: encoded route spelling matching nginx must also scrub before assets", () => {
+        const captured = loadThroughShippedScript(
+            "https://app.example.test/%64esktop-sign-in?port=49152&state=synthetic-review-query-0123456789",
+        );
+        expect(new URL(captured.url).search).toBe("");
+        expect(new URL(captured.url).pathname).toBe("/desktop-sign-in");
+        // The W1 query is still in memory for the page.
+        expect(captured.search).toContain("port=49152");
     });
 });

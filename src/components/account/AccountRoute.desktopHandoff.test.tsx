@@ -25,8 +25,10 @@ import {
     HostedAccountIdentityProvider,
 } from "@/src/hosted/auth/accountIdentity";
 import { computeDesktopAccountHint } from "@/src/hosted/desktop/desktopAccountHandoff";
+import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import {
     type HostedTestHarness,
+    SYNTHETIC_HCB_BASE_URL,
     createHostedTestHarness,
 } from "@/src/hosted/testing/hostedTestHarness";
 import i18nService from "@/src/i18n/i18n";
@@ -243,9 +245,10 @@ test("deletion of the shown account uses its own token, then ends with Return to
 
 test("the provider refuses a delete bound to A once B is signed in (no API call)", async () => {
     await mountSignedIn(ACCOUNT_A);
+    const operationForA = harness.operation("delete_account");
     await switchBrowserAccount(harness, ACCOUNT_B);
     await expect(
-        harness.hosted().deleteAccount({ expectedAccountId: ACCOUNT_A }),
+        harness.hosted().deleteAccount({ operation: operationForA }),
     ).rejects.toMatchObject({ _tag: "HostedAccountChangedError" });
     expect(harness.hcb.requestsFor("DELETE /v1/account")).toEqual([]);
 });
@@ -328,9 +331,20 @@ test("Restore is attributed to A only; a switch mid-restore shows no notice", as
     await press("account-restore");
     await until(() => harness.revenueCat.restores.length > 0);
     expect(harness.revenueCat.restores).toEqual([ACCOUNT_A]);
-    await switchBrowserAccount(harness, ACCOUNT_B);
+    // B's session commits at once; the store login for B waits for A's
+    // restore instead of switching the SDK user underneath it.
+    harness.auth.nextAccountId = ACCOUNT_B;
+    let switching: Promise<void> = Promise.resolve();
+    await act(async () => {
+        switching = harness.hosted().signIn("google");
+    });
+    await until(() => harness.hosted().state.session?.accountId === ACCOUNT_B);
+    expect(harness.revenueCat.logIns.at(-1)).toBe(ACCOUNT_A);
     await act(async () => restore.resolve());
+    await act(async () => switching);
     await settle(300);
+    expect(harness.revenueCat.logIns.at(-1)).toBe(ACCOUNT_B);
+    expect(harness.revenueCat.restores).toEqual([ACCOUNT_A]);
     expect(texts()).not.toContain(en.PURCHASES_RESTORED_I18N.string);
 });
 
@@ -426,5 +440,212 @@ describe("desktop handoff gate on /account (W3)", () => {
                 },
             },
         ]);
+    });
+});
+
+async function rerenderAccount(params: Record<string, string | undefined>) {
+    mockParams.current = params;
+    const { Providers } = harness;
+    await act(async () => {
+        renderer!.update(
+            <Providers>
+                <HostedAccountIdentityProvider value={DANA}>
+                    <AccountScreen />
+                </HostedAccountIdentityProvider>
+            </Providers>,
+        );
+    });
+}
+
+/** Replaces A's session with an expired copy (same generation): the next lookup refreshes. */
+async function expireAccessToken(accountId: string) {
+    const expired = harness.hcb.issueSession(accountId, {
+        accessExpiresInMs: 0,
+    });
+    await act(async () => {
+        harness.queryClient.setQueryData(
+            hostedQueryKeys.session(SYNTHETIC_HCB_BASE_URL),
+            expired,
+        );
+    });
+}
+
+const RETURN_AFTER_CHANGE = en.DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string;
+const RETURN_AFTER_MANAGEMENT =
+    en.DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string;
+
+describe("delete × provider token refresh (corrective review)", () => {
+    // The reviewer's reproduction: the pause is inside the provider (its
+    // shared token refresh), after the screen handed over its operation.
+    test("provider refresh outlives a departed delete owner", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        await expireAccessToken(ACCOUNT_A);
+        const refreshing = harness.hcb.hold("POST /auth/refresh");
+        await openDeleteDialogAndConfirm();
+        await until(
+            () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
+        );
+        const { Providers } = harness;
+        // Keep global auth/session providers mounted, as a route navigation
+        // does. Only the Account route and its operation owner unmount.
+        await act(async () => {
+            renderer!.update(<Providers>{null}</Providers>);
+        });
+        await act(async () => refreshing.resolve());
+        await settle(500);
+        expect(harness.hcb.deletedAccounts).toEqual([]);
+        expect(harness.auth.signOuts).toEqual([]);
+    });
+
+    test("a handoff link change while the refresh is held deletes nobody", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        await expireAccessToken(ACCOUNT_A);
+        const refreshing = harness.hcb.hold("POST /auth/refresh");
+        await openDeleteDialogAndConfirm();
+        await until(
+            () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
+        );
+        await rerenderAccount({});
+        await act(async () => refreshing.resolve());
+        await settle(500);
+        expect(harness.hcb.deletedAccounts).toEqual([]);
+    });
+
+    test("A→B→A while the refresh is held deletes nobody and keeps the new A session", async () => {
+        mockParams.current = {};
+        await mountSignedIn(ACCOUNT_A);
+        await expireAccessToken(ACCOUNT_A);
+        const refreshing = harness.hcb.hold("POST /auth/refresh");
+        await openDeleteDialogAndConfirm();
+        await until(
+            () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
+        );
+        await switchBrowserAccount(harness, ACCOUNT_B);
+        await switchBrowserAccount(harness, ACCOUNT_A);
+        await act(async () => refreshing.resolve());
+        await settle(500);
+        expect(harness.hcb.deletedAccounts).toEqual([]);
+        expect(harness.auth.signOuts).toEqual([]);
+        expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_A);
+    });
+
+    test("an unchanged owner deletes A after the same-account token refresh", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        await expireAccessToken(ACCOUNT_A);
+        const refreshing = harness.hcb.hold("POST /auth/refresh");
+        await openDeleteDialogAndConfirm();
+        await until(
+            () => harness.hcb.requestsFor("POST /auth/refresh").length > 0,
+        );
+        await act(async () => refreshing.resolve());
+        await until(() => harness.hcb.deletedAccounts.length > 0);
+        await settle(300);
+        expect(harness.hcb.deletedAccounts).toEqual([ACCOUNT_A]);
+        expect(texts()).toContain(RETURN_AFTER_CHANGE);
+    });
+});
+
+describe("W4 endings belong to the handoff and session that started them", () => {
+    const handoffA = () => ({
+        from: "desktop",
+        desktop_account: computeDesktopAccountHint(ACCOUNT_A),
+    });
+
+    async function observedChange() {
+        await mountSignedIn(ACCOUNT_A, { status: "active" });
+        await press("account-subscription");
+        await until(() => texts().includes(RETURN_AFTER_MANAGEMENT));
+        harness.hcb.entitlements.set(ACCOUNT_A, {
+            status: "canceled_not_expired",
+            expires_at: "2099-01-01T12:00:00Z",
+        });
+        await act(async () => {
+            await harness.hosted().pollConduitsOnce();
+        });
+        await until(() => texts().includes(RETURN_AFTER_CHANGE));
+    }
+
+    test("an observed change, then the handoff params removed: no ending, not even after they return", async () => {
+        await observedChange();
+        await rerenderAccount({});
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+        await rerenderAccount(handoffA());
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+    });
+
+    test("an observed change, then a new handoff link: no ending", async () => {
+        await observedChange();
+        await rerenderAccount({
+            ...handoffA(),
+            desktop_account: computeDesktopAccountHint(ACCOUNT_B),
+        });
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+    });
+
+    test("A's ending is not shown to B, nor to A's next session", async () => {
+        mockParams.current = handoffA();
+        await mountSignedIn(ACCOUNT_A, { status: "active" });
+        await press("account-subscription");
+        await until(() => texts().includes(RETURN_AFTER_MANAGEMENT));
+        harness.hcb.entitlements.set(ACCOUNT_B, { status: "active" });
+        await switchBrowserAccount(harness, ACCOUNT_B);
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+        await switchBrowserAccount(harness, ACCOUNT_A);
+        await until(() => has("account-signed-in"));
+        // A's entitlement changes now: it belongs to no captured action.
+        harness.hcb.entitlements.set(ACCOUNT_A, {
+            status: "canceled_not_expired",
+            expires_at: "2099-01-01T12:00:00Z",
+        });
+        await act(async () => {
+            await harness.hosted().pollConduitsOnce();
+        });
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+    });
+
+    test("A's ending is not shown after A signs in again on the same page (a new logical session)", async () => {
+        mockParams.current = handoffA();
+        await mountSignedIn(ACCOUNT_A, { status: "active" });
+        await press("account-subscription");
+        await until(() => texts().includes(RETURN_AFTER_MANAGEMENT));
+        // Same account, same link, the page stays mounted: only the
+        // logical session changes.
+        await switchBrowserAccount(harness, ACCOUNT_A);
+        await settle(100);
+        expect(has("account-signed-in")).toBe(true);
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+        harness.hcb.entitlements.set(ACCOUNT_A, {
+            status: "canceled_not_expired",
+            expires_at: "2099-01-01T12:00:00Z",
+        });
+        await act(async () => {
+            await harness.hosted().pollConduitsOnce();
+        });
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
+    });
+
+    test("an actual deletion keeps its ending signed out, until its handoff link changes", async () => {
+        await mountSignedIn(ACCOUNT_A);
+        await openDeleteDialogAndConfirm();
+        await until(() => harness.hcb.deletedAccounts.length > 0);
+        await until(() => texts().includes(RETURN_AFTER_CHANGE));
+        expect(harness.hosted().state.session).toBeNull();
+        // A re-render with the same link keeps it.
+        await rerenderAccount(handoffA());
+        await settle(100);
+        expect(texts()).toContain(RETURN_AFTER_CHANGE);
+        // An ordinary visit never inherits it.
+        await rerenderAccount({});
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_CHANGE);
     });
 });

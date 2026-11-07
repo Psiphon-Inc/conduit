@@ -174,6 +174,8 @@ async function switchBrowserAccount(accountId: string) {
 
 const RETURN_AFTER_PURCHASE =
     en.DESKTOP_HANDOFF_RETURN_AFTER_PURCHASE_I18N.string;
+const RETURN_AFTER_MANAGEMENT =
+    en.DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string;
 
 describe("desktop handoff purchase (W4 endings)", () => {
     test("a pending checkout never says Return to Conduit; the observed purchase does", async () => {
@@ -212,10 +214,11 @@ describe("desktop handoff purchase (W4 endings)", () => {
     test("the provider never buys for A once B is signed in", async () => {
         await mountSignedIn(ACCOUNT_A);
         await until(() => enabled("hosted-purchase"));
+        const operationForA = harness.operation("purchase");
         await switchBrowserAccount(ACCOUNT_B);
         await expect(
             harness.hosted().purchasePackage(SYNTHETIC_PLAN_PACKAGE, {
-                expectedAccountId: ACCOUNT_A,
+                operation: operationForA,
             }),
         ).rejects.toMatchObject({ _tag: "HostedAccountChangedError" });
         expect(harness.revenueCat.purchases).toEqual([]);
@@ -277,6 +280,59 @@ describe("web renewal portal (setup)", () => {
         expect(
             harness.hcb.requestsFor("POST /v1/account/billing-portal"),
         ).toEqual([]);
+    });
+
+    async function portalOpenedForA() {
+        renew(computeDesktopAccountHint(ACCOUNT_A));
+        await mountSignedIn(ACCOUNT_A, cancelled);
+        await until(() => enabled("hosted-setup-renew-portal-open"));
+        await press("hosted-setup-renew-portal-open");
+        await until(() => texts().includes(RETURN_AFTER_MANAGEMENT));
+    }
+
+    async function rerenderSetup(params: Record<string, string | undefined>) {
+        mockParams.current = params;
+        const { Providers } = harness;
+        await act(async () => {
+            renderer!.update(
+                <Providers>
+                    <HostedSetupRoute />
+                </Providers>,
+            );
+        });
+        await settle(100);
+    }
+
+    test("desktop: the portal ending is gone on an ordinary visit and does not come back with the link", async () => {
+        await portalOpenedForA();
+        await rerenderSetup({ intent: "renew" });
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+        await rerenderSetup({
+            intent: "renew",
+            from: "desktop",
+            desktop_account: computeDesktopAccountHint(ACCOUNT_A),
+        });
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+    });
+
+    test("desktop: a new intent on the same link drops the portal ending", async () => {
+        await portalOpenedForA();
+        await rerenderSetup({
+            from: "desktop",
+            desktop_account: computeDesktopAccountHint(ACCOUNT_A),
+        });
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+    });
+
+    test("desktop: A's portal ending is not shown to B, nor to A's next session", async () => {
+        await portalOpenedForA();
+        harness.hcb.entitlements.set(ACCOUNT_B, cancelled);
+        await switchBrowserAccount(ACCOUNT_B);
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
+        await switchBrowserAccount(ACCOUNT_A);
+        await settle(100);
+        expect(texts()).not.toContain(RETURN_AFTER_MANAGEMENT);
     });
 
     test("ordinary renewal is unchanged: portal opens, no desktop wording", async () => {

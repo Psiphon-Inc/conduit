@@ -26,11 +26,7 @@ import * as Network from "expo-network";
 import React from "react";
 
 import { loadCachedAlias } from "@/src/common/conduitAlias";
-import {
-    type TaggedResult,
-    errResult,
-    okResult,
-} from "@/src/common/taggedResult";
+import { type TaggedResult, errResult } from "@/src/common/taggedResult";
 import { timedLog } from "@/src/common/utils";
 import {
     QUERYKEY_HOSTED_STATS_LIVE,
@@ -73,7 +69,7 @@ import {
 import { useCloudSetupPollingWindow } from "@/src/hosted/experience/cloudSetupPolling";
 import {
     HostedAccountChangedError,
-    type HostedAccountOperationName,
+    type HostedAccountOperation,
 } from "@/src/hosted/experience/hostedAccountOperation";
 import { selectHostedExperienceState } from "@/src/hosted/experience/selectors";
 import {
@@ -84,6 +80,10 @@ import {
     HostedExperienceState,
     HostedRevenueCatPhase,
 } from "@/src/hosted/experience/types";
+import {
+    type HostedSessionLookupError,
+    lookupHostedSessionForOperation,
+} from "@/src/hosted/hostedSessionLookup";
 import { useHostedPersonalCompartmentSync } from "@/src/hosted/personalCompartmentSync";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import { RevenueCatPublicKeys } from "@/src/hosted/revenuecatClient";
@@ -102,11 +102,15 @@ import {
 } from "@/src/hosted/sessionClient";
 import {
     HostedSessionDependencies,
+    type HostedSessionOwner,
     HostedSessionSupersededError,
     clearHostedSessionState,
+    commitHostedSessionSignIn,
+    currentHostedSessionGeneration,
+    currentHostedSessionOwner,
     ensureHostedSession,
+    isCurrentHostedSessionOwner,
     refreshHostedSession,
-    setHostedSessionState,
     useHostedSessionQuery,
 } from "@/src/hosted/sessionQueries";
 import type { PersonalPairingIdentityChoiceController } from "@/src/pairing/identitySync";
@@ -115,13 +119,14 @@ type HostedSessionClient = ReturnType<typeof createHostedSessionClient>;
 type HostedApiClient = ReturnType<typeof createHostedApiClient>;
 
 /**
- * Binds an account-scoped action to the account it was started for: the
- * provider checks the current session (and RevenueCat's user) right before
- * the API/SDK effect and rejects with `HostedAccountChangedError` instead of
- * acting for another account.
+ * Binds an account-scoped action to its owner (`HostedAccountOperation`:
+ * screen lifecycle, scope, account and logical session generation). The
+ * provider checks the owner immediately before the API/SDK effect, after
+ * all of its own awaits (including a shared token refresh), and rejects
+ * with `HostedAccountChangedError` instead of acting for anything else.
  */
 export interface HostedAccountScopedOptions {
-    readonly expectedAccountId: string;
+    readonly operation: HostedAccountOperation;
 }
 
 /** `deleteAccount` options: the bound account plus the sign-out behaviour. */
@@ -140,27 +145,35 @@ export interface HostedExperienceActions {
     /** `stayOnPage`: see `HostedSignOutOptions` (desktop handoff account switch). */
     signOut(options?: HostedSignOutOptions): Promise<void>;
     /**
-     * Deletes `expectedAccountId` only: rejects with
-     * `HostedAccountChangedError` (no API call) when the current session
-     * belongs to another account, then signs that account out with
-     * `options` unless a newer account is already signed in.
+     * Deletes the operation's account only: rejects with
+     * `HostedAccountChangedError` (no API call) once its owner is gone,
+     * then signs that session out with `options` unless a newer session
+     * already replaced it.
      */
     deleteAccount(options: HostedAccountDeleteOptions): Promise<void>;
     pollConduitsOnce(): Promise<void>;
     refreshSessionIfNeeded(): Promise<HostedSession>;
     /**
-     * The current (refreshed if needed) session when it still belongs to
-     * `accountId`; `HostedAccountChangedError` otherwise. Use its token for
-     * account-scoped API effects so a later session can't be substituted.
+     * The operation's own session (refreshed if needed), checked against
+     * its owner after the lookup: use its token immediately for the
+     * account-scoped API effect. Expected failures are values.
      */
     requireSessionForAccount(
-        accountId: string,
-        operation: HostedAccountOperationName,
-    ): Promise<TaggedResult<HostedSession, HostedAccountChangedError>>;
+        operation: HostedAccountOperation,
+    ): Promise<TaggedResult<HostedSession, HostedSessionLookupError>>;
+    /**
+     * After an API `401`: one forced refresh of the operation's session,
+     * checked against its owner. Expected failures are values.
+     */
+    refreshSessionForAccount(
+        operation: HostedAccountOperation,
+    ): Promise<TaggedResult<HostedSession, HostedSessionLookupError>>;
     refreshSession(): Promise<HostedSession>;
-    /** Restores purchases for `expectedAccountId` only (see `HostedAccountScopedOptions`). */
+    /** The current logical session (no await); see `HostedSessionOwner`. */
+    currentSessionOwner(): HostedSessionOwner | null;
+    /** Restores purchases for the operation's account only. */
     restorePurchases(options: HostedAccountScopedOptions): Promise<void>;
-    /** Buys `aPackage` for `expectedAccountId` only (see `HostedAccountScopedOptions`). */
+    /** Buys `aPackage` for the operation's account only. */
     purchasePackage(
         aPackage: HostedRevenueCatPackage,
         options: HostedAccountScopedOptions,
@@ -357,15 +370,12 @@ function HostedExperienceProviderInner(
         retry: false,
         queryFn: async () => {
             const session = await ensureHostedSession(queryClient, sessionDeps);
-            const configured = await configureRevenueCatForSession({
+            // The login's own customer info: never another account's.
+            return configureRevenueCatForSession({
                 revenueCat: props.revenueCat,
                 accountId: session.accountId,
                 revenueCatPublicKeys: props.revenueCatPublicKeys,
             });
-            if (!configured) {
-                return null;
-            }
-            return props.revenueCat.refreshCustomerInfo();
         },
     });
 
@@ -411,7 +421,7 @@ function HostedExperienceProviderInner(
             // Publishing the hosted session commits sign-in. Abandoned OAuth
             // or broker responses must not reach that commit point.
             options.assertActive?.();
-            await setHostedSessionState(queryClient, sessionDeps, session);
+            await commitHostedSessionSignIn(queryClient, sessionDeps, session);
 
             queryClient.setQueryData(
                 hostedQueryKeys.accountProfile(baseUrl, session.accountId),
@@ -443,17 +453,12 @@ function HostedExperienceProviderInner(
                     baseUrl,
                     session.accountId,
                 ),
-                queryFn: async () => {
-                    const configured = await configureRevenueCatForSession({
+                queryFn: async () =>
+                    configureRevenueCatForSession({
                         revenueCat: props.revenueCat,
                         accountId: session.accountId,
                         revenueCatPublicKeys: props.revenueCatPublicKeys,
-                    });
-                    if (!configured) {
-                        return null;
-                    }
-                    return props.revenueCat.refreshCustomerInfo();
-                },
+                    }),
             });
             await queryClient.fetchQuery({
                 queryKey: hostedQueryKeys.conduits(baseUrl, session.accountId),
@@ -579,35 +584,21 @@ function HostedExperienceProviderInner(
         },
     });
 
-    /** The signed-in account right now (no await), or null. */
-    const currentSessionAccountId = React.useCallback(
-        (): string | null =>
-            queryClient.getQueryData<HostedSession | null>(
-                hostedQueryKeys.session(baseUrl),
-            )?.accountId ?? null,
+    /** True while the operation's logical session is still the current one. */
+    const ownsCurrentSession = React.useCallback(
+        (operation: HostedAccountOperation): boolean =>
+            isCurrentHostedSessionOwner(queryClient, baseUrl, {
+                accountId: operation.accountId,
+                generation: operation.sessionGeneration,
+            }),
         [baseUrl, queryClient],
     );
-    /**
-     * Right before a store (RevenueCat) effect: the session still belongs to
-     * `expectedAccountId` and RevenueCat finished logging in as it, so the
-     * purchase or restore can only be attributed to that account.
-     */
-    const assertAccountReadyForStore = async (
-        expectedAccountId: string,
-        operation: "purchase" | "restore_purchases",
-    ): Promise<void> => {
-        const session = await ensureHostedSession(queryClient, sessionDeps);
-        const storeLogin = queryClient.getQueryState(
-            hostedQueryKeys.revenueCat(baseUrl, expectedAccountId),
-        );
-        if (
-            session.accountId !== expectedAccountId ||
-            currentSessionAccountId() !== expectedAccountId ||
-            storeLogin?.status !== "success"
-        ) {
-            throw new HostedAccountChangedError(operation);
-        }
-    };
+    /** The operation's owner (screen, scope) and its logical session both still hold. */
+    const isOperationCurrent = React.useCallback(
+        (operation: HostedAccountOperation): boolean =>
+            operation.isCurrent() && ownsCurrentSession(operation),
+        [ownsCurrentSession],
+    );
 
     // Billing activation.
     const [purchaseInflight, setPurchaseInflight] = React.useState(false);
@@ -618,53 +609,74 @@ function HostedExperienceProviderInner(
     const purchaseMutation = useMutation({
         mutationFn: async ({
             aPackage,
-            expectedAccountId,
+            operation,
         }: {
             aPackage: HostedRevenueCatPackage;
-            expectedAccountId: string;
+            operation: HostedAccountOperation;
         }) => {
             const previousEntitlementStatus = currentEntitlementStatus;
-            await assertAccountReadyForStore(expectedAccountId, "purchase");
-            let purchaseResult;
+            const owned = () => isOperationCurrent(operation);
+            let purchase;
             setRevenueCatNativeActionPending(true);
             try {
-                purchaseResult =
-                    await props.revenueCat.purchasePackage(aPackage);
+                // The store checks its completed login and the owner at the
+                // SDK call itself (RevenueCatAccountService).
+                purchase = await props.revenueCat.purchasePackageForAccount(
+                    aPackage,
+                    { accountId: operation.accountId, isCurrent: owned },
+                );
             } finally {
                 setRevenueCatNativeActionPending(false);
             }
-            const session = await ensureHostedSession(queryClient, sessionDeps);
-            if (session.accountId !== expectedAccountId) {
-                // The purchase was for the expected account; never attribute
-                // it to (or poll for) a newer one.
+            if (purchase._tag === "err") {
                 throw new HostedAccountChangedError("purchase");
+            }
+            if (!owned()) {
+                // Bought for the operation's account; never attribute it to
+                // (or poll for) a newer session or screen.
+                throw new HostedAccountChangedError("purchase", true);
             }
             setCachedRevenueCatCustomerInfo(
                 queryClient,
                 baseUrl,
-                session.accountId,
-                purchaseResult.customerInfo,
+                operation.accountId,
+                purchase.value.customerInfo,
             );
-            await queryClient.fetchQuery({
-                queryKey: hostedQueryKeys.conduits(baseUrl, session.accountId),
-                retry: 1,
-                queryFn: async () =>
-                    fetchHostedConduitsSnapshot(queryClient, {
-                        ...sessionDeps,
-                        hostedClient: apiClient,
-                    }),
-            });
-            const confirmed = await pollConduitsDuringActivationWindow({
-                source: "purchase",
-                expectedAccountId,
-                previousEntitlementStatus,
-                queryClient,
-                baseUrl,
-                now,
-                delay,
-                apiClient,
-                sessionDeps,
-            });
+            // The store effect ran for the operation's account: losing the
+            // owner from here on is reported as started (it can't be undone)
+            // and nothing is confirmed for, or applied to, anyone else.
+            const confirmed = await settleStoreEffectForOwner(
+                operation,
+                owned,
+                async () => {
+                    await queryClient.fetchQuery({
+                        queryKey: hostedQueryKeys.conduits(
+                            baseUrl,
+                            operation.accountId,
+                        ),
+                        retry: 1,
+                        // The operation's own session only (its account's key).
+                        queryFn: async () =>
+                            fetchHostedConduitsSnapshot(
+                                queryClient,
+                                { ...sessionDeps, hostedClient: apiClient },
+                                operation.sessionGeneration,
+                            ),
+                    });
+                    return pollConduitsDuringActivationWindow({
+                        source: "purchase",
+                        isOwned: owned,
+                        operation,
+                        previousEntitlementStatus,
+                        queryClient,
+                        baseUrl,
+                        now,
+                        delay,
+                        apiClient,
+                        sessionDeps,
+                    });
+                },
+            );
             if (!confirmed) {
                 setPurchaseInflight(false);
                 setPurchaseNeedsFreshEntitlement(false);
@@ -689,28 +701,29 @@ function HostedExperienceProviderInner(
 
     const [restoreInflight, setRestoreInflight] = React.useState(false);
     const restoreMutation = useMutation({
-        mutationFn: async ({
-            expectedAccountId,
-        }: HostedAccountScopedOptions) => {
-            await assertAccountReadyForStore(
-                expectedAccountId,
-                "restore_purchases",
-            );
-            let restoreResult;
+        mutationFn: async ({ operation }: HostedAccountScopedOptions) => {
+            const owned = () => isOperationCurrent(operation);
+            let restore;
             setRevenueCatNativeActionPending(true);
             try {
-                restoreResult = await props.revenueCat.restorePurchases();
+                restore = await props.revenueCat.restorePurchasesForAccount({
+                    accountId: operation.accountId,
+                    isCurrent: owned,
+                });
             } finally {
                 setRevenueCatNativeActionPending(false);
             }
-            const session = await ensureHostedSession(queryClient, sessionDeps);
-            if (session.accountId !== expectedAccountId) {
+            if (restore._tag === "err") {
                 throw new HostedAccountChangedError("restore_purchases");
             }
+            if (!owned()) {
+                throw new HostedAccountChangedError("restore_purchases", true);
+            }
+            const restoreResult = restore.value;
             setCachedRevenueCatCustomerInfo(
                 queryClient,
                 baseUrl,
-                session.accountId,
+                operation.accountId,
                 restoreResult.customerInfo,
             );
 
@@ -725,26 +738,41 @@ function HostedExperienceProviderInner(
                 );
             }
 
-            await queryClient.fetchQuery({
-                queryKey: hostedQueryKeys.conduits(baseUrl, session.accountId),
-                retry: 1,
-                queryFn: async () =>
-                    fetchHostedConduitsSnapshot(queryClient, {
-                        ...sessionDeps,
-                        hostedClient: apiClient,
-                    }),
-            });
-            const confirmed = await pollConduitsDuringActivationWindow({
-                source: "restore",
-                expectedAccountId,
-                previousEntitlementStatus: currentEntitlementStatus,
-                queryClient,
-                baseUrl,
-                now,
-                delay,
-                apiClient,
-                sessionDeps,
-            });
+            // The store effect ran for the operation's account: losing the
+            // owner from here on is reported as started (it can't be undone)
+            // and nothing is confirmed for, or applied to, anyone else.
+            const confirmed = await settleStoreEffectForOwner(
+                operation,
+                owned,
+                async () => {
+                    await queryClient.fetchQuery({
+                        queryKey: hostedQueryKeys.conduits(
+                            baseUrl,
+                            operation.accountId,
+                        ),
+                        retry: 1,
+                        // The operation's own session only (its account's key).
+                        queryFn: async () =>
+                            fetchHostedConduitsSnapshot(
+                                queryClient,
+                                { ...sessionDeps, hostedClient: apiClient },
+                                operation.sessionGeneration,
+                            ),
+                    });
+                    return pollConduitsDuringActivationWindow({
+                        source: "restore",
+                        isOwned: owned,
+                        operation,
+                        previousEntitlementStatus: currentEntitlementStatus,
+                        queryClient,
+                        baseUrl,
+                        now,
+                        delay,
+                        apiClient,
+                        sessionDeps,
+                    });
+                },
+            );
             if (!confirmed) {
                 setRestoreInflight(false);
                 setRevenuecatNotice(
@@ -931,25 +959,62 @@ function HostedExperienceProviderInner(
 
     const requireSessionForAccount = React.useCallback(
         async (
-            accountId: string,
-            operation: HostedAccountOperationName,
-        ): Promise<TaggedResult<HostedSession, HostedAccountChangedError>> => {
+            operation: HostedAccountOperation,
+        ): Promise<TaggedResult<HostedSession, HostedSessionLookupError>> => {
             assertConfiguredBaseUrl(baseUrl);
-            let session: HostedSession;
-            try {
-                session = await ensureHostedSession(queryClient, sessionDeps);
-            } catch (error) {
-                if (error instanceof HostedSessionSupersededError) {
-                    return errResult(new HostedAccountChangedError(operation));
-                }
-                throw error;
-            }
-            return session.accountId === accountId &&
-                currentSessionAccountId() === accountId
-                ? okResult(session)
-                : errResult(new HostedAccountChangedError(operation));
+            const result = await lookupHostedSessionForOperation(
+                operation,
+                // Never refreshes or returns another logical session.
+                () =>
+                    ensureHostedSession(
+                        queryClient,
+                        sessionDeps,
+                        operation.sessionGeneration,
+                    ),
+                () => currentHostedSessionOwner(queryClient, baseUrl) === null,
+            );
+            return result._tag === "ok" && !ownsCurrentSession(operation)
+                ? errResult(new HostedAccountChangedError(operation.name))
+                : result;
         },
-        [baseUrl, currentSessionAccountId, queryClient, sessionDeps],
+        [baseUrl, ownsCurrentSession, queryClient, sessionDeps],
+    );
+
+    const refreshSessionForAccount = React.useCallback(
+        async (
+            operation: HostedAccountOperation,
+        ): Promise<TaggedResult<HostedSession, HostedSessionLookupError>> => {
+            assertConfiguredBaseUrl(baseUrl);
+            // Never refresh (or wait for) another session generation.
+            if (!isOperationCurrent(operation)) {
+                return errResult(new HostedAccountChangedError(operation.name));
+            }
+            const result = await lookupHostedSessionForOperation(
+                operation,
+                () =>
+                    refreshHostedSession(
+                        queryClient,
+                        sessionDeps,
+                        operation.sessionGeneration,
+                    ),
+                () => currentHostedSessionOwner(queryClient, baseUrl) === null,
+            );
+            return result._tag === "ok" && !ownsCurrentSession(operation)
+                ? errResult(new HostedAccountChangedError(operation.name))
+                : result;
+        },
+        [
+            baseUrl,
+            isOperationCurrent,
+            ownsCurrentSession,
+            queryClient,
+            sessionDeps,
+        ],
+    );
+
+    const currentSessionOwner = React.useCallback(
+        () => currentHostedSessionOwner(queryClient, baseUrl),
+        [baseUrl, queryClient],
     );
 
     const refreshSession = React.useCallback(async () => {
@@ -994,9 +1059,20 @@ function HostedExperienceProviderInner(
             setRestoreInflight(false);
             setRevenuecatNotice(null);
 
+            // The logical session this sign-out ends: a sign-in that commits
+            // while the auth SDK signs out (it can be slow) is newer and is
+            // never signed out by this call.
+            const ending = currentHostedSessionGeneration(queryClient, baseUrl);
             try {
                 await authService.signOut(options);
             } catch {}
+            if (
+                currentHostedSessionGeneration(queryClient, baseUrl) !==
+                    ending &&
+                currentHostedSessionOwner(queryClient, baseUrl) !== null
+            ) {
+                return;
+            }
 
             try {
                 await clearHostedLastAuthProvider();
@@ -1028,24 +1104,40 @@ function HostedExperienceProviderInner(
     );
 
     const deleteAccount = React.useCallback(
-        async ({
-            expectedAccountId,
-            stayOnPage,
-        }: HostedAccountDeleteOptions) => {
-            const session = await ensureHostedSession(queryClient, sessionDeps);
+        async ({ operation, stayOnPage }: HostedAccountDeleteOptions) => {
+            // May wait for a (shared) token refresh; the owner is checked
+            // after it, immediately before the effect.
+            const session = await ensureHostedSession(
+                queryClient,
+                sessionDeps,
+                operation.sessionGeneration,
+            ).catch((error: unknown) => {
+                if (error instanceof HostedSessionSupersededError) {
+                    throw new HostedAccountChangedError("delete_account");
+                }
+                throw error;
+            });
             if (
-                session.accountId !== expectedAccountId ||
-                currentSessionAccountId() !== expectedAccountId
+                !isOperationCurrent(operation) ||
+                session.accountId !== operation.accountId
             ) {
                 throw new HostedAccountChangedError("delete_account");
             }
             // The deleted account's own token: a later session can't be substituted.
             await apiClient.deleteAccount(session.accessToken);
-            // Sign out only the deleted account; a newer one stays signed in.
-            if (currentSessionAccountId() !== session.accountId) return;
+            // The account is gone: sign its session out unless a newer one
+            // already replaced it (the screen may have left meanwhile).
+            if (!ownsCurrentSession(operation)) return;
             await signOut({ stayOnPage });
         },
-        [apiClient, currentSessionAccountId, queryClient, sessionDeps, signOut],
+        [
+            apiClient,
+            isOperationCurrent,
+            ownsCurrentSession,
+            queryClient,
+            sessionDeps,
+            signOut,
+        ],
     );
 
     // Provider value.
@@ -1067,13 +1159,15 @@ function HostedExperienceProviderInner(
             pollConduitsOnce,
             refreshSessionIfNeeded,
             requireSessionForAccount,
+            refreshSessionForAccount,
+            currentSessionOwner,
             refreshSession,
             restorePurchases: async (options) =>
                 restoreMutation.mutateAsync(options),
             purchasePackage: async (aPackage, options) =>
                 purchaseMutation.mutateAsync({
                     aPackage,
-                    expectedAccountId: options.expectedAccountId,
+                    operation: options.operation,
                 }),
             updateAccountAlias: async (alias) =>
                 updateAccountAliasMutation.mutateAsync(alias),
@@ -1092,6 +1186,8 @@ function HostedExperienceProviderInner(
             refreshSession,
             refreshSessionIfNeeded,
             requireSessionForAccount,
+            refreshSessionForAccount,
+            currentSessionOwner,
             restoreMutation,
             startEmailCodeSignIn,
             completeEmailCodeSignIn,
@@ -1229,17 +1325,16 @@ async function configureRevenueCatForSession(input: {
     revenueCat: RevenueCatContextValue;
     accountId: string;
     revenueCatPublicKeys?: RevenueCatPublicKeys;
-}): Promise<boolean> {
+}): Promise<HostedCustomerInfo | null> {
     if (!input.revenueCatPublicKeys) {
-        return false;
+        return null;
     }
 
-    await input.revenueCat.initialize({
+    // Resolves with the customer info of `accountId`'s completed login.
+    return input.revenueCat.initialize({
         publicKeys: input.revenueCatPublicKeys,
         accountId: input.accountId,
     });
-
-    return true;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -1260,10 +1355,34 @@ function toErrorMessage(error: unknown): string {
     return "Unexpected error";
 }
 
+/**
+ * Runs the follow-up of a store effect that already ran for `operation`:
+ * once its owner is gone (during or after `work`) the result is
+ * `HostedAccountChangedError` with `effectStarted`, never a failure or a
+ * confirmation for whoever owns the page now.
+ */
+async function settleStoreEffectForOwner<T>(
+    operation: HostedAccountOperation,
+    owned: () => boolean,
+    work: () => Promise<T>,
+): Promise<T> {
+    let value: T;
+    try {
+        value = await work();
+    } catch (error) {
+        if (owned() || error instanceof HostedAccountChangedError) throw error;
+        throw new HostedAccountChangedError(operation.name, true);
+    }
+    if (!owned()) throw new HostedAccountChangedError(operation.name, true);
+    return value;
+}
+
 async function pollConduitsDuringActivationWindow(input: {
     source: "purchase" | "restore";
-    /** Polling stops (unconfirmed) once another account is signed in. */
-    expectedAccountId: string;
+    /** Polling stops (unconfirmed) once the action's owner is gone. */
+    isOwned: () => boolean;
+    /** Polls only the operation's own account and logical session. */
+    operation: HostedAccountOperation;
     previousEntitlementStatus: HostedEntitlementStatus;
     queryClient: ReturnType<typeof useQueryClient>;
     baseUrl: string;
@@ -1277,17 +1396,13 @@ async function pollConduitsDuringActivationWindow(input: {
     const intervalMs = 1_000;
 
     while (input.now() - startedAtMs < maxDurationMs) {
-        const session = await ensureHostedSession(
-            input.queryClient,
-            input.sessionDeps,
-        );
-        if (session.accountId !== input.expectedAccountId) return false;
+        if (!input.isOwned()) return false;
         // Mark stale before fetching so we never return the pre-poll snapshot,
         // but do not refetch active observers here; fetchQuery below performs
         // the single activation poll request.
         const queryKey = hostedQueryKeys.conduits(
             input.baseUrl,
-            session.accountId,
+            input.operation.accountId,
         );
         await input.queryClient.invalidateQueries({
             queryKey,
@@ -1298,11 +1413,13 @@ async function pollConduitsDuringActivationWindow(input: {
             staleTime: 0,
             retry: 1,
             queryFn: async () =>
-                fetchHostedConduitsSnapshot(input.queryClient, {
-                    ...input.sessionDeps,
-                    hostedClient: input.apiClient,
-                }),
+                fetchHostedConduitsSnapshot(
+                    input.queryClient,
+                    { ...input.sessionDeps, hostedClient: input.apiClient },
+                    input.operation.sessionGeneration,
+                ),
         });
+        if (!input.isOwned()) return false;
         if (isActivationSnapshotConfirmed(input, snapshot)) {
             return true;
         }

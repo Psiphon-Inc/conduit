@@ -66,8 +66,10 @@ import {
     type HostedAccountOperationName,
     useHostedAccountOperations,
 } from "@/src/hosted/experience/hostedAccountOperation";
+import { HostedSessionSignInRequiredError } from "@/src/hosted/hostedSessionLookup";
 import { useRevenueCatContext } from "@/src/hosted/revenuecatContext";
 import { HostedCustomerInfo } from "@/src/hosted/revenuecatTypes";
+import type { HostedSessionOwner } from "@/src/hosted/sessionQueries";
 
 /**
  * Account route owner: wires the hosted session, auth SDK identity,
@@ -116,15 +118,16 @@ export function HostedConduitAccountPage({
     const desktopRouteParams = desktopHandoff?.routeParams ?? null;
 
     const signedIn = state.authPhase === "authenticated" && !!state.session;
-    const signedInAccountId = signedIn
-        ? (state.session?.accountId ?? null)
-        : null;
-    // Every account action is captured for the account shown when it was
-    // pressed and stops if the account, handoff link or page goes away.
+    // The handoff link this page instance serves ("none" for ordinary visits).
+    const handoffKey = desktopHandoff?.scopeKey ?? "none";
+    // Every account action is captured for the account and logical session
+    // shown when it was pressed and stops if the session, handoff link or
+    // page goes away.
     const operations = useHostedAccountOperations({
-        accountId: signedInAccountId,
-        scopeKey: desktopHandoff?.scopeKey ?? "web",
+        scopeKey: handoffKey,
+        currentSessionOwner: actions.currentSessionOwner,
     });
+    const sessionOwner = signedIn ? actions.currentSessionOwner() : null;
     const beginAccountAction = (
         name: HostedAccountOperationName,
     ): HostedAccountOperation | null => {
@@ -135,11 +138,12 @@ export function HostedConduitAccountPage({
         );
         return handoff?._tag === "err" ? null : operation.value;
     };
-    /** Account changes and paused handoffs replace the page; not inline errors. */
+    /** Account changes, paused handoffs and sign-outs replace the page; not inline errors. */
     const showActionError = (error: unknown) => {
         if (
             error instanceof DesktopAccountMismatchError ||
-            error instanceof HostedAccountChangedError
+            error instanceof HostedAccountChangedError ||
+            error instanceof HostedSessionSignInRequiredError
         )
             return;
         setActionError(toErrorString(error));
@@ -179,19 +183,33 @@ export function HostedConduitAccountPage({
         setActionNotice(null);
     };
 
-    // W4: endings only for an observed change. While browser billing
-    // management is open the page can only say what to do after changes.
+    // W4: endings only for an observed change, owned by the handoff link
+    // and logical session that started the action (see `DesktopReturnEnding`).
+    // While browser billing management is open the page can only say what
+    // to do after changes.
     const entitlementKey = `${status ?? ""}|${expiresAt ?? ""}`;
     const [desktopEnding, setDesktopEnding] =
         React.useState<DesktopReturnEnding>({ kind: "none" });
+    const observed: DesktopReturnObservation = {
+        fromDesktop,
+        handoffKey,
+        owner: sessionOwner,
+        entitlementKey,
+    };
+    const observedRef = React.useRef(observed);
+    observedRef.current = observed;
     React.useEffect(() => {
         setDesktopEnding((current) =>
-            observeDesktopReturnEnding(current, {
-                accountId: signedInAccountId,
-                entitlementKey,
-            }),
+            observeDesktopReturnEnding(current, observedRef.current),
         );
-    }, [entitlementKey, signedInAccountId]);
+    }, [
+        entitlementKey,
+        fromDesktop,
+        handoffKey,
+        sessionOwner?.accountId,
+        sessionOwner?.generation,
+    ]);
+    const visibleEnding = visibleDesktopReturnEnding(desktopEnding, observed);
     const watchForDesktopChange = (
         operation: HostedAccountOperation,
         browserManagementOpen: boolean,
@@ -199,7 +217,9 @@ export function HostedConduitAccountPage({
         if (!fromDesktop || !operation.isCurrent()) return;
         setDesktopEnding({
             kind: "watching",
+            handoffKey,
             accountId: operation.accountId,
+            sessionGeneration: operation.sessionGeneration,
             baseline: entitlementKey,
             browserManagementOpen,
         });
@@ -266,9 +286,7 @@ export function HostedConduitAccountPage({
             const operation = beginAccountAction("restore_purchases");
             if (!operation) return false;
             watchForDesktopChange(operation, false);
-            await actions.restorePurchases({
-                expectedAccountId: operation.accountId,
-            });
+            await actions.restorePurchases({ operation });
             return operation.isCurrent();
         },
         onMutate: () => {
@@ -285,7 +303,11 @@ export function HostedConduitAccountPage({
         mutationFn: async (): Promise<boolean> => {
             const operation = beginAccountAction("refresh_subscription");
             if (!operation) return false;
-            await revenueCat.refreshCustomerInfo();
+            // Read-only; a store still signing in just skips its part.
+            await revenueCat.refreshCustomerInfoForAccount({
+                accountId: operation.accountId,
+                isCurrent: operation.isCurrent,
+            });
             if (!operation.isCurrent()) return false;
             await actions.pollConduitsOnce();
             return operation.isCurrent();
@@ -379,10 +401,20 @@ export function HostedConduitAccountPage({
             // A web subscription keeps billing after deletion: open the
             // billing portal and refuse until its cancellation is reflected.
             if (Platform.OS === "web") {
-                const customerInfo = await revenueCat.refreshCustomerInfo();
+                // The operation's own store customer: never another account's.
+                const customer = await revenueCat.refreshCustomerInfoForAccount(
+                    {
+                        accountId: operation.accountId,
+                        isCurrent: operation.isCurrent,
+                    },
+                );
                 if (!operation.isCurrent()) {
                     throw new HostedAccountChangedError("delete_account");
                 }
+                // The store had not finished signing in as this account:
+                // the subscription can't be checked yet (retryable).
+                if (customer._tag === "err") throw customer.error;
+                const customerInfo = customer.value;
                 if (
                     status === "active" ||
                     status === "grace" ||
@@ -396,25 +428,27 @@ export function HostedConduitAccountPage({
                     throw new AccountDeletionBlockedError(portal._tag === "ok");
                 }
             }
-            // Bound to the captured account: the provider refuses (no API
-            // call) if another account is signed in by now.
+            // Bound to the operation: the provider refuses (no API call)
+            // once its page, link or session is gone, after every await.
             await actions.deleteAccount({
-                expectedAccountId: operation.accountId,
+                operation,
                 // A desktop handoff stays on this page to say “Return to Conduit”.
                 stayOnPage: fromDesktop,
             });
-            if (fromDesktop) setDesktopEnding({ kind: "deleted" });
+            // The account is gone (and signed out): the ending belongs to
+            // the handoff link it was deleted under, not to an account.
+            if (fromDesktop) setDesktopEnding({ kind: "deleted", handoffKey });
         },
     });
 
     return (
         <AccountView
             returnToConduitNotice={
-                desktopEnding.kind === "changed" ||
-                desktopEnding.kind === "deleted"
+                visibleEnding.kind === "changed" ||
+                visibleEnding.kind === "deleted"
                     ? t("DESKTOP_HANDOFF_RETURN_AFTER_CHANGE_I18N.string")
-                    : desktopEnding.kind === "watching" &&
-                        desktopEnding.browserManagementOpen
+                    : visibleEnding.kind === "watching" &&
+                        visibleEnding.browserManagementOpen
                       ? t("DESKTOP_HANDOFF_RETURN_AFTER_MANAGEMENT_I18N.string")
                       : null
             }
@@ -480,35 +514,77 @@ export function HostedConduitAccountPage({
 }
 
 /**
- * W4 ending for a desktop handoff on Account: `watching` after an action
- * started (with browser billing management open or not), `changed` once
- * the entitlement for that account actually changed, `deleted` after an
- * actual deletion.
+ * W4 ending for a desktop handoff on Account, owned by what started it:
+ * - `watching`: an action started (browser billing management open or
+ *   not) for the handoff link `handoffKey` and the logical session
+ *   (`accountId`, `sessionGeneration`), with the entitlement `baseline`;
+ * - `changed`: that session's entitlement actually changed;
+ * - `deleted`: the account was actually deleted under `handoffKey`; it is
+ *   signed out afterwards, so only the link owns it.
+ * Each is shown only while its owner is still the page's (see
+ * `visibleDesktopReturnEnding`) and dropped once it is not.
  */
 type DesktopReturnEnding =
     | { readonly kind: "none" }
     | {
           readonly kind: "watching";
+          readonly handoffKey: string;
           readonly accountId: string;
+          readonly sessionGeneration: number;
           readonly baseline: string;
           readonly browserManagementOpen: boolean;
       }
-    | { readonly kind: "changed" }
-    | { readonly kind: "deleted" };
+    | {
+          readonly kind: "changed";
+          readonly handoffKey: string;
+          readonly accountId: string;
+          readonly sessionGeneration: number;
+      }
+    | { readonly kind: "deleted"; readonly handoffKey: string };
 
-/** Advances the ending from the latest account and entitlement. */
+/** What the page shows now: its handoff link and logical session. */
+interface DesktopReturnObservation {
+    readonly fromDesktop: boolean;
+    readonly handoffKey: string;
+    readonly owner: HostedSessionOwner | null;
+    readonly entitlementKey: string;
+}
+
+/** The ending when it belongs to the observed page; `none` otherwise. */
+function visibleDesktopReturnEnding(
+    ending: DesktopReturnEnding,
+    observed: DesktopReturnObservation,
+): DesktopReturnEnding {
+    if (
+        ending.kind === "none" ||
+        !observed.fromDesktop ||
+        ending.handoffKey !== observed.handoffKey
+    ) {
+        return { kind: "none" };
+    }
+    if (ending.kind === "deleted") return ending;
+    return observed.owner !== null &&
+        observed.owner.accountId === ending.accountId &&
+        observed.owner.generation === ending.sessionGeneration
+        ? ending
+        : { kind: "none" };
+}
+
+/** Advances the ending from the latest observation; drops it once unowned. */
 function observeDesktopReturnEnding(
     ending: DesktopReturnEnding,
-    observed: {
-        readonly accountId: string | null;
-        readonly entitlementKey: string;
-    },
+    observed: DesktopReturnObservation,
 ): DesktopReturnEnding {
-    if (ending.kind !== "watching") return ending;
-    if (observed.accountId !== ending.accountId) return { kind: "none" };
-    return observed.entitlementKey === ending.baseline
-        ? ending
-        : { kind: "changed" };
+    const visible = visibleDesktopReturnEnding(ending, observed);
+    if (visible.kind !== "watching") return visible;
+    return observed.entitlementKey === visible.baseline
+        ? visible
+        : {
+              kind: "changed",
+              handoffKey: visible.handoffKey,
+              accountId: visible.accountId,
+              sessionGeneration: visible.sessionGeneration,
+          };
 }
 
 function hasRenewingRevenueCatEntitlement(

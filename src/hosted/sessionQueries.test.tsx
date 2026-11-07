@@ -38,9 +38,12 @@ import {
     HostedSessionDependencies,
     HostedSessionSupersededError,
     clearHostedSessionState,
+    commitHostedSessionSignIn,
+    currentHostedSessionOwner,
     ensureHostedSession,
+    isCurrentHostedSessionOwner,
     refreshHostedSession,
-    setHostedSessionState,
+    reviseCurrentHostedSession,
     useHostedSessionQuery,
     withHostedSessionRecovery,
 } from "@/src/hosted/sessionQueries";
@@ -286,6 +289,7 @@ describe("refreshHostedSession", () => {
     });
 
     it("dedupes concurrent refreshes per query client and base URL", async () => {
+        const session = makeSession({ accessTokenExpiresAtMs: 1 });
         const refreshed = makeSession({
             accessToken: "access.new",
             accessTokenExpiresAtMs: 400_000,
@@ -296,6 +300,7 @@ describe("refreshHostedSession", () => {
         });
         const queryClient = makeQueryClient();
         const input = makeInput({ sessionClient, now: () => 20_000 });
+        await commitHostedSessionSignIn(queryClient, input, session);
 
         const first = refreshHostedSession(queryClient, input);
         const second = refreshHostedSession(queryClient, input);
@@ -304,103 +309,325 @@ describe("refreshHostedSession", () => {
         await expect(first).resolves.toEqual(refreshed);
         await expect(second).resolves.toEqual(refreshed);
         expect(sessionClient.refresh).toHaveBeenCalledTimes(1);
+        expect(sessionClient.refresh).toHaveBeenCalledWith(session);
 
         // After the in-flight refresh settles, a new call refreshes again.
         (sessionClient.refresh as jest.Mock).mockResolvedValue(refreshed);
         await refreshHostedSession(queryClient, input);
         expect(sessionClient.refresh).toHaveBeenCalledTimes(2);
     });
+
+    it("refuses to refresh another logical session than the expected generation", async () => {
+        const sessionClient = makeSessionClient({ refresh: jest.fn() });
+        const queryClient = makeQueryClient();
+        const input = makeInput({ sessionClient });
+        const first = await commitHostedSessionSignIn(
+            queryClient,
+            input,
+            makeSession({ accountId: "acct_synthetic_a" }),
+        );
+        await commitHostedSessionSignIn(
+            queryClient,
+            input,
+            makeSession({ accountId: "acct_synthetic_b" }),
+        );
+
+        await expect(
+            refreshHostedSession(queryClient, input, first.generation),
+        ).rejects.toBeInstanceOf(HostedSessionSupersededError);
+        await expect(
+            ensureHostedSession(queryClient, input, first.generation),
+        ).rejects.toBeInstanceOf(HostedSessionSupersededError);
+        expect(sessionClient.refresh).not.toHaveBeenCalled();
+    });
 });
 
-describe("refreshHostedSession across an account change (auth epoch)", () => {
+/**
+ * The session store's generations against a faithful storage port whose
+ * writes the test holds and releases: memory and the stored session must
+ * both end as the newest decision, and no obsolete refresh token is reused.
+ */
+describe("hosted session generations (held storage)", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         // @ts-expect-error test-only mock helper
         SecureStore.__resetStore();
     });
 
-    const sessionA = () =>
+    const A1 = () =>
         makeSession({
             accountId: "acct_synthetic_a",
+            accessToken: "access.a1",
+            refreshToken: "refresh.a1",
             accessTokenExpiresAtMs: 1,
         });
-    const sessionB = () =>
+    const A1Rotated = () =>
+        makeSession({
+            accountId: "acct_synthetic_a",
+            accessToken: "access.a1.rotated",
+            refreshToken: "refresh.a1.rotated",
+            accessTokenExpiresAtMs: 900_000,
+        });
+    const A2 = () =>
+        makeSession({
+            accountId: "acct_synthetic_a",
+            accessToken: "access.a2",
+            refreshToken: "refresh.a2",
+            accessTokenExpiresAtMs: 900_000,
+        });
+    const B = () =>
         makeSession({
             accountId: "acct_synthetic_b",
             accessToken: "access.b",
+            refreshToken: "refresh.b",
+            accessTokenExpiresAtMs: 900_000,
+        });
+    const C = () =>
+        makeSession({
+            accountId: "acct_synthetic_c",
+            accessToken: "access.c",
+            refreshToken: "refresh.c",
             accessTokenExpiresAtMs: 900_000,
         });
 
-    it("a refresh of A finishing after B signed in keeps B (cache and storage)", async () => {
-        const deferred = createDeferred<HostedSession>();
-        const sessionClient = makeSessionClient({
-            refresh: jest.fn().mockReturnValue(deferred.promise),
+    async function signedInAsA1() {
+        const storage = new HeldSessionStorage();
+        const refresh = createDeferred<HostedSession>();
+        const sessionClient = storage.sessionClient({
+            refresh: jest.fn().mockReturnValueOnce(refresh.promise),
         });
         const queryClient = makeQueryClient();
         const input = makeInput({ sessionClient });
-        queryClient.setQueryData(SESSION_KEY, sessionA());
+        const owner = await commitHostedSessionSignIn(queryClient, input, A1());
+        return { storage, refresh, sessionClient, queryClient, input, owner };
+    }
 
+    const memory = (queryClient: QueryClient) =>
+        queryClient.getQueryData<HostedSession | null>(SESSION_KEY);
+
+    it("A's refresh finishing after A signed in again keeps the new sign-in (memory and disk)", async () => {
+        const { storage, refresh, sessionClient, queryClient, input, owner } =
+            await signedInAsA1();
         const refreshing = refreshHostedSession(queryClient, input);
-        queryClient.setQueryData(SESSION_KEY, sessionB());
-        deferred.resolve(
-            makeSession({ accountId: "acct_synthetic_a", accessToken: "a2" }),
-        );
+        const again = await commitHostedSessionSignIn(queryClient, input, A2());
+        expect(again.generation).not.toBe(owner.generation);
+        refresh.resolve(A1Rotated());
 
         await expect(refreshing).rejects.toBeInstanceOf(
             HostedSessionSupersededError,
         );
-        expect(queryClient.getQueryData(SESSION_KEY)).toEqual(sessionB());
-        expect(sessionClient.persistHostedSession).toHaveBeenCalledWith(
-            sessionB(),
+        await storage.settled();
+        expect(memory(queryClient)).toEqual(A2());
+        expect(storage.disk).toEqual(A2());
+        // The next refresh uses the new sign-in's refresh token only.
+        (sessionClient.refresh as jest.Mock).mockResolvedValueOnce(A2());
+        await refreshHostedSession(queryClient, input);
+        expect(sessionClient.refresh).toHaveBeenLastCalledWith(A2());
+    });
+
+    it("A's refresh 401 after A signed in again never signs the new sign-in out", async () => {
+        const { storage, refresh, sessionClient, queryClient, input } =
+            await signedInAsA1();
+        const refreshing = refreshHostedSession(queryClient, input);
+        await commitHostedSessionSignIn(queryClient, input, A2());
+        refresh.reject(new HostedApiRequestError("refresh rejected", 401));
+
+        await expect(refreshing).rejects.toBeInstanceOf(
+            HostedSessionSupersededError,
         );
+        await storage.settled();
+        expect(memory(queryClient)).toEqual(A2());
+        expect(storage.disk).toEqual(A2());
+        expect(sessionClient.clearHostedSession).not.toHaveBeenCalled();
+    });
+
+    it("A→B→A: the first A's late refresh touches neither memory nor disk", async () => {
+        const { storage, refresh, queryClient, input } = await signedInAsA1();
+        const refreshing = refreshHostedSession(queryClient, input);
+        await commitHostedSessionSignIn(queryClient, input, B());
+        await commitHostedSessionSignIn(queryClient, input, A2());
+        refresh.resolve(A1Rotated());
+
+        await expect(refreshing).rejects.toBeInstanceOf(
+            HostedSessionSupersededError,
+        );
+        await storage.settled();
+        expect(memory(queryClient)).toEqual(A2());
+        expect(storage.disk).toEqual(A2());
     });
 
     it("a refresh finishing after sign-out never resurrects the session", async () => {
-        const deferred = createDeferred<HostedSession>();
-        const sessionClient = makeSessionClient({
-            refresh: jest.fn().mockReturnValue(deferred.promise),
-        });
-        const queryClient = makeQueryClient();
-        queryClient.setQueryData(SESSION_KEY, sessionA());
-
-        const refreshing = refreshHostedSession(
-            queryClient,
-            makeInput({ sessionClient }),
-        );
-        queryClient.setQueryData(SESSION_KEY, null);
-        deferred.resolve(makeSession({ accountId: "acct_synthetic_a" }));
+        const { storage, refresh, queryClient, input } = await signedInAsA1();
+        const refreshing = refreshHostedSession(queryClient, input);
+        await clearHostedSessionState(queryClient, input);
+        refresh.resolve(A1Rotated());
 
         await expect(refreshing).rejects.toBeInstanceOf(
             HostedSessionSupersededError,
         );
-        expect(queryClient.getQueryData(SESSION_KEY)).toBeNull();
-        expect(sessionClient.clearHostedSession).toHaveBeenCalled();
+        await storage.settled();
+        expect(memory(queryClient)).toBeNull();
+        expect(storage.disk).toBeNull();
     });
 
-    it("A's stale refresh 401 never signs B out", async () => {
-        let reject!: (error: unknown) => void;
-        const sessionClient = makeSessionClient({
-            refresh: jest.fn().mockReturnValue(
-                new Promise((_resolve, onReject) => {
-                    reject = onReject;
-                }),
-            ),
-        });
-        const queryClient = makeQueryClient();
-        queryClient.setQueryData(SESSION_KEY, sessionA());
+    it("A's refresh 401 ends A on disk too, while A is still current", async () => {
+        const { storage, refresh, queryClient, input } = await signedInAsA1();
+        const refreshing = refreshHostedSession(queryClient, input);
+        refresh.reject(new HostedApiRequestError("refresh rejected", 401));
 
-        const refreshing = refreshHostedSession(
-            queryClient,
-            makeInput({ sessionClient }),
+        await expect(refreshing).rejects.toThrow(
+            "Hosted session expired; please sign in again",
         );
-        queryClient.setQueryData(SESSION_KEY, sessionB());
-        reject(new HostedApiRequestError("refresh rejected", 401));
+        await storage.settled();
+        expect(memory(queryClient)).toBeNull();
+        expect(storage.disk).toBeNull();
+    });
 
-        await expect(refreshing).rejects.toBeInstanceOf(HostedApiRequestError);
-        expect(queryClient.getQueryData(SESSION_KEY)).toEqual(sessionB());
-        expect(sessionClient.clearHostedSession).not.toHaveBeenCalled();
+    it("an older held storage write never overwrites a newer sign-in (C)", async () => {
+        const { storage, refresh, queryClient, input } = await signedInAsA1();
+        await storage.settled();
+        // A's refresh commits into A's generation, but its write is held.
+        const heldWrite = storage.holdNextWrite();
+        const refreshing = refreshHostedSession(queryClient, input);
+        refresh.resolve(A1Rotated());
+        await waitFor(() => expect(heldWrite.started).toBe(true));
+        expect(memory(queryClient)).toEqual(A1Rotated());
+        // C signs in while A's write is still in flight.
+        const signingInC = commitHostedSessionSignIn(queryClient, input, C());
+        expect(memory(queryClient)).toEqual(C());
+        heldWrite.release();
+        await refreshing;
+        await signingInC;
+        await storage.settled();
+        expect(memory(queryClient)).toEqual(C());
+        expect(storage.disk).toEqual(C());
+        expect(storage.writes.map((s) => s?.accountId ?? null)).toEqual([
+            "acct_synthetic_a",
+            "acct_synthetic_a",
+            "acct_synthetic_c",
+        ]);
+    });
+
+    it("a held sign-in write followed by sign-out ends signed out on disk", async () => {
+        const storage = new HeldSessionStorage();
+        const queryClient = makeQueryClient();
+        const input = makeInput({ sessionClient: storage.sessionClient() });
+        const heldWrite = storage.holdNextWrite();
+        const signingIn = commitHostedSessionSignIn(queryClient, input, B());
+        const clearing = clearHostedSessionState(queryClient, input);
+        expect(memory(queryClient)).toBeNull();
+        heldWrite.release();
+        await Promise.all([signingIn, clearing]);
+        expect(memory(queryClient)).toBeNull();
+        expect(storage.disk).toBeNull();
+    });
+
+    it("a stored session loaded after a newer sign-in never replaces it", async () => {
+        const storage = new HeldSessionStorage();
+        storage.disk = A1();
+        const heldLoad = storage.holdNextLoad();
+        const queryClient = makeQueryClient();
+        const input = makeInput({ sessionClient: storage.sessionClient() });
+        const loading = ensureHostedSession(queryClient, input).catch(
+            (error: unknown) => error,
+        );
+        await waitFor(() => expect(heldLoad.started).toBe(true));
+        // Memory changes at once; B's write waits for the load (storage order).
+        const signingIn = commitHostedSessionSignIn(queryClient, input, B());
+        expect(memory(queryClient)).toEqual(B());
+        heldLoad.release();
+        await signingIn;
+        await loading;
+        await storage.settled();
+        expect(memory(queryClient)).toEqual(B());
+        expect(storage.disk).toEqual(B());
+    });
+
+    it("a same-account token refresh is a credential revision, not a new generation", async () => {
+        const { storage, refresh, queryClient, input, owner } =
+            await signedInAsA1();
+        const refreshing = refreshHostedSession(queryClient, input);
+        refresh.resolve(A1Rotated());
+        await expect(refreshing).resolves.toEqual(A1Rotated());
+        await storage.settled();
+        expect(currentHostedSessionOwner(queryClient, BASE_URL)).toEqual(owner);
+        expect(isCurrentHostedSessionOwner(queryClient, BASE_URL, owner)).toBe(
+            true,
+        );
+        expect(memory(queryClient)).toEqual(A1Rotated());
+        expect(storage.disk).toEqual(A1Rotated());
     });
 });
+
+/**
+ * Faithful stored-session port: one stored value, writes applied in call
+ * order, each optionally held until released (as a slow secure store).
+ */
+class HeldSessionStorage {
+    disk: HostedSession | null = null;
+    readonly writes: (HostedSession | null)[] = [];
+    private pending: Promise<void>[] = [];
+    private heldWrites: HeldStep[] = [];
+    private heldLoads: HeldStep[] = [];
+
+    holdNextWrite(): HeldStep {
+        const step = new HeldStep();
+        this.heldWrites.push(step);
+        return step;
+    }
+
+    holdNextLoad(): HeldStep {
+        const step = new HeldStep();
+        this.heldLoads.push(step);
+        return step;
+    }
+
+    async settled(): Promise<void> {
+        await flushPromises();
+        await Promise.all(this.pending);
+    }
+
+    private write(value: HostedSession | null): Promise<void> {
+        const step = this.heldWrites.shift();
+        const done = (async () => {
+            if (step) await step.wait();
+            this.writes.push(value);
+            this.disk = value;
+        })();
+        this.pending.push(done);
+        return done;
+    }
+
+    sessionClient(overrides?: Partial<SessionClient>): SessionClient {
+        return makeSessionClient({
+            loadHostedSession: jest.fn(async () => {
+                const step = this.heldLoads.shift();
+                const value = this.disk;
+                if (step) await step.wait();
+                return value;
+            }),
+            persistHostedSession: jest.fn(async (session: HostedSession) =>
+                this.write(session),
+            ),
+            clearHostedSession: jest.fn(async () => this.write(null)),
+            ...overrides,
+        });
+    }
+}
+
+class HeldStep {
+    started = false;
+    private readonly gate = createDeferred<void>();
+
+    async wait(): Promise<void> {
+        this.started = true;
+        await this.gate.promise;
+    }
+
+    release(): void {
+        this.gate.resolve();
+    }
+}
 
 describe("withHostedSessionRecovery", () => {
     beforeEach(() => {
@@ -501,27 +728,28 @@ describe("withHostedSessionRecovery", () => {
     });
 });
 
-describe("setHostedSessionState", () => {
+describe("reviseCurrentHostedSession", () => {
     beforeEach(() => {
         jest.clearAllMocks();
         // @ts-expect-error test-only mock helper
         SecureStore.__resetStore();
     });
 
-    it("stores null without persisting anything", async () => {
+    it("ignores a revision while signed out (never resurrects a session)", async () => {
         const sessionClient = makeSessionClient();
         const queryClient = makeQueryClient();
-        queryClient.setQueryData(SESSION_KEY, makeSession({}));
+        queryClient.setQueryData(SESSION_KEY, null);
 
-        await setHostedSessionState(
-            queryClient,
-            makeInput({ sessionClient, now: () => 20_000 }),
-            null,
-        );
+        await expect(
+            reviseCurrentHostedSession(
+                queryClient,
+                makeInput({ sessionClient, now: () => 20_000 }),
+                makeSession({}),
+            ),
+        ).resolves.toBe(false);
 
         expect(queryClient.getQueryData(SESSION_KEY)).toBeNull();
         expect(sessionClient.persistHostedSession).not.toHaveBeenCalled();
-        expect(sessionClient.clearHostedSession).not.toHaveBeenCalled();
     });
 
     it("persists the session and fans out the account profile caches", async () => {
@@ -533,12 +761,12 @@ describe("setHostedSessionState", () => {
         const session = makeSession({ accountProfile: profile });
         const sessionClient = makeSessionClient();
         const queryClient = makeQueryClient();
+        const input = makeInput({ sessionClient, now: () => 20_000 });
+        await commitHostedSessionSignIn(queryClient, input, makeSession({}));
 
-        await setHostedSessionState(
-            queryClient,
-            makeInput({ sessionClient, now: () => 20_000 }),
-            session,
-        );
+        await expect(
+            reviseCurrentHostedSession(queryClient, input, session),
+        ).resolves.toBe(true);
 
         expect(queryClient.getQueryData(SESSION_KEY)).toEqual(session);
         expect(sessionClient.persistHostedSession).toHaveBeenCalledWith(
@@ -577,13 +805,10 @@ describe("setHostedSessionState", () => {
         });
         const sessionClient = makeSessionClient();
         const queryClient = makeQueryClient();
-        queryClient.setQueryData(SESSION_KEY, current);
+        const input = makeInput({ sessionClient, now: () => 20_000 });
+        await commitHostedSessionSignIn(queryClient, input, current);
 
-        await setHostedSessionState(
-            queryClient,
-            makeInput({ sessionClient, now: () => 20_000 }),
-            stale,
-        );
+        await reviseCurrentHostedSession(queryClient, input, stale);
 
         const merged = queryClient.getQueryData<HostedSession>(SESSION_KEY);
         expect(merged?.accessToken).toBe("access.newest");
@@ -595,7 +820,7 @@ describe("setHostedSessionState", () => {
         expect(sessionClient.persistHostedSession).toHaveBeenCalledWith(merged);
     });
 
-    it("replaces the session outright for a different account", async () => {
+    it("ignores another account (only a sign-in starts a session)", async () => {
         const current = makeSession({
             accessToken: "access.newest",
             accessTokenExpiresAtMs: 500_000,
@@ -607,24 +832,19 @@ describe("setHostedSessionState", () => {
         });
         const sessionClient = makeSessionClient();
         const queryClient = makeQueryClient();
-        queryClient.setQueryData(SESSION_KEY, current);
-
-        await setHostedSessionState(
+        const input = makeInput({ sessionClient, now: () => 20_000 });
+        const owner = await commitHostedSessionSignIn(
             queryClient,
-            makeInput({ sessionClient, now: () => 20_000 }),
-            next,
+            input,
+            current,
         );
 
-        expect(queryClient.getQueryData(SESSION_KEY)).toEqual(next);
-        // No account profile on the new session, so no profile cache write.
-        expect(
-            queryClient.getQueryData([
-                "hostedStation",
-                BASE_URL,
-                "account-profile",
-                "acc_456",
-            ]),
-        ).toBeUndefined();
+        await expect(
+            reviseCurrentHostedSession(queryClient, input, next),
+        ).resolves.toBe(false);
+
+        expect(queryClient.getQueryData(SESSION_KEY)).toEqual(current);
+        expect(currentHostedSessionOwner(queryClient, BASE_URL)).toEqual(owner);
     });
 });
 
@@ -653,6 +873,7 @@ type SessionClient = ReturnType<typeof createHostedSessionClient>;
 function makeSession(input: {
     accountId?: string;
     accessToken?: string;
+    refreshToken?: string;
     accessTokenExpiresAtMs?: number;
     refreshTokenExpiresAtMs?: number;
     accountProfile?: HostedSession["accountProfile"];
@@ -662,7 +883,7 @@ function makeSession(input: {
         accountId: input.accountId ?? "acc_123",
         accessToken: input.accessToken ?? "access.token",
         accessTokenExpiresAtMs: input.accessTokenExpiresAtMs ?? 1_000_000,
-        refreshToken: "refresh.token",
+        refreshToken: input.refreshToken ?? "refresh.token",
         refreshTokenExpiresAtMs: input.refreshTokenExpiresAtMs ?? 2_000_000,
         personalPairingWrapperBaseUrl:
             input.personalPairingWrapperBaseUrl ?? null,
@@ -778,10 +999,13 @@ async function waitFor(assertion: () => void): Promise<void> {
 function createDeferred<T>(): {
     promise: Promise<T>;
     resolve(value: T): void;
+    reject(error: unknown): void;
 } {
     let resolve!: (value: T) => void;
-    const promise = new Promise<T>((promiseResolve) => {
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((promiseResolve, promiseReject) => {
         resolve = promiseResolve;
+        reject = promiseReject;
     });
-    return { promise, resolve };
+    return { promise, resolve, reject };
 }

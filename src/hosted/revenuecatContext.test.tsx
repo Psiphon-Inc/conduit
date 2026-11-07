@@ -21,6 +21,7 @@ import { ReactTestRenderer, act, create } from "react-test-renderer";
 
 import type { RevenueCatClient } from "@/src/hosted/revenuecatClient";
 import {
+    RevenueCatAccountService,
     RevenueCatProvider,
     useRevenueCatContext,
 } from "@/src/hosted/revenuecatContext";
@@ -158,17 +159,249 @@ describe("revenuecat context", () => {
         });
         expect(client.getOfferings).toHaveBeenCalledTimes(1);
 
+        // Account-bound effects: acc_b is the completed latest login.
+        const boundToB = { accountId: "acc_b", isCurrent: () => true };
         await act(async () => {
-            await getContextValue().restorePurchases();
+            await getContextValue().restorePurchasesForAccount(boundToB);
         });
         expect(getContextValue().customerInfo?.originalAppUserId).toBe("acc_c");
 
         await act(async () => {
-            await getContextValue().purchasePackage(makeHostedPackage());
+            await getContextValue().purchasePackageForAccount(
+                makeHostedPackage(),
+                boundToB,
+            );
         });
         expect(getContextValue().customerInfo?.originalAppUserId).toBe("acc_d");
     });
 });
+
+/**
+ * RevenueCatAccountService against a scripted SDK port with the SDK's
+ * identity semantics: a login switches the shared app user when it
+ * completes, and purchases/restores act for whoever is the app user when
+ * called. Each SDK call can be held; the port records the app user every
+ * effect actually ran for.
+ */
+describe("RevenueCatAccountService", () => {
+    const A = "acct_synthetic_a";
+    const B = "acct_synthetic_b";
+
+    function setUp() {
+        const sdk = new ScriptedRevenueCatSdk();
+        const published: (string | null | undefined)[] = [];
+        const service = new RevenueCatAccountService(sdk, (info) =>
+            published.push(info.originalAppUserId),
+        );
+        return { sdk, service, published };
+    }
+
+    const bound = (accountId: string, isCurrent = () => true) => ({
+        accountId,
+        isCurrent,
+    });
+
+    it("refuses a purchase before any login completed (no SDK call)", async () => {
+        const { sdk, service } = setUp();
+        const purchase = await service.purchasePackageForAccount(
+            makeHostedPackage(),
+            bound(A),
+        );
+        expect(purchase._tag).toBe("err");
+        expect(sdk.purchases).toEqual([]);
+    });
+
+    it("A→B→A with delayed, out-of-order login completions: one SDK login at a time, effects only for the completed latest login", async () => {
+        const { sdk, service, published } = setUp();
+        const loginA1 = sdk.holdNext("logIn");
+        const loginB = sdk.holdNext("logIn");
+        const loginA2 = sdk.holdNext("logIn");
+        const a1 = service.logIn(A);
+        const b = service.logIn(B);
+        const a2 = service.logIn(A);
+        // Effects requested while the logins are pending (as a page with
+        // A's cached customer info would).
+        const purchaseForB = service.purchasePackageForAccount(
+            makeHostedPackage(),
+            bound(B),
+        );
+        const purchaseForA = service.purchasePackageForAccount(
+            makeHostedPackage(),
+            bound(A),
+        );
+        await flush();
+        expect(sdk.logInCalls).toEqual([A]);
+        // The later logins "complete" first: they have not even started.
+        loginA2.resolve();
+        loginB.resolve();
+        await flush();
+        expect(sdk.logInCalls).toEqual([A]);
+        loginA1.resolve();
+        await Promise.all([a1, b, a2]);
+        expect(sdk.logInCalls).toEqual([A, B, A]);
+        expect(sdk.appUserId).toBe(A);
+        await expect(purchaseForB).resolves.toMatchObject({ _tag: "err" });
+        await expect(purchaseForA).resolves.toMatchObject({ _tag: "ok" });
+        expect(sdk.purchases).toEqual([{ appUserId: A }]);
+        // B's login was superseded before it ran: its customer info is
+        // never published.
+        expect(published.at(-1)).toBe(A);
+        expect(published).not.toContain(B);
+    });
+
+    it("a purchase for A requested after B's login was requested is refused even though the SDK is still A", async () => {
+        const { sdk, service } = setUp();
+        await service.logIn(A);
+        const loginB = sdk.holdNext("logIn");
+        const switching = service.logIn(B);
+        const purchase = service.purchasePackageForAccount(
+            makeHostedPackage(),
+            bound(A),
+        );
+        await flush();
+        expect(sdk.appUserId).toBe(A);
+        loginB.resolve();
+        await switching;
+        await expect(purchase).resolves.toMatchObject({ _tag: "err" });
+        expect(sdk.purchases).toEqual([]);
+    });
+
+    it("a login waits for an active purchase: the SDK user never changes under it", async () => {
+        const { sdk, service, published } = setUp();
+        await service.logIn(A);
+        const purchaseHeld = sdk.holdNext("purchasePackage");
+        const purchase = service.purchasePackageForAccount(
+            makeHostedPackage(),
+            bound(A),
+        );
+        await flush();
+        const switching = service.logIn(B);
+        await flush();
+        expect(sdk.logInCalls).toEqual([A]);
+        expect(sdk.appUserId).toBe(A);
+        purchaseHeld.resolve();
+        await expect(purchase).resolves.toMatchObject({ _tag: "ok" });
+        await switching;
+        expect(sdk.purchases).toEqual([{ appUserId: A }]);
+        expect(sdk.logInCalls).toEqual([A, B]);
+        // A's purchase result is not published after B was requested.
+        expect(published.at(-1)).toBe(B);
+        expect(published.filter((id) => id === A)).toHaveLength(1);
+    });
+
+    it("an owner gone while queued (deferred effect) never reaches the SDK", async () => {
+        const { sdk, service } = setUp();
+        await service.logIn(A);
+        let owned = true;
+        const restoreHeld = sdk.holdNext("restorePurchases");
+        const first = service.restorePurchasesForAccount(bound(A));
+        const deferred = service.purchasePackageForAccount(
+            makeHostedPackage(),
+            bound(A, () => owned),
+        );
+        await flush();
+        owned = false;
+        restoreHeld.resolve();
+        await expect(first).resolves.toMatchObject({ _tag: "ok" });
+        await expect(deferred).resolves.toMatchObject({ _tag: "err" });
+        expect(sdk.restores).toEqual([A]);
+        expect(sdk.purchases).toEqual([]);
+    });
+
+    it("an anonymous initialize ends the logged-in account", async () => {
+        const { sdk, service } = setUp();
+        await service.logIn(A);
+        await service.initialize({ publicKeys: { web: "rcb_synthetic" } });
+        const purchase = await service.purchasePackageForAccount(
+            makeHostedPackage(),
+            bound(A),
+        );
+        expect(purchase._tag).toBe("err");
+        expect(sdk.purchases).toEqual([]);
+    });
+});
+
+type HeldMethod = "logIn" | "purchasePackage" | "restorePurchases";
+
+class ScriptedRevenueCatSdk implements RevenueCatClient {
+    appUserId: string | null = null;
+    readonly logInCalls: string[] = [];
+    readonly purchases: { appUserId: string | null }[] = [];
+    readonly restores: (string | null)[] = [];
+    private readonly holds: Record<HeldMethod, Deferred[]> = {
+        logIn: [],
+        purchasePackage: [],
+        restorePurchases: [],
+    };
+
+    holdNext(method: HeldMethod): Deferred {
+        const held = makeDeferred();
+        this.holds[method].push(held);
+        return held;
+    }
+
+    private async wait(method: HeldMethod): Promise<void> {
+        const held = this.holds[method].shift();
+        if (held) await held.promise;
+    }
+
+    configure(): void {
+        this.appUserId = null;
+    }
+
+    async logIn(accountId: string): Promise<HostedCustomerInfo> {
+        this.logInCalls.push(accountId);
+        await this.wait("logIn");
+        this.appUserId = accountId;
+        return makeCustomerInfo(accountId);
+    }
+
+    async getCustomerInfo(): Promise<HostedCustomerInfo> {
+        return makeCustomerInfo(this.appUserId ?? "anonymous");
+    }
+
+    async getOfferings() {
+        return { current: null };
+    }
+
+    addCustomerInfoListener(): () => void {
+        return () => {};
+    }
+
+    async restorePurchases() {
+        const user = this.appUserId;
+        await this.wait("restorePurchases");
+        this.restores.push(user);
+        return { customerInfo: makeCustomerInfo(user ?? "anonymous") };
+    }
+
+    async purchasePackage(aPackage: HostedRevenueCatPackage) {
+        const user = this.appUserId;
+        await this.wait("purchasePackage");
+        this.purchases.push({ appUserId: user });
+        return {
+            customerInfo: makeCustomerInfo(user ?? "anonymous"),
+            productIdentifier: aPackage.product.identifier,
+        };
+    }
+}
+
+interface Deferred {
+    readonly promise: Promise<void>;
+    resolve(): void;
+}
+
+function makeDeferred(): Deferred {
+    let resolve!: () => void;
+    const promise = new Promise<void>((onResolve) => {
+        resolve = onResolve;
+    });
+    return { promise, resolve };
+}
+
+async function flush(): Promise<void> {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+}
 
 function makeClient(overrides?: Partial<RevenueCatClient>): RevenueCatClient {
     return {

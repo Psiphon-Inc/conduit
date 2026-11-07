@@ -91,6 +91,7 @@ import { shouldRouteToHostedActiveExperience } from "@/src/hosted/experience/nav
 import { createHostedOnboardingViewModel } from "@/src/hosted/experience/onboarding";
 import { isEntitlementAllowed } from "@/src/hosted/experience/stateMachine";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
+import { HostedSessionSignInRequiredError } from "@/src/hosted/hostedSessionLookup";
 import { useHostedPlanOptionsQuery } from "@/src/hosted/planCatalogQueries";
 import {
     HostedPlanOption,
@@ -127,16 +128,17 @@ function HostedSetupScreen() {
     const isRenewIntent = intent === "renew";
     // W3: opened by Conduit for desktop (`from=desktop&desktop_account=…`).
     const state = useHostedExperienceState();
+    const actions = useHostedExperienceActions();
     const desktopHandoff = useDesktopAccountHandoff();
     const fromDesktop = desktopHandoff.status !== "none";
     // Every account action is captured for the account shown when it was
     // pressed and stops if the account, handoff link or screen goes away.
+    // The page's intent: the desktop handoff link plus `intent`. Account
+    // operations and W4 endings belong to one intent.
+    const intentKey = `${desktopHandoff.scopeKey}|intent=${intent ?? ""}`;
     const accountOperations = useHostedAccountOperations({
-        accountId:
-            state.authPhase === "authenticated"
-                ? (state.session?.accountId ?? null)
-                : null,
-        scopeKey: desktopHandoff.scopeKey,
+        scopeKey: intentKey,
+        currentSessionOwner: actions.currentSessionOwner,
     });
     const beginAccountAction = (
         name: HostedAccountOperationName,
@@ -161,7 +163,6 @@ function HostedSetupScreen() {
     const revenueCatNativeActionPending =
         useHostedExperienceRevenueCatNativeActionPending();
     const lastAuthProvider = useHostedExperienceLastAuthProvider();
-    const actions = useHostedExperienceActions();
     const { authReadiness } = useHostedExperienceContext();
     const revenueCat = useRevenueCatContext();
     const hostedClient = React.useMemo(
@@ -418,9 +419,7 @@ function HostedSetupScreen() {
             // No toast here: a completed purchase (or an unconfirmed
             // activation timeout) is not a ready station. The global
             // `CloudStationReadyToast` announces the observed transition.
-            await actions.purchasePackage(selected, {
-                expectedAccountId: operation.accountId,
-            });
+            await actions.purchasePackage(selected, { operation });
         },
         onMutate: () => {
             setActionError(null);
@@ -447,9 +446,7 @@ function HostedSetupScreen() {
         mutationFn: async (): Promise<boolean> => {
             const operation = beginAccountAction("restore_purchases");
             if (!operation) return false;
-            await actions.restorePurchases({
-                expectedAccountId: operation.accountId,
-            });
+            await actions.restorePurchases({ operation });
             return operation.isCurrent();
         },
         onMutate: () => {
@@ -467,11 +464,30 @@ function HostedSetupScreen() {
     // Web renewal of a cancelled subscription opens the account's billing
     // portal: bound to the captured account, rechecked after every await
     // and right before opening (and to the desktop hint in a handoff).
-    const [desktopPortalOpened, setDesktopPortalOpened] = React.useState(false);
+    // W4 while billing management is open: owned by the intent, account
+    // and logical session it was opened for; nothing else shows it.
+    const [desktopPortalEnding, setDesktopPortalEnding] = React.useState<{
+        readonly intentKey: string;
+        readonly accountId: string;
+        readonly sessionGeneration: number;
+    } | null>(null);
+    React.useEffect(() => {
+        setDesktopPortalEnding((ending) =>
+            ending && ending.intentKey !== intentKey ? null : ending,
+        );
+    }, [intentKey]);
+    const sessionOwner = actions.currentSessionOwner();
+    const desktopPortalOpened =
+        fromDesktop &&
+        desktopPortalEnding !== null &&
+        desktopPortalEnding.intentKey === intentKey &&
+        sessionOwner !== null &&
+        desktopPortalEnding.accountId === sessionOwner.accountId &&
+        desktopPortalEnding.sessionGeneration === sessionOwner.generation;
     const openBillingPortalMutation = useMutation({
-        mutationFn: async (): Promise<boolean> => {
+        mutationFn: async (): Promise<HostedAccountOperation | null> => {
             const operation = beginAccountAction("billing_portal");
-            if (!operation) return false;
+            if (!operation) return null;
             const opened = await openAccountBillingPortal(operation, {
                 requireSessionForAccount: actions.requireSessionForAccount,
                 createBillingPortalSession:
@@ -479,16 +495,21 @@ function HostedSetupScreen() {
                 openUrl: Linking.openURL,
             });
             if (opened._tag === "err") throw opened.error;
-            return operation.isCurrent();
+            return operation.isCurrent() ? operation : null;
         },
         onMutate: () => {
             setActionError(null);
             setActionNotice(null);
         },
-        onSuccess: (opened) => {
-            if (!opened) return;
+        onSuccess: (operation) => {
+            if (!operation) return;
             setActionNotice(t("RENEW_SUBSCRIPTION_PORTAL_OPENED_I18N.string"));
-            if (fromDesktop) setDesktopPortalOpened(true);
+            if (fromDesktop)
+                setDesktopPortalEnding({
+                    intentKey,
+                    accountId: operation.accountId,
+                    sessionGeneration: operation.sessionGeneration,
+                });
         },
         onError: (error) => {
             if (isAccountOwnershipStop(error)) return;
@@ -1029,9 +1050,11 @@ function listRestoreOrManageReasons(
 }
 
 /** The account changed or the desktop handoff paused: not an inline error. */
+/** The page is replaced (mismatch pause, another session, signed out): no inline error. */
 function isAccountOwnershipStop(error: unknown): boolean {
     return (
         error instanceof DesktopAccountMismatchError ||
-        error instanceof HostedAccountChangedError
+        error instanceof HostedAccountChangedError ||
+        error instanceof HostedSessionSignInRequiredError
     );
 }

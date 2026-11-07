@@ -35,6 +35,10 @@ import {
     HostedExperienceProvider,
     useHostedExperienceContext,
 } from "@/src/hosted/experience/context";
+import type {
+    HostedAccountOperation,
+    HostedAccountOperationName,
+} from "@/src/hosted/experience/hostedAccountOperation";
 import type { RevenueCatClient } from "@/src/hosted/revenuecatClient";
 import { RevenueCatProvider } from "@/src/hosted/revenuecatContext";
 import type {
@@ -48,6 +52,7 @@ import {
     createHostedSessionClient,
     persistHostedSession,
 } from "@/src/hosted/sessionClient";
+import { hostedAccountOperationForTests } from "@/src/hosted/testing/hostedAccountOperationForTests";
 
 /** The synthetic HCB origin every harness client talks to. */
 export const SYNTHETIC_HCB_BASE_URL = "https://hcb.example.test";
@@ -98,6 +103,7 @@ export class FakeHcb {
     private readonly tokens = new Map<string, string>();
     private readonly refreshTokens = new Map<string, string>();
     private readonly holds = new Map<FakeHcbRoute, Deferred<void>>();
+    private readonly networkFailures = new Set<FakeHcbRoute>();
     private readonly responders = new Map<
         FakeHcbRoute,
         (request: FakeHcbRequest) => { status: number; body: unknown } | null
@@ -133,6 +139,11 @@ export class FakeHcb {
         const held = createDeferred<void>();
         this.holds.set(route, held);
         return held;
+    }
+
+    /** The next request for `route` fails before any response (offline). */
+    failNetworkNext(route: FakeHcbRoute): void {
+        this.networkFailures.add(route);
     }
 
     /** Overrides the response for `route` while `respond` returns non-null. */
@@ -181,6 +192,9 @@ export class FakeHcb {
         if (held) {
             this.holds.delete(route);
             await held.promise;
+        }
+        if (this.networkFailures.delete(route)) {
+            throw new TypeError("Synthetic network failure");
         }
         const custom = this.responders.get(route)?.(request);
         const { status, body } = custom ?? this.handle(route, request);
@@ -318,6 +332,26 @@ const SYNTHETIC_PLAN_CATALOG = {
     ],
 };
 
+/** Customer info with an active, renewing synthetic entitlement. */
+export const SYNTHETIC_ACTIVE_CUSTOMER_INFO: HostedCustomerInfo = {
+    entitlements: {
+        all: {},
+        active: {
+            synthetic_cloud: {
+                identifier: "synthetic_cloud",
+                isActive: true,
+                willRenew: true,
+                productIdentifier: "synthetic.monthly.product",
+                expirationDate: null,
+                expirationDateMillis: null,
+                billingIssueDetectedAtMillis: null,
+            },
+        },
+    },
+    subscriptionsByProductIdentifier: {},
+    managementUrl: null,
+};
+
 /** The RevenueCat package of the synthetic plan. */
 export const SYNTHETIC_PLAN_PACKAGE: HostedRevenueCatPackage = {
     identifier: "synthetic-monthly-package",
@@ -344,6 +378,9 @@ export class InMemoryRevenueCatClient implements RevenueCatClient {
     appUserId: string | null = null;
     readonly purchases: { appUserId: string | null; packageId: string }[] = [];
     readonly restores: (string | null)[] = [];
+    readonly logIns: string[] = [];
+    /** What a restore finds (none by default). */
+    restoredCustomerInfo: HostedCustomerInfo = EMPTY_CUSTOMER_INFO;
     offerings: HostedRevenueCatOfferings = {
         current: {
             identifier: "synthetic-offering",
@@ -355,7 +392,11 @@ export class InMemoryRevenueCatClient implements RevenueCatClient {
 
     /** The next call of `method` waits until the returned deferred resolves. */
     holdNext(
-        method: "getCustomerInfo" | "purchasePackage" | "restorePurchases",
+        method:
+            | "getCustomerInfo"
+            | "logIn"
+            | "purchasePackage"
+            | "restorePurchases",
     ): Deferred<void> {
         const held = createDeferred<void>();
         this.holds.set(method, held);
@@ -387,7 +428,10 @@ export class InMemoryRevenueCatClient implements RevenueCatClient {
 
     configure(): void {}
 
+    /** Like the SDK: the app user switches when the login completes. */
     async logIn(accountId: string): Promise<HostedCustomerInfo> {
+        this.logIns.push(accountId);
+        await this.waitFor("logIn");
         this.appUserId = accountId;
         return EMPTY_CUSTOMER_INFO;
     }
@@ -411,7 +455,7 @@ export class InMemoryRevenueCatClient implements RevenueCatClient {
     async restorePurchases() {
         this.restores.push(this.appUserId);
         await this.waitFor("restorePurchases");
-        return { customerInfo: EMPTY_CUSTOMER_INFO };
+        return { customerInfo: this.restoredCustomerInfo };
     }
 
     async purchasePackage(aPackage: HostedRevenueCatPackage) {
@@ -461,6 +505,14 @@ export interface HostedTestHarness {
     readonly queryClient: QueryClient;
     /** The live hosted experience (actions and state) of the mounted tree. */
     hosted(): HostedExperienceContextValue;
+    /**
+     * An operation for the current logical session, as a screen captures
+     * it; current while `ownerAlive()` holds and the session is unchanged.
+     */
+    operation(
+        name: HostedAccountOperationName,
+        ownerAlive?: () => boolean,
+    ): HostedAccountOperation;
 }
 
 /**
@@ -538,6 +590,18 @@ export function createHostedTestHarness(): HostedTestHarness & {
         hosted() {
             if (!current) throw new Error("Hosted test harness not mounted");
             return current;
+        },
+        operation(name, ownerAlive) {
+            return hostedAccountOperationForTests(
+                () => {
+                    if (!current) {
+                        throw new Error("Hosted test harness not mounted");
+                    }
+                    return current;
+                },
+                name,
+                ownerAlive,
+            );
         },
         async seedSignedIn(accountId, options) {
             const session = hcb.issueSession(accountId, options);

@@ -21,6 +21,7 @@ import * as SecureStore from "expo-secure-store";
 import { SECURESTORE_HOSTED_SESSION_KEY } from "@/src/constants";
 import {
     HostedApiRequestError,
+    HostedSessionNetworkError,
     createHostedSessionClient,
 } from "@/src/hosted/sessionClient";
 
@@ -31,7 +32,7 @@ describe("hosted session client", () => {
         ).__resetStore?.();
     });
 
-    it("logs in with broker token and persists a session", async () => {
+    it("logs in with broker token without persisting (the session store commits)", async () => {
         const fetchImpl = jest.fn().mockResolvedValue({
             ok: true,
             text: async () =>
@@ -71,6 +72,13 @@ describe("hosted session client", () => {
             "https://hcb.example.test/auth/oauth/login",
             expect.objectContaining({ method: "POST" }),
         );
+        // Login only talks to HCB; persisting is the session store's.
+        expect(SecureStore.setItemAsync).not.toHaveBeenCalledWith(
+            expect.anything(),
+            expect.stringContaining("acc_6f3e6b6e"),
+        );
+        await expect(client.loadHostedSession()).resolves.toBeNull();
+        await client.persistHostedSession(session);
         expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
             expect.stringMatching(/^hostedSession[._-][A-Za-z0-9._-]+$/),
             expect.any(String),
@@ -113,14 +121,20 @@ describe("hosted session client", () => {
             now: () => 2000,
         });
 
-        await client.login({
+        const session = await client.login({
             token_type: "clerk_broker_jwt",
             broker_token: "clerk-broker-jwt-sandbox-abc123",
             platform: "android",
             client_version: "1.0.0",
         });
 
-        const refreshed = await client.refresh();
+        const writesBefore = jest.mocked(SecureStore.setItemAsync).mock.calls
+            .length;
+        const refreshed = await client.refresh(session);
+        // Refresh only talks to HCB; persisting is the session store's.
+        expect(jest.mocked(SecureStore.setItemAsync).mock.calls).toHaveLength(
+            writesBefore,
+        );
         expect(refreshed.accessToken).toBe("access.new");
         expect(refreshed.refreshToken).toBe("refresh.new");
         expect(refreshed.personalPairingWrapperBaseUrl).toBe(
@@ -177,15 +191,16 @@ describe("hosted session client", () => {
             now: () => 3000,
         });
 
-        await client.login({
+        const session = await client.login({
             token_type: "clerk_broker_jwt",
             broker_token: "clerk-broker-jwt-sandbox-abc123",
             platform: "android",
             client_version: "1.0.0",
         });
 
-        const refreshA = client.refresh();
-        const refreshB = client.refresh();
+        // Same refresh token: one request (HCB refuses a reused token).
+        const refreshA = client.refresh(session);
+        const refreshB = client.refresh(session);
 
         deferred.resolve(undefined);
 
@@ -197,6 +212,29 @@ describe("hosted session client", () => {
             "https://hcb.example.test/auth/refresh",
             expect.objectContaining({ method: "POST" }),
         );
+    });
+
+    it("types a refresh that got no response as HostedSessionNetworkError", async () => {
+        const cause = new TypeError("Network request failed");
+        const client = createHostedSessionClient({
+            baseUrl: "https://hcb.example.test",
+            fetchImpl: jest.fn().mockRejectedValue(cause),
+            now: () => 3000,
+        });
+        const session = {
+            accountId: "acct_synthetic_network",
+            accessToken: "access.synthetic",
+            accessTokenExpiresAtMs: 1,
+            refreshToken: "refresh.synthetic",
+            refreshTokenExpiresAtMs: 9_000_000,
+            personalPairingWrapperBaseUrl: null,
+            accountProfile: null,
+        };
+
+        const failure = await client.refresh(session).catch((e) => e);
+        expect(failure).toBeInstanceOf(HostedSessionNetworkError);
+        expect(failure.operation).toBe("refresh");
+        expect(failure.cause).toBe(cause);
     });
 
     it("surfaces api contract errors", async () => {
@@ -257,12 +295,14 @@ describe("hosted session client", () => {
             now: () => 4000,
         });
 
-        await primaryClient.login({
-            token_type: "clerk_broker_jwt",
-            broker_token: "clerk-broker-jwt-sandbox-abc123",
-            platform: "android",
-            client_version: "1.0.0",
-        });
+        await primaryClient.persistHostedSession(
+            await primaryClient.login({
+                token_type: "clerk_broker_jwt",
+                broker_token: "clerk-broker-jwt-sandbox-abc123",
+                platform: "android",
+                client_version: "1.0.0",
+            }),
+        );
 
         await expect(primaryClient.loadHostedSession()).resolves.toEqual(
             expect.objectContaining({ accountId: "acc_primary" }),

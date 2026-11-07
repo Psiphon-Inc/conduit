@@ -121,22 +121,32 @@ export function resolveConduitsRefetchInterval({
     return pollAfterSeconds == null ? false : pollAfterSeconds * 1000;
 }
 
+/**
+ * The conduits snapshot of the current session; with `sessionGeneration`,
+ * only of that logical session (an account action's own), never another's.
+ */
 export async function fetchHostedConduitsSnapshot(
     queryClient: QueryClient,
     input: HostedConduitDependencies,
+    sessionGeneration?: number,
 ): Promise<ConduitsSnapshot> {
-    return withHostedSessionRecovery(queryClient, input, async (session) => {
-        const snapshot = await input.hostedClient.getConduitsSnapshot(
-            session.accessToken,
-        );
-        if (snapshot.account) {
-            await syncHostedProfileCaches(
-                queryClient,
-                input,
-                session,
-                snapshot.account,
+    return withHostedSessionRecovery(
+        queryClient,
+        input,
+        async (session) => {
+            const snapshot = await input.hostedClient.getConduitsSnapshot(
+                session.accessToken,
             );
-        }
-        return snapshot;
-    });
+            if (snapshot.account) {
+                await syncHostedProfileCaches(
+                    queryClient,
+                    input,
+                    session,
+                    snapshot.account,
+                );
+            }
+            return snapshot;
+        },
+        sessionGeneration,
+    );
 }

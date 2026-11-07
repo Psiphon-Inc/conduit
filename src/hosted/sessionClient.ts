@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-// Owns hosted authentication, session persistence, and token refresh.
+// Owns hosted authentication requests, token refresh and the stored session format.
 import { base64urlnopad } from "@scure/base";
 import { z } from "zod";
 
@@ -65,19 +65,52 @@ export class HostedApiRequestError extends Error {
     }
 }
 
+/**
+ * The hosted session request failed before any response (offline, DNS,
+ * TLS): retryable, says nothing about the session's validity.
+ */
+export class HostedSessionNetworkError extends Error {
+    readonly _tag = "HostedSessionNetworkError" as const;
+
+    constructor(
+        readonly operation: "login" | "refresh",
+        cause: unknown,
+    ) {
+        super(`Hosted session ${operation} request failed`, { cause });
+        this.name = "HostedSessionNetworkError";
+    }
+}
+
+/**
+ * HCB session requests. Login and refresh only talk to HCB: persisting or
+ * clearing the session is owned by the serialized session store
+ * (`sessionQueries.ts`), so no request can write storage on its own.
+ */
 export function createHostedSessionClient(config: HostedSessionClientConfig) {
     const fetchImpl = config.fetchImpl ?? fetch;
     const now = config.now ?? (() => Date.now());
     const normalizedBaseUrl = normalizeHostedBaseUrl(config.baseUrl, {
         trimWhitespace: true,
     });
-    let refreshInFlight: Promise<HostedSession> | null = null;
+    const refreshesInFlight = new Map<string, Promise<HostedSession>>();
 
+    /** Fetch with the network failure (no response) typed at its owner. */
+    function fetchFor(operation: "login" | "refresh"): typeof fetch {
+        return async (input, init) => {
+            try {
+                return await fetchImpl(input, init);
+            } catch (cause) {
+                throw new HostedSessionNetworkError(operation, cause);
+            }
+        };
+    }
+
+    /** Exchanges a broker token for a new HCB session (not persisted). */
     async function login(input: HostedLoginRequest): Promise<HostedSession> {
         const body = HostedLoginRequestSchema.parse(input);
 
         const responseBody = await requestJson(
-            fetchImpl,
+            fetchFor("login"),
             normalizedBaseUrl + LOGIN_PATH,
             {
                 method: "POST",
@@ -87,36 +120,37 @@ export function createHostedSessionClient(config: HostedSessionClientConfig) {
         );
 
         const parsed = SessionTokenResponseSchema.parse(responseBody);
-        const session = buildSessionFromLogin(parsed, now());
-        await persistHostedSession(normalizedBaseUrl, session);
-        return session;
+        return buildSessionFromLogin(parsed, now());
     }
 
-    async function refresh(): Promise<HostedSession> {
-        if (refreshInFlight) {
-            return refreshInFlight;
+    /**
+     * Rotates `session`'s tokens (not persisted). Concurrent refreshes of
+     * the same refresh token share one request; HCB rejects a reused one.
+     */
+    async function refresh(session: HostedSession): Promise<HostedSession> {
+        const inFlight = refreshesInFlight.get(session.refreshToken);
+        if (inFlight) {
+            return inFlight;
         }
 
-        refreshInFlight = refreshOnce();
+        const request = refreshOnce(session);
+        refreshesInFlight.set(session.refreshToken, request);
         try {
-            return await refreshInFlight;
+            return await request;
         } finally {
-            refreshInFlight = null;
+            refreshesInFlight.delete(session.refreshToken);
         }
     }
 
-    async function refreshOnce(): Promise<HostedSession> {
-        const existing = await loadHostedSession(normalizedBaseUrl);
-        if (existing == null) {
-            throw new Error("Hosted session not found");
-        }
-
+    async function refreshOnce(
+        existing: HostedSession,
+    ): Promise<HostedSession> {
         const requestBody = RefreshRequestSchema.parse({
             refresh_token: existing.refreshToken,
         });
 
         const responseBody = await requestJson(
-            fetchImpl,
+            fetchFor("refresh"),
             normalizedBaseUrl + REFRESH_PATH,
             {
                 method: "POST",
@@ -126,7 +160,7 @@ export function createHostedSessionClient(config: HostedSessionClientConfig) {
         );
 
         const parsed = RefreshResponseSchema.parse(responseBody);
-        const refreshed: HostedSession = {
+        return {
             accountId: existing.accountId,
             accessToken: parsed.access_token,
             accessTokenExpiresAtMs:
@@ -141,9 +175,6 @@ export function createHostedSessionClient(config: HostedSessionClientConfig) {
                 existing.personalPairingWrapperBaseUrl,
             accountProfile: parsed.account ?? existing.accountProfile,
         };
-
-        await persistHostedSession(normalizedBaseUrl, refreshed);
-        return refreshed;
     }
 
     return {

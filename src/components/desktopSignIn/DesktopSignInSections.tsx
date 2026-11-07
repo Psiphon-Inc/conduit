@@ -268,3 +268,41 @@ export function DesktopSignInCodeExpiredStep({
         />
     );
 }
+
+/**
+ * W1 “Use a different account” did not finish signing this browser out in
+ * time: nothing claims it signed out. Try again waits for the same sign-out
+ * (no second one); Cancel returns to Conduit for desktop.
+ */
+export function DesktopSignInSwitchAccountStuckStep({
+    onRetry,
+    onCancel,
+}: {
+    readonly onRetry: () => void;
+    readonly onCancel: () => void;
+}) {
+    const { t } = useTranslation();
+    return (
+        <DesktopNoticeStep
+            testID="desktop-sign-in-switch-stuck"
+            title={t("DESKTOP_SIGN_IN_SWITCH_STUCK_TITLE_I18N.string")}
+            body={t("DESKTOP_SIGN_IN_SWITCH_STUCK_BODY_I18N.string")}
+            footer={
+                <>
+                    <ActionButton
+                        testID="desktop-sign-in-switch-retry"
+                        label={t("TRY_AGAIN_I18N.string")}
+                        onPress={onRetry}
+                        variant="primary"
+                    />
+                    <ActionButton
+                        testID="desktop-sign-in-cancel"
+                        label={t("CANCEL_I18N.string")}
+                        onPress={onCancel}
+                        variant="outline"
+                    />
+                </>
+            }
+        />
+    );
+}

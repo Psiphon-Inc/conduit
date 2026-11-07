@@ -31,16 +31,148 @@ import {
     shouldRefreshHostedSession,
 } from "@/src/hosted/sessionState";
 
+// The authoritative hosted session store (per QueryClient and base URL).
+//
+// - Logical session generation: one sign-in, a restored stored session, or
+//   the signed-out state. Every sign-in commit (also of the same account)
+//   and every clear starts a new generation. Work started for one
+//   generation (a refresh, an account action) never commits into another.
+// - Credential revision: a same-account token refresh inside a generation;
+//   it does not start a new generation.
+// - Memory (the React Query session entry) changes synchronously at each
+//   commit decision; storage writes run one at a time in decision order
+//   (`storage` chain), so the stored session always converges to the last
+//   decision and an obsolete writer can never overwrite a newer one. No
+//   lock is held during network requests.
+
 type HostedSessionClient = ReturnType<typeof createHostedSessionClient>;
-const refreshesInFlight = new WeakMap<
-    QueryClient,
-    Map<string, Promise<HostedSession>>
->();
 
 export interface HostedSessionDependencies {
     baseUrl: string;
     now: () => number;
     sessionClient: HostedSessionClient;
+}
+
+/** The signed-in logical session: its account and generation. */
+export interface HostedSessionOwner {
+    readonly accountId: string;
+    readonly generation: number;
+}
+
+interface HostedSessionStore {
+    generation: number;
+    storage: Promise<void>;
+    readonly refreshes: Map<number, Promise<HostedSession>>;
+}
+
+const sessionStores = new WeakMap<
+    QueryClient,
+    Map<string, HostedSessionStore>
+>();
+
+function hostedSessionStore(
+    queryClient: QueryClient,
+    baseUrl: string,
+): HostedSessionStore {
+    let byBaseUrl = sessionStores.get(queryClient);
+    if (!byBaseUrl) {
+        byBaseUrl = new Map();
+        sessionStores.set(queryClient, byBaseUrl);
+    }
+    let store = byBaseUrl.get(baseUrl);
+    if (!store) {
+        store = {
+            generation: 0,
+            storage: Promise.resolve(),
+            refreshes: new Map(),
+        };
+        byBaseUrl.set(baseUrl, store);
+    }
+    return store;
+}
+
+/** Runs storage work after every earlier decision's storage work. */
+function enqueueSessionStorage<T>(
+    store: HostedSessionStore,
+    work: () => Promise<T>,
+): Promise<T> {
+    const result = store.storage.then(work, work);
+    store.storage = result.then(
+        () => undefined,
+        () => undefined,
+    );
+    return result;
+}
+
+/** The current session's owner (no await), or null when signed out/unknown. */
+export function currentHostedSessionOwner(
+    queryClient: QueryClient,
+    baseUrl: string,
+): HostedSessionOwner | null {
+    const session = queryClient.getQueryData<HostedSession | null>(
+        hostedQueryKeys.session(baseUrl),
+    );
+    return session
+        ? {
+              accountId: session.accountId,
+              generation: hostedSessionStore(queryClient, baseUrl).generation,
+          }
+        : null;
+}
+
+/** The current logical session generation (signed out included), no await. */
+export function currentHostedSessionGeneration(
+    queryClient: QueryClient,
+    baseUrl: string,
+): number {
+    return hostedSessionStore(queryClient, baseUrl).generation;
+}
+
+/** True while `owner` is still the current logical session. */
+export function isCurrentHostedSessionOwner(
+    queryClient: QueryClient,
+    baseUrl: string,
+    owner: HostedSessionOwner,
+): boolean {
+    const current = currentHostedSessionOwner(queryClient, baseUrl);
+    return (
+        current !== null &&
+        current.generation === owner.generation &&
+        current.accountId === owner.accountId
+    );
+}
+
+/** No stored or signed-in session. */
+export class HostedSessionMissingError extends Error {
+    readonly _tag = "HostedSessionMissingError" as const;
+
+    constructor() {
+        super("Hosted session not found");
+        this.name = "HostedSessionMissingError";
+    }
+}
+
+/** The session ended (refresh token expired or refused): sign in again. */
+export class HostedSessionExpiredError extends Error {
+    readonly _tag = "HostedSessionExpiredError" as const;
+
+    constructor(message: string) {
+        super(message);
+        this.name = "HostedSessionExpiredError";
+    }
+}
+
+/**
+ * A session refresh finished after its logical session ended (sign-out or
+ * another sign-in, even of the same account); its result was discarded.
+ */
+export class HostedSessionSupersededError extends Error {
+    readonly _tag = "HostedSessionSupersededError" as const;
+
+    constructor() {
+        super("Hosted session refresh superseded by an account change");
+        this.name = "HostedSessionSupersededError";
+    }
 }
 
 export function useHostedSessionQuery(
@@ -52,215 +184,308 @@ export function useHostedSessionQuery(
         staleTime: Infinity,
         gcTime: Infinity,
         retry: false,
-        queryFn: async () => loadPersistedHostedSession(input.sessionClient),
+        queryFn: async ({ client }) => loadStoredHostedSession(client, input),
     });
 }
 
-export async function ensureHostedSession(
+/** A session read together with its generation (no await in between). */
+interface HostedSessionSnapshot {
+    readonly session: HostedSession;
+    readonly generation: number;
+}
+
+/**
+ * The session in memory with its generation, loading the stored session
+ * first if it was never loaded; null when signed out. Always read
+ * synchronously after the last await.
+ */
+async function readHostedSessionSnapshot(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
-): Promise<HostedSession> {
+): Promise<HostedSessionSnapshot | null> {
     const queryKey = hostedQueryKeys.session(input.baseUrl);
-    let currentSession = queryClient.getQueryData<HostedSession | null>(
-        queryKey,
-    );
-    if (currentSession === undefined) {
-        currentSession = await queryClient.fetchQuery({
+    if (queryClient.getQueryData(queryKey) === undefined) {
+        await queryClient.fetchQuery({
             queryKey,
             staleTime: Infinity,
             gcTime: Infinity,
-            queryFn: async () =>
-                loadPersistedHostedSession(input.sessionClient),
+            queryFn: async () => loadStoredHostedSession(queryClient, input),
         });
     }
+    const session = queryClient.getQueryData<HostedSession | null>(queryKey);
+    return session
+        ? {
+              session,
+              generation: hostedSessionStore(queryClient, input.baseUrl)
+                  .generation,
+          }
+        : null;
+}
 
-    if (!currentSession) {
-        throw new Error("Hosted session not found");
+/**
+ * The current session, refreshed first when its access token is (nearly)
+ * expired. With `generation`, only that logical session: another one is
+ * never refreshed or returned (`HostedSessionSupersededError`).
+ */
+export async function ensureHostedSession(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    generation?: number,
+): Promise<HostedSession> {
+    return (await ensureHostedSessionSnapshot(queryClient, input, generation))
+        .session;
+}
+
+async function ensureHostedSessionSnapshot(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    generation?: number,
+): Promise<HostedSessionSnapshot> {
+    const snapshot = await readHostedSessionSnapshot(queryClient, input);
+    if (generation !== undefined && snapshot?.generation !== generation) {
+        throw new HostedSessionSupersededError();
+    }
+    if (!snapshot) {
+        throw new HostedSessionMissingError();
     }
 
     const nowMs = input.now();
-    if (isHostedRefreshTokenExpired(currentSession, nowMs)) {
-        await clearHostedSessionState(queryClient, input);
-        throw new Error("Hosted session has expired; please sign in again");
+    if (isHostedRefreshTokenExpired(snapshot.session, nowMs)) {
+        await endHostedSessionGeneration(
+            queryClient,
+            input,
+            snapshot.generation,
+        );
+        throw new HostedSessionExpiredError(
+            "Hosted session has expired; please sign in again",
+        );
     }
 
-    if (!shouldRefreshHostedSession(currentSession, nowMs)) {
-        return currentSession;
+    if (!shouldRefreshHostedSession(snapshot.session, nowMs)) {
+        return snapshot;
     }
 
-    return refreshHostedSession(queryClient, input);
+    return {
+        session: await refreshHostedSessionSnapshot(
+            queryClient,
+            input,
+            snapshot,
+        ),
+        generation: snapshot.generation,
+    };
 }
 
+/**
+ * Refreshes the current session's tokens, single-flight per generation.
+ * The result commits only into the generation it started in
+ * (`HostedSessionSupersededError` otherwise); a `401` ends only that
+ * generation. With `generation`, only that logical session is refreshed.
+ */
 export async function refreshHostedSession(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
+    generation?: number,
 ): Promise<HostedSession> {
-    const currentRefresh = getRefreshInFlight(queryClient, input.baseUrl);
-    if (currentRefresh) {
-        return currentRefresh;
+    const snapshot = await readHostedSessionSnapshot(queryClient, input);
+    if (generation !== undefined && snapshot?.generation !== generation) {
+        throw new HostedSessionSupersededError();
+    }
+    if (!snapshot) {
+        throw new HostedSessionMissingError();
+    }
+    return refreshHostedSessionSnapshot(queryClient, input, snapshot);
+}
+
+async function refreshHostedSessionSnapshot(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    { session, generation }: HostedSessionSnapshot,
+): Promise<HostedSession> {
+    const store = hostedSessionStore(queryClient, input.baseUrl);
+    const inFlight = store.refreshes.get(generation);
+    if (inFlight) {
+        return inFlight;
     }
 
-    const refreshPromise = refreshHostedSessionOnce(queryClient, input);
-    setRefreshInFlight(queryClient, input.baseUrl, refreshPromise);
+    const refreshPromise = refreshHostedSessionOnce(
+        queryClient,
+        input,
+        store,
+        generation,
+        session,
+    );
+    store.refreshes.set(generation, refreshPromise);
     try {
         return await refreshPromise;
     } finally {
-        clearRefreshInFlight(queryClient, input.baseUrl, refreshPromise);
+        if (store.refreshes.get(generation) === refreshPromise) {
+            store.refreshes.delete(generation);
+        }
     }
+}
+
+/**
+ * Ends `generation` (signed out) if it is still the current one; a newer
+ * session is never touched. Memory changes now; storage in order.
+ */
+function endHostedSessionGeneration(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    generation: number,
+): Promise<void> | null {
+    if (
+        hostedSessionStore(queryClient, input.baseUrl).generation !== generation
+    ) {
+        return null;
+    }
+    return clearHostedSessionState(queryClient, input);
 }
 
 async function refreshHostedSessionOnce(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
+    store: HostedSessionStore,
+    generation: number,
+    session: HostedSession,
 ): Promise<HostedSession> {
-    const queryKey = hostedQueryKeys.session(input.baseUrl);
-    // The account epoch: a refresh that finishes after a sign-out or another
-    // account's sign-in must not resurrect, replace or sign out that state.
-    // `undefined` = the cache was never loaded (the stored session is used).
-    const before = queryClient.getQueryData<HostedSession | null>(queryKey);
-    const cachedAccountId = (): string | null | undefined => {
-        const current = queryClient.getQueryData<HostedSession | null>(
-            queryKey,
-        );
-        return current === undefined ? undefined : (current?.accountId ?? null);
-    };
-    const superseded = (refreshedAccountId?: string) => {
-        const now = cachedAccountId();
-        if (before !== undefined) {
-            return (
-                now !== (before?.accountId ?? null) ||
-                (refreshedAccountId !== undefined &&
-                    refreshedAccountId !== before?.accountId)
-            );
-        }
-        return (
-            now !== undefined &&
-            refreshedAccountId !== undefined &&
-            now !== refreshedAccountId
-        );
-    };
+    let refreshed: HostedSession;
     try {
-        const refreshed = await input.sessionClient.refresh();
-        if (superseded(refreshed.accountId)) {
-            // The session client persisted the stale refresh; put the
-            // current state back.
-            const current =
-                queryClient.getQueryData<HostedSession | null>(queryKey) ??
-                null;
-            if (current)
-                await input.sessionClient.persistHostedSession(current);
-            else await input.sessionClient.clearHostedSession();
-            throw new HostedSessionSupersededError();
-        }
-        await setHostedSessionState(queryClient, input, refreshed);
-        return refreshed;
+        refreshed = await input.sessionClient.refresh(session);
     } catch (error) {
-        if (
-            error instanceof HostedApiRequestError &&
-            error.status === 401 &&
-            !superseded()
-        ) {
-            await clearHostedSessionState(queryClient, input);
-            throw new Error("Hosted session expired; please sign in again");
+        if (error instanceof HostedApiRequestError && error.status === 401) {
+            const ended = endHostedSessionGeneration(
+                queryClient,
+                input,
+                generation,
+            );
+            if (!ended) throw new HostedSessionSupersededError();
+            await ended;
+            throw new HostedSessionExpiredError(
+                "Hosted session expired; please sign in again",
+            );
         }
         throw error;
     }
+    if (
+        store.generation !== generation ||
+        refreshed.accountId !== session.accountId
+    ) {
+        throw new HostedSessionSupersededError();
+    }
+    await commitHostedSessionRevision(queryClient, input, store, refreshed);
+    return refreshed;
 }
 
 /**
- * A session refresh finished after the signed-in account changed (sign-out
- * or another sign-in); its result was discarded and the current state kept.
+ * Runs `request` with the current session and, after a `401`, once more
+ * with the same logical session refreshed. With `pinnedGeneration`, only
+ * that logical session is used (`HostedSessionSupersededError` otherwise).
  */
-export class HostedSessionSupersededError extends Error {
-    readonly _tag = "HostedSessionSupersededError" as const;
-
-    constructor() {
-        super("Hosted session refresh superseded by an account change");
-        this.name = "HostedSessionSupersededError";
-    }
-}
-
-function getRefreshInFlight(
-    queryClient: QueryClient,
-    baseUrl: string,
-): Promise<HostedSession> | undefined {
-    return refreshesInFlight.get(queryClient)?.get(baseUrl);
-}
-
-function setRefreshInFlight(
-    queryClient: QueryClient,
-    baseUrl: string,
-    refreshPromise: Promise<HostedSession>,
-): void {
-    const queryClientRefreshes =
-        refreshesInFlight.get(queryClient) ??
-        new Map<string, Promise<HostedSession>>();
-    queryClientRefreshes.set(baseUrl, refreshPromise);
-    refreshesInFlight.set(queryClient, queryClientRefreshes);
-}
-
-function clearRefreshInFlight(
-    queryClient: QueryClient,
-    baseUrl: string,
-    refreshPromise: Promise<HostedSession>,
-): void {
-    const queryClientRefreshes = refreshesInFlight.get(queryClient);
-    if (queryClientRefreshes?.get(baseUrl) !== refreshPromise) {
-        return;
-    }
-
-    queryClientRefreshes.delete(baseUrl);
-    if (queryClientRefreshes.size === 0) {
-        refreshesInFlight.delete(queryClient);
-    }
-}
-
 export async function withHostedSessionRecovery<T>(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
     request: (session: HostedSession) => Promise<T>,
+    pinnedGeneration?: number,
 ): Promise<T> {
-    const session = await ensureHostedSession(queryClient, input);
+    const { session, generation } = await ensureHostedSessionSnapshot(
+        queryClient,
+        input,
+        pinnedGeneration,
+    );
     try {
         return await request(session);
     } catch (error) {
         if (!isHostedUnauthorizedError(error)) {
             throw error;
         }
-        const refreshed = await refreshHostedSession(queryClient, input);
+        // Only the same logical session: never retry with another account's.
+        const refreshed = await refreshHostedSession(
+            queryClient,
+            input,
+            generation,
+        );
         return request(refreshed);
     }
 }
 
-export async function setHostedSessionState(
+/**
+ * Commits a sign-in: a new logical session generation, even for the same
+ * account, so work started for the previous one cannot touch it.
+ */
+export async function commitHostedSessionSignIn(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
-    session: HostedSession | null,
+    session: HostedSession,
+): Promise<HostedSessionOwner> {
+    const store = hostedSessionStore(queryClient, input.baseUrl);
+    store.generation += 1;
+    const owner = {
+        accountId: session.accountId,
+        generation: store.generation,
+    };
+    queryClient.setQueryData(hostedQueryKeys.session(input.baseUrl), session);
+    await enqueueSessionStorage(store, () =>
+        input.sessionClient.persistHostedSession(session),
+    );
+    await syncSessionProfileCaches(queryClient, input, session);
+    return owner;
+}
+
+/**
+ * A same-account revision of the current session (profile, pairing URL):
+ * merged into the current generation, keeping the newest token (profile
+ * writes can race with token refreshes). Ignored (false) when signed out
+ * or another account is signed in: only `commitHostedSessionSignIn`
+ * starts a session, so a late write can never resurrect or replace one.
+ */
+export async function reviseCurrentHostedSession(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    session: HostedSession,
+): Promise<boolean> {
+    const current = queryClient.getQueryData<HostedSession | null>(
+        hostedQueryKeys.session(input.baseUrl),
+    );
+    if (!current || current.accountId !== session.accountId) return false;
+    await commitHostedSessionRevision(
+        queryClient,
+        input,
+        hostedSessionStore(queryClient, input.baseUrl),
+        session,
+    );
+    return true;
+}
+
+/** Same-generation credential/profile revision: memory now, storage in order. */
+async function commitHostedSessionRevision(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    store: HostedSessionStore,
+    session: HostedSession,
 ): Promise<void> {
     const queryKey = hostedQueryKeys.session(input.baseUrl);
-    if (!session) {
-        queryClient.setQueryData(queryKey, null);
-        return;
-    }
-
     let nextSession = session;
-    // Profile/cache writes can race with token refreshes; keep the newest token.
     queryClient.setQueryData<HostedSession | null>(queryKey, (current) => {
         nextSession = mergeHostedSessionState(current, session);
         return nextSession;
     });
+    await enqueueSessionStorage(store, () =>
+        input.sessionClient.persistHostedSession(nextSession),
+    );
+    await syncSessionProfileCaches(queryClient, input, nextSession);
+}
 
-    await input.sessionClient.persistHostedSession(nextSession);
-    if (nextSession.accountProfile) {
-        await cacheHostedAlias(queryClient, nextSession.accountProfile);
-        queryClient.setQueryData(
-            hostedQueryKeys.accountProfile(
-                input.baseUrl,
-                nextSession.accountId,
-            ),
-            nextSession.accountProfile,
-        );
-    }
+async function syncSessionProfileCaches(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
+    session: HostedSession,
+): Promise<void> {
+    if (!session.accountProfile) return;
+    await cacheHostedAlias(queryClient, session.accountProfile);
+    queryClient.setQueryData(
+        hostedQueryKeys.accountProfile(input.baseUrl, session.accountId),
+        session.accountProfile,
+    );
 }
 
 function isHostedUnauthorizedError(error: unknown): boolean {
@@ -288,21 +513,44 @@ function mergeHostedSessionState(
     };
 }
 
+/** Signs the stored session out: a new (signed-out) generation. */
 export async function clearHostedSessionState(
     queryClient: QueryClient,
     input: HostedSessionDependencies,
 ): Promise<void> {
-    await input.sessionClient.clearHostedSession();
+    const store = hostedSessionStore(queryClient, input.baseUrl);
+    store.generation += 1;
     queryClient.setQueryData(hostedQueryKeys.session(input.baseUrl), null);
+    await enqueueSessionStorage(store, () =>
+        input.sessionClient.clearHostedSession(),
+    );
 }
 
-async function loadPersistedHostedSession(
-    sessionClient: HostedSessionClient,
+/**
+ * Loads the stored session in storage order. A sign-in or clear decided
+ * while loading wins: the load returns the current state instead.
+ */
+async function loadStoredHostedSession(
+    queryClient: QueryClient,
+    input: HostedSessionDependencies,
 ): Promise<HostedSession | null> {
-    try {
-        return await sessionClient.loadHostedSession();
-    } catch {
-        await sessionClient.clearHostedSession();
-        return null;
+    const store = hostedSessionStore(queryClient, input.baseUrl);
+    const generation = store.generation;
+    const loaded = await enqueueSessionStorage(store, async () => {
+        try {
+            return await input.sessionClient.loadHostedSession();
+        } catch {
+            await input.sessionClient.clearHostedSession();
+            return null;
+        }
+    });
+    if (store.generation !== generation) {
+        return (
+            queryClient.getQueryData<HostedSession | null>(
+                hostedQueryKeys.session(input.baseUrl),
+            ) ?? null
+        );
     }
+    if (loaded) store.generation += 1;
+    return loaded;
 }

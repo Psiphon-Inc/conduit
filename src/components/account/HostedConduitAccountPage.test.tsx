@@ -21,19 +21,31 @@ const mockActions = {
     signOut: jest.fn(async () => {}),
     deleteAccount: jest.fn(async () => {}),
     refreshSessionIfNeeded: jest.fn(async () => ({ accessToken: "token" })),
-    requireSessionForAccount: jest.fn(async (accountId: string) => ({
-        _tag: "ok" as const,
-        value: { accountId, accessToken: "token" },
-    })),
+    requireSessionForAccount: jest.fn(
+        async (operation: { accountId: string }) => ({
+            _tag: "ok" as const,
+            value: { accountId: operation.accountId, accessToken: "token" },
+        }),
+    ),
+    currentSessionOwner: () => {
+        const session = mockState.current.session as
+            | { accountId: string }
+            | null
+            | undefined;
+        return session ? { accountId: session.accountId, generation: 1 } : null;
+    },
     restorePurchases: jest.fn(async () => {}),
     pollConduitsOnce: jest.fn(async () => {}),
 };
 const mockRevenueCat: {
     customerInfo: unknown;
-    refreshCustomerInfo: jest.Mock<Promise<unknown>, []>;
+    refreshCustomerInfoForAccount: jest.Mock<Promise<unknown>, []>;
 } = {
     customerInfo: null,
-    refreshCustomerInfo: jest.fn(async () => mockRevenueCat.customerInfo),
+    refreshCustomerInfoForAccount: jest.fn(async () => ({
+        _tag: "ok" as const,
+        value: mockRevenueCat.customerInfo,
+    })),
 };
 const mockPortal = jest.fn(async () => ({ url: "https://billing.test/p" }));
 const mockPush = jest.fn();
@@ -388,7 +400,9 @@ test.each([
         const page = await mountPage();
         try {
             await confirmDelete(page);
-            expect(mockRevenueCat.refreshCustomerInfo).toHaveBeenCalled();
+            expect(
+                mockRevenueCat.refreshCustomerInfoForAccount,
+            ).toHaveBeenCalled();
             expect(mockPortal).toHaveBeenCalledWith("token");
             expect(Linking.openURL).toHaveBeenCalledWith(
                 "https://billing.test/p",

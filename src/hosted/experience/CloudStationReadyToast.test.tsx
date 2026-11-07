@@ -23,6 +23,7 @@ import { AppState } from "react-native";
 import type { CustomerInfo } from "react-native-purchases";
 import { ReactTestRenderer, act, create } from "react-test-renderer";
 
+import { okResult } from "@/src/common/taggedResult";
 import type { createHostedApiClient } from "@/src/hosted/apiClient";
 import type { HostedAuthService } from "@/src/hosted/auth/types";
 import type { ConduitStatus, ConduitsSnapshot } from "@/src/hosted/contracts";
@@ -38,6 +39,7 @@ import type {
     HostedSession,
     createHostedSessionClient,
 } from "@/src/hosted/sessionClient";
+import { hostedAccountOperationForTests } from "@/src/hosted/testing/hostedAccountOperationForTests";
 import translationEN from "@/src/i18n/locales/en/translation.json";
 
 // The current route, as an external store so a change re-renders the owner
@@ -213,7 +215,10 @@ describe("CloudStationReadyToast (Cloud setup readiness owner)", () => {
         app.setSnapshot(PROVISIONING);
         await act(async () => {
             await app.context().purchasePackage({} as HostedRevenueCatPackage, {
-                expectedAccountId: app.context().state.session!.accountId,
+                operation: hostedAccountOperationForTests(
+                    app.context,
+                    "purchase",
+                ),
             });
         });
         await flush();
@@ -251,7 +256,10 @@ describe("CloudStationReadyToast (Cloud setup readiness owner)", () => {
         timingOut = true;
         await act(async () => {
             await app.context().purchasePackage({} as HostedRevenueCatPackage, {
-                expectedAccountId: app.context().state.session!.accountId,
+                operation: hostedAccountOperationForTests(
+                    app.context,
+                    "purchase",
+                ),
             });
         });
         await waitFor(() => {
@@ -434,11 +442,18 @@ function makeRevenueCat(): RevenueCatContextValue {
         logIn: jest.fn().mockResolvedValue(customerInfo),
         refreshCustomerInfo: jest.fn().mockResolvedValue(customerInfo),
         getOfferings: jest.fn().mockResolvedValue({ current: null }),
-        restorePurchases: jest.fn().mockResolvedValue({ customerInfo }),
-        purchasePackage: jest.fn().mockResolvedValue({
-            customerInfo,
-            productIdentifier: "test.product",
-        }),
+        refreshCustomerInfoForAccount: jest
+            .fn()
+            .mockResolvedValue(okResult(customerInfo)),
+        restorePurchasesForAccount: jest
+            .fn()
+            .mockResolvedValue(okResult({ customerInfo })),
+        purchasePackageForAccount: jest.fn().mockResolvedValue(
+            okResult({
+                customerInfo,
+                productIdentifier: "test.product",
+            }),
+        ),
     } as unknown as RevenueCatContextValue;
 }
 

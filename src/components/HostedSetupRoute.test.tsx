@@ -125,6 +125,10 @@ const mockActions = {
     restorePurchases: jest.fn(async () => {}),
     purchasePackage: jest.fn(async () => {}),
     updateAccountAlias: jest.fn(),
+    currentSessionOwner: () =>
+        mockState.session
+            ? { accountId: mockState.session.accountId, generation: 1 }
+            : null,
 };
 jest.mock("@/src/hosted/experience/hooks", () => ({
     useHostedExperienceState: () => mockState,
@@ -314,7 +318,11 @@ describe("hosted-setup route (Figma S3)", () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
         });
         expect(mockActions.purchasePackage).toHaveBeenCalledWith(PLAN.package, {
-            expectedAccountId: "acc_1",
+            operation: expect.objectContaining({
+                name: "purchase",
+                accountId: "acc_1",
+                sessionGeneration: 1,
+            }),
         });
         expect(texts(route)).toContain(
             "Purchase cancelled. You haven’t been charged.",

@@ -32,6 +32,7 @@ import {
     DesktopSignInCodeExpiredStep,
     DesktopSignInCodeStep,
     DesktopSignInConfirmStep,
+    DesktopSignInSwitchAccountStuckStep,
 } from "@/src/components/desktopSignIn/DesktopSignInSections";
 import { useDesktopPagePrivacyMeta } from "@/src/components/desktopSignIn/useDesktopPagePrivacyMeta";
 import {
@@ -65,9 +66,16 @@ import {
     useHostedAccountOperations,
 } from "@/src/hosted/experience/hostedAccountOperation";
 import { useHostedSetupSignIn } from "@/src/hosted/experience/useHostedSetupSignIn";
+import type { HostedSessionLookupError } from "@/src/hosted/hostedSessionLookup";
 
 /** W1 step 5: after this long on the page, the desktop isn't listening any more. */
 export const DESKTOP_LOOPBACK_STALLED_AFTER_MS = 10_000;
+
+/** “Use a different account”: how long the browser sign-out may take before the page offers Try again / Cancel. */
+export const DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS = 10_000;
+
+/** Every expected failure of creating a code: session lookup or S1. */
+type DesktopSignInFailure = DesktopSignInCodeError | HostedSessionLookupError;
 
 /**
  * Where the signed-in part of W1 is. `code` holds the W6 manual code only
@@ -76,7 +84,7 @@ export const DESKTOP_LOOPBACK_STALLED_AFTER_MS = 10_000;
 type DesktopSignInPhase =
     | { readonly kind: "confirm"; readonly error: string | null }
     | { readonly kind: "issuing"; readonly origin: "confirm" | "reissue" }
-    | { readonly kind: "switching_account" }
+    | { readonly kind: "switching_account"; readonly stuck: boolean }
     | {
           readonly kind: "code";
           readonly code: DesktopSignInCode;
@@ -179,22 +187,27 @@ function DesktopSignInFlow({
         state.authPhase === "authenticated"
             ? (state.session?.accountId ?? null)
             : null;
-    // Ownership of each code request: the account it was confirmed for, this
-    // link and this page. An account switch, sign-out, a changed link,
-    // Cancel or leaving the page ends it, so no code is minted or handed
-    // over for anything else.
+    // Ownership of each code request: the logical session (account and
+    // generation) it was confirmed for, this link and this page. An account
+    // switch, sign-out, a changed link, Cancel or leaving the page ends it,
+    // so no code is minted or handed over for anything else.
     const operations = useHostedAccountOperations({
-        accountId,
         scopeKey: linkKey,
+        currentSessionOwner: actions.currentSessionOwner,
     });
     const attempt = React.useRef(0);
     const issueInFlight = React.useRef(false);
+    // “Use a different account”: its own owner generation (bumped by each
+    // switch, Cancel and unmount) and the one sign-out it waits for.
+    const switchAttempt = React.useRef(0);
+    const pendingSignOut = React.useRef<Promise<"signed_out"> | null>(null);
     const mounted = React.useRef(true);
     React.useEffect(() => {
         mounted.current = true;
         return () => {
             mounted.current = false;
             attempt.current += 1;
+            switchAttempt.current += 1;
         };
     }, []);
     const latestAccountId = React.useRef(accountId);
@@ -204,9 +217,12 @@ function DesktopSignInFlow({
         if (previousAccountId.current === accountId) return;
         previousAccountId.current = accountId;
         attempt.current += 1;
-        // Account switch: drop any shown code and in-flight result.
+        // Account switch: drop any shown code and in-flight result. A
+        // sign-out in progress keeps its own phase until it settles.
         setPhase((current) =>
-            current.kind === "returning" || current.kind === "stalled"
+            current.kind === "returning" ||
+            current.kind === "stalled" ||
+            current.kind === "switching_account"
                 ? current
                 : { kind: "confirm", error: null },
         );
@@ -240,19 +256,17 @@ function DesktopSignInFlow({
     }, [codeExpiresAtMs, now]);
 
     /**
-     * Creates the code for `operation` only: its account's own session,
+     * Creates the code for `operation` only: its own logical session,
      * rechecked after every await and immediately before each S1 request
-     * (the first and the single 401 retry).
+     * (the first and the single 401 retry). Expected failures (session
+     * unavailable or ended, account changed, S1 errors) are values.
      */
     const createCodeFor = React.useCallback(
         async (
             operation: HostedAccountOperation,
             isCurrent: () => boolean,
         ): Promise<
-            TaggedResult<
-                IssuedDesktopSignInCode,
-                DesktopSignInCodeError | HostedAccountChangedError
-            >
+            TaggedResult<IssuedDesktopSignInCode, DesktopSignInFailure>
         > => {
             const changed = () =>
                 errResult(new HostedAccountChangedError(operation.name));
@@ -264,10 +278,7 @@ function DesktopSignInFlow({
                     ? { display_email: email }
                     : {}),
             };
-            const session = await actions.requireSessionForAccount(
-                operation.accountId,
-                operation.name,
-            );
+            const session = await actions.requireSessionForAccount(operation);
             if (session._tag === "err") return session;
             if (!isCurrent()) return changed();
             const first = await codeClient.createDesktopSignInCode(
@@ -281,18 +292,13 @@ function DesktopSignInFlow({
                 return first;
             }
             if (!isCurrent()) return changed();
-            // One forced refresh and exactly one retry, same account only.
-            let refreshed;
-            try {
-                refreshed = await actions.refreshSession();
-            } catch {
-                return first;
-            }
-            if (refreshed.accountId !== operation.accountId || !isCurrent()) {
-                return changed();
-            }
+            // One forced refresh of the operation's own session and exactly
+            // one retry.
+            const refreshed = await actions.refreshSessionForAccount(operation);
+            if (refreshed._tag === "err") return refreshed;
+            if (!isCurrent()) return changed();
             return codeClient.createDesktopSignInCode(
-                refreshed.accessToken,
+                refreshed.value.accessToken,
                 codeRequest,
             );
         },
@@ -308,13 +314,29 @@ function DesktopSignInFlow({
             if (operation._tag === "err") return;
             issueInFlight.current = true;
             const capturedAttempt = ++attempt.current;
+            const capturedSwitch = switchAttempt.current;
             const isCurrent = () =>
                 capturedAttempt === attempt.current &&
                 operation.value.isCurrent();
+            const failedPhase = (message: string): DesktopSignInPhase =>
+                origin === "reissue"
+                    ? { kind: "code_expired", error: message }
+                    : { kind: "confirm", error: message };
             setPhase({ kind: "issuing", origin });
             let issued: Awaited<ReturnType<typeof createCodeFor>>;
             try {
                 issued = await createCodeFor(operation.value, isCurrent);
+            } catch (defect) {
+                // Not an expected failure: still leave an actionable page
+                // for this attempt, then let the defect surface.
+                if (mounted.current && isCurrent()) {
+                    setPhase(
+                        failedPhase(
+                            t("DESKTOP_SIGN_IN_CODE_ERROR_I18N.string"),
+                        ),
+                    );
+                }
+                throw defect;
             } finally {
                 issueInFlight.current = false;
             }
@@ -323,6 +345,28 @@ function DesktopSignInFlow({
                 // switch, a new link or leaving set their own state; an
                 // account change on this page says so.
                 if (!mounted.current) return;
+                if (
+                    issued._tag === "err" &&
+                    issued.error._tag === "HostedSessionSignInRequiredError" &&
+                    switchAttempt.current === capturedSwitch
+                ) {
+                    // This lookup ended the session (expired or refused)
+                    // and neither Cancel nor a switch came since: the page
+                    // shows sign-in again, saying why.
+                    const endedHere = (current: DesktopSignInPhase) =>
+                        current.kind === "confirm" ||
+                        current.kind === "issuing" ||
+                        current.kind === "code_expired";
+                    setPhase((current) =>
+                        endedHere(current)
+                            ? { kind: "confirm", error: null }
+                            : current,
+                    );
+                    setSignInNotice(
+                        t("DESKTOP_SIGN_IN_SIGN_IN_AGAIN_I18N.string"),
+                    );
+                    return;
+                }
                 setPhase((current) =>
                     current.kind === "confirm" &&
                     latestAccountId.current !== operation.value.accountId
@@ -337,11 +381,8 @@ function DesktopSignInFlow({
                 return;
             }
             if (issued._tag === "err") {
-                const message = desktopSignInCodeErrorMessage(issued.error, t);
                 setPhase(
-                    origin === "reissue"
-                        ? { kind: "code_expired", error: message }
-                        : { kind: "confirm", error: message },
+                    failedPhase(desktopSignInFailureMessage(issued.error, t)),
                 );
                 return;
             }
@@ -367,6 +408,7 @@ function DesktopSignInFlow({
 
     const cancel = React.useCallback(() => {
         attempt.current += 1;
+        switchAttempt.current += 1;
         setupSignIn.abandonSignIn();
         setPhase({ kind: "returning" });
         navigateToLoopback(
@@ -374,15 +416,56 @@ function DesktopSignInFlow({
         );
     }, [navigateToLoopback, request, setupSignIn]);
 
+    /**
+     * “Use a different account” (and its Try again): ends any code request
+     * and clears a shown code at once, then waits at most
+     * `DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS` for the browser sign-out. A retry
+     * waits for the same sign-out instead of starting another. Only the
+     * latest switch, still on this page and not cancelled, may change the
+     * phase when the sign-out settles.
+     */
     const switchToDifferentAccount = React.useCallback(async () => {
         attempt.current += 1;
-        setPhase({ kind: "switching_account" });
-        try {
-            await actions.signOut({ stayOnPage: true });
-        } finally {
-            if (mounted.current) setPhase({ kind: "confirm", error: null });
+        const capturedSwitch = ++switchAttempt.current;
+        const switchedFrom = latestAccountId.current;
+        setPhase({ kind: "switching_account", stuck: false });
+        let signingOut = pendingSignOut.current;
+        if (!signingOut) {
+            const started = actions
+                .signOut({ stayOnPage: true })
+                .then(() => "signed_out" as const);
+            signingOut = started;
+            pendingSignOut.current = started;
+            const release = () => {
+                if (pendingSignOut.current === started) {
+                    pendingSignOut.current = null;
+                }
+            };
+            started.then(release, release);
         }
-    }, [actions]);
+        const outcome = await settleWithin(
+            signingOut,
+            DESKTOP_SWITCH_ACCOUNT_TIMEOUT_MS,
+        );
+        if (!mounted.current || capturedSwitch !== switchAttempt.current) {
+            return;
+        }
+        if (outcome !== "signed_out") {
+            // Timed out or failed: nothing says the browser signed out.
+            setPhase({ kind: "switching_account", stuck: true });
+            return;
+        }
+        // Signed out. If another account signed in meanwhile, say so; it
+        // still needs an explicit Continue.
+        const signedInNow = latestAccountId.current;
+        setPhase({
+            kind: "confirm",
+            error:
+                signedInNow !== null && signedInNow !== switchedFrom
+                    ? t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string")
+                    : null,
+        });
+    }, [actions, t]);
 
     const copyCode = React.useCallback(
         async (code: DesktopSignInCode) => {
@@ -424,6 +507,14 @@ function DesktopSignInFlow({
             />
         );
     }
+    if (phase.kind === "switching_account" && phase.stuck) {
+        return (
+            <DesktopSignInSwitchAccountStuckStep
+                onRetry={() => void switchToDifferentAccount()}
+                onCancel={cancel}
+            />
+        );
+    }
     if (
         !initialSessionResolved ||
         state.authPhase === "authenticating" ||
@@ -433,9 +524,7 @@ function DesktopSignInFlow({
         return (
             <HostedSetupBusyStep
                 message={t("CONNECTING_TO_YOUR_HOSTED_CONDUIT_I18N.string")}
-                onClose={
-                    phase.kind === "switching_account" ? undefined : cancel
-                }
+                onClose={cancel}
             />
         );
     }
@@ -569,13 +658,42 @@ function DesktopSignInFlow({
 
 const noop = () => {};
 
-function desktopSignInCodeErrorMessage(
-    error: DesktopSignInCodeError | HostedAccountChangedError,
+/**
+ * Resolves `"signed_out"` with `work`, `"timed_out"` after `timeoutMs`, or
+ * `"failed"` if `work` rejects first. `work` itself keeps running.
+ */
+async function settleWithin(
+    work: Promise<"signed_out">,
+    timeoutMs: number,
+): Promise<"signed_out" | "timed_out" | "failed"> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timed_out">((resolve) => {
+        timer = setTimeout(() => resolve("timed_out"), timeoutMs);
+    });
+    try {
+        return await Promise.race([
+            work.then(
+                (value) => value,
+                () => "failed" as const,
+            ),
+            timedOut,
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function desktopSignInFailureMessage(
+    error: DesktopSignInFailure,
     t: ReturnType<typeof useTranslation>["t"],
 ): string {
     switch (error._tag) {
         case "HostedAccountChangedError":
             return t("DESKTOP_SIGN_IN_ACCOUNT_CHANGED_I18N.string");
+        case "HostedSessionUnavailableError":
+            return t("DESKTOP_SIGN_IN_SESSION_UNAVAILABLE_I18N.string");
+        case "HostedSessionSignInRequiredError":
+            return t("DESKTOP_SIGN_IN_SIGN_IN_AGAIN_I18N.string");
         case "DesktopSignInCodeRateLimitedError":
             return t("DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string");
         case "DesktopSignInCodeUnauthorizedError":

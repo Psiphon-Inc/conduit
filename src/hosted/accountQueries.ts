@@ -34,7 +34,7 @@ import { AccountProfile } from "@/src/hosted/contracts";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import {
     HostedSessionDependencies,
-    setHostedSessionState,
+    reviseCurrentHostedSession,
     useHostedSessionQuery,
     withHostedSessionRecovery,
 } from "@/src/hosted/sessionQueries";
@@ -145,7 +145,7 @@ export async function syncHostedProfileCaches(
     );
     const currentSession = sessionQueryData(queryClient, input.baseUrl);
     if (currentSession && currentSession.accountId === session.accountId) {
-        await setHostedSessionState(queryClient, input, {
+        await reviseCurrentHostedSession(queryClient, input, {
             ...currentSession,
             accountProfile: profile,
         });

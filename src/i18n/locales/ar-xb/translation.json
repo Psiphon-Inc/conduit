@@ -1591,5 +1591,17 @@
     },
     "DESKTOP_SIGN_IN_CODE_COPY_FAILED_I18N": {
         "string": "‮Ↄonʅpu‬'‮ʇ‬ ‮ɔodʎ‬ ‮ʇɥǝ‬ ‮ɔopǝ‬. ‮Sǝʅǝɔʇ‬ ‮ıʇ‬ ‮ɐup‬ ‮ɔodʎ‬ ‮ıʇ‬ ‮ıusʇǝɐp‬."
+    },
+    "DESKTOP_SIGN_IN_SESSION_UNAVAILABLE_I18N": {
+        "string": "‮Ｍǝ‬ ‮ɔonʅpu‬'‮ʇ‬ ‮ɹǝɐɔɥ‬ ‮ʎonɹ‬ ‮Ↄoupnıʇ‬ ‮ɐɔɔonuʇ‬. ‮Ↄɥǝɔʞ‬ ‮ʎonɹ‬ ‮ɔouuǝɔʇıou‬, ‮ʇɥǝu‬ ‮ʇɹʎ‬ ‮ɐƃɐıu‬."
+    },
+    "DESKTOP_SIGN_IN_SIGN_IN_AGAIN_I18N": {
+        "string": "‮ʎonɹ‬ ‮sıƃu‬-‮ıu‬ ‮ou‬ ‮ʇɥıs‬ ‮qɹoʍsǝɹ‬ ‮ǝupǝp‬. ‮Sıƃu‬ ‮ıu‬ ‮ɐƃɐıu‬ ‮ʇo‬ ‮ɔouʇıunǝ‬."
+    },
+    "DESKTOP_SIGN_IN_SWITCH_STUCK_TITLE_I18N": {
+        "string": "‮Sʇıʅʅ‬ ‮sıƃuıuƃ‬ ‮onʇ‬"
+    },
+    "DESKTOP_SIGN_IN_SWITCH_STUCK_BODY_I18N": {
+        "string": "‮⊥ɥıs‬ ‮qɹoʍsǝɹ‬ ‮ɥɐsu‬'‮ʇ‬ ‮ɟıuısɥǝp‬ ‮sıƃuıuƃ‬ ‮onʇ‬. ‮⊥ɹʎ‬ ‮ɐƃɐıu‬, ‮oɹ‬ ‮ɔɐuɔǝʅ‬ ‮ɐup‬ ‮ɹǝʇnɹu‬ ‮ʇo‬ ‮Ↄoupnıʇ‬."
     }
 }

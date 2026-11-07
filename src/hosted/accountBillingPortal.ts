@@ -25,8 +25,8 @@ import type { BillingPortalResponse } from "@/src/hosted/contracts";
 import {
     HostedAccountChangedError,
     type HostedAccountOperation,
-    type HostedAccountOperationName,
 } from "@/src/hosted/experience/hostedAccountOperation";
+import type { HostedSessionLookupError } from "@/src/hosted/hostedSessionLookup";
 import type { HostedSession } from "@/src/hosted/sessionClient";
 
 /** The billing portal could not be created or opened; nothing was changed. */
@@ -45,9 +45,8 @@ export class HostedBillingPortalUnavailableError extends Error {
 /** What opening an account's billing portal needs; injected so tests use faithful fakes. */
 export interface AccountBillingPortalDependencies {
     readonly requireSessionForAccount: (
-        accountId: string,
-        operation: HostedAccountOperationName,
-    ) => Promise<TaggedResult<HostedSession, HostedAccountChangedError>>;
+        operation: HostedAccountOperation,
+    ) => Promise<TaggedResult<HostedSession, HostedSessionLookupError>>;
     readonly createBillingPortalSession: (
         accessToken: string,
     ) => Promise<BillingPortalResponse>;
@@ -65,16 +64,13 @@ export async function openAccountBillingPortal(
 ): Promise<
     TaggedResult<
         "opened",
-        HostedAccountChangedError | HostedBillingPortalUnavailableError
+        HostedSessionLookupError | HostedBillingPortalUnavailableError
     >
 > {
     const changed = () =>
         errResult(new HostedAccountChangedError(operation.name));
     if (!operation.isCurrent()) return changed();
-    const session = await dependencies.requireSessionForAccount(
-        operation.accountId,
-        operation.name,
-    );
+    const session = await dependencies.requireSessionForAccount(operation);
     if (session._tag === "err") return session;
     if (!operation.isCurrent()) return changed();
     let portal: BillingPortalResponse;

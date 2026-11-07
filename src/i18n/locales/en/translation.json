@@ -2074,5 +2074,21 @@
     "DESKTOP_SIGN_IN_CODE_COPY_FAILED_I18N": {
         "string": "Couldn't copy the code. Select it and copy it instead.",
         "developer_comment": "Shown when copying the one-time desktop sign-in code to the clipboard failed; the person can select the code and copy it by hand."
+    },
+    "DESKTOP_SIGN_IN_SESSION_UNAVAILABLE_I18N": {
+        "string": "We couldn't reach your Conduit account. Check your connection, then try again.",
+        "developer_comment": "Error on the desktop sign-in web page when the browser's sign-in couldn't be checked because of a network or server problem. The person can try again."
+    },
+    "DESKTOP_SIGN_IN_SIGN_IN_AGAIN_I18N": {
+        "string": "Your sign-in on this browser ended. Sign in again to continue.",
+        "developer_comment": "Notice on the desktop sign-in web page when the browser's sign-in expired while creating the desktop sign-in; the page shows the sign-in options again."
+    },
+    "DESKTOP_SIGN_IN_SWITCH_STUCK_TITLE_I18N": {
+        "string": "Still signing out",
+        "developer_comment": "Title on the desktop sign-in web page when signing this browser out (to use a different account) is taking too long. Must not say the browser is signed out."
+    },
+    "DESKTOP_SIGN_IN_SWITCH_STUCK_BODY_I18N": {
+        "string": "This browser hasn't finished signing out. Try again, or cancel and return to Conduit.",
+        "developer_comment": "Explanation on the desktop sign-in web page when signing this browser out is taking too long. Try again waits for the sign-out again; Cancel returns to the desktop app."
     }
 }

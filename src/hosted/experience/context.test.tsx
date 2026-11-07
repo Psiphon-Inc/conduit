@@ -28,6 +28,7 @@ import type { CustomerInfo } from "react-native-purchases";
 import { ReactTestRenderer, act, create } from "react-test-renderer";
 
 import { createOrLoadAccount } from "@/src/auth/account";
+import { okResult } from "@/src/common/taggedResult";
 import {
     ConduitActionsProvider,
     useConduitActions,
@@ -66,6 +67,7 @@ import {
     HostedSession,
     createHostedSessionClient,
 } from "@/src/hosted/sessionClient";
+import { hostedAccountOperationForTests } from "@/src/hosted/testing/hostedAccountOperationForTests";
 import { InproxyProvider, useInproxyContext } from "@/src/inproxy/context";
 import type { ConduitModuleAPI } from "@/src/inproxy/module";
 import type { PairingConfiguration } from "@/src/inproxy/pairingConfiguration";
@@ -2249,7 +2251,10 @@ describe("hosted experience context", () => {
 
         await act(async () => {
             await contextValue!.deleteAccount({
-                expectedAccountId: contextValue!.state.session!.accountId,
+                operation: hostedAccountOperationForTests(
+                    () => contextValue!,
+                    "delete_account",
+                ),
                 stayOnPage: true,
             });
         });
@@ -2368,7 +2373,10 @@ describe("hosted experience context", () => {
 
         await act(async () => {
             await contextValue!.restorePurchases({
-                expectedAccountId: contextValue!.state.session!.accountId,
+                operation: hostedAccountOperationForTests(
+                    () => contextValue!,
+                    "restore_purchases",
+                ),
             });
         });
 
@@ -2427,7 +2435,10 @@ describe("hosted experience context", () => {
 
         await act(async () => {
             await contextValue!.restorePurchases({
-                expectedAccountId: contextValue!.state.session!.accountId,
+                operation: hostedAccountOperationForTests(
+                    () => contextValue!,
+                    "restore_purchases",
+                ),
             });
         });
 
@@ -2492,7 +2503,10 @@ describe("hosted experience context", () => {
         shouldTimeoutPoll = true;
         await act(async () => {
             await contextValue!.restorePurchases({
-                expectedAccountId: contextValue!.state.session!.accountId,
+                operation: hostedAccountOperationForTests(
+                    () => contextValue!,
+                    "restore_purchases",
+                ),
             });
         });
 
@@ -3235,13 +3249,20 @@ function makeRevenueCatContext(
             .fn()
             .mockResolvedValue(makeCustomerInfo("acc_123")),
         getOfferings: jest.fn().mockResolvedValue({ current: null }),
-        restorePurchases: jest.fn().mockResolvedValue({
-            customerInfo: makeCustomerInfo("acc_123"),
-        }),
-        purchasePackage: jest.fn().mockResolvedValue({
-            customerInfo: makeCustomerInfo("acc_123"),
-            productIdentifier: "test.product.primary",
-        }),
+        refreshCustomerInfoForAccount: jest
+            .fn()
+            .mockResolvedValue(okResult(makeCustomerInfo("acc_123"))),
+        restorePurchasesForAccount: jest
+            .fn()
+            .mockResolvedValue(
+                okResult({ customerInfo: makeCustomerInfo("acc_123") }),
+            ),
+        purchasePackageForAccount: jest.fn().mockResolvedValue(
+            okResult({
+                customerInfo: makeCustomerInfo("acc_123"),
+                productIdentifier: "test.product.primary",
+            }),
+        ),
         ...overrides,
     };
 }
