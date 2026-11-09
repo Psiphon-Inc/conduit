@@ -1,0 +1,48 @@
+diff --git a/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-CcnvepP5.mjs b/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-CcnvepP5.mjs
+index 1c6d636..a0b1837 100644
+--- a/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-CcnvepP5.mjs
++++ b/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-CcnvepP5.mjs
+@@ -140,7 +140,9 @@ const loadClerkJsScript = async (opts) => {
+ 		existingScript.remove();
+ 	}
+ 	const loadPromise = waitForClerkWithTimeout(timeout);
+-	loadScript(scriptUrl, {
++	// conduit patch: reject the returned promise when the script fails to load,
++	// instead of leaving the coded rejection unobserved (unhandled rejection).
++	const scriptPromise = loadScript(scriptUrl, {
+ 		async: true,
+ 		crossOrigin: "anonymous",
+ 		nonce: opts.nonce,
+@@ -151,7 +153,7 @@ const loadClerkJsScript = async (opts) => {
+ 			cause: error
+ 		});
+ 	});
+-	return loadPromise;
++	return Promise.race([loadPromise, scriptPromise.then(() => loadPromise)]);
+ };
+ /**
+ * Generates a Clerk JS script URL based on the provided options.
+diff --git a/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-DUAP2v4J.js b/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-DUAP2v4J.js
+index b17e8ac..1cab6f9 100644
+--- a/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-DUAP2v4J.js
++++ b/node_modules/@clerk/shared/dist/runtime/loadClerkJsScript-DUAP2v4J.js
+@@ -140,7 +140,9 @@ const loadClerkJsScript = async (opts) => {
+ 		existingScript.remove();
+ 	}
+ 	const loadPromise = waitForClerkWithTimeout(timeout);
+-	require_loadScript.loadScript(scriptUrl, {
++	// conduit patch: reject the returned promise when the script fails to load,
++	// instead of leaving the coded rejection unobserved (unhandled rejection).
++	const scriptPromise = require_loadScript.loadScript(scriptUrl, {
+ 		async: true,
+ 		crossOrigin: "anonymous",
+ 		nonce: opts.nonce,
+@@ -151,7 +153,7 @@ const loadClerkJsScript = async (opts) => {
+ 			cause: error
+ 		});
+ 	});
+-	return loadPromise;
++	return Promise.race([loadPromise, scriptPromise.then(() => loadPromise)]);
+ };
+ /**
+ * Generates a Clerk JS script URL based on the provided options.
