@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 import { PNG } from "pngjs";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     APCA_CONTROL_SELECTOR,
     BASE_URL,
@@ -17,6 +16,7 @@ import {
     summarizeApca,
     summarizeApcaExceptions,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Home state matrix. The real web Home is verified directly (header, logo,
 // Home cards, promotion, 600 clamp). Android-only local-station states (LIVE/
@@ -553,7 +553,7 @@ async function switchChecked(page) {
     return page.getByTestId("home-station-switch").getAttribute("aria-checked");
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     // --- Lab state matrix: widths × skins --------------------------------
     for (const width of WIDTHS) {
@@ -1880,10 +1880,7 @@ try {
         (lowest, entry) => (entry.lc < lowest.lc ? entry : lowest),
         { lc: Infinity },
     );
-    writeFileSync(
-        join(output, "home-report.json"),
-        JSON.stringify(report, null, 2),
-    );
+    writeEvidenceJson(join(output, "home-report.json"), report);
     console.log(
         `Home verified: orbs (Figma geometry, live/off, Cloud orb only when owned, tap → card focus/scroll/PERSONAL emphasis, no modal/toggle/“Tap to Turn On”, connection lights 0 / n / 12 per orb, flying, still under Reduce Motion), lab matrix (off/LIVE/rollback, Cloud owned/absent/signed-out, Cloud cards without an X even after a stored dismissal, pairing modal copy/Escape/focus, settings confirm/cancel with peers, no prompt at zero peers, Quiet hours, morph) and real web Home at ${WIDTHS.join("/")} in both skins; 600 clamp; ${report.apca.length} APCA text samples, lowest small-text Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}); StatsSyncStatusRow in the expanded Cloud card ${report.syncRow.length} samples (Updated/Syncing; none collapsed/absent/signed out), Lc ${SKINS.map(
             (skin) => {

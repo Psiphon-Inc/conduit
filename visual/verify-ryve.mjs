@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { createPrivateKey, createPublicKey } from "node:crypto";
-import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     READY_SELECTOR,
@@ -13,6 +12,7 @@ import {
     measureTextApca,
     packageEvidenceRoot,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // OAT/Ryve claim modal (shared Ryve planner). Every tap on the OAT button or
 // Settings › Rewards opens the Ryve claim modal, morphing out of the tapped
@@ -308,7 +308,7 @@ async function assertClaimQrEncodes(page, link, label) {
     });
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     // --- Real app (web, no hosted claim), desktop browser: Get Ryve ↗ -----
     for (const skin of SKINS) {
@@ -1329,7 +1329,7 @@ try {
         "PASS: lab claim status (claimed, partial, Claim again, live update, Ryve absent, web unaffected)",
     );
 
-    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
+    writeEvidenceJson(join(output, "report.json"), report);
     console.log(`Ryve claim modal verified. Evidence: ${output}`);
 } finally {
     await browser.close();

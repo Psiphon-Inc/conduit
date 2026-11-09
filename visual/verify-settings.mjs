@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     READY_SELECTOR,
@@ -14,6 +13,7 @@ import {
     summarizeApca,
     summarizeApcaExceptions,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Settings (S12). Real web routes /settings,
 // /station-name and /appearance (no hosted account, backend or native
@@ -88,7 +88,7 @@ async function rowBox(page, testID) {
     return box;
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     // --- Structure, geometry and APCA on the real route -------------------
     for (const skin of SKINS) {
@@ -883,9 +883,6 @@ try {
         `Settings verified (${report.apca.length} APCA samples, lowest small-text Lc ${small.lc} “${small.text}” ${small.state}). Evidence: ${output}`,
     );
 } finally {
-    writeFileSync(
-        join(output, "report.json"),
-        JSON.stringify(report, null, 2) + "\n",
-    );
+    writeEvidenceJson(join(output, "report.json"), report);
     await browser.close();
 }

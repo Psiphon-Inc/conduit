@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -13,6 +12,7 @@ import {
     measureTextApca,
     summarizeApcaExceptions,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Account. The lab (`/orb-lab?scenario=account-states`) renders
 // the real AccountView, confirm modals, ModalStore and toast against
@@ -149,7 +149,7 @@ async function assertNotDismissible(
     );
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     for (const width of WIDTHS) {
         for (const skin of SKINS) {
@@ -646,9 +646,6 @@ try {
     report.apcaExceptions = summarizeApcaExceptions(report.apca);
     console.log(describeApcaExceptions(report.apcaExceptions));
 } finally {
-    writeFileSync(
-        join(output, "report.json"),
-        JSON.stringify(report, null, 2) + "\n",
-    );
+    writeEvidenceJson(join(output, "report.json"), report);
     await browser.close();
 }

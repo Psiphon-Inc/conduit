@@ -38,7 +38,6 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
 import {
     ARTIFACT_ROOT,
@@ -49,6 +48,7 @@ import {
     parseArgs,
     stageSelector,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 const args = parseArgs(process.argv);
 const renderer = args.renderer ?? "skia";
@@ -66,7 +66,7 @@ const WORKLOADS = [
 ];
 
 await assertServerReachable();
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 
 async function measureStartup() {
     const runs = [];

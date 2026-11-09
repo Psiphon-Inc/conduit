@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
 import { BASE_URL, PACKAGE_EVIDENCE_ROOT, ensureDir } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Real app placements and local preference storage; no backend credentials or
 // account mutations. Keep this separate from skin visual state.
@@ -70,7 +70,7 @@ async function assertHomePromotionUsable(page) {
     await page.getByTestId("orb-primary").waitFor();
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     // Fresh sessions at desktop, mobile and narrow widths, with no stored
     // preference, a stored dismissal, a failing preference read, and invalid

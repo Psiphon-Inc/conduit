@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -13,6 +13,7 @@ import {
     packageEvidenceRoot,
     summarizeApca,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // First launch + Home tour (web). Three first-launch pages — Welcome,
 // Your privacy and Stay up to date, each with its Figma art in the
@@ -124,8 +125,14 @@ const NOTIFICATIONS_BODY =
  * count. Read that status from the app source so the expectation follows it.
  */
 const WEB_NOTIFICATIONS_STATUS = (() => {
+    // The app source the gate archived (CONDUIT_APP_SOURCE_ROOT), else
+    // this checkout's.
     const source = readFileSync(
-        join(PROJECT_ROOT, "src", "hooks.web.tsx"),
+        join(
+            process.env.CONDUIT_APP_SOURCE_ROOT ?? PROJECT_ROOT,
+            "src",
+            "hooks.web.tsx",
+        ),
         "utf8",
     );
     const hook = source.slice(source.indexOf("useNotificationsPermissions"));
@@ -600,7 +607,7 @@ async function titleX(page) {
     return (await page.getByTestId("onboarding-title").boundingBox()).x;
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     // --- 1. First-launch pages (route /onboarding; web never routes here):
     // Welcome, Your privacy, Stay up to date. Reduce Motion everywhere, plus
@@ -1961,10 +1968,11 @@ const minimum = report.apca.reduce(
         !low || entry.lc - entry.required < low.lc - low.required ? entry : low,
     null,
 );
-writeFileSync(
-    join(output, "report.json"),
-    JSON.stringify({ ...report, failures, apcaMin: minimum }, null, 2),
-);
+writeEvidenceJson(join(output, "report.json"), {
+    ...report,
+    failures,
+    apcaMin: minimum,
+});
 if (failures.length) {
     console.error(failures.join("\n"));
     process.exit(1);

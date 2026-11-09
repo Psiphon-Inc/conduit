@@ -1,9 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import {
+    classifyEvidenceError,
+    describeVerifierSummary,
+    redactEvidenceText,
+} from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -16,10 +20,22 @@ import {
     summarizeApca,
 } from "./lib.mjs";
 import {
+    assertLoopbackBaseUrl,
+    fetchLoopbackUrl,
+    launchGuardedChromium,
+} from "./verifier-network-guard.mjs";
+import {
     runNodeScript,
     runPool,
     scheduleLongestFirst,
+    verifierChildEnvironment,
 } from "./verifier-pool.mjs";
+import {
+    WEB_ACCEPTANCE_SECTIONS,
+    classifyWebAcceptanceRun,
+    planWebAcceptanceUnits,
+} from "./web-acceptance-coverage.mjs";
+import { writeAcceptanceReport } from "./web-acceptance-report.mjs";
 
 // Conduit 2.6 integrated web acceptance. One sweep across the
 // integrated web app — every real route plus the visual-lab states that web
@@ -45,25 +61,75 @@ import {
 //   node visual/verify-web-acceptance.mjs                 sweep only
 //   node visual/verify-web-acceptance.mjs --verifiers     sweep, then every
 //       other visual/verify-*.mjs as a child process (exit codes recorded);
-//       verify-hosted-auth.web.mjs runs in full against --auth-url (a
-//       `--no-dev` server, default http://localhost:8118) when reachable,
-//       otherwise `--cancellation-only` against CONDUIT_WEB_URL.
+//       verify-hosted-auth.web.mjs runs against --auth-url (the
+//       synthetic-auth export, default http://localhost:8118); when that is
+//       not reachable it does not run, which fails the run.
 //   --verifier-concurrency=<n>  verifiers run at once (default 4), slowest
 //       first by the last report's timings, alongside the sweep; 1 runs
 //       the sweep and then the verifiers one after another
 //   --only=<screen,...>   limit the per-screen audits to some screen ids
 //   --sections=<list>     subset of screens,hover,pointer-focus,motion,modals,
 //                         resize,history
-//   --from-report         rebuild matrix.md from the saved report.json
+//   --only-verifiers=<script,...>  with --verifiers: run some verifiers only
+//   --accept-unverified=verify-hosted-auth.web.mjs  with --verifiers: waive
+//       an EXECUTED hosted-auth exit 3 (still PARTIAL coverage)
+// Coverage (`web-acceptance-coverage.mjs`) is decided from planned vs
+// COMPLETED units before any report is written: "full" only when every
+// unit of the full sweep completed and every verifier executed with exit 0;
+// any scope, incomplete unit, skipped verifier or waiver is "partial", and
+// an incomplete unit fails the run. There is no replay mode.
 // Evidence: CONDUIT_EVIDENCE_ROOT (default artifacts/conduit-2.6/web-acceptance/web);
 // the sweep writes acceptance/{report.json,matrix.md,*.png}. Exit 1 when any
 // check fails, any verifier exits non-zero, or the checkout changed during
 // the run (the dev server serves it live; the report names `<sha>+dirty`
 // when it started with uncommitted changes).
 
+// Outermost boundary: anything uncaught is reported as a coded class only
+// (an error message or stack can quote page text, URLs or codes) and the
+// run fails; nothing is reported as passing.
+/** An argument refusal: a fixed, tool-authored message, printed as is. */
+class SweepRefusal extends Error {
+    constructor(message) {
+        super(message);
+        this.name = "SweepRefusal";
+    }
+}
+for (const event of ["uncaughtException", "unhandledRejection"])
+    process.on(event, (error) => {
+        console.error(
+            error instanceof SweepRefusal
+                ? `FAIL: ${error.message}`
+                : `FAIL: ${event} ${classifyEvidenceError(error)}`,
+        );
+        process.exit(1);
+    });
+
 const args = parseArgs(process.argv);
+const KNOWN_OPTIONS = [
+    "verifiers",
+    "auth-url",
+    "only",
+    "sections",
+    "only-verifiers",
+    "accept-unverified",
+    "verifier-concurrency",
+];
+for (const name of Object.keys(args))
+    if (!KNOWN_OPTIONS.includes(name))
+        throw new SweepRefusal(
+            `unsupported option (known: ${KNOWN_OPTIONS.join(", ")})`,
+        );
 const evidenceRoot = packageEvidenceRoot("web-acceptance");
-const output = ensureDir(join(evidenceRoot, "acceptance"));
+// Under the gate the evidence folder is fresh and exclusive to this run: an
+// existing acceptance folder (an earlier report) refuses the run.
+const output = process.env.CONDUIT_GATE_RUN
+    ? (() => {
+          ensureDir(evidenceRoot);
+          const folder = join(evidenceRoot, "acceptance");
+          mkdirSync(folder);
+          return folder;
+      })()
+    : ensureDir(join(evidenceRoot, "acceptance"));
 const WIDTHS = [320, 390, 1280, 1440];
 const SKINS = ["current", "classic-dark"];
 const HEIGHT = { 320: 640, 390: 844, 1280: 800, 1440: 900 };
@@ -247,6 +313,8 @@ const SCREENS = [
 ];
 
 const rows = [];
+/** The unit `runUnit` is running; every check row records it (`row.unit`). */
+const unitInProgress = { current: null };
 const apcaTable = [];
 const findings = [];
 
@@ -260,12 +328,18 @@ function record(row) {
     );
 }
 
+/**
+ * Records one check. `detail` is free text from the check (it can quote UI
+ * text), so it goes through `redactEvidenceText` before it is printed or
+ * written; errors are passed as `classifyEvidenceError(error)`.
+ */
 function check(base, name, ok, detail, extra = {}) {
     record({
+        unit: unitInProgress.current,
         ...base,
         check: name,
         result: ok ? "PASS" : "FAIL",
-        detail: detail ?? "",
+        detail: redactEvidenceText(detail ?? ""),
         ...extra,
     });
     return ok;
@@ -298,7 +372,8 @@ function screenUrl(screen, skin) {
 async function openScreen(context, screen, skin) {
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    // Coded only: an app error message can quote page data.
+    page.on("pageerror", (error) => errors.push(classifyEvidenceError(error)));
     await page.goto(screenUrl(screen, skin));
     if (screen.lab) await page.waitForSelector(READY_SELECTOR);
     await page
@@ -723,7 +798,9 @@ async function focusInfo(page, accent = null, orbRing = null) {
 
 /**
  * Tab through the page once; returns the focus sequence. A stop hidden under
- * the nav is captured as `acceptance/focus-obscured-<tag>-<id>.png`.
+ * the nav is captured as `acceptance/focus-obscured-<tag>-<n>.png`, `n` its
+ * position in the sequence: artifact names never carry page strings (test
+ * IDs, labels), not even sanitized.
  */
 async function tabCycle(page, { accent, orbRing, tag }, limit = 60) {
     await page.evaluate(() => {
@@ -742,7 +819,7 @@ async function tabCycle(page, { accent, orbRing, tag }, limit = 60) {
         }
         if (sequence.length && info.id === sequence[0].id) break;
         if (info.underNav) {
-            info.evidence = `acceptance/focus-obscured-${tag}-${String(info.id).replace(/[^\w-]+/g, "_")}.png`;
+            info.evidence = `acceptance/focus-obscured-${tag}-${sequence.length + 1}.png`;
             await page.screenshot({
                 path: join(output, info.evidence.slice("acceptance/".length)),
             });
@@ -1039,8 +1116,6 @@ async function audit(browser, screen, width, skin) {
             errors.length === 0,
             errors.join("; ").slice(0, 300),
         );
-    } catch (error) {
-        check(base, "audit run", false, error.message.split("\n")[0]);
     } finally {
         await context.close();
     }
@@ -1711,13 +1786,6 @@ async function auditModals(browser, width, skin) {
                 `focus on ${focused}`,
             );
         }
-    } catch (error) {
-        check(
-            { ...kb, screen: "modals" },
-            "modal run",
-            false,
-            error.message.split("\n")[0],
-        );
     } finally {
         await context.close();
     }
@@ -1813,8 +1881,6 @@ async function auditMotion(browser, skin) {
                     /^0s(, 0s)*$/.test(selection.transition),
                 `pills ${selection.pills}, aria-selected ${selection.selected}, selected ${selection.active}, unselected ${selection.idle}, transition ${selection.transition}`,
             );
-        } catch (error) {
-            check(base, "motion run", false, error.message.split("\n")[0]);
         } finally {
             await context.close();
         }
@@ -1874,8 +1940,6 @@ async function auditResize(browser, screen, skin) {
             problems.length === 0,
             problems.join("; "),
         );
-    } catch (error) {
-        check(base, "resize run", false, error.message.split("\n")[0]);
     } finally {
         await context.close();
     }
@@ -1971,8 +2035,6 @@ async function auditHistory(browser, width) {
             new URL(page.url()).pathname === "/settings",
             page.url(),
         );
-    } catch (error) {
-        check(base, "history run", false, error.message.split("\n")[0]);
     } finally {
         await context.close();
     }
@@ -1987,35 +2049,57 @@ async function auditHistory(browser, width) {
  * its own `verifier-logs/<name>.log`; progress prints whole lines on start
  * and finish only, and results come back in alphabetical order as before.
  */
-async function runVerifiers(concurrency) {
+async function runVerifiers(concurrency, plan) {
     const logs = ensureDir(join(evidenceRoot, "verifier-logs"));
-    const authUrl = args["auth-url"] ?? "http://localhost:8118";
-    const authFull =
-        spawnSync(
-            "curl",
-            ["-s", "-o", "/dev/null", "-w", "%{http_code}", authUrl],
-            {
-                encoding: "utf8",
-            },
-        ).stdout === "200";
-    const scripts = readdirSync(join(PROJECT_ROOT, "visual"))
-        .filter((name) => /^verify-.*\.mjs$/.test(name))
-        .filter((name) => name !== "verify-web-acceptance.mjs")
-        .sort();
-    const order = scheduleLongestFirst(scripts, previousVerifierSeconds());
+    // The hosted-auth verifier runs against the synthetic-auth export
+    // (`--auth-url`); without one it does not run, which fails the run.
+    const authUrl = assertLoopbackBaseUrl(
+        args["auth-url"] ?? "http://localhost:8118",
+        "--auth-url",
+    ).href;
+    const authServerUp = await fetchLoopbackUrl(authUrl)
+        .then((response) => response.status === 200)
+        .catch(() => false);
+    const order = scheduleLongestFirst(plan.planned, previousVerifierSeconds());
     console.log(
-        `Verifiers: ${scripts.length}, concurrency ${concurrency}${concurrency > 1 ? `, longest first (${order.slice(0, concurrency).join(", ")} …)` : ""}`,
+        `Verifiers: ${plan.planned.length} of ${plan.all.length}, concurrency ${concurrency}${concurrency > 1 ? `, longest first (${order.slice(0, concurrency).join(", ")} …)` : ""}`,
     );
     const byName = new Map();
     await runPool(order, concurrency, async (name) => {
         const auth = name === "verify-hosted-auth.web.mjs";
         const argv = [join("visual", name)];
-        const env = { ...process.env, CONDUIT_EVIDENCE_ROOT: evidenceRoot };
-        if (auth && authFull) env.CONDUIT_WEB_URL = authUrl;
-        else if (auth) argv.push("--cancellation-only");
+        const env = {
+            ...verifierChildEnvironment(
+                process.env,
+                join(
+                    PROJECT_ROOT,
+                    "visual",
+                    "verifier-network-guard-preload.mjs",
+                ),
+            ),
+            CONDUIT_EVIDENCE_ROOT: evidenceRoot,
+            // The synthetic-auth export, for checks that need the auth SDK
+            // configured (desktop handoff isolation).
+            CONDUIT_AUTH_WEB_URL: authUrl,
+        };
+        if (auth) env.CONDUIT_WEB_URL = authUrl;
         const started = Date.now();
+        if (auth && !authServerUp) {
+            // No synthetic-auth export served: not executed, never waivable.
+            const result = {
+                script: name,
+                mode: "not run: no synthetic-auth export at --auth-url",
+                executed: false,
+                exitCode: null,
+                seconds: 0,
+                summary: "not executed",
+            };
+            byName.set(name, result);
+            console.log(`--- ${name}: ${result.mode}`);
+            return;
+        }
         console.log(
-            `--- ${name}${auth ? (authFull ? ` (full, ${authUrl})` : " (--cancellation-only)") : ""}`,
+            `--- ${name}${auth ? ` (synthetic-auth export, ${authUrl})` : ""}`,
         );
         const run = await runNodeScript({
             argv,
@@ -2023,30 +2107,27 @@ async function runVerifiers(concurrency) {
             env,
             logPath: join(logs, `${name}.log`),
         });
-        const lastLine = run.stdout.trim().split("\n").at(-1) ?? "";
         const result = {
             script: name,
             mode: auth
-                ? authFull
-                    ? "full (production bundle)"
-                    : "--cancellation-only"
+                ? run.status === 3
+                    ? "SDK-unavailable fallback only; real auth SDK UNVERIFIED"
+                    : "synthetic-auth export"
                 : "standalone",
+            executed: true,
             exitCode: run.status,
             seconds: Math.round((Date.now() - started) / 1000),
-            summary:
-                run.status === 0
-                    ? lastLine.slice(0, 200)
-                    : run.stderr
-                          .trim()
-                          .split("\n")
-                          .slice(0, 4)
-                          .join(" ")
-                          .slice(0, 300),
+            // Coded only (`summarizeVerifierOutput`): verdict counts,
+            // allowlisted finding codes, a coded failure kind.
+            verdicts: run.verdicts,
+            codes: run.codes,
+            failure: run.failure,
+            summary: `${describeVerifierSummary(run)}${run.failure ? `; failure ${run.failure}` : ""}`,
         };
         byName.set(name, result);
         console.log(`    ${name}: exit ${run.status} (${result.seconds}s)`);
     });
-    return scripts.map((name) => byName.get(name));
+    return plan.planned.map((name) => byName.get(name)).filter(Boolean);
 }
 
 /** Verifier seconds from the previous report in this evidence folder, if any. */
@@ -2065,139 +2146,82 @@ function previousVerifierSeconds() {
     }
 }
 
-/**
- * One row per screen × width × skin with a ✓/✗ column per check (plus min
- * Lc and evidence), for the acceptance document; other rows stay flat.
- */
-function screenGrid() {
-    const ids = new Set(SCREENS.map((screen) => screen.id));
-    const cells = rows.filter(
-        (row) => ids.has(row.screen) && typeof row.width === "number",
-    );
-    const checks = [...new Set(cells.map((row) => row.check))];
-    const lines = [
-        `| Screen | Width | Skin | ${checks.join(" | ")} | Min Lc body/title/disabled | Evidence |`,
-        `| ${["---", "---", "---", ...checks.map(() => ":-:"), "---", "---"].join(" | ")} |`,
-    ];
-    const keys = [
-        ...new Set(
-            cells.map((row) => `${row.screen}|${row.width}|${row.skin}`),
-        ),
-    ];
-    for (const key of keys) {
-        const [screen, width, skin] = key.split("|");
-        const mine = cells.filter(
-            (row) =>
-                row.screen === screen &&
-                String(row.width) === width &&
-                row.skin === skin,
+/** A comma list option: null when absent; unknown or empty names are refused. */
+function listOption(name, known) {
+    if (args[name] === undefined) return null;
+    const values = typeof args[name] === "string" ? args[name].split(",") : [];
+    if (!values.length || values.some((value) => !known.includes(value)))
+        throw new SweepRefusal(
+            `--${name}: expected a comma list of ${known.join(", ")}`,
         );
-        const marks = checks.map((name) => {
-            const row = mine.find((entry) => entry.check === name);
-            return row ? (row.result === "PASS" ? "✓" : "✗") : "–";
-        });
-        const apca = mine.find((row) => row.check.startsWith("APCA"));
-        lines.push(
-            `| ${screen} | ${width} | ${skin} | ${marks.join(" | ")} | ${apca?.minLc ?? "–"}/${apca?.minTitleLc ?? "–"}/${apca?.minDisabledLc ?? "–"} | ${mine[0]?.evidence ?? ""} |`,
-        );
-    }
-    return { lines, others: rows.filter((row) => !cells.includes(row)) };
+    return new Set(values);
 }
-
-function markdownMatrix(verifiers) {
-    const grid = screenGrid();
-    const lines = [...grid.lines, ""];
-    const failedCells = rows.filter(
-        (row) => !grid.others.includes(row) && row.result !== "PASS",
-    );
-    if (failedCells.length) {
-        lines.push("Failed screen checks:", "");
-        for (const row of failedCells)
-            lines.push(
-                `- ${row.screen} ${row.width} ${row.skin} — ${row.check}: ${String(row.detail).slice(0, 300)}`,
-            );
-        lines.push("");
-    }
-    lines.push(
-        "| Check | Screen | Width | Skin | Input | Result | Min Lc (body/title/disabled) | Evidence | Detail |",
-    );
-    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-    for (const row of grid.others) {
-        const lc =
-            row.minLc != null || row.minTitleLc != null
-                ? `${row.minLc ?? "–"}/${row.minTitleLc ?? "–"}/${row.minDisabledLc ?? "–"}`
-                : "";
-        lines.push(
-            `| ${row.check} | ${row.screen} | ${row.width ?? ""} | ${row.skin ?? ""} | ${row.input} | ${row.result} | ${lc} | ${row.evidence ?? ""} | ${String(
-                row.detail ?? "",
-            )
-                .replaceAll("|", "\\|")
-                .slice(0, 220)} |`,
-        );
-    }
-    lines.push(
-        "",
-        "| Screen | Width | Skin | Samples | Min body Lc | Min title Lc | Min disabled Lc | Margin | Failures |",
-    );
-    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-    for (const row of apcaTable)
-        lines.push(
-            `| ${row.screen} | ${row.width} | ${row.skin} | ${row.samples} | ${row.body?.lc ?? "–"} | ${row.title?.lc ?? "–"} | ${row.disabled?.lc ?? "–"} | ${row.margin ?? "–"} | ${row.failures} |`,
-        );
-    if (verifiers.length) {
-        lines.push(
-            "",
-            "| Verifier | Mode | Exit | Seconds |",
-            "| --- | --- | --- | --- |",
-        );
-        for (const v of verifiers)
-            lines.push(
-                `| ${v.script} | ${v.mode} | ${v.exitCode} | ${v.seconds} |`,
-            );
-    }
-    return `${lines.join("\n")}\n`;
-}
-
-// --from-report: rebuild matrix.md from an existing report.json.
-if (args["from-report"]) {
-    const saved = JSON.parse(readFileSync(join(output, "report.json"), "utf8"));
-    rows.push(...saved.rows);
-    apcaTable.push(...saved.apca);
-    writeFileSync(join(output, "matrix.md"), markdownMatrix(saved.verifiers));
-    console.log(`Rebuilt ${join(output, "matrix.md")} from report.json`);
-    process.exit(0);
-}
-
-const only =
-    typeof args.only === "string" ? new Set(args.only.split(",")) : null;
-const SECTIONS = [
-    "screens",
-    "hover",
-    "pointer-focus",
-    "motion",
-    "modals",
-    "resize",
-    "history",
-];
-const sections = new Set(
-    typeof args.sections === "string" ? args.sections.split(",") : SECTIONS,
+const only = listOption(
+    "only",
+    SCREENS.map((screen) => screen.id),
 );
+const sections =
+    listOption("sections", WEB_ACCEPTANCE_SECTIONS) ??
+    new Set(WEB_ACCEPTANCE_SECTIONS);
 const screens = SCREENS.filter((screen) => !only || only.has(screen.id));
+const allVerifierScripts = readdirSync(join(PROJECT_ROOT, "visual"))
+    .filter((name) => /^verify-.*\.mjs$/.test(name))
+    .filter((name) => name !== "verify-web-acceptance.mjs")
+    .sort();
+const onlyVerifiers = listOption("only-verifiers", allVerifierScripts);
+const acceptedUnverified = [
+    ...(listOption("accept-unverified", ["verify-hosted-auth.web.mjs"]) ?? []),
+];
+if ((onlyVerifiers || acceptedUnverified.length) && !args.verifiers)
+    throw new SweepRefusal(
+        "--only-verifiers and --accept-unverified need --verifiers",
+    );
+const verifierPlan = args.verifiers
+    ? {
+          all: allVerifierScripts,
+          planned: allVerifierScripts.filter(
+              (name) => !onlyVerifiers || onlyVerifiers.has(name),
+          ),
+      }
+    : null;
 /**
- * The checkout the dev server and the verifiers run from: HEAD, the
- * uncommitted changes (tracked diffs and untracked, not ignored, files) and
- * a fingerprint of their content. The report names one tree only if the
- * fingerprint is the same at the start and the end: a Metro dev server
- * serves the working copy live, so edits during a run reach the app (and
- * reload open pages) while the report would still name HEAD.
+ * What this run verifies, fingerprinted at the start and the end (the
+ * report names one tree only if both agree):
+ * - under the web gate (`CONDUIT_GATE_RUN`), nothing here: the gate built
+ *   the exports and pinned the tooling itself, verifies both after this run
+ *   and writes the provenance (`web-gate-receipt.json`); this report names
+ *   only the gate run, never a commit, and consults no git repository;
+ * - otherwise the checkout the dev server serves: HEAD, the uncommitted
+ *   changes and a fingerprint of their content (a Metro dev server serves
+ *   the working copy live). `git` must find this checkout itself, not a
+ *   repository around it; otherwise the commit is "unknown".
  */
 function treeState() {
+    if (process.env.CONDUIT_GATE_RUN) {
+        const run = /^[a-z0-9-]{1,64}$/.test(process.env.CONDUIT_GATE_RUN)
+            ? process.env.CONDUIT_GATE_RUN
+            : "invalid";
+        return {
+            head: `web-gate run ${run}`,
+            label: `web-gate run ${run} (provenance: web-gate-receipt.json)`,
+            changes: [],
+            fingerprint: "checked by the web gate",
+        };
+    }
     const git = (...gitArgs) =>
         spawnSync("git", gitArgs, {
             cwd: PROJECT_ROOT,
             encoding: "utf8",
             maxBuffer: 256 * 1024 * 1024,
         }).stdout ?? "";
+    const toplevel = git("rev-parse", "--show-toplevel").trim();
+    if (!toplevel || realpathSync(toplevel) !== realpathSync(PROJECT_ROOT))
+        return {
+            head: "unknown",
+            label: "unknown (no repository at the checkout root)",
+            changes: [],
+            fingerprint: "unknown",
+        };
     const head = git("rev-parse", "HEAD").trim() || "unknown";
     // `node_modules` may be a symlink to a shared install, which the
     // directory ignore rule doesn't match; it is never part of the tree.
@@ -2227,7 +2251,12 @@ function treeState() {
             hash.update("(unreadable)");
         }
     }
-    return { head, changes, fingerprint: hash.digest("hex") };
+    return {
+        head,
+        label: `${head}${changes.length ? "+dirty" : ""}`,
+        changes,
+        fingerprint: hash.digest("hex"),
+    };
 }
 
 // Taken before anything runs, sweep or pooled verifiers, and compared once
@@ -2239,57 +2268,157 @@ if (treeAtStart.changes.length)
     );
 const verifierConcurrency = Number(args["verifier-concurrency"] ?? 4);
 if (!Number.isInteger(verifierConcurrency) || verifierConcurrency < 1)
-    throw new Error(
-        `--verifier-concurrency must be a positive integer, got ${args["verifier-concurrency"]}`,
-    );
+    throw new SweepRefusal("--verifier-concurrency must be a positive integer");
 // With a pool the verifiers start alongside the sweep (they share nothing
 // with it but the server); `1` keeps the old order, sweep then verifiers.
 const verifierRun =
-    args.verifiers && verifierConcurrency > 1
-        ? runVerifiers(verifierConcurrency)
+    verifierPlan && verifierConcurrency > 1
+        ? runVerifiers(verifierConcurrency, verifierPlan)
         : null;
-const browser = await chromium.launch();
-let commit = `${treeAtStart.head}${treeAtStart.changes.length ? "+dirty" : ""}`;
-try {
-    if (sections.has("screens"))
-        for (const screen of screens)
-            for (const width of WIDTHS)
-                for (const skin of SKINS)
-                    await audit(browser, screen, width, skin);
-    for (const skin of SKINS) {
-        if (sections.has("hover")) await auditHover(browser, skin);
-        if (sections.has("pointer-focus"))
-            await auditPointerFocus(browser, skin);
-        if (sections.has("motion")) await auditMotion(browser, skin);
-        if (sections.has("modals"))
-            for (const width of WIDTHS) await auditModals(browser, width, skin);
+const commit = treeAtStart.label;
+// Units of work (`planWebAcceptanceUnits`): the full set and this run's
+// plan. Each planned unit runs through `runUnit`; only a unit whose audit
+// returns normally counts as completed.
+const resizeScreenIds = (list) =>
+    list.filter((s) => !s.lab && !s.expectPath).map((s) => s.id);
+const allUnits = planWebAcceptanceUnits({
+    screenIds: SCREENS.map((screen) => screen.id),
+    resizeScreenIds: resizeScreenIds(SCREENS),
+    widths: WIDTHS,
+    skins: SKINS,
+    sections: WEB_ACCEPTANCE_SECTIONS,
+});
+const plannedUnits = planWebAcceptanceUnits({
+    screenIds: screens.map((screen) => screen.id),
+    resizeScreenIds: resizeScreenIds(screens),
+    widths: WIDTHS,
+    skins: SKINS,
+    sections: [...sections],
+});
+const completedUnits = [];
+const screenById = (id) => SCREENS.find((screen) => screen.id === id);
+
+/**
+ * Runs one unit. It completes only if its audit returns normally AND
+ * recorded at least one validation check of its own; a throw or an empty
+ * audit records one coded failed row (`unitRun: true`, not a validation
+ * check) and leaves it incomplete.
+ */
+async function runUnit(unit, run) {
+    const section = unit.split(":")[0];
+    const failUnit = (detail) =>
+        check(
+            { screen: section, input: "run", unit },
+            `${section} run (incomplete)`,
+            false,
+            detail,
+            { unitRun: true },
+        );
+    unitInProgress.current = unit;
+    try {
+        await run();
+        const checks = rows.filter(
+            (row) => row.unit === unit && !row.unitRun,
+        ).length;
+        if (checks > 0) completedUnits.push(unit);
+        else failUnit("no checks recorded");
+    } catch (error) {
+        failUnit(classifyEvidenceError(error));
+    } finally {
+        unitInProgress.current = null;
     }
-    if (sections.has("resize"))
-        for (const screen of screens.filter((s) => !s.lab && !s.expectPath))
-            await auditResize(browser, screen, "classic-dark");
-    if (sections.has("history"))
-        for (const width of WIDTHS) await auditHistory(browser, width);
-} finally {
-    await browser.close();
 }
+
+let browser = null;
+try {
+    browser = await launchGuardedChromium();
+} catch (error) {
+    check(
+        { screen: "sweep", input: "run" },
+        "browser launch",
+        false,
+        classifyEvidenceError(error),
+    );
+}
+if (browser)
+    try {
+        const runners = {
+            screens: (id, width, skin) =>
+                audit(browser, screenById(id), Number(width), skin),
+            hover: (skin) => auditHover(browser, skin),
+            "pointer-focus": (skin) => auditPointerFocus(browser, skin),
+            motion: (skin) => auditMotion(browser, skin),
+            modals: (width, skin) => auditModals(browser, Number(width), skin),
+            resize: (id) =>
+                auditResize(browser, screenById(id), "classic-dark"),
+            history: (width) => auditHistory(browser, Number(width)),
+        };
+        for (const unit of plannedUnits) {
+            const [section, ...params] = unit.split(":");
+            await runUnit(unit, () => runners[section](...params));
+        }
+    } finally {
+        await browser.close().catch(() => {});
+    }
 
 const verifiers = verifierRun
     ? await verifierRun
-    : args.verifiers
-      ? await runVerifiers(1)
+    : verifierPlan
+      ? await runVerifiers(1, verifierPlan)
       : [];
 const treeAtEnd = treeState();
 const treeChanged = treeAtEnd.fingerprint !== treeAtStart.fingerprint;
 if (treeChanged)
     findings.push(
-        `Working tree changed during the run (${treeAtStart.head} → ${treeAtEnd.head}${treeAtEnd.changes.length ? "+dirty" : ""}); results mix trees and are not valid for either.`,
+        `Working tree changed during the run (${treeAtStart.label} → ${treeAtEnd.label}); results mix trees and are not valid for either.`,
     );
 for (const row of rows.filter((r) => r.result !== "PASS"))
     findings.push(
         `${row.screen} ${row.width ?? "-"} ${row.skin ?? "-"} ${row.check}: ${row.detail}`,
     );
+// Planned vs completed, classified before anything is serialized so
+// report.json, matrix.md, the summary line and the exit code all carry the
+// same verdict. The facts are saved too: the gate recomputes the verdict
+// from them for its own invocation (`verifyGateAcceptanceReport`).
+const validationRows = rows.filter((row) => !row.unitRun);
+const facts = {
+    allUnits,
+    plannedUnits,
+    completedUnits,
+    unitChecks: plannedUnits.map((unit) => ({
+        unit,
+        checks: validationRows.filter((row) => row.unit === unit).length,
+    })),
+    checks: validationRows.length,
+    failedChecks: rows.filter((r) => r.result !== "PASS").length,
+    verifiers: verifierPlan && {
+        ...verifierPlan,
+        results: verifiers.map(({ script, executed, exitCode }) => ({
+            script,
+            executed,
+            exitCode,
+        })),
+    },
+    acceptedUnverified,
+    treeChanged,
+};
+let run = classifyWebAcceptanceRun({
+    sweep: facts,
+    verifiers: facts.verifiers,
+    acceptedUnverified,
+    treeChanged,
+});
+for (const reason of run.partialReasons)
+    findings.push(`Coverage gap: ${reason}`);
 const report = {
+    gate: {
+        run: process.env.CONDUIT_GATE_RUN ?? null,
+        nonce: process.env.CONDUIT_GATE_NONCE ?? null,
+    },
     commit,
+    coverage: run.coverage,
+    run,
+    facts,
     tree: {
         uncommittedAtStart: treeAtStart.changes,
         changedDuringRun: treeChanged,
@@ -2306,22 +2435,30 @@ const report = {
     verifiers,
     findings,
 };
-writeFileSync(
-    join(output, "report.json"),
-    `${JSON.stringify(report, null, 2)}\n`,
-);
-writeFileSync(join(output, "matrix.md"), markdownMatrix(verifiers));
-const failedVerifiers = verifiers.filter((v) => v.exitCode !== 0);
+// What is judged is what is saved (`writeAcceptanceReport`): the verdict
+// from the facts as read back from report.json; the matrix, the summary and
+// the exit code use it.
+({ run } = writeAcceptanceReport({
+    output,
+    report,
+    screenIds: SCREENS.map((screen) => screen.id),
+}));
+const count = (state) =>
+    run.verifiers.filter((entry) => entry.state === state).length;
 console.log(
-    `Web acceptance at ${commit}: ${report.totals.passed}/${report.totals.checks} checks pass, ${report.totals.failed} fail` +
-        (verifiers.length
-            ? `; verifiers ${verifiers.length - failedVerifiers.length}/${verifiers.length} exit 0`
-            : "") +
+    `Web acceptance — ${run.coverage === "full" ? "full" : "PARTIAL"} coverage, ${completedUnits.length}/${plannedUnits.length} planned units completed (${allUnits.length} in a full sweep): ${report.totals.passed}/${report.totals.checks} checks pass, ${report.totals.failed} fail` +
+        (verifierPlan
+            ? `; verifiers ${count("passed")}/${verifierPlan.planned.length} pass, ${count("unverified-waived")} waived (partial), ${run.verifiers.length - count("passed") - count("unverified-waived")} fail or not run`
+            : "; verifiers not requested") +
         `. Evidence: ${output}`,
 );
 if (treeChanged)
     console.error(
         "FAIL: the working tree changed during the run (the dev server serves it live); rerun on a tree nobody is editing.",
     );
-if (report.totals.failed || failedVerifiers.length || treeChanged)
+if (!run.passed) {
+    console.error(
+        `FAIL: ${run.failureReasons.length} reason(s); see report.json`,
+    );
     process.exitCode = 1;
+}

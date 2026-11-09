@@ -20,6 +20,13 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { redactEvidenceText } from "./evidence-text-redaction.mjs";
+import { PRIVATE_SCREENSHOT_REGIONS } from "./screenshot-privacy.mjs";
+import {
+    assertLoopbackBaseUrl,
+    fetchLoopbackUrl,
+} from "./verifier-network-guard.mjs";
+
 export const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const BASELINE_ROOT = join(PROJECT_ROOT, "visual", "baselines");
 export const ARTIFACT_ROOT = join(PROJECT_ROOT, "artifacts", "visual-diff");
@@ -35,7 +42,12 @@ export const PACKAGE_EVIDENCE_ROOT =
 // Default matches `npm run visual:serve`. The capture browser is always the
 // Playwright-managed headless Chromium with an ephemeral profile — it never
 // launches or reads the developer's own Chrome installation or profiles.
-export const BASE_URL = process.env.CONDUIT_WEB_URL ?? "http://localhost:8090";
+// Always a literal loopback URL: verifier browsers can reach nothing else
+// (see verifier-network-guard.mjs), and Node-side requests (the
+// reachability check) must not either.
+export const BASE_URL = assertLoopbackBaseUrl(
+    process.env.CONDUIT_WEB_URL ?? "http://localhost:8090",
+).href.replace(/\/$/, "");
 
 export const VIEWPORTS = [
     { id: "mobile", width: 390, height: 844 },
@@ -63,7 +75,8 @@ export function parseArgs(argv) {
     for (const raw of argv.slice(2)) {
         const match = /^--([a-z-]+)(?:=(.*))?$/.exec(raw);
         if (!match) {
-            throw new Error(`Unrecognized argument: ${raw}`);
+            // Fixed text: a diagnostic never echoes the caller's argument.
+            throw new Error("Unrecognized argument");
         }
         args[match[1]] = match[2] ?? true;
     }
@@ -77,7 +90,7 @@ export function ensureDir(path) {
 
 export async function assertServerReachable() {
     try {
-        const response = await fetch(BASE_URL, { redirect: "manual" });
+        const response = await fetchLoopbackUrl(BASE_URL);
         if (response.status >= 500) {
             throw new Error(`Server responded with ${response.status}`);
         }
@@ -430,6 +443,9 @@ export async function measureTextApca(page, rootSelector, options = {}) {
         exclude: options.exclude ?? [],
         unclippedOnly: options.unclippedOnly ?? false,
         controlSelector: APCA_CONTROL_SELECTOR,
+        privateSelectors: PRIVATE_SCREENSHOT_REGIONS.map(
+            (region) => region.selector,
+        ),
     };
     const handles = await page.$$(`${rootSelector} [dir="auto"]`);
     const results = [];
@@ -511,6 +527,11 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             }
             return {
                 text: own,
+                // Text in a private region (QR, pairing link, code) is
+                // measured but its words are never recorded.
+                privateRegion: filters.privateSelectors.some((selector) =>
+                    element.closest(selector),
+                ),
                 color: style.color,
                 fontSize: Number.parseFloat(style.fontSize),
                 visible:
@@ -562,7 +583,9 @@ export async function measureTextApca(page, rootSelector, options = {}) {
             apcaLc([Number(r), Number(g), Number(b)], background),
         );
         results.push({
-            text: info.text.slice(0, 60),
+            text: info.privateRegion
+                ? "[private region]"
+                : redactEvidenceText(info.text).slice(0, 60),
             fontSize: info.fontSize,
             color: info.color,
             background: `rgb(${background.join(", ")})`,

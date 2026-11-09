@@ -6,14 +6,14 @@
 //   node --test visual/apca-text-sampler.test.mjs
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
 
 import { measureTextApca } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 let browser;
 let page;
 before(async () => {
-    browser = await chromium.launch();
+    browser = await launchGuardedChromium();
     page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 });
 after(async () => browser?.close());

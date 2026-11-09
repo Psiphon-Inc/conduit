@@ -24,7 +24,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+
+import { launchGuardedChromium } from "../../visual/verifier-network-guard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SENTINEL = "SyntheticSentinelState_0123456789abcdef";
@@ -141,7 +142,7 @@ after(() => {
 
 /** Loads `path` and returns the document headers and every request's Referer. */
 async function load(path) {
-    const browser = await chromium.launch();
+    const browser = await launchGuardedChromium();
     try {
         const context = await browser.newContext();
         const requests = [];

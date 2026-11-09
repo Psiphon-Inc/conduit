@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
 import {
     PACKAGE_EVIDENCE_ROOT,
@@ -8,9 +7,10 @@ import {
     ensureDir,
     labUrl,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "foundations"));
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     for (const viewport of [
         { width: 1440, height: 900 },

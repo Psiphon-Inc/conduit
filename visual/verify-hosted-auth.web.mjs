@@ -1,13 +1,37 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
 
-// Run cancellation in development mode with --cancellation-only. For all cases,
-// use npm run web -- --port 8117 --no-dev so the upstream Clerk script-load
-// diagnostic does not place Expo's development overlay over SDK retry controls.
-// Uses real Clerk startup/OAuth requests, but never submits credentials.
-const base = process.env.CONDUIT_WEB_URL ?? "http://localhost:8117";
+import {
+    HOSTED_AUTH_REJECTION_CODES,
+    KNOWN_ERROR_NAMES,
+} from "./evidence-text-redaction.mjs";
+import {
+    assertLoopbackBaseUrl,
+    launchGuardedChromium,
+} from "./verifier-network-guard.mjs";
+
+// Hosted sign-in (auth SDK) behaviour on the web. The browser runs behind
+// the verifier network guard, so the real auth SDK (its script and API) and
+// Google OAuth are never reached:
+// - SDK unavailable (always run): with an export whose auth SDK key is set
+//   but whose SDK cannot load (the synthetic key's reserved host is
+//   refused), setup and Account show the bounded loading/retry state, keep
+//   sign-in disabled, never show raw SDK diagnostics and raise no unhandled
+//   rejection (any is printed as a coded FINDING and fails the run, exit 1:
+//   never waivable as a coverage gap).
+// - Real auth SDK scenarios (popup cancellation, retry, account entry,
+//   popup-blocked message, script-load retry) run only when the SDK
+//   actually loads from a loopback origin; otherwise the verifier prints
+//   UNVERIFIED and exits with REAL_AUTH_SDK_UNVERIFIED_EXIT (3), which the
+//   acceptance sweep reports as a coverage gap, not a pass.
+// `--cancellation-only` (development servers) limits the real scenarios to
+// cancellation as before. Never submits credentials.
+const base = assertLoopbackBaseUrl(
+    process.env.CONDUIT_WEB_URL ?? "http://localhost:8117",
+).href;
 const cancellationOnly = process.argv.includes("--cancellation-only");
-const browser = await chromium.launch();
+/** Exit code: offline checks passed, the real auth SDK gate was not verified. */
+export const REAL_AUTH_SDK_UNVERIFIED_EXIT = 3;
+const browser = await launchGuardedChromium();
 const gate = () => {
     let release;
     const promise = new Promise((resolve) => {
@@ -29,7 +53,137 @@ async function waitForEnabled(page) {
         );
     });
 }
+/** Whether the auth SDK loads at all (only from a loopback origin here). */
+async function authSdkLoads() {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    try {
+        await page.goto(base);
+        await page.waitForFunction(() => window.Clerk?.loaded, undefined, {
+            timeout: 15000,
+        });
+        return true;
+    } catch {
+        return false;
+    } finally {
+        await context.close();
+    }
+}
+
+/**
+ * The auth SDK cannot load (refused by the network guard, as when its
+ * script fails): setup and Account sign-in stay disabled behind the bounded
+ * loading/retry state, a retry stays bounded, and no raw SDK diagnostic or
+ * unhandled rejection appears.
+ */
+async function verifySdkUnavailableFallback() {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    // Every unhandled rejection, across the retry's reload, as a coded
+    // class only (`isHostedAuthRejectionClass`): the reason's name if it is
+    // in `KNOWN_ERROR_NAMES`, else "unknown", and its auth SDK load code if
+    // it is a known one, else "other"; never its message or a free name.
+    await page.addInitScript(
+        ({ names, codes }) => {
+            window.addEventListener("unhandledrejection", (event) => {
+                const reason = event.reason;
+                const name = names.includes(reason?.name)
+                    ? reason.name
+                    : "unknown";
+                const code = codes.includes(reason?.code)
+                    ? reason.code
+                    : "other";
+                const seen = JSON.parse(
+                    sessionStorage.getItem("verifierUnhandledRejections") ??
+                        "[]",
+                );
+                seen.push(`${name}:${code}`);
+                sessionStorage.setItem(
+                    "verifierUnhandledRejections",
+                    JSON.stringify(seen),
+                );
+            });
+        },
+        { names: KNOWN_ERROR_NAMES, codes: HOSTED_AUTH_REJECTION_CODES },
+    );
+    const rejectionClasses = () =>
+        page.evaluate(() =>
+            JSON.parse(
+                sessionStorage.getItem("verifierUnhandledRejections") ?? "[]",
+            ),
+        );
+    const assertNoUnhandledRejections = async (label) => {
+        const classes = await rejectionClasses();
+        if (classes.length)
+            console.log(
+                `FINDING: ${classes.length} unhandled rejection(s) while the auth SDK is unavailable (${label}): ${[...new Set(classes)].join(", ")}`,
+            );
+        assert.equal(
+            classes.length,
+            0,
+            `${label}: no unhandled rejections while the auth SDK is unavailable`,
+        );
+    };
+    try {
+        await page.goto(base);
+        await openSetup(page);
+        assert.equal(
+            await page.getByTestId("signin-google").isEnabled(),
+            false,
+            "sign-in must stay disabled while the SDK is unavailable",
+        );
+        await page.getByTestId("retry-signin-load").waitFor({ timeout: 30000 });
+        assert.equal(
+            await page
+                .getByText("Clerk sign-in is not loaded", { exact: true })
+                .count(),
+            0,
+        );
+        await page.getByTestId("retry-signin-load").click();
+        await page.getByTestId("retry-signin-load").waitFor({ timeout: 30000 });
+        assert.equal(
+            await page.getByTestId("signin-google").isEnabled(),
+            false,
+            "a retry without the SDK stays bounded and disabled",
+        );
+        await assertNoUnhandledRejections("setup");
+        console.log(
+            "PASS: SDK unavailable: bounded loading, retry control, sign-in disabled, no raw diagnostics, no unhandled rejections",
+        );
+
+        await page.goto(new URL("/settings", base).toString());
+        await page.getByText("Account", { exact: true }).click();
+        await page.getByTestId("account-signed-out").waitFor();
+        await page.getByTestId("account-signin").click();
+        await page.getByTestId("signin-google").waitFor();
+        assert.equal(
+            await page.getByTestId("signin-google").isEnabled(),
+            false,
+        );
+        await page.getByTestId("retry-signin-load").waitFor({ timeout: 30000 });
+        await assertNoUnhandledRejections("account");
+        console.log(
+            "PASS: SDK unavailable from Account: same bounded setup sign-in",
+        );
+    } finally {
+        await context.close();
+    }
+}
+
 try {
+    await verifySdkUnavailableFallback();
+    if (!(await authSdkLoads())) {
+        console.log(
+            "UNVERIFIED: real auth SDK scenarios (OAuth popup cancellation and retry, Account entry, popup-blocked message, script-load retry) need the auth SDK, which the verifier network guard refuses unless it is served from loopback; only the SDK-unavailable fallback was verified",
+        );
+        process.exitCode = REAL_AUTH_SDK_UNVERIFIED_EXIT;
+    } else await runRealAuthSdkScenarios();
+} finally {
+    await browser.close();
+}
+
+/** The real auth SDK scenarios (need the SDK loaded from a loopback origin). */
+async function runRealAuthSdkScenarios() {
     for (const scenario of [
         { exit: "close", delayed: true },
         { exit: "close-button", delayed: true },
@@ -267,6 +421,4 @@ try {
         );
         await context.close();
     }
-} finally {
-    await browser.close();
 }

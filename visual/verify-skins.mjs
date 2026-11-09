@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
 import {
     BASE_URL,
@@ -9,6 +8,7 @@ import {
     labUrl,
     packageEvidenceRoot,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Run against an exported web build with EXPO_PUBLIC_VISUAL_LAB=1, or Metro.
 // No hosted account, backend, native tunnel, or saved browser profile is needed.
@@ -18,7 +18,7 @@ import {
 const output = ensureDir(join(packageEvidenceRoot("settings"), "skins"));
 const LIGHT_TEXT = "rgb(26, 15, 48)"; // skin.home.text, Classic Light
 const DARK_TEXT = "rgb(241, 248, 252)"; // skin.home.text, Classic Dark
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     const context = await browser.newContext({
         viewport: { width: 390, height: 844 },

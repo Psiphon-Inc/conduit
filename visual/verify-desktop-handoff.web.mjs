@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -15,6 +14,10 @@ import {
     measureTextApca,
     parseArgs,
 } from "./lib.mjs";
+import {
+    assertLoopbackBaseUrl,
+    launchGuardedChromium,
+} from "./verifier-network-guard.mjs";
 
 // Desktop handoff (conduit-go hosted-conduit doc 13, W1/W2/W6, W3/W4) in a
 // real browser, with no accounts and no network beyond loopback:
@@ -24,16 +27,27 @@ import {
 // - every request to a non-loopback host is aborted and fails the run;
 // - screenshots never show the W6 code (masked) or any email/hint/token.
 //
-// The web server must be built against the fake HCB, without .env files:
-//   CI=1 EXPO_NO_DOTENV=1 EXPO_PUBLIC_HOSTED_BASE_URL=http://127.0.0.1:18181 \
-//     EXPO_PUBLIC_VISUAL_LAB=1 npx expo start --port 8197
-//   CONDUIT_WEB_URL=http://localhost:8197 node visual/verify-desktop-handoff.web.mjs
-// Build the export from a .env-free copy with a synthetic auth SDK key so
-// isolation can see whether the SDK mounts (its loads are blocked):
-//   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_Y2xlcmsuZXhhbXBsZS5pbnZhbGlkJA==
+// The exports are the ones the web gate builds in its own run
+// (visual/web-gate.mjs: `<scratch>/app/dist-plain` and
+// `<scratch>/app/dist-synthetic-auth`, a .env-free git archive built
+// against the fake HCB). The gate serves the plain one as CONDUIT_WEB_URL
+// and passes the synthetic-auth one (synthetic auth SDK key, its loads
+// refused) as CONDUIT_AUTH_WEB_URL, which the isolation and switch-account
+// checks use to see whether the SDK mounts. Run alone, inside the OS
+// sandbox only:
+//   CONDUIT_WEB_URL=http://127.0.0.1:8191 CONDUIT_AUTH_WEB_URL=http://127.0.0.1:8192 \
+//     node visual/verify-desktop-handoff.web.mjs
 // Options: --sections=lab,flow,routes,corrective,isolation  --widths=320,390,1280  --out=<dir>
-// (`isolation` needs the export with the synthetic auth SDK key.)
+// (without CONDUIT_AUTH_WEB_URL, `isolation` uses CONDUIT_WEB_URL, which
+// must then be the synthetic-auth export.)
 const args = parseArgs(process.argv);
+/** The synthetic-auth export (isolation and switch-account checks). */
+const AUTH_BASE_URL = process.env.CONDUIT_AUTH_WEB_URL
+    ? assertLoopbackBaseUrl(
+          process.env.CONDUIT_AUTH_WEB_URL,
+          "CONDUIT_AUTH_WEB_URL",
+      ).href.replace(/\/$/, "")
+    : BASE_URL;
 const FAKE_HCB_PORT = 18181;
 const FAKE_HCB_BASE_URL = `http://127.0.0.1:${FAKE_HCB_PORT}`;
 const SECTIONS = new Set(
@@ -308,8 +322,8 @@ async function shoot(page, name, options = {}) {
     report.screenshots.push(path.replace(`${PROJECT_ROOT}/`, ""));
 }
 
-function desktopSignInUrl(port, extra = "") {
-    return `${BASE_URL}/desktop-sign-in?code_challenge=${CHALLENGE}&code_challenge_method=S256&state=${STATE}&port=${port}&next=done&client_version=verify-1${extra}`;
+function desktopSignInUrl(port, extra = "", base = BASE_URL) {
+    return `${base}/desktop-sign-in?code_challenge=${CHALLENGE}&code_challenge_method=S256&state=${STATE}&port=${port}&next=done&client_version=verify-1${extra}`;
 }
 
 /** First 16 hex of SHA-256("conduit-desktop-account:" + account_id) (D26). */
@@ -765,7 +779,9 @@ async function verifySwitchAccountBound(browser, desktop) {
             });
             try {
                 desktop.state.callbacks.length = 0;
-                await page.goto(desktopSignInUrl(desktop.port));
+                await page.goto(
+                    desktopSignInUrl(desktop.port, "", AUTH_BASE_URL),
+                );
                 await page
                     .getByTestId("desktop-sign-in-use-different-account")
                     .click();
@@ -809,14 +825,14 @@ async function verifySwitchAccountBound(browser, desktop) {
  */
 async function verifyIsolation(browser, hcb) {
     const cases = [
-        ["w1-invalid", `${BASE_URL}/desktop-sign-in?port=1`, false],
+        ["w1-invalid", `${AUTH_BASE_URL}/desktop-sign-in?port=1`, false],
         [
             "w2-pending",
-            `${BASE_URL}/desktop-sign-in/done?status=pending`,
+            `${AUTH_BASE_URL}/desktop-sign-in/done?status=pending`,
             false,
         ],
-        ["w2-error", `${BASE_URL}/desktop-sign-in/done?error=x`, false],
-        ["w1-valid", desktopSignInUrl(49152), true],
+        ["w2-error", `${AUTH_BASE_URL}/desktop-sign-in/done?error=x`, false],
+        ["w1-valid", desktopSignInUrl(49152, "", AUTH_BASE_URL), true],
     ];
     for (const [name, url, expectsProviders] of cases) {
         const opened = await openContext(browser, {
@@ -977,7 +993,7 @@ async function verifyHandoffRoutes(browser, hcb) {
 await assertServerReachable();
 const hcb = await startFakeHcb();
 const desktop = await startFakeDesktopListener();
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 const startedAt = Date.now();
 try {
     if (SECTIONS.has("lab")) await verifyLabStates(browser);
@@ -999,7 +1015,7 @@ try {
 } finally {
     report.durationMs = Date.now() - startedAt;
     report.unexpectedHcb = hcb.state.unexpected;
-    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
+    writeEvidenceJson(join(output, "report.json"), report);
     await browser.close();
     hcb.server.close();
     desktop.server.close();

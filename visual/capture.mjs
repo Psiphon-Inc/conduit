@@ -32,7 +32,6 @@
  * (default http://localhost:8081).
  */
 import { join } from "node:path";
-import { chromium } from "playwright";
 
 import {
     BASELINE_ROOT,
@@ -46,6 +45,7 @@ import {
     parseArgs,
     stageSelector,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 const args = parseArgs(process.argv);
 const renderer = args.renderer ?? "skia";
@@ -78,7 +78,7 @@ if (viewports.length === 0) {
 
 await assertServerReachable();
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     const bootstrapPage = await browser.newPage();
     let scenarios = await fetchScenarios(bootstrapPage);

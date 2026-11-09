@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -14,6 +13,7 @@ import {
     measureTextApca,
     summarizeApcaExceptions,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Personal Pairing page and Reset link (Figma `1406:21585` lane 2,
 // confirm `1440:8737`, toast `1427:9583`). The lab
@@ -360,7 +360,7 @@ async function dialogBody(page) {
     ).replace(/\s+/g, " ");
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     for (const width of WIDTHS) {
         for (const skin of SKINS) {
@@ -1641,9 +1641,6 @@ try {
     report.apcaExceptions = summarizeApcaExceptions(report.apca);
     console.log(describeApcaExceptions(report.apcaExceptions));
 } finally {
-    writeFileSync(
-        join(output, "report.json"),
-        JSON.stringify(report, null, 2) + "\n",
-    );
+    writeEvidenceJson(join(output, "report.json"), report);
     await browser.close();
 }

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -14,6 +13,7 @@ import {
     measureTextApca,
     summarizeApcaExceptions,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Cloud setup = Figma S3 · Set up Conduit Cloud (`1469:6634`). The lab
 // (`/orb-lab?scenario=cloud-setup-states&setupStep=…`) renders the route's
@@ -280,7 +280,7 @@ async function checkSignInArt(page, label, expected) {
 }
 
 await assertServerReachable();
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     for (const skin of SKINS) {
         for (const width of WIDTHS) {
@@ -486,10 +486,10 @@ try {
     }
 
     const summary = summarizeApcaExceptions(report.apca);
-    writeFileSync(
-        join(output, "report.json"),
-        JSON.stringify({ ...report, exceptions: summary }, null, 2),
-    );
+    writeEvidenceJson(join(output, "report.json"), {
+        ...report,
+        exceptions: summary,
+    });
     const lowest = report.apca.reduce(
         (min, entry) => (entry.lc < min.lc ? entry : min),
         report.apca[0],

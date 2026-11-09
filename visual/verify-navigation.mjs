@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PACKAGE_EVIDENCE_ROOT,
@@ -11,10 +10,11 @@ import {
     ensureDir,
     labUrl,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "navigation"));
 const measurements = [];
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     for (const width of [320, 390, 1280, 1440]) {
         for (const skin of ["current", "classic-dark"]) {
@@ -446,10 +446,7 @@ try {
         await page.waitForTimeout(600);
         assert.equal(await page.getByTestId("nav-home").count(), 0);
     }
-    writeFileSync(
-        join(output, "geometry.json"),
-        JSON.stringify(measurements, null, 2),
-    );
+    writeEvidenceJson(join(output, "geometry.json"), measurements);
     console.log(
         `Navigation verified: 320/390/1280/1440, both skins, 600 cap, targets, blur, keyboard, tooltip, toast, retention, active-tab pop-to-root and scroll-to-top. ${output}`,
     );

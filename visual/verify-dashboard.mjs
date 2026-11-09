@@ -17,11 +17,10 @@
  *
  */
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 import { PNG } from "pngjs";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -33,6 +32,7 @@ import {
     lightSurfaceException,
     summarizeApcaExceptions,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 /** APCA-W3 0.0.98G contrast (Lc), opaque sRGB `[r, g, b]` text on background. */
 function apcaContrast(text, background) {
@@ -668,7 +668,7 @@ async function assertConduitRows(page, label) {
     }
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     // --- Station × window × metric, both skins ----------------------------
     for (const skin of SKINS) {
@@ -2229,11 +2229,8 @@ try {
     console.log(describeApcaExceptions(report.apcaExceptions));
 } finally {
     await browser.close();
-    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
-    writeFileSync(
-        join(skeletonOutput, "report.json"),
-        JSON.stringify(report.skeleton, null, 2),
-    );
+    writeEvidenceJson(join(output, "report.json"), report);
+    writeEvidenceJson(join(skeletonOutput, "report.json"), report.skeleton);
 }
 console.log(
     `verify-dashboard: ${report.matrix.length} matrix cells, ${report.states.length} states, ${report.labels.length} label layouts, ${report.apca.length} APCA samples, ${report.route.length} route checks, ${report.regional.length} map checks, ${report.skeleton.length} skeleton checks, crossfade outgoing opacity ${report.crossfade.outgoingOpacityAt0ms.toFixed(2)} → ${report.crossfade.at100ms.toFixed(2)} at 100ms (fake clock) → ${output}`,

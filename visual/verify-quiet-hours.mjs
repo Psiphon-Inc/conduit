@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright";
 
+import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     READY_SELECTOR,
@@ -13,6 +12,7 @@ import {
     packageEvidenceRoot,
     summarizeApcaExceptions,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 // Daily Quiet hours (Figma `1463:6853`, S8 `1469:6644`). The lab
 // (`/orb-lab?scenario=quiet-hours-states`) renders the real Android
@@ -166,7 +166,7 @@ async function thumbPoint(page, slider, position) {
     };
 }
 
-const browser = await chromium.launch();
+const browser = await launchGuardedChromium();
 try {
     for (const skin of SKINS) {
         for (const width of WIDTHS) {
@@ -735,7 +735,7 @@ try {
     const minimum = report.apca.reduce((low, entry) =>
         entry.lc < low.lc ? entry : low,
     );
-    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2));
+    writeEvidenceJson(join(output, "report.json"), report);
     console.log(
         `Quiet hours verified: subtitle; sliders full range with Normal marker, clamp at the marker (hint lingers), half MB/s steps, aria max/value text at ${SLIDER_WIDTHS.join("/")}; stage then Done — off/switch-on default 09:00–17:00 (staged, Done, no prompt)/overnight/daytime/pick/equal (Done disabled)/dismiss/slider/discard dialog (keep editing, discard)/prompt once at Done (cancel keeps draft, confirm)/failure-retry/invalid, both skins at ${WIDTHS.join("/")}, 12h clock, no DST note in any zone, time rows as buttons with label+value, web route redirects; ${report.apca.length} APCA samples, lowest Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state}). Evidence: ${output}`,
     );

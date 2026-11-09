@@ -5,7 +5,6 @@
 //   node --test visual/sub-page-backdrop-classifier.test.mjs
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
 
 import {
     GLASS_CARD_EXCEPTION,
@@ -14,6 +13,7 @@ import {
     isOnLightSubPageBackdrop,
     lightSurfaceException,
 } from "./lib.mjs";
+import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 const MARKER =
     '<div data-testid="sub-page-backdrop-current" style="position:absolute;inset:0;background-image:linear-gradient(#C4B3DF,#F9C5B6)"></div>';
@@ -21,7 +21,7 @@ const MARKER =
 let browser;
 let page;
 before(async () => {
-    browser = await chromium.launch();
+    browser = await launchGuardedChromium();
     page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 });
 after(async () => browser?.close());
