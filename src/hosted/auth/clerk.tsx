@@ -34,6 +34,8 @@ import { toHostedAuthServiceError } from "@/src/hosted/auth/service";
 import {
     type HostedAuthService,
     HostedAuthServiceError,
+    type HostedAuthSignInCompletion,
+    type HostedAuthSignInProvenance,
     type HostedAuthSignInResult,
     type HostedSignOutOptions,
 } from "@/src/hosted/auth/types";
@@ -104,7 +106,7 @@ export function useHostedClerkAuthService(): HostedAuthService {
             signIn: async (
                 provider: OAuthProvider,
                 options?: { signal?: AbortSignal },
-            ): Promise<HostedAuthSignInResult> => {
+            ): Promise<HostedAuthSignInCompletion> => {
                 let webAttempt: HostedWebAuthAttempt | null = null;
                 try {
                     if (Platform.OS === "web" && options?.signal?.aborted) {
@@ -175,9 +177,12 @@ export function useHostedClerkAuthService(): HostedAuthService {
                             timedLog(
                                 "Hosted Clerk SSO reused existing Clerk session on web",
                             );
-                            return createHostedAuthSignInResult(
+                            // Not a sign-in completed here: never treated
+                            // as the person having just signed in.
+                            return createHostedAuthSignInCompletion(
                                 provider,
                                 existingToken,
+                                "reused_session",
                             );
                         }
                     } else {
@@ -226,9 +231,12 @@ export function useHostedClerkAuthService(): HostedAuthService {
                             timedLog(
                                 "Hosted Clerk SSO recovered broker token without created session id",
                             );
-                            return createHostedAuthSignInResult(
+                            // No session created by this flow: whichever
+                            // session the SDK holds can't prove it.
+                            return createHostedAuthSignInCompletion(
                                 provider,
                                 sessionToken,
+                                "reused_session",
                             );
                         }
 
@@ -254,7 +262,12 @@ export function useHostedClerkAuthService(): HostedAuthService {
                         });
                     }
 
-                    return createHostedAuthSignInResult(provider, sessionToken);
+                    // The session this flow created, activated here.
+                    return createHostedAuthSignInCompletion(
+                        provider,
+                        sessionToken,
+                        "interactive",
+                    );
                 } catch (error) {
                     const hostedError = toHostedAuthServiceError(error);
                     if (hostedError.code !== "cancelled") {
@@ -357,7 +370,7 @@ export function useHostedClerkAuthService(): HostedAuthService {
             },
             completeEmailCodeSignIn: async (
                 code: string,
-            ): Promise<HostedAuthSignInResult> => {
+            ): Promise<HostedAuthSignInCompletion> => {
                 try {
                     const mode = emailCodeModeRef.current;
                     if (mode === "sign-up") {
@@ -432,7 +445,12 @@ export function useHostedClerkAuthService(): HostedAuthService {
                         });
                     }
 
-                    return createHostedAuthSignInResult("google", sessionToken);
+                    // The session the code verification created, activated here.
+                    return createHostedAuthSignInCompletion(
+                        "google",
+                        sessionToken,
+                        "interactive",
+                    );
                 } catch (error) {
                     const hostedError = toHostedAuthServiceError(error);
                     timedLog(
@@ -819,6 +837,17 @@ function createHostedAuthSignInResult(
                   ? "android"
                   : "web",
         clientVersion: getHostedClientVersion(),
+    };
+}
+
+function createHostedAuthSignInCompletion(
+    provider: OAuthProvider,
+    brokerToken: string,
+    provenance: HostedAuthSignInProvenance,
+): HostedAuthSignInCompletion {
+    return {
+        ...createHostedAuthSignInResult(provider, brokerToken),
+        provenance,
     };
 }
 

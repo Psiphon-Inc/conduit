@@ -34,6 +34,8 @@ import {
 } from "@/src/hosted/auth/persistence";
 import type {
     HostedAuthService,
+    HostedAuthSignInCompletion,
+    HostedAuthSignInProvenance,
     HostedAuthSignInResult,
 } from "@/src/hosted/auth/types";
 import type { OAuthProvider } from "@/src/hosted/contracts";
@@ -488,17 +490,29 @@ export class InMemoryRevenueCatClient implements RevenueCatClient {
 /** Auth SDK stand-in: each sign-in returns a broker token for `nextAccountId`. */
 export class ScriptedHostedAuthService implements HostedAuthService {
     nextAccountId = "acct_synthetic_unset";
+    /**
+     * How the next provider sign-ins complete: `interactive` (the
+     * provider's own flow ran and created the session) by default;
+     * `reused_session` scripts the web SDK handing back a session it
+     * already held (for example after its sign-out failed).
+     */
+    nextSignInProvenance: HostedAuthSignInProvenance = "interactive";
     readonly signOuts: { stayOnPage: boolean }[] = [];
     readonly readiness = { status: "ready" as const };
 
-    async signIn(): Promise<HostedAuthSignInResult> {
+    async signIn(): Promise<HostedAuthSignInCompletion> {
         return {
-            provider: "google",
-            tokenType: "clerk_broker_jwt",
-            brokerToken: `broker:${this.nextAccountId}`,
-            platform: "web",
-            clientVersion: "synthetic",
+            ...this.brokerResult(),
+            provenance: this.nextSignInProvenance,
         };
+    }
+
+    /** E2E email code: the start step sends nothing anywhere. */
+    async startEmailCodeSignIn(): Promise<void> {}
+
+    /** The code verification creates and activates a new session. */
+    async completeEmailCodeSignIn(): Promise<HostedAuthSignInCompletion> {
+        return { ...this.brokerResult(), provenance: "interactive" };
     }
 
     async restoreSignIn(): Promise<HostedAuthSignInResult | null> {
@@ -507,6 +521,16 @@ export class ScriptedHostedAuthService implements HostedAuthService {
 
     async signOut(options?: { stayOnPage?: boolean }): Promise<void> {
         this.signOuts.push({ stayOnPage: options?.stayOnPage ?? false });
+    }
+
+    private brokerResult(): HostedAuthSignInResult {
+        return {
+            provider: "google",
+            tokenType: "clerk_broker_jwt",
+            brokerToken: `broker:${this.nextAccountId}`,
+            platform: "web",
+            clientVersion: "synthetic",
+        };
     }
 }
 

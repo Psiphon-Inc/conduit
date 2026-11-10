@@ -23,6 +23,7 @@ import { Platform } from "react-native";
 
 import { HostedAuthServiceError } from "@/src/hosted/auth/types";
 import type { OAuthProvider } from "@/src/hosted/contracts";
+import type { HostedCommittedSignIn } from "@/src/hosted/experience/context";
 import { useHostedExperienceActions } from "@/src/hosted/experience/hooks";
 
 /** The setup sign-in actions a screen wires into `HostedSetupSignInStep`. */
@@ -33,7 +34,10 @@ export interface HostedSetupSignIn {
     readonly signInWithEmailCode: (email: string, code: string) => void;
     readonly providerSignInPending: boolean;
     readonly emailCodeSignInPending: boolean;
-    /** Abandons a web sign-in popup when the screen is left (close, Go to Home). */
+    /**
+     * Abandons a web sign-in popup and disowns a pending email-code
+     * sign-in when the screen is left or loses focus (close, Go to Home).
+     */
     readonly abandonSignIn: () => void;
 }
 
@@ -42,20 +46,33 @@ export interface HostedSetupSignIn {
  * desktop sign-in page: web sign-in is owned by this screen (an abort
  * signal cancels the popup when it loses focus), auth failures render once
  * through experience state, and cancellation reports `onCancelled` with the
- * user message instead of an error.
+ * user message instead of an error. `onSignedIn` reports a sign-in started
+ * here that fully completed (session committed and its setup loaded),
+ * unless this screen abandoned it first (web provider and email-code
+ * sign-ins; native provider sign-ins keep their SDK lifecycle); any other
+ * sign-in (restored, another screen or tab) never reaches it.
  */
 export function useHostedSetupSignIn({
     onStart,
     onCancelled,
+    onSignedIn,
 }: {
     readonly onStart: () => void;
     readonly onCancelled: (userMessage: string) => void;
+    readonly onSignedIn?: (signedIn: HostedCommittedSignIn) => void;
 }): HostedSetupSignIn {
     const actions = useHostedExperienceActions();
+    const latestOnSignedIn = React.useRef(onSignedIn);
+    latestOnSignedIn.current = onSignedIn;
     const signInOwner = React.useRef<AbortController | null>(null);
+    // The pending email-code sign-in's owner: the code can't be recalled
+    // once sent, so abandoning it only disowns its completion here.
+    const emailCodeSignInOwner = React.useRef<AbortController | null>(null);
     const abandonSignIn = React.useCallback(() => {
         signInOwner.current?.abort();
         signInOwner.current = null;
+        emailCodeSignInOwner.current?.abort();
+        emailCodeSignInOwner.current = null;
     }, []);
     useFocusEffect(React.useCallback(() => abandonSignIn, [abandonSignIn]));
     const reportCancelled = (error: unknown) => {
@@ -71,23 +88,46 @@ export function useHostedSetupSignIn({
 
     const providerMutation = useMutation({
         mutationFn: async (provider: OAuthProvider) => {
-            if (Platform.OS !== "web") return actions.signIn(provider);
+            if (Platform.OS !== "web") {
+                const signedIn = await actions.signIn(provider);
+                latestOnSignedIn.current?.(signedIn);
+                return;
+            }
             signInOwner.current?.abort();
             const owner = new AbortController();
             signInOwner.current = owner;
+            let signedIn: HostedCommittedSignIn;
             try {
-                await actions.signIn(provider, { signal: owner.signal });
+                signedIn = await actions.signIn(provider, {
+                    signal: owner.signal,
+                });
             } finally {
                 if (signInOwner.current === owner) signInOwner.current = null;
             }
+            // Abandoned (left, closed, replaced) after the session commit:
+            // it is signed in, but no longer this screen's sign-in.
+            if (!owner.signal.aborted) latestOnSignedIn.current?.(signedIn);
         },
         onMutate: onStart,
         onError: reportCancelled,
     });
     const emailCodeMutation = useMutation({
         mutationFn: async (input: { email: string; code: string }) => {
-            await actions.startEmailCodeSignIn(input.email);
-            await actions.completeEmailCodeSignIn(input.code);
+            emailCodeSignInOwner.current?.abort();
+            const owner = new AbortController();
+            emailCodeSignInOwner.current = owner;
+            let signedIn: HostedCommittedSignIn;
+            try {
+                await actions.startEmailCodeSignIn(input.email);
+                signedIn = await actions.completeEmailCodeSignIn(input.code);
+            } finally {
+                if (emailCodeSignInOwner.current === owner) {
+                    emailCodeSignInOwner.current = null;
+                }
+            }
+            // Abandoned (left, lost focus, replaced) before it completed:
+            // it is signed in, but no longer this screen's sign-in.
+            if (!owner.signal.aborted) latestOnSignedIn.current?.(signedIn);
         },
         onMutate: onStart,
         onError: reportCancelled,

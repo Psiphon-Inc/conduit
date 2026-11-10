@@ -118,6 +118,9 @@ export interface DesktopSignInScreenDependencies {
  * validated first; an invalid link renders a static page without mounting
  * the auth SDK, hosted session, HCB or RevenueCat. A valid link mounts them
  * and the sign-in flow, keyed by the link so a changed link starts over.
+ * An account already signed in (restored, reused by the auth provider or
+ * signed in elsewhere) is confirmed with an explicit Continue; a sign-in
+ * the person just completed on this page continues without asking again.
  * The code, state and challenge are never logged, persisted or cached.
  */
 export function DesktopSignInScreen({
@@ -185,10 +188,6 @@ function DesktopSignInFlow({
         error: null,
     });
     const [signInNotice, setSignInNotice] = React.useState<string | null>(null);
-    const setupSignIn = useHostedSetupSignIn({
-        onStart: () => setSignInNotice(null),
-        onCancelled: setSignInNotice,
-    });
 
     const accountId =
         state.authPhase === "authenticated"
@@ -213,6 +212,34 @@ function DesktopSignInFlow({
         null,
     );
     const mounted = React.useRef(true);
+    // A sign-in started on this page: the switch generation it started in
+    // (Cancel, a switch or leaving since then disowns it), and, once it
+    // completed interactively, the one continuation it is owed.
+    const signInSwitchAttempt = React.useRef<number | null>(null);
+    const [freshSignIn, setFreshSignIn] = React.useState<
+        FreshDesktopSignIn | null
+    >(null);
+    const setupSignIn = useHostedSetupSignIn({
+        onStart: () => {
+            setSignInNotice(null);
+            signInSwitchAttempt.current = switchAttempt.current;
+        },
+        onCancelled: setSignInNotice,
+        onSignedIn: (signedIn) => {
+            // Only the auth provider's own flow, completed for this page's
+            // sign-in: a reused provider session still asks to Continue.
+            if (
+                mounted.current &&
+                signedIn.provenance === "interactive" &&
+                signInSwitchAttempt.current === switchAttempt.current
+            ) {
+                setFreshSignIn({
+                    owner: signedIn.owner,
+                    switchAttempt: switchAttempt.current,
+                });
+            }
+        },
+    });
     React.useEffect(() => {
         mounted.current = true;
         return () => {
@@ -251,6 +278,7 @@ function DesktopSignInFlow({
         return () => clearTimeout(timer);
     }, [returning]);
 
+    const phaseKind = phase.kind;
     const codeExpiresAtMs = phase.kind === "code" ? phase.expiresAtMs : null;
     const [clockMs, setClockMs] = React.useState(now);
     React.useEffect(() => {
@@ -419,6 +447,26 @@ function DesktopSignInFlow({
         [createCodeFor, navigateToLoopback, now, operations, request, t],
     );
 
+    // A fresh sign-in continues once, as Continue would, after the render
+    // that shows its account (so after the account change effect above).
+    // It is consumed here whatever happens: Cancel, a switch, leaving,
+    // another logical session, a code request already running or another
+    // step since leave the explicit confirmation instead.
+    React.useEffect(() => {
+        if (!freshSignIn) return;
+        setFreshSignIn(null);
+        if (
+            !mounted.current ||
+            freshSignIn.switchAttempt !== switchAttempt.current ||
+            issueInFlight.current ||
+            phaseKind !== "confirm" ||
+            !sameSessionOwner(freshSignIn.owner, actions.currentSessionOwner())
+        ) {
+            return;
+        }
+        void issueCode("confirm");
+    }, [actions, freshSignIn, issueCode, phaseKind]);
+
     const cancel = React.useCallback(() => {
         attempt.current += 1;
         switchAttempt.current += 1;
@@ -568,6 +616,8 @@ function DesktopSignInFlow({
         !initialSessionResolved ||
         state.authPhase === "authenticating" ||
         setupSignIn.providerSignInPending ||
+        // Signed in by this page's email code, its setup still loading.
+        (accountId !== null && setupSignIn.emailCodeSignInPending) ||
         phase.kind === "switching_account"
     ) {
         return (
@@ -679,6 +729,8 @@ function DesktopSignInFlow({
         );
     }
     const error = phase.kind === "confirm" ? phase.error : null;
+    // A fresh sign-in about to continue reads as creating its code already.
+    const issuing = phase.kind === "issuing" || freshSignIn !== null;
     return (
         <DesktopSignInConfirmStep
             maskedEmail={
@@ -687,9 +739,9 @@ function DesktopSignInFlow({
                     : null
             }
             retry={error !== null}
-            pending={phase.kind === "issuing"}
+            pending={issuing}
             statusMessages={
-                phase.kind === "issuing"
+                issuing
                     ? [
                           {
                               text: t(
@@ -722,6 +774,18 @@ const noop = () => {};
 interface AccountSwitch {
     readonly from: HostedSessionOwner | null;
     settled: boolean;
+}
+
+/**
+ * A sign-in this page completed through the auth provider's own flow
+ * (`interactive`; never a restored, reused or elsewhere-made session):
+ * the logical session it committed and the page's switch generation it
+ * belongs to. It lives only in this page instance's memory, so a reload,
+ * remount or new link never continues it.
+ */
+interface FreshDesktopSignIn {
+    readonly owner: HostedSessionOwner;
+    readonly switchAttempt: number;
 }
 
 function sameSessionOwner(

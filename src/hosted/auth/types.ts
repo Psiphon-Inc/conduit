@@ -40,6 +40,22 @@ export type HostedAuthSignInResult = z.infer<
     typeof HostedAuthSignInResultSchema
 >;
 
+/**
+ * Whether a sign-in proves that the person just completed the auth
+ * provider's own sign-in flow in this call: `interactive` only when the
+ * call activated the session that flow created (an OAuth popup or SSO
+ * callback, an email-code verification), even if the provider asked for
+ * nothing more than an account choice. `reused_session` when it handed
+ * back a session the auth SDK already held (or recovered a token without a
+ * created session), and whenever interactive completion can't be proven.
+ */
+export type HostedAuthSignInProvenance = "interactive" | "reused_session";
+
+/** A completed `signIn`/`completeEmailCodeSignIn`: the broker result and how it was obtained. */
+export type HostedAuthSignInCompletion = HostedAuthSignInResult & {
+    readonly provenance: HostedAuthSignInProvenance;
+};
+
 export interface HostedAuthAdapter {
     signIn(): Promise<HostedAuthAdapterResult>;
 }
@@ -65,9 +81,9 @@ export interface HostedAuthService {
     signIn(
         provider: OAuthProvider,
         options?: { signal?: AbortSignal },
-    ): Promise<HostedAuthSignInResult>;
+    ): Promise<HostedAuthSignInCompletion>;
     startEmailCodeSignIn?(email: string): Promise<void>;
-    completeEmailCodeSignIn?(code: string): Promise<HostedAuthSignInResult>;
+    completeEmailCodeSignIn?(code: string): Promise<HostedAuthSignInCompletion>;
     restoreSignIn(
         provider: OAuthProvider,
     ): Promise<HostedAuthSignInResult | null>;

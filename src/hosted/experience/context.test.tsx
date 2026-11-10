@@ -245,6 +245,7 @@ describe("hosted experience context", () => {
                                 brokerToken: "test",
                                 platform: "android",
                                 clientVersion: "test",
+                                provenance: "interactive",
                             }),
                         }),
                         sessionClient: makeSessionClient({
@@ -499,6 +500,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
 
@@ -666,6 +668,7 @@ describe("hosted experience context", () => {
                                 brokerToken: "test",
                                 platform: "android",
                                 clientVersion: "test",
+                                provenance: "interactive",
                             }),
                         }),
                         sessionClient: makeSessionClient({
@@ -704,7 +707,7 @@ describe("hosted experience context", () => {
                 expect(hosted?.initialSessionResolved).toBe(true);
                 expect(dispatched.at(-1)?.personalCompartmentId).toBe(localId);
             });
-            let signIn: Promise<void> | undefined;
+            let signIn: Promise<unknown> | undefined;
             await act(async () => {
                 signIn = hosted?.signIn("google");
             });
@@ -816,6 +819,7 @@ describe("hosted experience context", () => {
                                 brokerToken: "test",
                                 platform: "android",
                                 clientVersion: "test",
+                                provenance: "interactive",
                             }),
                         }),
                         sessionClient: makeSessionClient({
@@ -1109,6 +1113,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
         const sessionClient = makeSessionClient({
@@ -1206,6 +1211,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
         const sessionClient = makeSessionClient({
@@ -1711,7 +1717,7 @@ describe("hosted experience context", () => {
             );
         });
 
-        let signInPromise: Promise<void> | null = null;
+        let signInPromise: Promise<unknown> | null = null;
         await act(async () => {
             signInPromise = contextValue!.signIn("google");
             await flushPromises();
@@ -1732,6 +1738,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             });
             await signInPromise!;
         });
@@ -1831,7 +1838,7 @@ describe("hosted experience context", () => {
                 <Consumer />,
             );
         });
-        let result: Promise<void> | undefined;
+        let result: Promise<unknown> | undefined;
         await act(async () => {
             result = context().signIn("google", { signal: owner.signal });
             await flushPromises();
@@ -1844,6 +1851,7 @@ describe("hosted experience context", () => {
                 brokerToken: "late.test.token",
                 platform: "web",
                 clientVersion: "test",
+                provenance: "interactive",
             });
             await expect(result).rejects.toMatchObject({ code: "cancelled" });
         });
@@ -1862,6 +1870,7 @@ describe("hosted experience context", () => {
             brokerToken: "test.token",
             platform: "web",
             clientVersion: "test",
+            provenance: "interactive",
         } as const;
         let attempts = 0;
         const sessionClient = makeSessionClient({
@@ -1905,7 +1914,7 @@ describe("hosted experience context", () => {
                 <Consumer />,
             );
         });
-        let first: Promise<void> | undefined;
+        let first: Promise<unknown> | undefined;
         await act(async () => {
             first = context().signIn("google");
             await flushPromises();
@@ -1934,6 +1943,7 @@ describe("hosted experience context", () => {
                 brokerToken: "test.token",
                 platform: "web",
                 clientVersion: "test",
+                provenance: "interactive",
             }),
         });
         const sessionClient = makeSessionClient({
@@ -1961,7 +1971,7 @@ describe("hosted experience context", () => {
                 <Consumer />,
             );
         });
-        let result: Promise<void> | undefined;
+        let result: Promise<unknown> | undefined;
         let cancellation: unknown;
         await act(async () => {
             result = context()
@@ -2066,6 +2076,7 @@ describe("hosted experience context", () => {
                     brokerToken: "test",
                     platform: "android",
                     clientVersion: "test",
+                    provenance: "interactive",
                 }),
             });
             let attempts = 0;
@@ -2153,6 +2164,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
         const sessionClient = makeSessionClient({
@@ -2533,6 +2545,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
 
@@ -2670,6 +2683,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
         const sessionClient = makeSessionClient({
@@ -2758,6 +2772,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
         const sessionClient = makeSessionClient({
@@ -2841,6 +2856,7 @@ describe("hosted experience context", () => {
                 brokerToken: "clerk.broker.jwt",
                 platform: "android",
                 clientVersion: "2.0.0",
+                provenance: "interactive",
             }),
         });
         const sessionClient = makeSessionClient({

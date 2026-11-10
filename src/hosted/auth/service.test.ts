@@ -98,6 +98,8 @@ describe("hosted auth service", () => {
             brokerToken: "broker.jwt.token.abc",
             platform: "android",
             clientVersion: "1.2.3",
+            // An adapter can't prove an interactive sign-in completed.
+            provenance: "reused_session",
         });
     });
 

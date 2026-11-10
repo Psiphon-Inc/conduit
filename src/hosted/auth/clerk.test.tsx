@@ -207,6 +207,7 @@ describe("hosted clerk auth", () => {
                 brokerToken: "clerk.jwt.token",
                 platform: expect.stringMatching(/ios|android/),
                 clientVersion: expect.stringMatching(/^conduit-/),
+                provenance: "interactive",
             }),
         );
 
@@ -272,6 +273,8 @@ describe("hosted clerk auth", () => {
                 provider: "google",
                 brokerToken: "clerk.jwt.token",
                 platform: "web",
+                // The popup's flow created the session activated here.
+                provenance: "interactive",
             }),
         );
 
@@ -328,6 +331,8 @@ describe("hosted clerk auth", () => {
                 provider: "google",
                 brokerToken: "clerk.jwt.token",
                 platform: "web",
+                // Not a sign-in completed here.
+                provenance: "reused_session",
             }),
         );
 
@@ -373,6 +378,7 @@ describe("hosted clerk auth", () => {
                 provider: "google",
                 brokerToken: "clerk.jwt.token",
                 platform: "web",
+                provenance: "interactive",
             }),
         );
 
@@ -523,6 +529,75 @@ describe("hosted clerk auth", () => {
         }
     });
 
+    it("a web sign-in after a failed stay-on-page sign-out reuses the kept session: never interactive", async () => {
+        restorePlatformOS = mockPlatformOS("web");
+        const popup = {
+            close: jest.fn(),
+            closed: false,
+            focus: jest.fn(),
+            location: { href: "about:blank" },
+        } as unknown as Window;
+        mockWindowOpen(popup);
+        mockSignOut.mockRejectedValueOnce(
+            new Error("Synthetic sign-out failure"),
+        );
+        let service: HostedAuthService | null = null;
+        function Consumer() {
+            service = useHostedClerkAuthService();
+            return null;
+        }
+        await act(async () => {
+            renderClerkConsumer(<Consumer />);
+        });
+        const signOut = service!.signOut({ stayOnPage: true });
+        await expect(signOut).rejects.toThrow("Synthetic sign-out failure");
+        // The SDK still holds the session: the next sign-in hands it back.
+        await expect(service!.signIn("google")).resolves.toEqual(
+            expect.objectContaining({
+                brokerToken: "clerk.jwt.token",
+                provenance: "reused_session",
+            }),
+        );
+        expect(mockSignInCreate).not.toHaveBeenCalled();
+        expect(mockOpenAuthSessionAsync).not.toHaveBeenCalled();
+    });
+
+    it("a web flow that creates no session recovers the SDK's token as reused, not interactive", async () => {
+        restorePlatformOS = mockPlatformOS("web");
+        const popup = {
+            close: jest.fn(),
+            closed: false,
+            focus: jest.fn(),
+            location: { href: "about:blank" },
+        } as unknown as Window;
+        mockWindowOpen(popup);
+        // No reusable session before the flow; one exists after it.
+        mockGetToken.mockResolvedValueOnce(null);
+        mockSignInCreate.mockImplementationOnce(async () => ({
+            ...makeOAuthSignInAttempt(),
+            reload: jest.fn(async () => ({
+                createdSessionId: null,
+                firstFactorVerification: { status: "verified" },
+            })),
+        }));
+        let service: HostedAuthService | null = null;
+        function Consumer() {
+            service = useHostedClerkAuthService();
+            return null;
+        }
+        await act(async () => {
+            renderClerkConsumer(<Consumer />);
+        });
+        await expect(service!.signIn("google")).resolves.toEqual(
+            expect.objectContaining({
+                brokerToken: "clerk.jwt.token",
+                provenance: "reused_session",
+            }),
+        );
+        expect(mockOpenAuthSessionAsync).toHaveBeenCalledTimes(1);
+        expect(mockSignInSetActive).not.toHaveBeenCalled();
+    });
+
     it("mints broker token through email-code sign-up", async () => {
         let service: HostedAuthService | null = null;
 
@@ -552,6 +627,7 @@ describe("hosted clerk auth", () => {
                 provider: "google",
                 tokenType: "clerk_broker_jwt",
                 brokerToken: "clerk.jwt.token",
+                provenance: "interactive",
             }),
         );
 
@@ -610,6 +686,7 @@ describe("hosted clerk auth", () => {
                 provider: "google",
                 tokenType: "clerk_broker_jwt",
                 brokerToken: "clerk.jwt.token",
+                provenance: "interactive",
             }),
         );
 

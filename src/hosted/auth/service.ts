@@ -28,6 +28,7 @@ import {
     HostedAuthAdapterResultSchema,
     HostedAuthService,
     HostedAuthServiceError,
+    HostedAuthSignInCompletion,
     HostedAuthSignInResult,
 } from "@/src/hosted/auth/types";
 import { OAuthProvider } from "@/src/hosted/contracts";
@@ -70,7 +71,9 @@ export function createHostedAuthService(
     config: HostedAuthServiceConfig,
 ): HostedAuthService {
     return {
-        async signIn(provider: OAuthProvider): Promise<HostedAuthSignInResult> {
+        async signIn(
+            provider: OAuthProvider,
+        ): Promise<HostedAuthSignInCompletion> {
             const adapter = config.adapters[provider];
             if (!adapter) {
                 throw new HostedAuthServiceError({
@@ -90,6 +93,9 @@ export function createHostedAuthService(
                     brokerToken: adapterResult.brokerToken,
                     platform: adapterResult.platform,
                     clientVersion: adapterResult.clientVersion,
+                    // Adapters don't report how they signed in, so this
+                    // can't prove an interactive sign-in completed here.
+                    provenance: "reused_session",
                 };
             } catch (error) {
                 throw toHostedAuthServiceError(error);
@@ -105,7 +111,7 @@ export function createHostedAuthService(
                 userMessage: HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
             });
         },
-        async completeEmailCodeSignIn(): Promise<HostedAuthSignInResult> {
+        async completeEmailCodeSignIn(): Promise<HostedAuthSignInCompletion> {
             throw new HostedAuthServiceError({
                 code: "unavailable",
                 message: "Email-code sign-in is not available",

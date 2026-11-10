@@ -60,6 +60,7 @@ import { runHostedAuthWithSignal } from "@/src/hosted/auth/service";
 import {
     HostedAuthService,
     HostedAuthServiceError,
+    HostedAuthSignInProvenance,
     HostedAuthSignInResult,
     HostedSignOutOptions,
 } from "@/src/hosted/auth/types";
@@ -204,14 +205,27 @@ type HostedSessionEnding =
           readonly stored: boolean;
       };
 
+/**
+ * A sign-in this provider completed: the logical session it committed
+ * (`owner`, exactly as committed, which may no longer be current) and the
+ * auth provider's `provenance`. Resolved only once the session and its
+ * setup (RevenueCat, conduits) loaded; a sign-in whose setup failed after
+ * the commit rejects instead. Only `interactive` proves the person just
+ * completed a sign-in flow, rather than a reused auth SDK session.
+ */
+export interface HostedCommittedSignIn {
+    readonly owner: HostedSessionOwner;
+    readonly provenance: HostedAuthSignInProvenance;
+}
+
 /** Hosted account actions publish sign-in only while its initiating owner remains active. */
 export interface HostedExperienceActions {
     signIn(
         provider: OAuthProvider,
         options?: { signal?: AbortSignal },
-    ): Promise<void>;
+    ): Promise<HostedCommittedSignIn>;
     startEmailCodeSignIn(email: string): Promise<void>;
-    completeEmailCodeSignIn(code: string): Promise<void>;
+    completeEmailCodeSignIn(code: string): Promise<HostedCommittedSignIn>;
     /**
      * Signs the current logical session out (`stayOnPage`: see
      * `HostedSignOutOptions`). A session committed while the auth SDK signs
@@ -535,7 +549,7 @@ function HostedExperienceProviderInner(
                 assertActive?: () => void;
                 signal?: AbortSignal;
             },
-        ) => {
+        ): Promise<HostedSessionOwner> => {
             assertConfiguredBaseUrl(baseUrl);
             const { session, localAlias } = await runHostedAuthWithSignal(
                 options.signal,
@@ -554,7 +568,11 @@ function HostedExperienceProviderInner(
             // Publishing the hosted session commits sign-in. Abandoned OAuth
             // or broker responses must not reach that commit point.
             options.assertActive?.();
-            await commitHostedSessionSignIn(queryClient, sessionDeps, session);
+            const owner = await commitHostedSessionSignIn(
+                queryClient,
+                sessionDeps,
+                session,
+            );
 
             queryClient.setQueryData(
                 hostedQueryKeys.accountProfile(baseUrl, session.accountId),
@@ -602,6 +620,7 @@ function HostedExperienceProviderInner(
                         hostedClient: apiClient,
                     }),
             });
+            return owner;
         },
         [
             baseUrl,
@@ -629,7 +648,7 @@ function HostedExperienceProviderInner(
             provider: OAuthProvider;
             options?: { signal?: AbortSignal };
             generation: number;
-        }) => {
+        }): Promise<HostedCommittedSignIn> => {
             const authResult = await authService.signIn(provider, options);
             const assertActive = () => {
                 if (
@@ -645,11 +664,12 @@ function HostedExperienceProviderInner(
                 }
             };
             assertActive();
-            await completeHostedAuth(authResult, {
+            const owner = await completeHostedAuth(authResult, {
                 persistAuthProviderHint: true,
                 assertActive,
                 signal: options?.signal,
             });
+            return { owner, provenance: authResult.provenance };
         },
         onMutate: ({ provider }) => {
             const previousAuthProvider = authProviderHintQuery.data ?? null;
@@ -684,7 +704,7 @@ function HostedExperienceProviderInner(
         },
     });
     const completeEmailCodeSignInMutation = useMutation({
-        mutationFn: async (code: string) => {
+        mutationFn: async (code: string): Promise<HostedCommittedSignIn> => {
             if (!authService.completeEmailCodeSignIn) {
                 throw new HostedAuthServiceError({
                     code: "unavailable",
@@ -693,9 +713,10 @@ function HostedExperienceProviderInner(
                 });
             }
             const authResult = await authService.completeEmailCodeSignIn(code);
-            await completeHostedAuth(authResult, {
+            const owner = await completeHostedAuth(authResult, {
                 persistAuthProviderHint: true,
             });
+            return { owner, provenance: authResult.provenance };
         },
         onMutate: () => {
             setRevenuecatNotice(null);
@@ -1159,7 +1180,11 @@ function HostedExperienceProviderInner(
     const signIn = React.useCallback(
         async (provider: OAuthProvider, options?: { signal?: AbortSignal }) => {
             const generation = ++signInGeneration.current;
-            await signInMutation.mutateAsync({ provider, options, generation });
+            return signInMutation.mutateAsync({
+                provider,
+                options,
+                generation,
+            });
         },
         [signInMutation],
     );
@@ -1170,9 +1195,8 @@ function HostedExperienceProviderInner(
         [startEmailCodeSignInMutation],
     );
     const completeEmailCodeSignIn = React.useCallback(
-        async (code: string) => {
-            await completeEmailCodeSignInMutation.mutateAsync(code);
-        },
+        async (code: string) =>
+            completeEmailCodeSignInMutation.mutateAsync(code),
         [completeEmailCodeSignInMutation],
     );
 

@@ -36,6 +36,8 @@ import {
     type HostedAccountIdentity,
     HostedAccountIdentityProvider,
 } from "@/src/hosted/auth/accountIdentity";
+import { HOSTED_SIGN_IN_CANCELLED_MESSAGE } from "@/src/hosted/auth/messages";
+import { HostedAuthServiceError } from "@/src/hosted/auth/types";
 import {
     SYNTHETIC_HCB_BASE_URL,
     createDeferred,
@@ -49,7 +51,35 @@ import en from "@/src/i18n/locales/en/translation.json";
 // and auth SDK. Loopback navigation, the clipboard and the clock are
 // injected. Only framework adapters (focus, insets) are stand-ins. Every
 // value is synthetic; code values are compared, never printed.
-jest.mock("expo-router", () => ({ useFocusEffect: () => {} }));
+//
+// expo-router's useFocusEffect, faithfully: the effect runs while the page
+// is focused, and its cleanup runs on blur and on unmount. `blurPage` and
+// `focusPage` move focus without unmounting.
+const mockFocusEffects = new Set<{
+    readonly effect: () => void | (() => void);
+    cleanup: (() => void) | null;
+    focused: boolean;
+}>();
+jest.mock("expo-router", () => {
+    const { useEffect } = jest.requireActual("react");
+    return {
+        useFocusEffect: (effect: () => void | (() => void)) => {
+            useEffect(() => {
+                const cleanup = effect();
+                const entry = {
+                    effect,
+                    cleanup: typeof cleanup === "function" ? cleanup : null,
+                    focused: true,
+                };
+                mockFocusEffects.add(entry);
+                return () => {
+                    mockFocusEffects.delete(entry);
+                    if (entry.focused) entry.cleanup?.();
+                };
+            }, [effect]);
+        },
+    };
+});
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
     SafeAreaInsetsContext: jest.requireActual("react").createContext(null),
@@ -118,6 +148,27 @@ afterEach(async () => {
     });
     expect(leaked).toBe(false);
 });
+
+async function blurPage() {
+    await act(async () => {
+        for (const entry of mockFocusEffects) {
+            if (!entry.focused) continue;
+            entry.focused = false;
+            entry.cleanup?.();
+            entry.cleanup = null;
+        }
+    });
+}
+async function focusPage() {
+    await act(async () => {
+        for (const entry of mockFocusEffects) {
+            if (entry.focused) continue;
+            entry.focused = true;
+            const cleanup = entry.effect();
+            entry.cleanup = typeof cleanup === "function" ? cleanup : null;
+        }
+    });
+}
 
 async function settle(ms = 30) {
     await act(async () => {
@@ -279,17 +330,15 @@ describe("W1 link validation happens before any provider", () => {
 });
 
 describe("W1 sign-in, confirmation and hand-off", () => {
-    it("signed out → existing sign-in → masked confirm → code for that account → loopback", async () => {
-        await mount(LINK, { signedIn: null });
-        await until(() => has("signin-google"));
-        expect(shows("Sign in to Conduit on this computer")).toBe(true);
-        harness.auth.nextAccountId = ACCOUNT_A;
-        await press("signin-google");
+    it("restored session → masked confirm (never continues by itself) → Continue → code for that account → loopback", async () => {
+        await mount();
         await until(() => has("desktop-sign-in-continue"));
         expect(
             shows("Continue to Conduit for desktop as d•••@example.com"),
         ).toBe(true);
         expect(texts().join(" ").includes("dana@example.com")).toBe(false);
+        await settle(200);
+        expect(codeRequests()).toEqual([]);
         await press("desktop-sign-in-continue");
         await until(() => navigations.length > 0);
         expect(
@@ -304,6 +353,28 @@ describe("W1 sign-in, confirmation and hand-off", () => {
         expect(shows("Returning to Conduit for desktop…")).toBe(true);
     });
 
+    it("signed out → sign-in on this page → no second confirmation → one code for that account → loopback", async () => {
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        expect(shows("Sign in to Conduit on this computer")).toBe(true);
+        harness.auth.nextAccountId = ACCOUNT_A;
+        await press("signin-google");
+        await until(() => navigations.length > 0);
+        expect(
+            harness.hcb.desktopCodes.map((entry) => entry.accountId),
+        ).toEqual([ACCOUNT_A]);
+        expect(codeRequests()[0].body).toEqual({
+            code_challenge: CHALLENGE,
+            code_challenge_method: "S256",
+            display_email: "dana@example.com",
+        });
+        expect(isLoopback(navigations[0], issuedCodes()[0])).toBe(true);
+        expect(shows("Returning to Conduit for desktop…")).toBe(true);
+        await settle(200);
+        expect(codeRequests()).toHaveLength(1);
+        expect(navigations).toHaveLength(1);
+    });
+
     it("omits display_email when the browser identity has no email", async () => {
         await mount(LINK, { identity: null });
         await until(() => has("desktop-sign-in-continue"));
@@ -316,7 +387,7 @@ describe("W1 sign-in, confirmation and hand-off", () => {
         });
     });
 
-    it("Use a different account signs out in place; the next account gets the code", async () => {
+    it("Use a different account signs out in place; the next account, signed in here, gets the code without asking again", async () => {
         await mount();
         await until(() => has("desktop-sign-in-continue"));
         await press("desktop-sign-in-use-different-account");
@@ -324,12 +395,11 @@ describe("W1 sign-in, confirmation and hand-off", () => {
         expect(harness.auth.signOuts).toEqual([{ stayOnPage: true }]);
         harness.auth.nextAccountId = ACCOUNT_B;
         await press("signin-google");
-        await until(() => has("desktop-sign-in-continue"));
-        await press("desktop-sign-in-continue");
         await until(() => navigations.length > 0);
         expect(
             harness.hcb.desktopCodes.map((entry) => entry.accountId),
         ).toEqual([ACCOUNT_B]);
+        expect(codeRequests()).toHaveLength(1);
     });
 
     it.each([
@@ -594,6 +664,348 @@ describe("W1 mint guard: the S1 request is only sent for the current attempt", (
         expect(codeRequests().map((request) => request.accountId)).toEqual([
             ACCOUNT_A,
         ]);
+    });
+});
+
+// Only a sign-in the person completed on this page, through the auth
+// provider's own flow, continues by itself, exactly once. A restored,
+// reused or elsewhere-made session, or one that stopped belonging to this
+// page, keeps the explicit confirmation.
+describe("W1 a sign-in completed on this page continues without asking again", () => {
+    const CONDUITS_ROUTE = "GET /v1/conduits";
+    const ACCESS_DENIED = `http://127.0.0.1:49152/callback?error=access_denied&state=${STATE}`;
+
+    async function signInOnPage(accountId: string) {
+        harness.auth.nextAccountId = accountId;
+        await press("signin-google");
+    }
+    const continueEnabled = () =>
+        has("desktop-sign-in-continue") &&
+        !control("desktop-sign-in-continue").props.disabled;
+
+    it("mode=code: shows the code, never redirects, never asks to Continue", async () => {
+        await mount(CODE_LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => has("desktop-sign-in-code"));
+        expect(navigations).toEqual([]);
+        expect(shows(issuedCodes()[0])).toBe(true);
+        expect(has("desktop-sign-in-continue")).toBe(false);
+        await settle(200);
+        expect(codeRequests()).toHaveLength(1);
+    });
+
+    it("reads Creating code with every action disabled while it runs; pressing Continue twice still creates one code", async () => {
+        const held = harness.hcb.hold(CODES_ROUTE);
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(
+            () =>
+                codeRequests().length === 1 && has("desktop-sign-in-issuing"),
+        );
+        expect(continueEnabled()).toBe(false);
+        expect(control("desktop-sign-in-cancel").props.disabled).toBe(true);
+        const onPress = control("desktop-sign-in-continue").props.onPress;
+        await act(async () => {
+            onPress();
+            onPress();
+        });
+        await act(async () => held.resolve());
+        await until(() => navigations.length > 0);
+        await settle(200);
+        expect(codeRequests()).toHaveLength(1);
+        expect(navigations).toHaveLength(1);
+    });
+
+    it("a session the auth provider reused (not signed in here) asks to Continue", async () => {
+        harness.auth.nextSignInProvenance = "reused_session";
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(200);
+        expect(codeRequests()).toEqual([]);
+        expect(continueEnabled()).toBe(true);
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length > 0);
+        expect(harness.hcb.desktopCodes.map((c) => c.accountId)).toEqual([
+            ACCOUNT_A,
+        ]);
+    });
+
+    it("Use a different account whose SDK sign-out fails, then the SDK hands the same session back: asks to Continue", async () => {
+        harness.auth.signOut = async () => {
+            throw new Error("Synthetic SDK sign-out failure");
+        };
+        await mount();
+        await until(() => has("desktop-sign-in-use-different-account"));
+        await press("desktop-sign-in-use-different-account");
+        await until(() => has("signin-google"));
+        harness.auth.nextSignInProvenance = "reused_session";
+        await signInOnPage(ACCOUNT_A);
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(200);
+        expect(
+            shows("Continue to Conduit for desktop as d•••@example.com"),
+        ).toBe(true);
+        expect(codeRequests()).toEqual([]);
+        expect(navigations).toEqual([]);
+    });
+
+    it("a sign-in made elsewhere (another screen or tab) asks to Continue", async () => {
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInAs(ACCOUNT_B);
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(200);
+        expect(codeRequests()).toEqual([]);
+        expect(continueEnabled()).toBe(true);
+    });
+
+    it("a closed sign-in popup stays on sign-in and mints nothing; the next sign-in continues", async () => {
+        const realSignIn = harness.auth.signIn.bind(harness.auth);
+        let popupClosed = true;
+        harness.auth.signIn = async () => {
+            if (!popupClosed) return realSignIn();
+            popupClosed = false;
+            throw new HostedAuthServiceError({
+                code: "cancelled",
+                message: "Synthetic popup closed",
+                userMessage: HOSTED_SIGN_IN_CANCELLED_MESSAGE,
+            });
+        };
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => has("hosted-setup-notice"));
+        await settle(200);
+        expect(has("signin-google")).toBe(true);
+        expect(codeRequests()).toEqual([]);
+        await signInOnPage(ACCOUNT_A);
+        await until(() => navigations.length > 0);
+        expect(codeRequests()).toHaveLength(1);
+    });
+
+    it("Cancel while the popup is open: access_denied, no session, nothing minted", async () => {
+        const popup = createDeferred<void>();
+        let popupOpen = false;
+        const realSignIn = harness.auth.signIn.bind(harness.auth);
+        harness.auth.signIn = async () => {
+            popupOpen = true;
+            await popup.promise;
+            return realSignIn();
+        };
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => popupOpen && has("hosted-setup-close"));
+        await press("hosted-setup-close");
+        await act(async () => popup.resolve());
+        await settle(300);
+        expect(navigations).toEqual([ACCESS_DENIED]);
+        expect(harness.hosted().state.session).toBeNull();
+        expect(codeRequests()).toEqual([]);
+    });
+
+    it("Cancel while the new session's setup loads: access_denied, nothing minted", async () => {
+        const setup = harness.hcb.hold(CONDUITS_ROUTE);
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => harness.hcb.requestsFor(CONDUITS_ROUTE).length > 0);
+        // Signed in, its setup still loading: busy, never Continue.
+        expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_A);
+        expect(has("desktop-sign-in-continue")).toBe(false);
+        await press("hosted-setup-close");
+        await act(async () => setup.resolve());
+        await settle(300);
+        expect(navigations).toEqual([ACCESS_DENIED]);
+        expect(codeRequests()).toEqual([]);
+    });
+
+    it("leaving during the setup, then reloading: the signed-in account asks to Continue", async () => {
+        const setup = harness.hcb.hold(CONDUITS_ROUTE);
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => harness.hcb.requestsFor(CONDUITS_ROUTE).length > 0);
+        await act(async () => renderer?.unmount());
+        renderer = null;
+        await act(async () => setup.resolve());
+        await settle(200);
+        expect(codeRequests()).toEqual([]);
+        await act(async () => {
+            renderer = create(page(LINK, IDENTITY));
+        });
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(200);
+        expect(codeRequests()).toEqual([]);
+        expect(continueEnabled()).toBe(true);
+    });
+
+    it("a remount after a fresh sign-in's code never continues again", async () => {
+        await mount(CODE_LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => has("desktop-sign-in-code"));
+        await act(async () => renderer?.unmount());
+        await act(async () => {
+            renderer = create(page(CODE_LINK, IDENTITY));
+        });
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(200);
+        expect(codeRequests()).toHaveLength(1);
+    });
+
+    it("another session replaces this page's sign-in before its setup completes: asks to Continue for it", async () => {
+        const setup = harness.hcb.hold(CONDUITS_ROUTE);
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        await until(() => harness.hcb.requestsFor(CONDUITS_ROUTE).length > 0);
+        await signInAs(ACCOUNT_B);
+        await act(async () => setup.resolve());
+        await until(() => has("desktop-sign-in-continue"));
+        await settle(200);
+        expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_B);
+        expect(codeRequests()).toEqual([]);
+        expect(continueEnabled()).toBe(true);
+    });
+
+    it("a setup failing after the session was saved asks to Continue; Continue then mints one code", async () => {
+        harness.hcb.respond(CONDUITS_ROUTE, () => ({
+            status: 503,
+            body: { error: { code: "unavailable", message: "down" } },
+        }));
+        await mount(LINK, { signedIn: null });
+        await until(() => has("signin-google"));
+        await signInOnPage(ACCOUNT_A);
+        // The conduits query's own retries (with backoff) run first.
+        for (let tick = 0; tick < 500 && !continueEnabled(); tick += 1) {
+            await settle();
+        }
+        expect(continueEnabled()).toBe(true);
+        await settle(200);
+        expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_A);
+        expect(codeRequests()).toEqual([]);
+        harness.hcb.respond(CONDUITS_ROUTE, () => null);
+        await press("desktop-sign-in-continue");
+        await until(() => navigations.length > 0);
+        expect(codeRequests()).toHaveLength(1);
+    });
+
+    it.each([
+        [
+            429,
+            {
+                error: { code: "rate_limited", message: "Too many" },
+                retry_after_seconds: 6,
+            },
+            en.DESKTOP_SIGN_IN_RATE_LIMITED_I18N.string,
+        ],
+        [
+            503,
+            { error: { code: "unavailable", message: "down" } },
+            en.DESKTOP_SIGN_IN_CODE_ERROR_I18N.string,
+        ],
+    ])(
+        "its code failing (%s) shows Try again and is never retried by itself; Try again sends exactly one more",
+        async (status, body, message) => {
+            let failing = true;
+            harness.hcb.respond(CODES_ROUTE, () => {
+                if (!failing) return null;
+                failing = false;
+                return { status, body };
+            });
+            await mount(LINK, { signedIn: null });
+            await until(() => has("signin-google"));
+            await signInOnPage(ACCOUNT_A);
+            await until(() => shows(message));
+            await settle(300);
+            expect(codeRequests()).toHaveLength(1);
+            expect(shows("Try again")).toBe(true);
+            expect(navigations).toEqual([]);
+            await press("desktop-sign-in-continue");
+            await until(() => navigations.length > 0);
+            expect(codeRequests()).toHaveLength(2);
+        },
+    );
+
+    /** Submits the E2E email-code form (`EXPO_PUBLIC_E2E`) as `accountId`. */
+    async function submitE2EEmailCode(accountId: string) {
+        harness.auth.nextAccountId = accountId;
+        const typeInto = (testID: string, text: string) =>
+            renderer!.root
+                .findAll(
+                    (node) =>
+                        node.props.testID === testID &&
+                        typeof node.props.onChangeText === "function",
+                )[0]
+                .props.onChangeText(text);
+        await act(async () => {
+            typeInto("e2e-email-input", "synthetic-e2e@example.com");
+            typeInto("e2e-code-input", "424242");
+        });
+        await press("e2e-signin-submit");
+    }
+
+    it("the E2E email-code sign-in on this page continues the same way", async () => {
+        process.env.EXPO_PUBLIC_E2E = "true";
+        try {
+            await mount(LINK, { signedIn: null });
+            await until(() => has("e2e-email-input"));
+            await submitE2EEmailCode(ACCOUNT_A);
+            await until(() => navigations.length > 0);
+            await settle(200);
+            expect(
+                harness.hcb.desktopCodes.map((entry) => entry.accountId),
+            ).toEqual([ACCOUNT_A]);
+            expect(codeRequests()).toHaveLength(1);
+        } finally {
+            delete process.env.EXPO_PUBLIC_E2E;
+        }
+    });
+
+    it("the page losing focus while its E2E email code is verified: signed in, but asks to Continue; after focus returns a new sign-in continues", async () => {
+        process.env.EXPO_PUBLIC_E2E = "true";
+        const verification = createDeferred<void>();
+        let verifying = false;
+        const realComplete = harness.auth.completeEmailCodeSignIn.bind(
+            harness.auth,
+        );
+        harness.auth.completeEmailCodeSignIn = async () => {
+            verifying = true;
+            await verification.promise;
+            return realComplete();
+        };
+        try {
+            await mount(LINK, { signedIn: null });
+            await until(() => has("e2e-email-input"));
+            await submitE2EEmailCode(ACCOUNT_A);
+            await until(() => verifying);
+            // Still mounted (busy verifying): only the focus cleanup runs.
+            await blurPage();
+            expect(has("hosted-setup-busy")).toBe(true);
+            await act(async () => verification.resolve());
+            await until(continueEnabled);
+            await settle(200);
+            expect(harness.hosted().state.session?.accountId).toBe(ACCOUNT_A);
+            expect(codeRequests()).toEqual([]);
+            expect(navigations).toEqual([]);
+            await focusPage();
+            await press("desktop-sign-in-use-different-account");
+            await until(() => has("e2e-email-input"));
+            await submitE2EEmailCode(ACCOUNT_B);
+            await until(() => navigations.length > 0);
+            await settle(200);
+            expect(
+                harness.hcb.desktopCodes.map((entry) => entry.accountId),
+            ).toEqual([ACCOUNT_B]);
+            expect(codeRequests()).toHaveLength(1);
+        } finally {
+            delete process.env.EXPO_PUBLIC_E2E;
+        }
     });
 });
 
