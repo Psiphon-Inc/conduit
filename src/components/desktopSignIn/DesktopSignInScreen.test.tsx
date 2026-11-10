@@ -701,8 +701,7 @@ describe("W1 a sign-in completed on this page continues without asking again", (
         await until(() => has("signin-google"));
         await signInOnPage(ACCOUNT_A);
         await until(
-            () =>
-                codeRequests().length === 1 && has("desktop-sign-in-issuing"),
+            () => codeRequests().length === 1 && has("desktop-sign-in-issuing"),
         );
         expect(continueEnabled()).toBe(false);
         expect(control("desktop-sign-in-cancel").props.disabled).toBe(true);

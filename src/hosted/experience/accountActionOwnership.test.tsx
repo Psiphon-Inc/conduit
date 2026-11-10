@@ -29,6 +29,7 @@
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
 import {
+    type HostedCommittedSignIn,
     type HostedExperienceContextValue,
     useHostedExperienceContext,
 } from "@/src/hosted/experience/context";
@@ -485,7 +486,8 @@ describe("sign-out cleanup × a newer sign-in at each storage barrier", () => {
             });
             await until(() => harness.storage.sent.includes("session.clear"));
             harness.auth.nextAccountId = next;
-            let signingIn: Promise<void> = Promise.resolve();
+            let signingIn: Promise<HostedCommittedSignIn | void> =
+                Promise.resolve();
             await act(async () => {
                 signingIn = harness.hosted().signIn("google");
             });
@@ -575,7 +577,8 @@ describe("sign-out cleanup × a newer sign-in at each storage barrier", () => {
         });
         await until(() => harness.storage.sent.includes("session.clear"));
         harness.auth.nextAccountId = ACCOUNT_B;
-        let signingIn: Promise<void> = Promise.resolve();
+        let signingIn: Promise<HostedCommittedSignIn | void> =
+            Promise.resolve();
         await act(async () => {
             signingIn = harness.hosted().signIn("google");
         });
@@ -876,7 +879,8 @@ describe("sign-out cleanup after a failed stored-session delete", () => {
             );
             // Memory commits at once; its write waits for the held delete.
             harness.auth.nextAccountId = next;
-            let signingIn: Promise<void> = Promise.resolve();
+            let signingIn: Promise<HostedCommittedSignIn | void> =
+                Promise.resolve();
             await act(async () => {
                 signingIn = harness.hosted().signIn("google");
             });
@@ -1122,7 +1126,8 @@ describe("sign-out cleanup outlives and is shared by providers", () => {
             await until(() => harness.storage.sent.includes("session.clear"));
             await unmountProvider("origin");
             harness.auth.nextAccountId = next;
-            let signingIn: Promise<void> = Promise.resolve();
+            let signingIn: Promise<HostedCommittedSignIn | void> =
+                Promise.resolve();
             await act(async () => {
                 signingIn = of("other").signIn("google");
             });

@@ -25,6 +25,7 @@ import {
     HostedAccountIdentityProvider,
 } from "@/src/hosted/auth/accountIdentity";
 import { computeDesktopAccountHint } from "@/src/hosted/desktop/desktopAccountHandoff";
+import type { HostedCommittedSignIn } from "@/src/hosted/experience/context";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import { captureConsole } from "@/src/hosted/testing/consoleCapture";
 import {
@@ -363,7 +364,7 @@ test("Restore is attributed to A only; a switch mid-restore shows no notice", as
     // B's session commits at once; the store login for B waits for A's
     // restore instead of switching the SDK user underneath it.
     harness.auth.nextAccountId = ACCOUNT_B;
-    let switching: Promise<void> = Promise.resolve();
+    let switching: Promise<HostedCommittedSignIn | void> = Promise.resolve();
     await act(async () => {
         switching = harness.hosted().signIn("google");
     });
@@ -1058,7 +1059,8 @@ describe("signed out, but the saved sign-in can't be removed", () => {
         await until(retryBusy);
         harness.hcb.entitlements.set(ACCOUNT_B, { status: "inactive" });
         harness.auth.nextAccountId = ACCOUNT_B;
-        let signingIn: Promise<void> = Promise.resolve();
+        let signingIn: Promise<HostedCommittedSignIn | void> =
+            Promise.resolve();
         await act(async () => {
             signingIn = harness.hosted().signIn("google");
         });

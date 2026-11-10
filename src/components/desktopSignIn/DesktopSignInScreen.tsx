@@ -216,9 +216,8 @@ function DesktopSignInFlow({
     // (Cancel, a switch or leaving since then disowns it), and, once it
     // completed interactively, the one continuation it is owed.
     const signInSwitchAttempt = React.useRef<number | null>(null);
-    const [freshSignIn, setFreshSignIn] = React.useState<
-        FreshDesktopSignIn | null
-    >(null);
+    const [freshSignIn, setFreshSignIn] =
+        React.useState<FreshDesktopSignIn | null>(null);
     const setupSignIn = useHostedSetupSignIn({
         onStart: () => {
             setSignInNotice(null);
