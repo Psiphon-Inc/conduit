@@ -210,10 +210,24 @@ export function isHostedAuthRejectionClass(value) {
 }
 
 /**
+ * The `name` property Node prints for an uncaught error whose message does
+ * not start with its name (a Playwright `locator.waitFor: Timeout …` ends
+ * with `{ …, name: 'TimeoutError' }`): the last top-level (two-space)
+ * `name: '…'` line, only if it is one of `KNOWN_ERROR_NAMES`; else null.
+ */
+function printedErrorNameProperty(stderr) {
+    let name = null;
+    for (const match of stderr.matchAll(/^ {2}name: '([A-Za-z]+)',?\r?$/gm))
+        name = match[1];
+    return KNOWN_ERROR_NAMES.includes(name) ? name : null;
+}
+
+/**
  * What the pool keeps of a child verifier's output, all coded: `verdicts`
  * (how many result lines of each of `VERDICTS`), `codes` (allowlisted
  * rejection classes named on FINDING lines, `isHostedAuthRejectionClass`)
- * and `failure` (the name of the first error on stderr from
+ * and `failure` (the name of the first error on stderr, or else its
+ * printed `name` property (`printedErrorNameProperty`), from
  * `KNOWN_ERROR_NAMES`, "UnknownError", or null without stderr). The text
  * after a verdict is never kept: it can quote URLs, test IDs or page text.
  */
@@ -230,7 +244,9 @@ export function summarizeVerifierOutput(stdout, stderr) {
             for (const token of line.split(/[\s,()]+/))
                 if (isHostedAuthRejectionClass(token)) codes.add(token);
     }
-    const errorName = /^([A-Z][A-Za-z]*Error)\b/m.exec(String(stderr))?.[1];
+    const errorName =
+        /^([A-Z][A-Za-z]*Error)\b/m.exec(String(stderr))?.[1] ??
+        printedErrorNameProperty(String(stderr));
     return {
         verdicts,
         codes: [...codes].sort(),

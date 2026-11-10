@@ -37,6 +37,22 @@ function acceptWebSocket(request, socket) {
     socket.write(Buffer.concat([Buffer.from([0x81, payload.length]), payload]));
 }
 
+/**
+ * Pages for the deterministic online fixture test. Their first script (in
+ * `<head>`, before anything else of the document runs) records what
+ * `navigator.onLine` reads and starts a refused fetch at parse time.
+ */
+const ONLINE_FIXTURE_PAGES = {
+    "/online-probe": `<!doctype html><html><head><script>
+        window.__onLineAtParse = navigator.onLine;
+        window.__fetchAtParse = fetch("http://online-at-parse.example.invalid/")
+            .then(() => "loaded", () => "failed");
+    </script></head><body><iframe src="/online-frame"></iframe></body></html>`,
+    "/online-frame": `<!doctype html><html><head><script>
+        window.__onLineAtParse = navigator.onLine;
+    </script></head><body>frame</body></html>`,
+};
+
 describe("guarded Chromium (real browser, loopback fixture only)", () => {
     let server;
     let origin;
@@ -65,6 +81,11 @@ describe("guarded Chromium (real browser, loopback fixture only)", () => {
                     self.addEventListener("install", () => self.skipWaiting());
                     self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
                 `);
+                return;
+            }
+            if (ONLINE_FIXTURE_PAGES[request.url]) {
+                response.writeHead(200, { "content-type": "text/html" });
+                response.end(ONLINE_FIXTURE_PAGES[request.url]);
                 return;
             }
             response.writeHead(200, {
@@ -196,6 +217,123 @@ describe("guarded Chromium (real browser, loopback fixture only)", () => {
         const blocked = networkGuardReport(browser).webSocketBlocked;
         assert.ok(blocked.some((entry) => entry.host === "example.invalid"));
         await context.close();
+    });
+
+    test("deterministic online fixture: navigator.onLine is true from the first script of every frame, page and popup, while the browser itself reports offline and the network stays refused", async () => {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        const hitsBefore = hits.length;
+        await page.goto(`${origin}/online-probe`);
+        await page.frameLocator("iframe").locator("body").waitFor();
+        const observed = await page.evaluate(async () => {
+            const getter = Object.getOwnPropertyDescriptor(
+                Navigator.prototype,
+                "onLine",
+            )?.get;
+            // The browser's own value: workers never run init scripts.
+            const workerOnLine = await new Promise((resolve) => {
+                const worker = new Worker(
+                    URL.createObjectURL(
+                        new Blob(["postMessage(navigator.onLine)"], {
+                            type: "text/javascript",
+                        }),
+                    ),
+                );
+                worker.onmessage = (event) => resolve(event.data);
+                worker.onerror = () => resolve("worker-error");
+                setTimeout(() => resolve("timeout"), 5000);
+            });
+            return {
+                document: window.__onLineAtParse,
+                frame: window.frames[0].__onLineAtParse,
+                now: navigator.onLine,
+                fixtureGetter:
+                    typeof getter === "function" &&
+                    !Function.prototype.toString
+                        .call(getter)
+                        .includes("[native code]"),
+                hasSetter:
+                    typeof Object.getOwnPropertyDescriptor(
+                        Navigator.prototype,
+                        "onLine",
+                    )?.set === "function",
+                workerOnLine,
+                fetchAtParse: await window.__fetchAtParse,
+            };
+        });
+        // Counterfactual: inside the no-network sandbox Chromium itself
+        // reports offline (the value the app saw before the fixture).
+        assert.equal(
+            observed.workerOnLine,
+            false,
+            "the browser's own navigator.onLine (worker) is false in the no-network sandbox",
+        );
+        assert.equal(observed.document, true, "first script of the page");
+        assert.equal(observed.frame, true, "first script of the iframe");
+        assert.equal(observed.now, true);
+        assert.equal(observed.fixtureGetter, true, "the fixture's getter");
+        assert.equal(observed.hasSetter, false, "read-only");
+        // The network guard is unchanged and already in place at parse time.
+        assert.equal(observed.fetchAtParse, "failed");
+        const port = new URL(origin).port;
+        const results = await fetchAll(page, [
+            "http://online-fixture.example.invalid/",
+            "https://online-fixture.example.invalid/",
+            `http://foo.localhost:${port}/online-alias`,
+        ]);
+        for (const outcome of Object.values(results))
+            assert.equal(outcome, "failed");
+        assert.notEqual(
+            await socketOutcome(page, "ws://online-fixture.example.invalid/"),
+            "message loopback-hello",
+        );
+        const report = networkGuardReport(browser);
+        const routeHosts = report.routeBlocked.map((entry) => entry.host);
+        for (const host of [
+            "online-at-parse.example.invalid",
+            "online-fixture.example.invalid",
+        ])
+            assert.ok(routeHosts.includes(host), `${host} refused`);
+        assert.ok(
+            report.webSocketBlocked.some(
+                (entry) => entry.host === "online-fixture.example.invalid",
+            ),
+            "WebSocket refused",
+        );
+        const served = hits.slice(hitsBefore);
+        assert.ok(
+            served.includes("/online-probe") &&
+                served.includes("/online-frame") &&
+                served.every((path) =>
+                    ["/online-probe", "/online-frame", "/favicon.ico"].includes(
+                        path,
+                    ),
+                ),
+            `only the loopback pages reached the fixture: ${served.join(", ")}`,
+        );
+        // Popups get the fixture before their first script too.
+        const popupOpened = page.waitForEvent("popup");
+        await page.evaluate(
+            (url) => window.open(url, "_blank"),
+            `${origin}/online-frame`,
+        );
+        const popup = await popupOpened;
+        await popup.waitForLoadState();
+        assert.equal(await popup.evaluate(() => window.__onLineAtParse), true);
+        // Offline emulation would be hidden by the fixture: refused.
+        await assert.rejects(context.setOffline(true), {
+            name: "VerifierNetworkGuardError",
+        });
+        await context.close();
+
+        // A page from browser.newPage (its own context) has it as well.
+        const standalone = await browser.newPage();
+        await standalone.goto(`${origin}/online-frame`);
+        assert.equal(
+            await standalone.evaluate(() => window.__onLineAtParse),
+            true,
+        );
+        await standalone.close();
     });
 
     test("a later handler's route.continue() cannot reach the network: the deny proxy refuses it", async () => {
@@ -353,6 +491,14 @@ describe("guarded Chromium (real browser, loopback fixture only)", () => {
             yDistance: -10,
             speed: 600,
             gestureSourceType: "touch",
+        });
+        await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ x: 10, y: 10 }],
+        });
+        await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
         });
         await assert.rejects(page.pdf({ path: "/tmp/never.pdf" }), {
             name: "ScreenshotPrivacyError",

@@ -190,3 +190,55 @@ test("verifier output: verdict counts, allowlisted finding codes and a failure n
     assert.equal(isHostedAuthRejectionClass(`${LETTER_CODE}:other`), false);
     assert.equal(isHostedAuthRejectionClass("TypeError:other:x"), false);
 });
+
+test("verifier output: an uncaught Playwright timeout is coded by its printed name property only", () => {
+    // Node's report of an uncaught Playwright error: the message starts
+    // with the API call, the name is an indented property at the end.
+    const playwrightTimeout = (name) =>
+        [
+            "node:internal/modules/run_main:122",
+            "    triggerUncaughtException(",
+            "    ^",
+            "",
+            "locator.waitFor: Timeout 30000ms exceeded.",
+            "Call log:",
+            `  - waiting for getByTestId('synthetic-${LETTER_CODE}') to be visible`,
+            "",
+            "    at openSynthetic (/work/example/visual/verify-synthetic.mjs:44:45)",
+            "    at async file:///work/example/visual/verify-synthetic.mjs:174:5 {",
+            `  log: [ "  - waiting for getByTestId('synthetic-${LETTER_CODE}') to be visible" ],`,
+            `  name: '${name}'`,
+            "}",
+            "",
+            "Node.js v22.13.0",
+        ].join("\n");
+    const summary = summarizeVerifierOutput(
+        "",
+        playwrightTimeout("TimeoutError"),
+    );
+    assert.equal(summary.failure, "TimeoutError");
+    for (const raw of [LETTER_CODE, "waitFor", "verify-synthetic", "30000"])
+        assert.equal(JSON.stringify(summary).includes(raw), false, raw);
+    // A name outside KNOWN_ERROR_NAMES is not taken from the property.
+    assert.equal(
+        summarizeVerifierOutput("", playwrightTimeout(`Weird${LETTER_CODE}`))
+            .failure,
+        "UnknownError",
+    );
+    // Only a top-level property line counts, not one quoted deeper.
+    assert.equal(
+        summarizeVerifierOutput(
+            "",
+            "locator.click: failed\n      name: 'TimeoutError'\n",
+        ).failure,
+        "UnknownError",
+    );
+    // A line-start error name still wins.
+    assert.equal(
+        summarizeVerifierOutput(
+            "",
+            `AssertionError [ERR_ASSERTION]: x\n  name: 'TimeoutError'\n`,
+        ).failure,
+        "AssertionError",
+    );
+});

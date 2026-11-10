@@ -176,6 +176,17 @@ OS sandbox and does not replace one (see "Running the gate").
 - Node-side requests in tooling use `fetchLoopbackUrl` (loopback only, no
   redirects). The coverage test is a spelling-based scan of today's files;
   it prevents nothing.
+- Deterministic online fixture (not a network layer): an init script that
+  every guarded context gets before its first page makes `navigator.onLine`
+  a read-only getter returning true in every frame and popup. Without it,
+  Chromium in a sandbox with no external network reports offline, and the
+  app (expo-network) shows its offline screens instead of the online cases
+  verifiers check. It changes no network behaviour (every request and
+  WebSocket above is refused exactly as before) and proves nothing about
+  internet access or a live auth SDK. Offline UI is verified through the
+  app's explicit offline fixtures (e.g. the lab's cloud-setup
+  `setupStep=offline`), which do not read the browser's network state;
+  `context.setOffline` is refused because the fixture would hide it.
 
 ### Screenshot privacy (`screenshot-privacy.mjs`)
 

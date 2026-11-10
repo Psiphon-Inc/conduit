@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { writeEvidenceJson } from "./evidence-text-redaction.mjs";
+import {
+    classifyEvidenceError,
+    writeEvidenceJson,
+} from "./evidence-text-redaction.mjs";
 import {
     BASE_URL,
     PROJECT_ROOT,
@@ -11,6 +14,7 @@ import {
     labUrl,
     measureTextApca,
     packageEvidenceRoot,
+    parseArgs,
     summarizeApca,
 } from "./lib.mjs";
 import { launchGuardedChromium } from "./verifier-network-guard.mjs";
@@ -66,9 +70,13 @@ import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 // off and moves on once (its release neither turns it back on nor moves on),
 // and a hold slid off the orb does nothing; the touchable hole never
 // reaches past the drawn one (the orb box's corners and a neighbouring orb
-// there are blocked; a drag from a corner doesn't scroll Home). Evidence:
+// there are blocked; a touch drag from a corner doesn't scroll Home, though
+// the same drag scrolls Home without the tour and from the orb's centre
+// with it). Evidence:
 // artifacts/conduit-2.6/onboarding/web/ (CONDUIT_EVIDENCE_ROOT/onboarding
-// under the web acceptance sweep).
+// under the web acceptance sweep). `--only=aperture` runs the touch
+// aperture alone and `--only=touch-probe` the touch input diagnosis, as
+// targeted runs (`ONBOARDING_SCOPE`); the sweep always runs everything.
 const evidenceRoot = packageEvidenceRoot("onboarding");
 const output = ensureDir(
     process.env.CONDUIT_EVIDENCE_ROOT
@@ -605,6 +613,617 @@ async function stopFrames(page) {
 /** Left edge of the current page's title (where its page sits). */
 async function titleX(page) {
     return (await page.getByTestId("onboarding-title").boundingBox()).x;
+}
+
+/** The lab's Home with the tour open on its first step (the orb). */
+async function openTour(page, { width, height, skin, homeStation = "off" }) {
+    await page.goto(
+        labUrl({
+            scenario: "home-states",
+            viewport: "fit",
+            chrome: "0",
+            skin,
+            homeStation,
+            homeTour: "1",
+        }),
+    );
+    await page.waitForSelector(READY_SELECTOR, { timeout: 120000 });
+    await waitForStep(page, "orb");
+    return { width, height };
+}
+
+async function stepIs(page, step, label) {
+    assert.equal((await calloutState(page)).step, step, label);
+}
+
+/**
+ * Targeted runs (never the onboarding verification; the web acceptance
+ * sweep passes no arguments, so every section runs):
+ * - `--only=aperture`: section 6 (the touch aperture) alone, reported as
+ *   such (`aperture-report.json`, its own summary line);
+ * - `--only=touch-probe`: the touch input diagnosis (`probeTouchInput`),
+ *   no pass/fail claim (`touch-probe-report.json`).
+ * Anything else is refused.
+ */
+const ONBOARDING_SCOPE = (() => {
+    const args = parseArgs(process.argv);
+    for (const [key, value] of Object.entries(args))
+        if (key !== "only" || !["aperture", "touch-probe"].includes(value))
+            throw new Error(
+                "verify-onboarding.mjs: the only options are --only=aperture and --only=touch-probe",
+            );
+    return args.only ?? "all";
+})();
+
+/** Scroll offset of Home's own scroll view (the orb's scrolling ancestor). */
+async function homeScrollTop(page) {
+    return page.evaluate(() => {
+        let element = document.querySelector('[data-testid="orb-primary"]');
+        while (element && element !== document.body) {
+            const style = getComputedStyle(element);
+            if (
+                /(auto|scroll)/.test(style.overflowY) &&
+                element.scrollHeight > element.clientHeight
+            )
+                return element.scrollTop;
+            element = element.parentElement;
+        }
+        return null;
+    });
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * An upward touch drag from (x, y) by `distance` px as raw touch events
+ * (`Input.dispatchTouchEvent`, as `page.touchscreen.tap` sends them):
+ * touchStart, 16 touchMoves 16 ms apart, a 100 ms hold (no fling),
+ * touchEnd. Chromium hands injected touches to its touch emulator, which
+ * runs its own gesture detector, so a drag past the touch slop is meant to
+ * become a touch scroll of what is under the finger (touch-action
+ * honoured, pointercancel), whatever the platform's own gesture routing.
+ * `probeTouchInput` checks that it does.
+ */
+async function injectedTouchDrag(cdp, x, y, { distance = 160 } = {}) {
+    const at = (moved) => [{ x: Math.round(x), y: Math.round(y - moved) }];
+    await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: at(0),
+    });
+    const steps = 16;
+    for (let step = 1; step <= steps; step += 1) {
+        await pause(16);
+        await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: at((distance * step) / steps),
+        });
+    }
+    await pause(100);
+    await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+    });
+}
+
+/**
+ * The same drag as `Input.synthesizeScrollGesture` with touch, the input
+ * section 6 used before. In the Linux sandbox (headless Chromium) its
+ * touches reach the page (touchstart, pointermoves, touchend) but no
+ * touchmove, pointercancel or scroll follows, on Home with and without the
+ * tour; consistent with crbug.com/40815748 (Aura makes touch scroll
+ * gestures only for touches dispatched through the top-level window).
+ * Kept for `probeTouchInput`'s comparison.
+ */
+function synthesizedTouchDrag(
+    cdp,
+    x,
+    y,
+    { distance = 160, speed = 600 } = {},
+) {
+    return cdp.send("Input.synthesizeScrollGesture", {
+        x: Math.round(x),
+        y: Math.round(y),
+        yDistance: -distance,
+        speed,
+        gestureSourceType: "touch",
+    });
+}
+
+/**
+ * Touch diagnostics (numbers, event and pointer types and test IDs only).
+ * Passive capture listeners, so they change no input handling: per event
+ * type how many fired, were cancelable and were prevented by the page; the
+ * pointer types seen and the vertical range the pointer moved over; which
+ * elements scrolled (test ID, else tag). Read and reset by
+ * `readTouchProbe`.
+ */
+async function installTouchProbe(page) {
+    await page.evaluate(() => {
+        const probe = { events: [], scrolled: {} };
+        window.__touchProbe = probe;
+        for (const type of [
+            "touchstart",
+            "touchmove",
+            "touchend",
+            "touchcancel",
+            "pointerdown",
+            "pointermove",
+            "pointerup",
+            "pointercancel",
+            "wheel",
+        ])
+            window.addEventListener(
+                type,
+                (event) => {
+                    if (probe.events.length < 400) probe.events.push(event);
+                },
+                { capture: true, passive: true },
+            );
+        document.addEventListener(
+            "scroll",
+            (event) => {
+                const target =
+                    event.target === document
+                        ? "document"
+                        : (event.target.getAttribute?.("data-testid") ??
+                          event.target.tagName?.toLowerCase() ??
+                          "other");
+                probe.scrolled[target] = (probe.scrolled[target] ?? 0) + 1;
+            },
+            { capture: true, passive: true },
+        );
+    });
+}
+
+async function readTouchProbe(page) {
+    return page.evaluate(() => {
+        const probe = window.__touchProbe;
+        const events = {};
+        const pointerTypes = new Set();
+        let top = null;
+        let bottom = null;
+        for (const event of probe.events) {
+            const entry = (events[event.type] ??= {
+                fired: 0,
+                cancelable: 0,
+                prevented: 0,
+            });
+            entry.fired += 1;
+            if (event.cancelable) entry.cancelable += 1;
+            if (event.defaultPrevented) entry.prevented += 1;
+            if (event.pointerType) {
+                pointerTypes.add(event.pointerType);
+                top = Math.min(top ?? event.clientY, event.clientY);
+                bottom = Math.max(bottom ?? event.clientY, event.clientY);
+            }
+        }
+        const scrolled = probe.scrolled;
+        probe.events = [];
+        probe.scrolled = {};
+        return {
+            events,
+            pointerTypes: [...pointerTypes].sort(),
+            pointerY: top === null ? null : [top, bottom],
+            scrolled,
+        };
+    });
+}
+
+/**
+ * What a touch at (x, y) lands on: the element under it and its ancestors
+ * up to Home's scroll view, those with a test ID, a touch-action or
+ * pointer-events other than auto, or the scroller (its offsets); plus the
+ * page's touch input model.
+ */
+async function touchHitChain(page, x, y) {
+    return page.evaluate(
+        ({ x, y }) => {
+            const chain = [];
+            let element = document.elementFromPoint(x, y);
+            for (let depth = 0; element && depth < 80; depth += 1) {
+                const style = getComputedStyle(element);
+                const scroller =
+                    /(auto|scroll)/.test(style.overflowY) &&
+                    element.scrollHeight > element.clientHeight;
+                const id = element.getAttribute("data-testid");
+                if (
+                    id ||
+                    scroller ||
+                    style.touchAction !== "auto" ||
+                    style.pointerEvents !== "auto"
+                )
+                    chain.push({
+                        id: id ?? element.tagName.toLowerCase(),
+                        touchAction: style.touchAction,
+                        pointerEvents: style.pointerEvents,
+                        ...(scroller
+                            ? {
+                                  scrollTop: element.scrollTop,
+                                  scrollHeight: element.scrollHeight,
+                                  clientHeight: element.clientHeight,
+                                  overscroll: style.overscrollBehaviorY,
+                              }
+                            : {}),
+                    });
+                if (scroller || chain.length >= 24) break;
+                element = element.parentElement;
+            }
+            return {
+                chain,
+                maxTouchPoints: navigator.maxTouchPoints,
+                coarsePointer: matchMedia("(pointer: coarse)").matches,
+                touchEvents: "ontouchstart" in window,
+            };
+        },
+        { x, y },
+    );
+}
+
+/** The aperture's 320×568 touch context (current skin, Reduce Motion). */
+async function newTouchContext(browser, { isMobile = false } = {}) {
+    const context = await browser.newContext({
+        viewport: { width: 320, height: 568 },
+        reducedMotion: "reduce",
+        hasTouch: true,
+        isMobile,
+        serviceWorkers: "block",
+    });
+    await context.addInitScript(() =>
+        localStorage.setItem("appSkin", "current"),
+    );
+    return context;
+}
+
+/**
+ * One touch drag from the orb's centre at 320×568 on the lab's Home,
+ * without the tour (`tour: false`) or with it (`tour: true`), in a mobile
+ * context if `isMobile`, with `drag` (default `injectedTouchDrag`). Used
+ * as the aperture's input calibration (no tour: the drag must scroll Home)
+ * and as diagnostic controls. Coded result only.
+ */
+async function apertureControlDrag(
+    browser,
+    { tour, isMobile = false, drag = injectedTouchDrag },
+) {
+    const context = await newTouchContext(browser, { isMobile });
+    try {
+        const page = await context.newPage();
+        if (tour)
+            await openTour(page, { width: 320, height: 568, skin: "current" });
+        else {
+            await page.goto(
+                labUrl({
+                    scenario: "home-states",
+                    viewport: "fit",
+                    chrome: "0",
+                    skin: "current",
+                    homeStation: "off",
+                }),
+            );
+            await page.waitForSelector(READY_SELECTOR, { timeout: 120000 });
+        }
+        const orb = await page.getByTestId("orb-primary").first().boundingBox();
+        const x = orb.x + orb.width / 2;
+        const y = orb.y + orb.height / 2;
+        const hit = await touchHitChain(page, x, y);
+        await installTouchProbe(page);
+        const start = await homeScrollTop(page);
+        const cdp = await context.newCDPSession(page);
+        await drag(cdp, x, y);
+        await page.waitForTimeout(500);
+        const moved = await homeScrollTop(page);
+        return {
+            tour,
+            isMobile,
+            scroll: [start, moved],
+            hit,
+            input: await readTouchProbe(page),
+        };
+    } catch (error) {
+        return { tour, isMobile, error: classifyEvidenceError(error) };
+    } finally {
+        await context.close();
+    }
+}
+
+/**
+ * --- 6. The touchable hole never reaches past the visible one: on the
+ *        orb's circle, the box's corners (where a neighbouring orb can
+ *        sit) are blocked (`blocked`: how many such points hit-test to
+ *        the tour: the box's four corners and two points just outside the
+ *        circle on its diagonal, plus a 4 px grid over the neighbouring
+ *        orbs inside the box but outside the circle), and a touch drag
+ *        from a corner doesn't scroll Home, while one from the orb's
+ *        centre does (a drag is not a tap: the tour stays put and the
+ *        station off). The same drag must first scroll Home without the
+ *        tour (input calibration), so "doesn't scroll" means blocked, not
+ *        an input that scrolls nothing. Each drag's touch diagnostics go
+ *        into the report; when the centre drag does not scroll Home, the
+ *        failure also carries a mobile-context control.
+ */
+async function verifyTouchAperture(browser) {
+    report.aperture = [];
+    const width = 320;
+    const height = 568;
+    const tag = `aperture-${width}`;
+    const calibration = await apertureControlDrag(browser, { tour: false });
+    assert(
+        !calibration.error && calibration.scroll[1] > calibration.scroll[0],
+        `${tag}: input calibration: the touch drag scrolls Home without the tour; ${JSON.stringify(calibration)}`,
+    );
+    const context = await newTouchContext(browser);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await openTour(page, { width, height, skin: "current" });
+    const ring = await page
+        .getByTestId("guided-flow-spotlight-ring")
+        .boundingBox();
+    const cx = ring.x + ring.width / 2;
+    const cy = ring.y + ring.height / 2;
+    const radius = ring.width / 2;
+    const ownerAt = (x, y) =>
+        page.evaluate(
+            ({ x, y }) => {
+                const element = document.elementFromPoint(x, y);
+                // A blocker, or the callout over it: either way Home
+                // doesn't get the touch.
+                if (element?.closest('[data-testid="home-tour-overlay"]'))
+                    return "tour";
+                return (
+                    element
+                        ?.closest("[data-testid]")
+                        ?.getAttribute("data-testid") ?? null
+                );
+            },
+            { x, y },
+        );
+    const diagonal = (radius + 3) / Math.SQRT2;
+    const corners = [
+        [ring.x + 3, ring.y + 3],
+        [ring.x + ring.width - 3, ring.y + 3],
+        [ring.x + 3, ring.y + ring.height - 3],
+        [ring.x + ring.width - 3, ring.y + ring.height - 3],
+        [cx + diagonal, cy - diagonal],
+        [cx - diagonal, cy + diagonal],
+    ];
+    // A neighbouring orb inside the box but outside the circle.
+    for (const neighbour of ["home-orb-pool", "home-orb-left"]) {
+        if ((await page.getByTestId(neighbour).count()) === 0) continue;
+        const box = await page.getByTestId(neighbour).first().boundingBox();
+        if (!box) continue;
+        for (let x = box.x + 2; x < box.x + box.width - 2; x += 4)
+            for (let y = box.y + 2; y < box.y + box.height - 2; y += 4)
+                if (
+                    x > ring.x &&
+                    x < ring.x + ring.width &&
+                    y > ring.y &&
+                    y < ring.y + ring.height &&
+                    Math.hypot(x - cx, y - cy) > radius + 2
+                )
+                    corners.push([x, y]);
+    }
+    for (const [x, y] of corners)
+        assert.equal(
+            await ownerAt(x, y),
+            "tour",
+            `${tag}: (${Math.round(x)}, ${Math.round(y)}) outside the circle is blocked`,
+        );
+    assert.equal(
+        await ownerAt(cx, cy),
+        "orb-primary",
+        `${tag}: the orb's centre is usable`,
+    );
+    const cdp = await context.newCDPSession(page);
+    const diagnostics = {
+        calibration,
+        ring: {
+            x: Math.round(ring.x),
+            y: Math.round(ring.y),
+            size: Math.round(ring.width),
+        },
+        centreHit: await touchHitChain(page, cx, cy),
+    };
+    await installTouchProbe(page);
+    const start = await homeScrollTop(page);
+    assert.notEqual(start, null, `${tag}: Home scrolls at this size`);
+    assert.equal(
+        await ownerAt(ring.x + 3, ring.y + 3),
+        "tour",
+        `${tag}: the drag's corner is blocked`,
+    );
+    await injectedTouchDrag(cdp, ring.x + 3, ring.y + 3);
+    await page.waitForTimeout(500);
+    diagnostics.cornerInput = await readTouchProbe(page);
+    assert.equal(
+        await homeScrollTop(page),
+        start,
+        `${tag}: a drag from the corner doesn't scroll Home`,
+    );
+    await injectedTouchDrag(cdp, cx, cy);
+    await page.waitForTimeout(500);
+    const moved = await homeScrollTop(page);
+    diagnostics.centreInput = await readTouchProbe(page);
+    report.aperture.push({
+        tag,
+        blocked: corners.length,
+        scroll: [start, moved],
+        diagnostics,
+    });
+    if (!(moved > start)) {
+        // Diagnosis only: a later look and a mobile-context control.
+        await page.waitForTimeout(1000);
+        diagnostics.centreScrollLate = await homeScrollTop(page);
+        diagnostics.mobileControl = await apertureControlDrag(browser, {
+            tour: true,
+            isMobile: true,
+        });
+    }
+    assert(
+        moved > start,
+        `${tag}: a drag from the orb's centre scrolls Home (${start} → ${moved}); diagnostics ${JSON.stringify(diagnostics)}`,
+    );
+    await stepIs(page, "orb", `${tag}: a drag is not a tap`);
+    assert.equal(await switchChecked(page), "false", `${tag}: still OFF`);
+    assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
+    await context.close();
+}
+
+/** A plain scroll view (no app) for `probeTouchInput`: 504 of 1400 px shown. */
+const TOUCH_PROBE_FIXTURE = `<!doctype html><html><body style="margin:0;overflow:hidden">
+<div data-testid="probe-scroller" style="height:504px;overflow-y:auto">
+<div style="height:1400px;background:linear-gradient(#ddd,#555)">
+<div data-testid="probe-manipulation" style="margin:80px 60px 0;width:200px;height:200px;border-radius:50%;background:#8ac;touch-action:manipulation"></div>
+</div></div></body></html>`;
+
+/**
+ * Touch input diagnosis (`--only=touch-probe`; no pass/fail claim): each
+ * input (`synthesized` 600 px/s, `synthesized-slow` 200 px/s over 300 px,
+ * `injected`) drags upward on the same targets, and the scroll offset
+ * before and after plus the touch diagnostics are recorded:
+ * - a plain scroll view without the app (`TOUCH_PROBE_FIXTURE`), from a
+ *   plain point and from a `touch-action: manipulation` circle (as the
+ *   orb is);
+ * - the lab's Home without the tour (orb centre) and with it (orb centre,
+ *   and the orb box's top-left corner, which the tour blocks).
+ * An input that is refused (e.g. by the network guard's CDP allowlist) is
+ * recorded with its coded error.
+ */
+async function probeTouchInput(browser) {
+    const inputs = {
+        synthesized: (cdp, x, y) => synthesizedTouchDrag(cdp, x, y),
+        "synthesized-slow": (cdp, x, y) =>
+            synthesizedTouchDrag(cdp, x, y, { distance: 300, speed: 200 }),
+        injected: (cdp, x, y) => injectedTouchDrag(cdp, x, y),
+    };
+    const results = [];
+    const record = (entry) => {
+        results.push(entry);
+        console.log(
+            `TOUCH-PROBE ${entry.input} ${entry.target}: ${entry.error ?? `scroll ${entry.scroll?.join(" → ")}, pointercancel ${entry.touch?.events.pointercancel?.fired ?? 0}, touchmove ${entry.touch?.events.touchmove?.fired ?? 0}, pointermove ${entry.touch?.events.pointermove?.fired ?? 0}, pointer ${entry.touch?.pointerTypes.join("/") || "none"} y ${entry.touch?.pointerY?.map(Math.round).join("–") ?? "none"}`}`,
+        );
+    };
+    const fixtureScroll = (page) =>
+        page.evaluate(
+            () =>
+                document.querySelector('[data-testid="probe-scroller"]')
+                    .scrollTop,
+        );
+    for (const [input, drag] of Object.entries(inputs)) {
+        for (const [target, x, y] of [
+            ["fixture-plain", 160, 420],
+            ["fixture-manipulation", 160, 180],
+        ]) {
+            const context = await newTouchContext(browser);
+            try {
+                const page = await context.newPage();
+                await page.setContent(TOUCH_PROBE_FIXTURE);
+                await installTouchProbe(page);
+                const start = await fixtureScroll(page);
+                const cdp = await context.newCDPSession(page);
+                await drag(cdp, x, y);
+                await page.waitForTimeout(500);
+                const moved = await fixtureScroll(page);
+                record({
+                    input,
+                    target,
+                    scroll: [start, moved],
+                    touch: await readTouchProbe(page),
+                });
+            } catch (error) {
+                record({ input, target, error: classifyEvidenceError(error) });
+            } finally {
+                await context.close();
+            }
+        }
+        for (const tour of [false, true]) {
+            const control = await apertureControlDrag(browser, { tour, drag });
+            record({
+                input,
+                target: tour ? "home-tour-orb-centre" : "home-orb-centre",
+                scroll: control.scroll,
+                error: control.error,
+                touch: control.input,
+            });
+        }
+        const context = await newTouchContext(browser);
+        try {
+            const page = await context.newPage();
+            await openTour(page, { width: 320, height: 568, skin: "current" });
+            const ring = await page
+                .getByTestId("guided-flow-spotlight-ring")
+                .boundingBox();
+            await installTouchProbe(page);
+            const start = await homeScrollTop(page);
+            const cdp = await context.newCDPSession(page);
+            await drag(cdp, ring.x + 3, ring.y + 3);
+            await page.waitForTimeout(500);
+            const moved = await homeScrollTop(page);
+            record({
+                input,
+                target: "home-tour-corner",
+                scroll: [start, moved],
+                touch: await readTouchProbe(page),
+            });
+        } catch (error) {
+            record({
+                input,
+                target: "home-tour-corner",
+                error: classifyEvidenceError(error),
+            });
+        } finally {
+            await context.close();
+        }
+    }
+    return results;
+}
+
+if (ONBOARDING_SCOPE === "touch-probe") {
+    // Diagnosis (see ONBOARDING_SCOPE): no assertion, its own report.
+    const probeBrowser = await launchGuardedChromium();
+    let results = [];
+    try {
+        results = await probeTouchInput(probeBrowser);
+    } catch (error) {
+        failures.push(classifyEvidenceError(error));
+    } finally {
+        await probeBrowser.close();
+    }
+    writeEvidenceJson(join(output, "touch-probe-report.json"), {
+        scope: "touch input diagnosis (--only=touch-probe), not a verification",
+        results,
+        failures,
+    });
+    console.log(
+        `Touch input diagnosis ONLY (--only=touch-probe: no pass/fail claim): ${results.length} drags recorded; evidence ${output}`,
+    );
+    process.exit(failures.length ? 1 : 0);
+}
+
+if (ONBOARDING_SCOPE === "aperture") {
+    // Targeted run (see ONBOARDING_SCOPE): section 6 only, its own report
+    // and summary, then exit; the full run below never starts.
+    const apertureBrowser = await launchGuardedChromium();
+    try {
+        await verifyTouchAperture(apertureBrowser);
+    } catch (error) {
+        failures.push(error.message);
+    } finally {
+        await apertureBrowser.close();
+    }
+    writeEvidenceJson(join(output, "aperture-report.json"), {
+        scope: "aperture only (--only=aperture), not the onboarding verification",
+        aperture: report.aperture ?? [],
+        failures,
+    });
+    if (failures.length) {
+        console.error(failures.join("\n"));
+        process.exit(1);
+    }
+    console.log(
+        `Onboarding touch aperture ONLY (--only=aperture: a targeted run, NOT the onboarding verification): at 320×568 a touch drag scrolls Home without the tour; with it the orb box's corners and neighbouring orbs are blocked, no corner drag scrolls Home, a centre drag does and is not a tap; evidence ${output}`,
+    );
+    process.exit(0);
 }
 
 const browser = await launchGuardedChromium();
@@ -1606,26 +2225,6 @@ try {
     //        the control does and moves the tour on, once; the scrim and
     //        the rest of Home stay blocked.
     report.usable = [];
-    const openTour = async (
-        page,
-        { width, height, skin, homeStation = "off" },
-    ) => {
-        await page.goto(
-            labUrl({
-                scenario: "home-states",
-                viewport: "fit",
-                chrome: "0",
-                skin,
-                homeStation,
-                homeTour: "1",
-            }),
-        );
-        await page.waitForSelector(READY_SELECTOR, { timeout: 120000 });
-        await waitForStep(page, "orb");
-        return { width, height };
-    };
-    const stepIs = async (page, step, label) =>
-        assert.equal((await calloutState(page)).step, step, label);
     const hintCount = (page, testID) => page.getByTestId(testID).count();
     const orbCentre = async (page) => {
         const orb = await page.getByTestId("orb-primary").first().boundingBox();
@@ -1820,143 +2419,8 @@ try {
         await context.close();
     }
 
-    // --- 6. The touchable hole never reaches past the visible one: on the
-    //        orb's circle, the box's corners (where a neighbouring orb can
-    //        sit) are blocked, and a drag from a corner doesn't scroll Home,
-    //        while one from the orb's centre does (a drag is not a tap: the
-    //        tour stays put and the station off).
-    report.aperture = [];
-    {
-        const width = 320;
-        const height = 568;
-        const tag = `aperture-${width}`;
-        const context = await browser.newContext({
-            viewport: { width, height },
-            reducedMotion: "reduce",
-            hasTouch: true,
-            serviceWorkers: "block",
-        });
-        await context.addInitScript(() =>
-            localStorage.setItem("appSkin", "current"),
-        );
-        const page = await context.newPage();
-        const errors = [];
-        page.on("pageerror", (error) => errors.push(error.message));
-        await openTour(page, { width, height, skin: "current" });
-        const ring = await page
-            .getByTestId("guided-flow-spotlight-ring")
-            .boundingBox();
-        const cx = ring.x + ring.width / 2;
-        const cy = ring.y + ring.height / 2;
-        const radius = ring.width / 2;
-        const ownerAt = (x, y) =>
-            page.evaluate(
-                ({ x, y }) => {
-                    const element = document.elementFromPoint(x, y);
-                    // A blocker, or the callout over it: either way Home
-                    // doesn't get the touch.
-                    if (element?.closest('[data-testid="home-tour-overlay"]'))
-                        return "tour";
-                    return (
-                        element
-                            ?.closest("[data-testid]")
-                            ?.getAttribute("data-testid") ?? null
-                    );
-                },
-                { x, y },
-            );
-        const diagonal = (radius + 3) / Math.SQRT2;
-        const corners = [
-            [ring.x + 3, ring.y + 3],
-            [ring.x + ring.width - 3, ring.y + 3],
-            [ring.x + 3, ring.y + ring.height - 3],
-            [ring.x + ring.width - 3, ring.y + ring.height - 3],
-            [cx + diagonal, cy - diagonal],
-            [cx - diagonal, cy + diagonal],
-        ];
-        // A neighbouring orb inside the box but outside the circle.
-        for (const neighbour of ["home-orb-pool", "home-orb-left"]) {
-            if ((await page.getByTestId(neighbour).count()) === 0) continue;
-            const box = await page.getByTestId(neighbour).first().boundingBox();
-            if (!box) continue;
-            for (let x = box.x + 2; x < box.x + box.width - 2; x += 4)
-                for (let y = box.y + 2; y < box.y + box.height - 2; y += 4)
-                    if (
-                        x > ring.x &&
-                        x < ring.x + ring.width &&
-                        y > ring.y &&
-                        y < ring.y + ring.height &&
-                        Math.hypot(x - cx, y - cy) > radius + 2
-                    )
-                        corners.push([x, y]);
-        }
-        for (const [x, y] of corners)
-            assert.equal(
-                await ownerAt(x, y),
-                "tour",
-                `${tag}: (${Math.round(x)}, ${Math.round(y)}) outside the circle is blocked`,
-            );
-        assert.equal(
-            await ownerAt(cx, cy),
-            "orb-primary",
-            `${tag}: the orb's centre is usable`,
-        );
-        const homeScroll = () =>
-            page.evaluate(() => {
-                let element = document.querySelector(
-                    '[data-testid="orb-primary"]',
-                );
-                while (element && element !== document.body) {
-                    const style = getComputedStyle(element);
-                    if (
-                        /(auto|scroll)/.test(style.overflowY) &&
-                        element.scrollHeight > element.clientHeight
-                    )
-                        return element.scrollTop;
-                    element = element.parentElement;
-                }
-                return null;
-            });
-        const cdp = await context.newCDPSession(page);
-        const drag = (x, y) =>
-            cdp.send("Input.synthesizeScrollGesture", {
-                x: Math.round(x),
-                y: Math.round(y),
-                yDistance: -160,
-                speed: 600,
-                gestureSourceType: "touch",
-            });
-        const start = await homeScroll();
-        assert.notEqual(start, null, `${tag}: Home scrolls at this size`);
-        assert.equal(
-            await ownerAt(ring.x + 3, ring.y + 3),
-            "tour",
-            `${tag}: the drag's corner is blocked`,
-        );
-        await drag(ring.x + 3, ring.y + 3);
-        await page.waitForTimeout(500);
-        assert.equal(
-            await homeScroll(),
-            start,
-            `${tag}: a drag from the corner doesn't scroll Home`,
-        );
-        await drag(cx, cy);
-        await page.waitForTimeout(500);
-        const moved = await homeScroll();
-        assert(
-            moved > start,
-            `${tag}: a drag from the orb's centre scrolls Home (${start} → ${moved})`,
-        );
-        await stepIs(page, "orb", `${tag}: a drag is not a tap`);
-        assert.equal(await switchChecked(page), "false", `${tag}: still OFF`);
-        assert.equal(errors.length, 0, `${tag}: ${errors.join("; ")}`);
-        report.aperture.push({
-            tag,
-            blocked: corners.length,
-            scroll: [start, moved],
-        });
-        await context.close();
-    }
+    // --- 6. The touchable hole (verifyTouchAperture).
+    await verifyTouchAperture(browser);
 } catch (error) {
     failures.push(error.message);
 } finally {
@@ -1978,5 +2442,5 @@ if (failures.length) {
     process.exit(1);
 }
 console.log(
-    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlight centred with equal padding on every step; spotlit orb, switch, This Device card (header, Station settings) and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, no corner drag scrolls Home); no hold hint during or after the tour (LIVE switch, live orb); a completed orb hold moves on once and its release does nothing, a hold slid off the orb nothing; a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
+    `Onboarding verified: Welcome + Your privacy + Stay up to date (copy, pager n of 3, art in its panel and still, no nav, no auto tour on web) at 320/390 in both skins; swipes (gates at Your privacy and Stay up to date, rubber band, dots follow, live announcement, focus on the current page only, Reduce Motion snap/crossfade vs slide) in both skins; web More Info opens Learn more (no tour); an earlier install on web gets Home with no pages and no tour (before and after its record) and More Info opens Learn more; four-step lab tour OFF and ON (copy, order, Skip 1–3, Done, Escape, station unchanged by Next/Done/Skip/Escape and scrim clicks, nav flip, focus trap, nav inert, Reduce Motion crossfade vs iris); spotlight centred with equal padding on every step; spotlit orb, switch, This Device card (header, Station settings) and nav usable (each moves the tour on once; scrim and other controls blocked; the touch hole follows the drawn circle, corners and neighbouring orbs blocked, a touch drag that scrolls Home without the tour doesn't from a corner and does from the orb's centre); no hold hint during or after the tour (LIVE switch, live orb); a completed orb hold moves on once and its release does nothing, a hold slid off the orb nothing; a tour over a Home left with Station settings or Cloud open starts from the first-launch layout (step 3 as on a fresh Home); ${report.apca.length} APCA samples, lowest margin ${minimum ? `Lc ${minimum.lc} (“${minimum.text}”, ${minimum.state})` : "n/a"}; evidence ${output}`,
 );

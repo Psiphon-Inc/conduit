@@ -39,6 +39,19 @@
 // connection, `_channel`/`_connection`, or load another copy of it): that
 // is what the OS sandbox is for.
 //
+// Deterministic online fixture (not a network layer): every document of a
+// guarded context reads `navigator.onLine` as true
+// (`installNavigatorOnLineFixture`), so verifiers' normal online cases do
+// not depend on whether the sandbox's network interfaces make Chromium
+// report offline (with no external network it does, and the app's
+// expo-network state then shows its offline screens). It changes no
+// network behaviour (every layer above still refuses the same traffic) and
+// proves nothing about internet access or a live auth SDK. Offline UI is
+// verified through the app's explicit offline fixtures (e.g. the visual
+// lab's cloud-setup `setupStep=offline`), which do not read the browser's
+// network state; `context.setOffline` is refused because the fixture would
+// hide it.
+//
 // Node-side requests a verifier makes itself go through
 // `fetchLoopbackUrl` (loopback only, no redirects). The coverage test in
 // verifier-network-guard.test.mjs is a spelling-based scan of today's
@@ -212,8 +225,12 @@ export const ALLOWED_CONTEXT_OPTIONS = Object.freeze([
 
 /** The only Chrome DevTools Protocol commands a context CDP session may send. */
 export const NARROW_CDP_COMMANDS = Object.freeze([
-    // verify-onboarding: a touch drag (no Playwright equivalent).
+    // verify-onboarding: a touch drag (no Playwright equivalent). The
+    // synthesized gesture is kept for its touch-probe comparison; the
+    // dispatched touch events are the drag section 6 uses (the command
+    // `page.touchscreen.tap` already sends; input to the page only).
     "Input.synthesizeScrollGesture",
+    "Input.dispatchTouchEvent",
 ]);
 
 const originalLaunch = chromium.launch.bind(chromium);
@@ -301,9 +318,43 @@ export async function launchGuardedChromium(...unsupported) {
 }
 
 /**
+ * Page-side (serialized into an init script, so it may not close over
+ * anything): `navigator.onLine` becomes a read-only getter on
+ * `Navigator.prototype` that returns true, with the native property's
+ * enumerability and configurability. Init scripts run in every frame and
+ * popup of the context before the document's own scripts; workers keep the
+ * browser's own value.
+ */
+function navigatorOnLineFixture() {
+    const native = Object.getOwnPropertyDescriptor(
+        Navigator.prototype,
+        "onLine",
+    );
+    Object.defineProperty(Navigator.prototype, "onLine", {
+        configurable: native?.configurable ?? true,
+        enumerable: native?.enumerable ?? true,
+        get() {
+            return true;
+        },
+    });
+}
+
+/**
+ * The deterministic online fixture (see the file comment): an init script,
+ * so it must be installed before the context's first page. Refuses
+ * `context.setOffline`, whose offline emulation the fixture would hide.
+ */
+async function installNavigatorOnLineFixture(context) {
+    await context.addInitScript(navigatorOnLineFixture);
+    context.setOffline = refuse(
+        "context.setOffline (guarded contexts read navigator.onLine as online; use the app's explicit offline fixtures)",
+    );
+}
+
+/**
  * Installs the route guard, WebSocket guard, the narrow CDP session, the
- * tracing refusal and the screenshot privacy guard on a new context,
- * before any page exists.
+ * tracing refusal, the deterministic online fixture and the screenshot
+ * privacy guard on a new context, before any page exists.
  */
 async function installContextNetworkGuard(context, state) {
     await context.route("**/*", (route) => {
@@ -351,6 +402,7 @@ async function installContextNetworkGuard(context, state) {
             detach: () => session.detach(),
         };
     };
+    await installNavigatorOnLineFixture(context);
     await installScreenshotPrivacyGuard(context);
 }
 

@@ -10,6 +10,12 @@ import {
     ensureDir,
     labUrl,
 } from "./lib.mjs";
+import {
+    NAV_LABEL_FIT_TOLERANCE,
+    classifyNavLabelFit,
+    describeNavLabelFit,
+    measureNavLabelAtFont,
+} from "./nav-label-fit-probe.mjs";
 import { launchGuardedChromium } from "./verifier-network-guard.mjs";
 
 const output = ensureDir(join(PACKAGE_EVIDENCE_ROOT, "navigation"));
@@ -348,6 +354,17 @@ try {
                     }),
                     `${id}-label-measure`,
                 );
+                // Its own text's width at the size it is rendered at (a
+                // linear scaling of the 12px width is not it: glyph
+                // advances are rounded per size), its item's cap and
+                // whether its CSS asks for an ellipsis (nav-label-fit-probe).
+                Object.assign(
+                    label,
+                    await page
+                        .getByTestId(`${id}-label`)
+                        .evaluate(measureNavLabelAtFont, { itemId: id }),
+                );
+                const fit = describeNavLabelFit(label);
                 assert(
                     label.height <= 15,
                     `${locale} ${skin} ${id}: “${label.text}” on one line (${label.height}px tall)`,
@@ -356,9 +373,17 @@ try {
                     label.width <= label.available + 1,
                     `${locale} ${skin} ${id}: “${label.text}” not clipped (${label.width}>${label.available})`,
                 );
+                // The width cap never cuts into the label (no ellipsis):
+                // its box is as wide as its own text at its size.
+                assert.equal(
+                    classifyNavLabelFit(label).verdict,
+                    "fits",
+                    `${locale} ${skin} ${id}: “${label.text}” cut by its cap (${fit})`,
+                );
                 assert(
-                    label.rendered >= (label.natural * label.font) / 12 - 0.5,
-                    `${locale} ${skin} ${id}: “${label.text}” cut by its cap (${label.rendered} < ${label.natural} × ${label.font}/12)`,
+                    Number.isFinite(label.cap) &&
+                        label.item <= label.cap + NAV_LABEL_FIT_TOLERANCE,
+                    `${locale} ${skin} ${id}: item within its cap (${fit})`,
                 );
                 assert(
                     label.font >= 9 && label.font <= 12,

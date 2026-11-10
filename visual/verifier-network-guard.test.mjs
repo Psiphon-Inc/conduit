@@ -249,10 +249,10 @@ describe("launch configuration (static)", () => {
         assert.ok(!ALLOWED_CONTEXT_OPTIONS.includes("clientCertificates"));
     });
 
-    test("only the one CDP command verify-onboarding needs is allowed", () => {
+    test("only the two touch input CDP commands verify-onboarding needs are allowed", () => {
         assert.deepEqual(
             [...NARROW_CDP_COMMANDS],
-            ["Input.synthesizeScrollGesture"],
+            ["Input.synthesizeScrollGesture", "Input.dispatchTouchEvent"],
         );
     });
 });
