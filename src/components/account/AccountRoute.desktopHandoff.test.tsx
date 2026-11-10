@@ -371,7 +371,9 @@ test("Restore is attributed to A only; a switch mid-restore shows no notice", as
     await until(() => harness.hosted().state.session?.accountId === ACCOUNT_B);
     expect(harness.revenueCat.logIns.at(-1)).toBe(ACCOUNT_A);
     await act(async () => restore.resolve());
-    await act(async () => switching);
+    await act(async () => {
+        await switching;
+    });
     await settle(300);
     expect(harness.revenueCat.logIns.at(-1)).toBe(ACCOUNT_B);
     expect(harness.revenueCat.restores).toEqual([ACCOUNT_A]);
