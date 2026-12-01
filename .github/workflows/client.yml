@@ -19,7 +19,7 @@ jobs:
       - name: Install node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version-file: '.node-version'
       - name: Install packages
         run: |
             npm ci
@@ -43,7 +43,7 @@ jobs:
       - name: Install node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version-file: '.node-version'
       - name: Install packages
         run: |
             npm ci
