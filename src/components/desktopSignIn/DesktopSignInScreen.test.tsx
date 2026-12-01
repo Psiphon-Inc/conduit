@@ -982,7 +982,7 @@ describe("W1 a sign-in completed on this page continues without asking again", (
             await mount(LINK, { signedIn: null });
             await until(() => has("e2e-email-input"));
             await submitE2EEmailCode(ACCOUNT_A);
-            await until(() => verifying);
+            await until(() => verifying && has("hosted-setup-busy"));
             // Still mounted (busy verifying): only the focus cleanup runs.
             await blurPage();
             expect(has("hosted-setup-busy")).toBe(true);
