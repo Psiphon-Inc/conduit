@@ -16,23 +16,27 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { base64nopad } from "@scure/base";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-import { createOrLoadAccount } from "@/src/auth/account";
-import { base64nopadToKeyPair } from "@/src/common/cryptography";
+import {
+    base64nopadToKeyPair,
+    deriveEd25519KeyPair,
+} from "@/src/common/cryptography";
 import { timedLog } from "@/src/common/utils";
 import {
-    ASYNCSTORAGE_HAS_ONBOARDED_KEY,
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+    SECURESTORE_DEVICE_NONCE_KEY,
     SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+    SECURESTORE_MNEMONIC_KEY,
 } from "@/src/constants";
+import { formatConduitBip32Path } from "@/src/inproxy/utils";
 import {
     PersonalCompartmentId,
     PersonalCompartmentIdSchema,
     PersonalCompartmentReconciliationResult,
+    generatePersonalCompartmentId,
 } from "@/src/pairing/compartmentId";
 import {
     EMPTY_PERSONAL_PAIRING_IDENTITY,
@@ -83,6 +87,41 @@ function serializeIdentityOperation<T>(
     return result;
 }
 
+const identityListeners = new Set<
+    (identity: PersonalPairingIdentity) => void
+>();
+
+/** Subscribes to persisted changes to the Android personal pairing identity record. */
+export function subscribePersonalPairingIdentity(
+    listener: (identity: PersonalPairingIdentity) => void,
+): () => void {
+    identityListeners.add(listener);
+    return () => {
+        identityListeners.delete(listener);
+    };
+}
+
+function normalizeIdentityRecord(
+    identity: PersonalPairingIdentity,
+): PersonalPairingIdentity {
+    return {
+        link: identity.link,
+        usedId: identity.usedId,
+        pendingResetId: identity.pendingResetId,
+        ...(identity.reshareNotice ? { reshareNotice: true } : {}),
+    };
+}
+
+function notifyIdentityListeners(identity: PersonalPairingIdentity): void {
+    for (const listener of [...identityListeners]) {
+        try {
+            listener(identity);
+        } catch {
+            // Listener failure must never abort identity persistence.
+        }
+    }
+}
+
 /** Loads or initializes desired Android identity, serialized with hosted reconciliation. */
 export function loadAndroidPersonalCompartmentId(): Promise<PersonalCompartmentId | null> {
     return serializeIdentityOperation(
@@ -90,43 +129,77 @@ export function loadAndroidPersonalCompartmentId(): Promise<PersonalCompartmentI
     );
 }
 
+/**
+ * Returns this device's legacy keypair-derived compartment ID (base64 Ed25519
+ * public key) from the stored inproxy key pair — or, if absent, from stored
+ * mnemonic + device nonce — or null when no station key material is stored.
+ * Fails closed (throws) if SecureStore cannot be read or stored key material
+ * is malformed. Never creates key material or logs identities.
+ */
+export async function loadLegacyDerivedPersonalCompartmentId(): Promise<PersonalCompartmentId | null> {
+    if (Platform.OS !== "android") return null;
+    const storedKeyPair = await SecureStore.getItemAsync(
+        SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+    );
+    const resolved =
+        storedKeyPair !== null
+            ? resolveLegacyFromKeyPair(storedKeyPair)
+            : await resolveLegacyFromMnemonic();
+    if (resolved.status === "invalid") {
+        throw new Error("Unable to verify legacy personal compartment ID");
+    }
+    return resolved.id;
+}
+
 async function loadAndroidPersonalCompartmentIdUnserialized(): Promise<PersonalCompartmentId | null> {
     if (Platform.OS !== "android") {
         return null;
     }
 
-    const storedPersonalCompartmentId = parsePersonalCompartmentId(
-        await SecureStore.getItemAsync(
+    const [storedRaw, storedKeyPair] = await Promise.all([
+        SecureStore.getItemAsync(
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
         ),
-    );
+        SecureStore.getItemAsync(SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY),
+    ]);
+    const storedPersonalCompartmentId = parsePersonalCompartmentId(storedRaw);
     if (storedPersonalCompartmentId) {
+        const resolved =
+            storedKeyPair !== null
+                ? resolveLegacyFromKeyPair(storedKeyPair)
+                : await resolveLegacyFromMnemonic();
+        if (resolved.status === "invalid") {
+            // Fail closed: do not return an unverified ID when key material is corrupt.
+            throw new Error("Unable to verify stored personal compartment ID");
+        }
+        if (
+            resolved.id !== null &&
+            storedPersonalCompartmentId === resolved.id
+        ) {
+            const personalCompartmentId = generatePersonalCompartmentId();
+            // Persist the migration record before overwriting the ID so
+            // reshareNotice and pendingResetId are never silently lost. Notify
+            // listeners only after both SecureStore writes succeed; if the ID
+            // write fails, the stored ID stays legacy and the next load retries.
+            const migratedRecord = await migrateLegacyDerivedIdentity(
+                storedPersonalCompartmentId,
+                personalCompartmentId,
+            );
+            await writeAndroidPersonalCompartmentId(personalCompartmentId);
+            notifyIdentityListeners(migratedRecord);
+            return personalCompartmentId;
+        }
         return storedPersonalCompartmentId;
     }
 
-    const derivedPersonalCompartmentId =
-        (await derivePersonalCompartmentId()) ??
-        (await derivePersonalCompartmentIdFromAccount());
-    if (!derivedPersonalCompartmentId) {
-        return null;
-    }
+    const personalCompartmentId = generatePersonalCompartmentId();
 
-    // Create the identity record before the derived ID is stored, so the
-    // upgrade migration never mistakes it for an existing stored ID. A device
-    // upgrading from a release before the stored ID existed (035faf6) ran and
-    // shared exactly this keypair-derived ID: completed onboarding is the
-    // evidence of that earlier run (a fresh install derives during
-    // onboarding, before `hasOnboarded` is written; the key pair itself is
-    // created at app start either way), so it counts as used.
-    const ranBefore = await AsyncStorage.getItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY)
-        .then((value) => value !== null)
-        .catch(() => false);
-    await readIdentityRecordBestEffort(
-        ranBefore ? derivedPersonalCompartmentId : null,
-    );
+    // Create the identity record before the new random ID is stored, so the
+    // upgrade migration never mistakes it for an already-used stored ID.
+    await readIdentityRecordBestEffort(null);
 
-    await writeAndroidPersonalCompartmentId(derivedPersonalCompartmentId);
-    return derivedPersonalCompartmentId;
+    await writeAndroidPersonalCompartmentId(personalCompartmentId);
+    return personalCompartmentId;
 }
 
 /**
@@ -150,9 +223,22 @@ export function reconcileAndroidPersonalCompartmentId(
     return serializeIdentityOperation<PersonalCompartmentReconciliationResult>(
         async () => {
             if (!isCurrent()) return "stale";
-            const previous = await SecureStore.getItemAsync(
-                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
-            );
+            const [previous, storedKeyPair] = await Promise.all([
+                SecureStore.getItemAsync(
+                    SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                ),
+                SecureStore.getItemAsync(
+                    SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                ),
+            ]);
+            if (!isCurrent()) return "stale";
+            if (
+                await isRejectedLegacyCandidate(
+                    personalCompartmentId,
+                    storedKeyPair,
+                )
+            )
+                return "unavailable";
             if (!isCurrent()) return "stale";
             if (
                 options.expectedLocalId !== undefined &&
@@ -174,23 +260,26 @@ export function reconcileAndroidPersonalCompartmentId(
             if (!isCurrent()) return "stale";
             // `previous` is the migration source: an upgrade marks the ID
             // stored before this write (not this one) as used.
-            await updateIdentityRecordBestEffort(previous, (identity) => ({
-                link:
-                    effect?.kind === "link"
-                        ? {
-                              accountId: effect.accountId,
-                              linkedId: personalCompartmentId,
-                          }
-                        : identity.link,
-                pendingResetId:
-                    effect?.kind === "signed-out-reset"
-                        ? personalCompartmentId
-                        : effect?.kind === "link" ||
-                            identity.pendingResetId !== personalCompartmentId
-                          ? null
-                          : identity.pendingResetId,
-                usedId: identity.usedId,
-            }));
+            await updateIdentityRecordBestEffort(previous, (identity) =>
+                normalizeIdentityRecord({
+                    ...identity,
+                    link:
+                        effect?.kind === "link"
+                            ? {
+                                  accountId: effect.accountId,
+                                  linkedId: personalCompartmentId,
+                              }
+                            : identity.link,
+                    pendingResetId:
+                        effect?.kind === "signed-out-reset"
+                            ? personalCompartmentId
+                            : effect?.kind === "link" ||
+                                identity.pendingResetId !==
+                                    personalCompartmentId
+                              ? null
+                              : identity.pendingResetId,
+                }),
+            );
             return "committed";
         },
     ).catch(() => "unavailable");
@@ -241,18 +330,28 @@ export function linkPersonalPairingIdentity(
         async () => {
             if (Platform.OS !== "android") return "unavailable";
             if (!isCurrent()) return "stale";
-            const stored = parsePersonalCompartmentId(
-                await SecureStore.getItemAsync(
+            const [storedRaw, storedKeyPair] = await Promise.all([
+                SecureStore.getItemAsync(
                     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
                 ),
-            );
+                SecureStore.getItemAsync(
+                    SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                ),
+            ]);
+            const stored = parsePersonalCompartmentId(storedRaw);
+            if (!isCurrent()) return "stale";
             if (
-                (stored !== null && stored !== personalCompartmentId) ||
-                !isCurrent()
+                await isRejectedLegacyCandidate(
+                    personalCompartmentId,
+                    storedKeyPair,
+                )
             )
+                return "unavailable";
+            if (!isCurrent()) return "stale";
+            if (stored !== null && stored !== personalCompartmentId)
                 return "stale";
             const identity = await readIdentityRecord(stored);
-            // A local ID known only to the query cache (late derivation) is
+            // A local ID known only to the query cache (late initialization) is
             // persisted here, as reconciliation did before identity sync.
             if (stored === null)
                 await writeAndroidPersonalCompartmentId(personalCompartmentId);
@@ -264,6 +363,18 @@ export function linkPersonalPairingIdentity(
             return "committed";
         },
     ).catch(() => "unavailable");
+}
+
+/** Clears the post-migration re-share notice once the user has seen or shared the new link. */
+export function clearPersonalPairingReshareNotice(): Promise<void> {
+    if (Platform.OS !== "android") return Promise.resolve();
+    return serializeIdentityOperation(() =>
+        updateIdentityRecordBestEffort(undefined, (identity) => {
+            if (!identity.reshareNotice) return identity;
+            const { reshareNotice: _cleared, ...rest } = identity;
+            return rest;
+        }),
+    ).catch(() => {});
 }
 
 /**
@@ -282,8 +393,7 @@ async function readIdentityRecord(
                 JSON.parse(raw),
             );
             if (parsed.success) {
-                const { link, usedId, pendingResetId } = parsed.data;
-                return { link, usedId, pendingResetId };
+                return normalizeIdentityRecord(parsed.data);
             }
         } catch {
             // Unreadable: rebuilt below as on first launch.
@@ -305,11 +415,108 @@ async function readIdentityRecord(
 
 async function writeIdentityRecord(
     identity: PersonalPairingIdentity,
-): Promise<void> {
+    options: { readonly notify?: boolean } = {},
+): Promise<PersonalPairingIdentity> {
+    const normalized = normalizeIdentityRecord(identity);
     await SecureStore.setItemAsync(
         SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
-        JSON.stringify({ version: 1, ...identity }),
+        JSON.stringify({ version: 1, ...normalized }),
     );
+    if (options.notify !== false) notifyIdentityListeners(normalized);
+    return normalized;
+}
+
+async function migrateLegacyDerivedIdentity(
+    legacyId: PersonalCompartmentId,
+    replacementId: PersonalCompartmentId,
+): Promise<PersonalPairingIdentity> {
+    const current = await readIdentityRecord(legacyId);
+    const wasUsed =
+        current.usedId === legacyId || current.link?.linkedId === legacyId;
+    return writeIdentityRecord(
+        {
+            link: current.link,
+            usedId: current.usedId,
+            pendingResetId:
+                current.link?.linkedId === legacyId
+                    ? replacementId
+                    : current.pendingResetId,
+            reshareNotice: Boolean(current.reshareNotice || wasUsed),
+        },
+        { notify: false },
+    );
+}
+
+type LegacyResolution =
+    | { readonly status: "ok"; readonly id: PersonalCompartmentId | null }
+    | { readonly status: "invalid" };
+
+function resolveLegacyFromKeyPair(
+    storedInproxyKeyPair: string,
+): LegacyResolution {
+    const id = parseLegacyDerivedPersonalCompartmentId(storedInproxyKeyPair);
+    return id ? { status: "ok", id } : { status: "invalid" };
+}
+
+async function isRejectedLegacyCandidate(
+    candidate: PersonalCompartmentId,
+    storedKeyPair: string | null,
+): Promise<boolean> {
+    const resolved =
+        storedKeyPair !== null
+            ? resolveLegacyFromKeyPair(storedKeyPair)
+            : await resolveLegacyFromMnemonic();
+    return (
+        resolved.status === "invalid" ||
+        (resolved.id !== null && candidate === resolved.id)
+    );
+}
+
+/**
+ * Fallback when `inproxyKeyPair` is absent: reads the root mnemonic and device
+ * nonce from SecureStore to reconstruct the legacy Ed25519 public key. Fails
+ * closed whenever partial or malformed key material is present.
+ */
+async function resolveLegacyFromMnemonic(): Promise<LegacyResolution> {
+    const [storedMnemonic, storedDeviceNonce] = await Promise.all([
+        SecureStore.getItemAsync(SECURESTORE_MNEMONIC_KEY),
+        SecureStore.getItemAsync(SECURESTORE_DEVICE_NONCE_KEY),
+    ]);
+    if (storedMnemonic === null && storedDeviceNonce === null) {
+        return { status: "ok", id: null };
+    }
+    if (storedMnemonic === null || storedDeviceNonce === null) {
+        // Partial key material (mnemonic without nonce, or nonce without mnemonic): fail closed.
+        return { status: "invalid" };
+    }
+    const trimmedNonce = storedDeviceNonce.trim();
+    if (!/^\d+$/.test(trimmedNonce)) {
+        return { status: "invalid" };
+    }
+    const deviceNonce = Number.parseInt(trimmedNonce, 10);
+    if (!Number.isSafeInteger(deviceNonce)) return { status: "invalid" };
+    try {
+        const derived = deriveEd25519KeyPair(
+            storedMnemonic,
+            formatConduitBip32Path(deviceNonce),
+        );
+        if (derived instanceof Error) return { status: "invalid" };
+        const id = parsePersonalCompartmentId(
+            base64nopad.encode(derived.publicKey),
+        );
+        return id ? { status: "ok", id } : { status: "invalid" };
+    } catch {
+        return { status: "invalid" };
+    }
+}
+
+function parseLegacyDerivedPersonalCompartmentId(
+    storedInproxyKeyPair: string | null,
+): PersonalCompartmentId | null {
+    if (!storedInproxyKeyPair) return null;
+    const keyPair = base64nopadToKeyPair(storedInproxyKeyPair);
+    if (keyPair instanceof Error) return null;
+    return parsePersonalCompartmentId(base64nopad.encode(keyPair.publicKey));
 }
 
 async function readIdentityRecordBestEffort(
@@ -360,33 +567,4 @@ export function parsePersonalCompartmentId(
     }
 
     return parsed.data;
-}
-
-async function derivePersonalCompartmentId(): Promise<PersonalCompartmentId | null> {
-    const storedInproxyKeyPair = await SecureStore.getItemAsync(
-        SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
-    );
-    if (!storedInproxyKeyPair) {
-        return null;
-    }
-
-    const inproxyKeyPair = base64nopadToKeyPair(storedInproxyKeyPair);
-    if (inproxyKeyPair instanceof Error) {
-        return null;
-    }
-
-    return parsePersonalCompartmentId(
-        base64nopad.encode(inproxyKeyPair.publicKey),
-    );
-}
-
-async function derivePersonalCompartmentIdFromAccount(): Promise<PersonalCompartmentId | null> {
-    const account = await createOrLoadAccount();
-    if (account instanceof Error) {
-        return null;
-    }
-
-    return parsePersonalCompartmentId(
-        base64nopad.encode(account.inproxyKey.publicKey),
-    );
 }

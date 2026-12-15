@@ -183,7 +183,7 @@ no local identity and keep the hosted-only reset behaviour.
 
 `personalPairingIdentity` (`SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY` in
 `src/personalCompartmentId.ts`) holds one JSON record
-`{ version: 1, link, usedId, pendingResetId }`:
+`{ version: 1, link, usedId, pendingResetId, reshareNotice? }`:
 
 - `link`: `{ accountId, linkedId }`, the last ID this device and that account
   agreed on. One record; an account switch replaces it; sign-out keeps it.
@@ -192,26 +192,50 @@ no local identity and keep the hosted-only reset behaviour.
   unless dismissed, raw-token fallback, or QR reveal; `usePairingShare`,
   `PairingQR`), via `markPersonalPairingLinkUsed(id)`. Local is “used” iff
   `usedId == local`.
-- `pendingResetId`: set by a signed-out reset to its new ID; cleared when
-  pushed (reserve/replace success links it), on any adopt, and superseded by
-  any other local write.
+- `pendingResetId`: set by a signed-out reset (or a legacy migration on a linked
+  account) to its new ID; cleared when pushed (reserve/replace success links
+  it), on any adopt, and superseded by any other local write.
+- `reshareNotice`: optional boolean, present (`true`) only after an automatic
+  migration rotated a legacy keypair-derived ID that had already been used,
+  shared, or linked; omitted once the user sees or shares the confirmed
+  replacement link.
 
 The existing `androidPersonalCompartmentId` key and its plain-string format are
 unchanged, so an older app version ignores the record and keeps working.
 **Migration:** the first identity operation of this version creates the record;
 an already stored local ID is marked used (no history: prompting beats
-silently dropping a shared link). When no ID is stored yet, the record is
-created before the derived ID is stored: a fresh install's derived ID is not
-used, but a device upgrading from a release before the stored ID existed
-(`035faf6`, 2026-04-22) ran and shared exactly that keypair-derived ID, so it is
-marked used when onboarding was already completed (`hasOnboarded`). The key
-pair cannot tell the two apart (app start creates it before the first
-derivation either way); a fresh install derives during onboarding, before
-`hasOnboarded` is written. The migration source is the
-ID stored before any first write. An unreadable record is rebuilt the same way.
-All record reads/writes share the serialized SecureStore identity queue with
-local ID writes; record updates are best effort and never fail the identity
-write they follow (a lost update only makes the next sync re-link).
+silently dropping a shared link). When no ID is stored yet, Android generates a
+fresh 32-byte random ID via `expo-crypto.getRandomValues` (independent of the
+Ed25519 station key pair; on native Android this calls `SecureRandom.nextBytes`
+and throws on RNG failure rather than falling back to `Math.random()`, while web
+pairing is hosted-only) and creates the identity record with `usedId: null` before
+storing it, so a newly generated ID is never counted as used. If an existing
+stored ID matches this device's legacy Ed25519 public key
+(`inproxyKeyPair.publicKey`, or reconstructed from stored `mnemonic` +
+`deviceNonce` if the key pair entry is absent), Android rotates it on load to a
+fresh 32-byte random ID (failing closed if SecureStore cannot read or parse the
+key material, or if writing the migration record fails): if that legacy ID had
+already been used, shared, or linked (including pre-record upgrades),
+`reshareNotice: true` is persisted on the identity record to show a dot
+indicator on Home's pairing button and the reset notice in the pairing modal
+and page until the user sees or shares the confirmed replacement link (sharing
+and notice acknowledgement stay gated until native readback matches the
+migrated desired ID; this reflects this device's confirmed link, while any
+linked Cloud station updates on the next successful sync); if it was linked to
+a hosted account, `pendingResetId` is set. Native Android (`InproxyParameters`)
+also fails closed by stripping any legacy keypair-derived or undecodable ID
+from core config and persisted readback so post-APK-update background restarts
+never announce or share it before JS dispatches the replacement. The Android commit boundary
+(`reconcileAndroidPersonalCompartmentId`, `linkPersonalPairingIdentity`) and
+identity sync reject this device's legacy Ed25519 public key so it is never
+re-adopted from HCB (it is replaced or rolled instead; recognition is
+device-local, so accounts only rotate once the originating phone upgrades and
+syncs). The migration source is the ID stored before any first write. An
+unreadable record is rebuilt the same way. All record reads/writes share the
+serialized SecureStore identity queue with local ID writes; routine bookkeeping
+updates are best effort (a lost update only makes the next sync re-link), while
+the legacy-ID migration record write must succeed before the stored ID is
+overwritten so `reshareNotice` and `pendingResetId` are not silently lost.
 
 ### Triggers and state machine
 
@@ -238,6 +262,7 @@ Each attempt posts the local ID via reserve (`POST
 | Case | Decision | Code path | Jest |
 | --- | --- | --- | --- |
 | Reserve succeeds (account had none, or equal) | `link` | `link()` → `linkPersonalPairingIdentity` (stored ID unchanged; persists a cache-only ID; clears `pendingResetId`) | `row 1 — reserve succeeds…` |
+| `account == deprecatedDefaultId` (this device's legacy keypair-derived ID) | `push-reset` | `pushSignedOutReset`: `replace(local, expected=account)` → link; `404/405` → `roll` (rejecting `deprecatedDefaultId`) → adopt rolled ID | `deprecated keypair-derived account ID…` |
 | `pendingResetId == local`, `link` is this account, `account == linkedId` | `push-reset` | `pushSignedOutReset`: `replace(local, expected=account)` → link; `404/405` → `roll` → adopt rolled ID; `409` → re-evaluate with the new current; `409` without current → reserve again; `429` → wait `retry_after_seconds` | `row 2 — …` (replace, 404, 405, 409, 429) |
 | `link` is this account, `local == linkedId`, `account != linkedId` | `adopt` (`reset-elsewhere`) | `adopt()` | `row 3 — reset on web while the phone stays foregrounded…` |
 | Otherwise, local not used | `adopt` (`unused`) | `adopt()` | `row 4 — local never used…` |
@@ -271,15 +296,15 @@ keepAvailable, accountLinkChanged }`, in memory only) and operations;
   (`stale`) and the next sync re-evaluates, so a revoked link is never pushed.
   Then `replace(local, expected=account)` with one `Idempotency-Key` per prompt
   revision; success links local (station unchanged), refreshes the Cloud
-  snapshot, toast. `409` with a different current → the prompt updates
-  (`accountLinkChanged`, new expected ID, new key) and asks again. This is a
-  deliberate deviation from silently re-running the case table: the outcome
-  is the same (the local ID is still the used one, so the table would choose
-  again) but the user confirms Keep against the account's new link with one
-  more tap instead of the app overwriting a concurrent change on their behalf; `409` equal to local or without current (reserve then
-  succeeds) → kept. `404/405` → `keepAvailable: false` for the session (offer
-  account link or later). `429` → inline, Keep disabled for
-  `retry_after_seconds`.
+  snapshot, toast. `409` with a different current → if the new current ID is
+  this device's deprecated legacy default ID, the prompt is invalidated (`stale`)
+  so the next sync replaces or rolls it instead of offering it to adopt;
+  otherwise the prompt updates (`accountLinkChanged`, new expected ID, new key)
+  and asks again (so the user confirms Keep against the account's new link
+  rather than the app overwriting a concurrent change on their behalf); `409`
+  equal to local or without current (reserve then succeeds) → kept. `404/405` →
+  `keepAvailable: false` for the session (offer account link or later). `429` →
+  inline, Keep disabled for `retry_after_seconds`.
 - **Decide later** (also idle scrim/Escape/Back) → closes unresolved: no sync,
   station keeps local, foregrounds skip until the next session start.
 - Pending: nothing dismisses it, duplicate taps blocked, 400 ms minimum,

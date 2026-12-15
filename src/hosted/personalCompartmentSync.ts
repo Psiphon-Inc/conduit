@@ -50,6 +50,7 @@ import {
 import {
     linkPersonalPairingIdentity,
     loadAndroidPersonalCompartmentId,
+    loadLegacyDerivedPersonalCompartmentId,
     loadPersonalPairingIdentity,
     reconcileAndroidPersonalCompartmentId,
 } from "@/src/personalCompartmentId";
@@ -255,7 +256,11 @@ export function useHostedPersonalCompartmentSync(input: {
             attemptScope: CompartmentSyncScope,
             isCurrent: () => boolean,
         ): Promise<"done" | "choice" | "retry" | "stop"> {
-            const localId = await queryClient.fetchQuery({
+            const hadCachedLocal =
+                queryClient.getQueryData<PersonalCompartmentId | null>(
+                    localKey,
+                ) != null;
+            let localId = await queryClient.fetchQuery({
                 queryKey: localKey,
                 staleTime: Infinity,
                 queryFn: loadAndroidPersonalCompartmentId,
@@ -263,6 +268,26 @@ export function useHostedPersonalCompartmentSync(input: {
             if (!isCurrent() || offline.current) return "stop";
             // Nothing to sync yet; localIdChanged restarts the burst once one exists.
             if (!localId) return "stop";
+            let deprecatedDefaultId: PersonalCompartmentId | null | undefined;
+            if (hadCachedLocal) {
+                deprecatedDefaultId =
+                    await loadLegacyDerivedPersonalCompartmentId();
+                if (
+                    deprecatedDefaultId != null &&
+                    localId === deprecatedDefaultId
+                ) {
+                    const rotated = await loadAndroidPersonalCompartmentId();
+                    if (rotated && rotated !== deprecatedDefaultId) {
+                        // Publish even if the account scope ended mid-rotation so
+                        // the station does not stay on the deprecated cached ID.
+                        queryClient.setQueryData(localKey, rotated);
+                        localId = rotated;
+                    } else {
+                        return "retry";
+                    }
+                }
+                if (!isCurrent() || offline.current) return "stop";
+            }
             let accountCompartmentId = await reserve(
                 attemptScope,
                 isCurrent,
@@ -272,13 +297,33 @@ export function useHostedPersonalCompartmentSync(input: {
                 if (!accountCompartmentId || !isCurrent()) return "stop";
                 if (round > MAX_REEVALUATIONS)
                     throw new Error("Personal compartment changed repeatedly");
-                const identity = await loadPersonalPairingIdentity();
+                const [identity, resolvedDeprecated] = await Promise.all([
+                    loadPersonalPairingIdentity(),
+                    deprecatedDefaultId !== undefined
+                        ? Promise.resolve(deprecatedDefaultId)
+                        : loadLegacyDerivedPersonalCompartmentId(),
+                ]);
+                deprecatedDefaultId = resolvedDeprecated;
                 if (!isCurrent()) return "stop";
+                if (
+                    deprecatedDefaultId != null &&
+                    localId === deprecatedDefaultId
+                ) {
+                    const rotated = await loadAndroidPersonalCompartmentId();
+                    if (rotated && rotated !== deprecatedDefaultId) {
+                        queryClient.setQueryData(localKey, rotated);
+                        localId = rotated;
+                    } else {
+                        return "retry";
+                    }
+                    if (!isCurrent() || offline.current) return "stop";
+                }
                 const decision = decidePersonalPairingIdentity({
                     accountId: attemptScope.accountId,
                     localId,
                     accountCompartmentId,
                     identity,
+                    deprecatedDefaultId,
                 });
                 switch (decision.action) {
                     case "link":
@@ -315,6 +360,7 @@ export function useHostedPersonalCompartmentSync(input: {
                             isCurrent,
                             localId,
                             accountCompartmentId,
+                            deprecatedDefaultId,
                         );
                         if (pushed.kind === "reevaluate") {
                             accountCompartmentId = pushed.accountCompartmentId;
@@ -346,6 +392,7 @@ export function useHostedPersonalCompartmentSync(input: {
             isCurrent: () => boolean,
             localId: PersonalCompartmentId,
             accountCompartmentId: PersonalCompartmentId,
+            deprecatedDefaultId: PersonalCompartmentId | null,
         ): Promise<
             | {
                   kind: "result";
@@ -422,6 +469,13 @@ export function useHostedPersonalCompartmentSync(input: {
                     changeClient.rollPersonalCompartmentId(token, rollKey),
             );
             if (!rolled) return { kind: "result", result: "stale" };
+            if (
+                deprecatedDefaultId != null &&
+                rolled.value.personalCompartmentId === deprecatedDefaultId
+            ) {
+                // Never adopt this device's deprecated default from a roll.
+                throw new Error("Personal compartment roll returned legacy ID");
+            }
             const result = await adopt(
                 attemptScope,
                 isCurrent,
@@ -657,6 +711,25 @@ export function useHostedPersonalCompartmentSync(input: {
                 if (!isCurrent())
                     throw new PersonalPairingIdentityChoiceError("stale");
                 if (current !== choice.localId) {
+                    const deprecatedDefaultId =
+                        await loadLegacyDerivedPersonalCompartmentId().catch(
+                            () => {
+                                throw new PersonalPairingIdentityChoiceError(
+                                    "storage",
+                                );
+                            },
+                        );
+                    if (!isCurrent())
+                        throw new PersonalPairingIdentityChoiceError("stale");
+                    if (
+                        deprecatedDefaultId != null &&
+                        current === deprecatedDefaultId
+                    ) {
+                        // Never offer this device's deprecated default in Choice;
+                        // close and let the next sync replace/roll it.
+                        invalidateChoice(attemptScope);
+                        throw new PersonalPairingIdentityChoiceError("stale");
+                    }
                     // Re-evaluate with the account's new current ID: the
                     // local ID is still the used one, so ask again.
                     choiceStore.update(choiceId, current);
@@ -703,8 +776,8 @@ export function useHostedPersonalCompartmentSync(input: {
                 : null;
             void runSyncBurst();
         }
-        // A fresh install derives its local ID after the key pair exists, which
-        // can be later than session restore.
+        // A fresh install initializes its local ID asynchronously, which
+        // can complete later than session restore.
         let hadLocalId = false;
         let lastLocalId: unknown = undefined;
         function localIdChanged() {

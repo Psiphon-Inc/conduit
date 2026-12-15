@@ -171,10 +171,8 @@ export default function OnboardingScreen() {
         // and with it the automatic tour and the first-on toast.
         if (!replaying) {
             try {
-                // `hasOnboarded` marks an install that ran before; the local
-                // pairing ID derived on this first start must be settled
-                // first (serialized identity load), so it is never counted
-                // as used.
+                // Settle the initial local pairing ID before onboarding
+                // completes so the serialized identity record exists early.
                 await loadAndroidPersonalCompartmentId().catch(() => null);
                 await acceptPrivacy();
             } catch (error) {

@@ -16,6 +16,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import * as ExpoCrypto from "expo-crypto";
+
 import type { PairingConfiguration } from "@/src/inproxy/pairingConfiguration";
 import {
     type PersonalCompartmentId,
@@ -158,6 +160,21 @@ describe("generatePersonalCompartmentId", () => {
         expect(generatePersonalCompartmentId()).not.toBe(
             generatePersonalCompartmentId(),
         );
+    });
+
+    it("uses expo-crypto getRandomValues directly and propagates RNG failure without fallback", () => {
+        const getRandomValuesSpy = jest
+            .spyOn(ExpoCrypto, "getRandomValues")
+            .mockImplementationOnce(() => {
+                throw new Error("CSPRNG unavailable");
+            });
+        try {
+            expect(() => generatePersonalCompartmentId()).toThrow(
+                "CSPRNG unavailable",
+            );
+        } finally {
+            getRandomValuesSpy.mockRestore();
+        }
     });
 });
 

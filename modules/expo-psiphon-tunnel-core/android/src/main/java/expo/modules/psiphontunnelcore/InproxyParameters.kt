@@ -382,15 +382,88 @@ data class InproxyParameters(
         return true
     }
 
+    /**
+     * Personal compartment ID safe to expose or apply to tunnel-core. Fails
+     * closed (returns null) unless both `privateKey` (64 bytes) and
+     * `personalCompartmentId` (32 bytes) decode as canonical unpadded standard
+     * base64 and the Ed25519 public half (bytes 32..63) differs from the
+     * compartment ID.
+     */
+    fun effectivePersonalCompartmentId(): String? {
+        val compartmentId =
+            personalCompartmentId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val decodedKey = decodeRawStdBase64(privateKey.trim(), 64) ?: return null
+        val decodedId = decodeRawStdBase64(compartmentId, 32) ?: return null
+        var matchesPublicKey = true
+        for (i in 0 until 32) {
+            if (decodedKey[32 + i] != decodedId[i]) {
+                matchesPublicKey = false
+                break
+            }
+        }
+        return if (matchesPublicKey) null else compartmentId
+    }
+
     /** Map personal pairing into the core config and return the identity actually written. */
     fun applyPersonalPairingConfig(config: JSONObject): String? {
-        config.put("InproxyMaxPersonalClients", maxPersonalClients)
-        if (personalCompartmentId.isNullOrBlank()) {
+        val effectiveId = effectivePersonalCompartmentId()
+        if (effectiveId.isNullOrBlank()) {
+            config.put("InproxyMaxPersonalClients", 0)
             config.remove("InproxyProxyPersonalCompartmentID")
         } else {
-            config.put("InproxyProxyPersonalCompartmentID", personalCompartmentId)
+            config.put("InproxyMaxPersonalClients", maxPersonalClients)
+            config.put("InproxyProxyPersonalCompartmentID", effectiveId)
         }
         return config.optString("InproxyProxyPersonalCompartmentID", "").takeIf { it.isNotEmpty() }
+    }
+
+    private fun decodeRawStdBase64(value: String, expectedBytes: Int): ByteArray? {
+        val expectedChars = (expectedBytes * 4 + 2) / 3
+        if (value.length != expectedChars) return null
+        val out = ByteArray(expectedBytes)
+        var outIdx = 0
+        var i = 0
+        while (i + 4 <= value.length) {
+            val a = base64Digit(value[i])
+            val b = base64Digit(value[i + 1])
+            val c = base64Digit(value[i + 2])
+            val d = base64Digit(value[i + 3])
+            if ((a or b or c or d) < 0) return null
+            val triple = (a shl 18) or (b shl 12) or (c shl 6) or d
+            out[outIdx++] = (triple ushr 16).toByte()
+            out[outIdx++] = (triple ushr 8).toByte()
+            out[outIdx++] = triple.toByte()
+            i += 4
+        }
+        when (value.length - i) {
+            0 -> {}
+            2 -> {
+                val a = base64Digit(value[i])
+                val b = base64Digit(value[i + 1])
+                if ((a or b) < 0 || (b and 0x0f) != 0) return null
+                out[outIdx++] = ((a shl 2) or (b ushr 4)).toByte()
+            }
+            3 -> {
+                val a = base64Digit(value[i])
+                val b = base64Digit(value[i + 1])
+                val c = base64Digit(value[i + 2])
+                if ((a or b or c) < 0 || (c and 0x03) != 0) return null
+                val pair = (a shl 10) or (b shl 4) or (c ushr 2)
+                out[outIdx++] = (pair ushr 8).toByte()
+                out[outIdx++] = pair.toByte()
+            }
+            else -> return null
+        }
+        return if (outIdx == expectedBytes) out else null
+    }
+
+    private fun base64Digit(c: Char): Int = when (c) {
+        in 'A'..'Z' -> c.code - 'A'.code
+        in 'a'..'z' -> c.code - 'a'.code + 26
+        in '0'..'9' -> c.code - '0'.code + 52
+        '+' -> 62
+        '/' -> 63
+        else -> -1
     }
 
     private fun isValid(): Boolean {

@@ -16,15 +16,21 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import { base64nopad } from "@scure/base";
 import { QueryClient } from "@tanstack/react-query";
 import * as SecureStore from "expo-secure-store";
 import { AppState, AppStateStatus, Platform } from "react-native";
 import { ReactTestRenderer, act, create } from "react-test-renderer";
 
+import {
+    generateEd25519KeyPair,
+    keyPairToBase64nopad,
+} from "@/src/common/cryptography";
 import { timedLog } from "@/src/common/utils";
 import {
     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+    SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
 } from "@/src/constants";
 import {
     HostedApiClientRequestError,
@@ -44,6 +50,7 @@ import type { HostedSessionDependencies } from "@/src/hosted/sessionQueries";
 import {
     PersonalPairingIdentity,
     PersonalPairingIdentityChoiceError,
+    decidePersonalPairingIdentity,
 } from "@/src/pairing/identitySync";
 import {
     SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
@@ -873,7 +880,7 @@ describe("useHostedPersonalCompartmentSync (identity sync)", () => {
         expect(choice()).toBeNull();
     });
 
-    test("upgrade migration: an existing stored local ID counts as used (prompt), a fresh install's derived ID does not", async () => {
+    test("upgrade migration: an existing stored local ID counts as used (prompt), a fresh install's generated ID does not", async () => {
         hcb.accounts.set("acc_a", ACCOUNT);
         await storeLocal(LOCAL);
         // No identity record: first launch of this version.
@@ -990,6 +997,252 @@ describe("useHostedPersonalCompartmentSync (identity sync)", () => {
             spies.forEach((spy) => spy.mockRestore());
             jest.mocked(timedLog).mockReset();
         }
+    });
+
+    test("deprecated keypair-derived account ID is never adopted: replaces on HCB even without a prior link record, preserving reshareNotice", async () => {
+        const keyPair = generateEd25519KeyPair();
+        if (keyPair instanceof Error) throw keyPair;
+        const encodedKeyPair = keyPairToBase64nopad(keyPair);
+        if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+        const legacyId = base64nopad.encode(keyPair.publicKey);
+        await SecureStore.setItemAsync(
+            SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            encodedKeyPair,
+        );
+        // Simulate pre-2.6 upgrade: legacy ID stored locally & on HCB, no identity record.
+        await storeLocal(legacyId);
+        hcb.accounts.set("acc_a", legacyId);
+
+        await mount();
+        await signIn("acc_a");
+        await waitFor(() =>
+            expect(hcb.calls).toEqual(["reserve:acc_a", "replace:acc_a"]),
+        );
+        const migratedId = await storedLocal();
+        expect(migratedId).not.toBeNull();
+        expect(migratedId).not.toBe(legacyId);
+        expect(hcb.accounts.get("acc_a")).toBe(migratedId);
+        expect(choice()).toBeNull();
+        expect(await loadPersonalPairingIdentity()).toEqual({
+            link: { accountId: "acc_a", linkedId: migratedId },
+            usedId: legacyId,
+            pendingResetId: null,
+            reshareNotice: true,
+        });
+    });
+
+    test("deprecated keypair-derived account ID falls back to roll when HCB lacks replace, preserving reshareNotice", async () => {
+        const keyPair = generateEd25519KeyPair();
+        if (keyPair instanceof Error) throw keyPair;
+        const encodedKeyPair = keyPairToBase64nopad(keyPair);
+        if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+        const legacyId = base64nopad.encode(keyPair.publicKey);
+        await SecureStore.setItemAsync(
+            SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            encodedKeyPair,
+        );
+        await storeLocal(legacyId);
+        hcb.accounts.set("acc_a", legacyId);
+        hcb.replaceSupport = 404;
+
+        await mount();
+        await signIn("acc_a");
+        await waitFor(async () => expect(await storedLocal()).toBe(ROLLED));
+        expect(hcb.calls).toEqual([
+            "reserve:acc_a",
+            "replace:acc_a",
+            "roll:acc_a",
+        ]);
+        expect(choice()).toBeNull();
+        expect(await loadPersonalPairingIdentity()).toEqual({
+            link: { accountId: "acc_a", linkedId: ROLLED },
+            usedId: legacyId,
+            pendingResetId: null,
+            reshareNotice: true,
+        });
+    });
+
+    test("decidePersonalPairingIdentity unit rows for deprecatedDefaultId", () => {
+        const LEGACY = id("P");
+        // Account holds this device's deprecated default -> always push-reset, even without a link.
+        expect(
+            decidePersonalPairingIdentity({
+                accountId: "acc_a",
+                localId: LOCAL,
+                accountCompartmentId: LEGACY,
+                identity: { link: null, usedId: LOCAL, pendingResetId: null },
+                deprecatedDefaultId: LEGACY,
+            }),
+        ).toEqual({ action: "push-reset" });
+
+        // Linked legacy device whose account moved off the legacy ID before upgrade:
+        // an unused replacement adopts silently via the existing `unused` rule.
+        expect(
+            decidePersonalPairingIdentity({
+                accountId: "acc_a",
+                localId: RESET,
+                accountCompartmentId: ACCOUNT,
+                identity: {
+                    link: { accountId: "acc_a", linkedId: LEGACY },
+                    usedId: LEGACY,
+                    pendingResetId: RESET,
+                    reshareNotice: true,
+                },
+                deprecatedDefaultId: LEGACY,
+            }),
+        ).toEqual({ action: "adopt", reason: "unused" });
+
+        // Once the replacement link has been used/shared, ask via Choice even if
+        // reshareNotice is still set (never silently overwrite a used replacement).
+        expect(
+            decidePersonalPairingIdentity({
+                accountId: "acc_a",
+                localId: RESET,
+                accountCompartmentId: ACCOUNT,
+                identity: {
+                    link: { accountId: "acc_a", linkedId: LEGACY },
+                    usedId: RESET,
+                    pendingResetId: RESET,
+                    reshareNotice: true,
+                },
+                deprecatedDefaultId: LEGACY,
+            }),
+        ).toEqual({ action: "choose" });
+    });
+
+    test("stale cached legacy ID rotates before reserve (never sent to HCB) and publishes even if signed out mid-rotation", async () => {
+        const keyPair = generateEd25519KeyPair();
+        if (keyPair instanceof Error) throw keyPair;
+        const encodedKeyPair = keyPairToBase64nopad(keyPair);
+        if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+        const legacyId = base64nopad.encode(keyPair.publicKey);
+        await SecureStore.setItemAsync(
+            SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            encodedKeyPair,
+        );
+        await storeLocal(legacyId);
+        // Pre-seed query cache with the stale legacy ID.
+        queryClient.setQueryData(
+            [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+            legacyId,
+        );
+
+        await mount();
+        await signIn("acc_a");
+        await waitFor(() => expect(hcb.reserve).toHaveBeenCalledTimes(1));
+        expect(hcb.reserve).not.toHaveBeenCalledWith("acc_a", legacyId);
+        const migratedId = await storedLocal();
+        expect(migratedId).not.toBeNull();
+        expect(migratedId).not.toBe(legacyId);
+        expect(hcb.accounts.get("acc_a")).toBe(migratedId);
+        expect(
+            queryClient.getQueryData([
+                QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+            ]),
+        ).toBe(migratedId);
+
+        // Signing out while a stale-cache rotation is in flight still publishes the rotated ID.
+        const secondKeyPair = generateEd25519KeyPair();
+        if (secondKeyPair instanceof Error) throw secondKeyPair;
+        const encodedSecond = keyPairToBase64nopad(secondKeyPair);
+        if (encodedSecond instanceof Error) throw encodedSecond;
+        const secondLegacyId = base64nopad.encode(secondKeyPair.publicKey);
+        await signOut();
+        await SecureStore.setItemAsync(
+            SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            encodedSecond,
+        );
+        await storeLocal(secondLegacyId);
+        queryClient.setQueryData(
+            [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+            secondLegacyId,
+        );
+        const write = jest
+            .mocked(SecureStore.setItemAsync)
+            .getMockImplementation();
+        if (!write) throw new Error("Pairing test storage unavailable");
+        let releaseWrite: () => void = () => {};
+        const writeBlocked = new Promise<void>((resolve) => {
+            releaseWrite = resolve;
+        });
+        let writeStarted = false;
+        jest.mocked(SecureStore.setItemAsync).mockImplementation(
+            async (key, value, options) => {
+                if (
+                    key === SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY &&
+                    value !== secondLegacyId
+                ) {
+                    writeStarted = true;
+                    await writeBlocked;
+                }
+                return write(key, value, options);
+            },
+        );
+        try {
+            await signIn("acc_b");
+            await waitFor(() => expect(writeStarted).toBe(true));
+            await signOut();
+            await act(async () => releaseWrite());
+            await waitFor(() =>
+                expect(
+                    queryClient.getQueryData([
+                        QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+                    ]),
+                ).not.toBe(secondLegacyId),
+            );
+            const finalStored = await storedLocal();
+            expect(finalStored).not.toBe(secondLegacyId);
+            expect(
+                queryClient.getQueryData([
+                    QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+                ]),
+            ).toBe(finalStored);
+        } finally {
+            jest.mocked(SecureStore.setItemAsync).mockImplementation(write);
+        }
+    });
+
+    test("Choice and roll fallback reject this device's legacy keypair-derived ID", async () => {
+        const keyPair = generateEd25519KeyPair();
+        if (keyPair instanceof Error) throw keyPair;
+        const encodedKeyPair = keyPairToBase64nopad(keyPair);
+        if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+        const legacyId = base64nopad.encode(keyPair.publicKey);
+        await SecureStore.setItemAsync(
+            SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            encodedKeyPair,
+        );
+        await storeLocal(LOCAL);
+        await storeIdentity({ usedId: LOCAL });
+        hcb.accounts.set("acc_a", ACCOUNT);
+
+        // Open Choice, then account switches to legacyId before Keep runs.
+        await mount();
+        await signIn("acc_a");
+        await waitFor(() => expect(choice()).not.toBeNull());
+        const choiceId = choice()!.id;
+        hcb.accounts.set("acc_a", legacyId);
+        let keepError: unknown;
+        await act(async () => {
+            keepError = await sync!.choice
+                .keepDeviceLink(choiceId)
+                .catch((caught: unknown) => caught);
+        });
+        expect(keepError).toMatchObject({ reason: "stale" });
+        expect(choice()).toBeNull();
+        expect(await storedLocal()).toBe(LOCAL);
+
+        // Roll fallback returning legacyId is rejected and never persisted.
+        await signOut();
+        hcb.replaceSupport = 404;
+        hcb.roll.mockResolvedValue({
+            personalCompartmentId: legacyId,
+            pollAfterSeconds: 5,
+        });
+        await signIn("acc_a");
+        await waitFor(() => expect(hcb.roll).toHaveBeenCalled());
+        await settle();
+        expect(await storedLocal()).toBe(LOCAL);
     });
 
     test.each(["ios", "web"])(

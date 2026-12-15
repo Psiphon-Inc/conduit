@@ -44,6 +44,11 @@ export async function markPersonalPairingLinkUsed(
     _personalCompartmentId: string | null,
 ): Promise<void> {}
 
+/** Web has no legacy keypair-derived Android compartment ID. */
+export async function loadLegacyDerivedPersonalCompartmentId(): Promise<PersonalCompartmentId | null> {
+    return null;
+}
+
 /** Web has no local link to link to an account. */
 export async function linkPersonalPairingIdentity(
     _accountId: string,
@@ -52,3 +57,13 @@ export async function linkPersonalPairingIdentity(
 ): Promise<PersonalCompartmentReconciliationResult> {
     return "unavailable";
 }
+
+/** Web has no local pairing identity record changes to subscribe to. */
+export function subscribePersonalPairingIdentity(
+    _listener: (identity: PersonalPairingIdentity) => void,
+): () => void {
+    return () => {};
+}
+
+/** Web has no local post-migration re-share notice. */
+export async function clearPersonalPairingReshareNotice(): Promise<void> {}

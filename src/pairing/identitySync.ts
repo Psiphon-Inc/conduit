@@ -42,6 +42,12 @@ export interface PersonalPairingIdentity {
     readonly usedId: PersonalCompartmentId | null;
     /** A reset made while signed out, pushed on the next sign-in to `link`. */
     readonly pendingResetId: PersonalCompartmentId | null;
+    /**
+     * True after an automatic migration rotated a legacy keypair-derived ID
+     * that had already been used, shared, or linked; cleared once the user
+     * sees or shares the replacement link.
+     */
+    readonly reshareNotice?: boolean;
 }
 
 export const EMPTY_PERSONAL_PAIRING_IDENTITY: PersonalPairingIdentity = {
@@ -61,6 +67,7 @@ export const PersonalPairingIdentityRecordSchema = z.object({
         .nullable(),
     usedId: PersonalCompartmentIdSchema.nullable(),
     pendingResetId: PersonalCompartmentIdSchema.nullable(),
+    reshareNotice: z.boolean().optional(),
 });
 
 /**
@@ -68,8 +75,10 @@ export const PersonalPairingIdentityRecordSchema = z.object({
  * means for this device, as the identity sync case table:
  *
  * - `link`: the account already holds the local ID (same as reserve success).
- * - `push-reset`: a signed-out reset on the linked account is the originating
- *   event: `replace(local, expected=account)` (fallback `roll`), no prompt.
+ * - `push-reset`: either the account still holds this device's deprecated
+ *   keypair-derived default ID, or a signed-out reset on the linked account is
+ *   the originating event: `replace(local, expected=account)` (fallback
+ *   `roll`), no prompt.
  * - `adopt`/`reset-elsewhere`: linked, local still the linked ID, the account
  *   moved on (reset on web or another phone): adopt silently.
  * - `adopt`/`unused`: the local ID was never used: adopt silently.
@@ -89,9 +98,25 @@ export function decidePersonalPairingIdentity(input: {
     readonly localId: PersonalCompartmentId;
     readonly accountCompartmentId: PersonalCompartmentId;
     readonly identity: PersonalPairingIdentity;
+    /**
+     * This device's legacy keypair-derived default ID (base64 Ed25519 public
+     * key), if known. Never adopt it from an account; push the replacement.
+     */
+    readonly deprecatedDefaultId?: PersonalCompartmentId | null;
 }): PersonalPairingIdentityDecision {
-    const { accountId, localId, accountCompartmentId, identity } = input;
+    const {
+        accountId,
+        localId,
+        accountCompartmentId,
+        identity,
+        deprecatedDefaultId,
+    } = input;
     if (accountCompartmentId === localId) return { action: "link" };
+    if (
+        deprecatedDefaultId != null &&
+        accountCompartmentId === deprecatedDefaultId
+    )
+        return { action: "push-reset" };
     const linkedHere = identity.link?.accountId === accountId;
     const linkedId = linkedHere ? identity.link?.linkedId : undefined;
     if (

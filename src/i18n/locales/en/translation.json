@@ -1497,7 +1497,7 @@
     },
     "PAIRING_PAGE_RESET_NOTICE_I18N": {
         "string": "Your old pairing link no longer works. Share your new link with people to get them connected to your Conduit station.",
-        "developer_comment": "Replaces the Personal Pairing page introduction after the pairing link was reset and the new link was confirmed."
+        "developer_comment": "Shown on the Personal Pairing page and modal after the pairing link was reset or automatically rotated on upgrade and the new link was confirmed."
     },
     "PAIRING_YOUR_LINK_I18N": {
         "string": "Your link",

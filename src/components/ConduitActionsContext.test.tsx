@@ -97,13 +97,39 @@ jest.mock("@/src/inproxy/context", () => ({
     useInproxyContext: () => mockInproxy,
 }));
 
+const mockIdentityListeners = new Set<
+    (identity: { reshareNotice?: boolean }) => void
+>();
 jest.mock("@/src/personalCompartmentId", () => ({
     reconcileAndroidPersonalCompartmentId: jest.fn(async () => "committed"),
     markPersonalPairingLinkUsed: jest.fn(async () => {}),
+    loadAndroidPersonalCompartmentId: jest.fn(async () => null),
+    loadPersonalPairingIdentity: jest.fn(async () => ({
+        link: null,
+        usedId: null,
+        pendingResetId: null,
+    })),
+    subscribePersonalPairingIdentity: jest.fn(
+        (listener: (identity: { reshareNotice?: boolean }) => void) => {
+            mockIdentityListeners.add(listener);
+            return () => {
+                mockIdentityListeners.delete(listener);
+            };
+        },
+    ),
+    clearPersonalPairingReshareNotice: jest.fn(async () => {}),
 }));
-const { markPersonalPairingLinkUsed } = jest.requireMock(
-    "@/src/personalCompartmentId",
-) as { markPersonalPairingLinkUsed: jest.Mock };
+const {
+    markPersonalPairingLinkUsed,
+    loadAndroidPersonalCompartmentId,
+    loadPersonalPairingIdentity,
+    clearPersonalPairingReshareNotice,
+} = jest.requireMock("@/src/personalCompartmentId") as {
+    markPersonalPairingLinkUsed: jest.Mock;
+    loadAndroidPersonalCompartmentId: jest.Mock;
+    loadPersonalPairingIdentity: jest.Mock;
+    clearPersonalPairingReshareNotice: jest.Mock;
+};
 
 const mockedUseHostedExperienceState =
     useHostedExperienceState as jest.MockedFunction<
@@ -112,6 +138,13 @@ const mockedUseHostedExperienceState =
 
 describe("ConduitActionsProvider", () => {
     afterEach(() => {
+        mockIdentityListeners.clear();
+        loadAndroidPersonalCompartmentId.mockResolvedValue(null);
+        loadPersonalPairingIdentity.mockResolvedValue({
+            link: null,
+            usedId: null,
+            pendingResetId: null,
+        });
         mockChoiceState.snapshot = null;
         mockChoiceState.listeners.clear();
         mockModal.isOpen = false;
@@ -892,6 +925,112 @@ describe("ConduitActionsProvider", () => {
             ),
         ).resolves.toBeUndefined();
         expect(mockHostedActions.pollConduitsOnce).toHaveBeenCalledTimes(1);
+    });
+
+    it("surfaces and clears personalPairingNeedsReshare reactively on Android", async () => {
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "android",
+        });
+        mockedUseHostedExperienceState.mockReturnValue({
+            authPhase: "signed_out",
+            session: null,
+            stationPhase: "none",
+            entitlementSnapshot: "inactive",
+            conduitsSnapshot: null,
+        } as never);
+        loadPersonalPairingIdentity.mockResolvedValueOnce({
+            link: null,
+            usedId: null,
+            pendingResetId: null,
+            reshareNotice: true,
+        });
+        const queryClient = createTestQueryClient();
+        renderProvider(queryClient);
+        for (
+            let i = 0;
+            !latestContext?.personalPairingNeedsReshare && i < 10;
+            i++
+        ) {
+            await act(async () => {
+                await flushNotifications();
+            });
+        }
+        expect(latestContext?.personalPairingNeedsReshare).toBe(true);
+        await act(async () => {
+            latestContext?.acknowledgePersonalPairingReshareNotice();
+            await flushNotifications();
+        });
+        expect(latestContext?.personalPairingNeedsReshare).toBe(false);
+        expect(clearPersonalPairingReshareNotice).toHaveBeenCalledTimes(1);
+
+        // Live updates from an identity write flip the indicator back on.
+        await act(async () => {
+            for (const listener of mockIdentityListeners) {
+                listener({ reshareNotice: true });
+            }
+            await flushNotifications();
+        });
+        expect(latestContext?.personalPairingNeedsReshare).toBe(true);
+    });
+
+    it("hides stale native readback while reshareNotice is active until readback matches the migrated desired ID", async () => {
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "android",
+        });
+        const LEGACY = "A".repeat(43);
+        const MIGRATED = `${"B".repeat(42)}A`;
+        mockedUseHostedExperienceState.mockReturnValue({
+            authPhase: "signed_out",
+            session: null,
+            stationPhase: "none",
+            entitlementSnapshot: "inactive",
+            conduitsSnapshot: null,
+        } as never);
+        loadPersonalPairingIdentity.mockResolvedValue({
+            link: null,
+            usedId: LEGACY,
+            pendingResetId: null,
+            reshareNotice: true,
+        });
+        loadAndroidPersonalCompartmentId.mockResolvedValue(MIGRATED);
+        const queryClient = createTestQueryClient();
+        queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+            revision: 1,
+            status: "persisted",
+            personalCompartmentId: LEGACY,
+        });
+        queryClient.setQueryData(
+            [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+            MIGRATED,
+        );
+        renderProvider(queryClient);
+        for (
+            let i = 0;
+            !latestContext?.personalPairingNeedsReshare && i < 10;
+            i++
+        ) {
+            await act(async () => {
+                await flushNotifications();
+            });
+        }
+        // Native readback still reports LEGACY -> withheld so modal/page cannot share or dismiss on LEGACY.
+        expect(latestContext?.personalPairingNeedsReshare).toBe(true);
+        expect(latestContext?.personalCompartmentId).toBeNull();
+        expect(latestContext?.isPersonalPairingShareReady).toBe(false);
+
+        // Once native confirms MIGRATED, sharing becomes ready.
+        await act(async () => {
+            queryClient.setQueryData(NATIVE_PAIRING_CONFIGURATION_QUERY_KEY, {
+                revision: 2,
+                status: "persisted",
+                personalCompartmentId: MIGRATED,
+            });
+            await flushNotifications();
+        });
+        expect(latestContext?.personalCompartmentId).toBe(MIGRATED);
+        expect(latestContext?.isPersonalPairingShareReady).toBe(true);
     });
 });
 

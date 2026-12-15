@@ -17,7 +17,6 @@
  *
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { base64nopad } from "@scure/base";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
@@ -93,10 +92,8 @@ import {
     getZeroedInproxyActivityStats,
     resolveMaxPersonalClients,
 } from "@/src/inproxy/utils";
-import {
-    parsePersonalCompartmentId,
-    reconcileAndroidPersonalCompartmentId,
-} from "@/src/personalCompartmentId";
+import { generatePersonalCompartmentId } from "@/src/pairing/compartmentId";
+import { reconcileAndroidPersonalCompartmentId } from "@/src/personalCompartmentId";
 import { playSound } from "@/src/sound";
 
 const InproxyContext = createContext<InproxyContextValue | null>(null);
@@ -949,35 +946,48 @@ export function InproxyProvider({
         };
     }, [androidPersonalCompartmentId, conduitKeyPair.data]);
 
+    // Defensive fallback when the query cache explicitly resolves `null` on
+    // Android (for example after an explicit cache seed or non-throwing load
+    // failure): persist a fresh random ID before publishing it to the cache.
     useEffect(() => {
         if (
             Platform.OS !== "android" ||
             // Undefined means SecureStore is still loading, not that an ID is absent.
-            androidPersonalCompartmentId !== null ||
-            !(conduitKeyPair.data?.publicKey instanceof Uint8Array)
+            androidPersonalCompartmentId !== null
         ) {
             return;
         }
 
-        const personalCompartmentId = parsePersonalCompartmentId(
-            base64nopad.encode(conduitKeyPair.data.publicKey),
-        );
-        if (!personalCompartmentId) {
+        let personalCompartmentId: string;
+        try {
+            personalCompartmentId = generatePersonalCompartmentId();
+        } catch {
+            logErrorToDiagnostic(
+                new Error("Personal pairing identity generation failed"),
+            );
             return;
         }
 
-        queryClient.setQueryData(
-            [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
-            personalCompartmentId,
-        );
+        let active = true;
         void reconcileAndroidPersonalCompartmentId(
             personalCompartmentId,
             () =>
+                active &&
                 queryClient.getQueryData([
                     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
-                ]) === personalCompartmentId,
-        );
-    }, [androidPersonalCompartmentId, conduitKeyPair.data, queryClient]);
+                ]) === null,
+        ).then((result) => {
+            if (active && result === "committed") {
+                queryClient.setQueryData(
+                    [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+                    personalCompartmentId,
+                );
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [androidPersonalCompartmentId, queryClient]);
 
     const value = {
         inproxyParameters,

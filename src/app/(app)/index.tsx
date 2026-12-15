@@ -159,6 +159,7 @@ function HomeScreenContent() {
         openPersonalPairingModal,
         isPersonalPairingPreparing,
         isPersonalPairingShareReady,
+        personalPairingNeedsReshare,
     } = useConduitActions();
     const { showToast } = useToast();
     const scrollRef = React.useRef<ScrollView>(null);
@@ -476,6 +477,9 @@ function HomeScreenContent() {
                                     showPairingButton ? (
                                         <PairingButton
                                             ref={pairingButtonRef}
+                                            hasNotice={
+                                                personalPairingNeedsReshare
+                                            }
                                             onPress={openPairingModal}
                                         />
                                     ) : null
