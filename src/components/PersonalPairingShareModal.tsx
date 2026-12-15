@@ -30,6 +30,7 @@ import {
 import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageList";
 import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
 import { SharingFromRow } from "@/src/components/pairing/SharingFromRow";
+import { useLinkChangedNotice } from "@/src/components/pairing/useLinkChangedNotice";
 import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { CloseGlyph } from "@/src/components/ui/CloseGlyph";
 import { useControlInteraction } from "@/src/components/ui/controlInteraction";
@@ -50,16 +51,26 @@ export function PersonalPairingShareModal({
     personalCompartmentId,
     wrapperBaseUrl,
     source = null,
+    linkChanged = false,
+    onAcknowledgeLinkChanged,
 }: {
     personalCompartmentId: string | null;
     wrapperBaseUrl?: string | null;
     source?: ModalSourceRect | null;
+    linkChanged?: boolean;
+    onAcknowledgeLinkChanged?: () => void;
 }) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
     const { closeModal } = useModal();
     const pairing = usePairingShare({ personalCompartmentId, wrapperBaseUrl });
     const [languagesOpen, setLanguagesOpen] = React.useState(false);
+    const { showLinkChanged, acknowledge: acknowledgeIfNeeded } =
+        useLinkChangedNotice({
+            linkChanged,
+            personalCompartmentId,
+            onAcknowledgeLinkChanged,
+        });
     const win = useWindowDimensions();
     // Panel: 16px screen margin each side, 24px padding each side.
     const qrSize = pairingQRSize(win.width - 80, 200);
@@ -75,7 +86,10 @@ export function PersonalPairingShareModal({
     return (
         <MorphModalPanel
             source={source}
-            onDismissed={closeModal}
+            onDismissed={() => {
+                acknowledgeIfNeeded();
+                closeModal();
+            }}
             accessibilityLabel={t("PERSONAL_PAIRING_TITLE_I18N.string")}
             testID="pairing-modal"
             actions={() => (
@@ -85,7 +99,10 @@ export function PersonalPairingShareModal({
                             testID="pairing-modal-copy"
                             accessibilityLabel={t("PAIRING_COPY_I18N.string")}
                             disabled={!pairing.canShare}
-                            onPress={() => void pairing.copy()}
+                            onPress={() => {
+                                acknowledgeIfNeeded();
+                                void pairing.copy();
+                            }}
                         >
                             <Icon
                                 name="copy"
@@ -101,7 +118,10 @@ export function PersonalPairingShareModal({
                         <PrimaryShareButton
                             disabled={!pairing.canShare}
                             label={t("SHARE_LINK_I18N.string")}
-                            onPress={() => void pairing.share()}
+                            onPress={() => {
+                                acknowledgeIfNeeded();
+                                void pairing.share();
+                            }}
                         />
                     </View>
                     {pairing.notice ? (
@@ -155,14 +175,38 @@ export function PersonalPairingShareModal({
                             <CloseGlyph testID="pairing-modal-close-glyph" />
                         </Pressable>
                     </View>
-                    <Text
-                        style={[
-                            textStyle,
-                            { fontFamily: "JuraRegular", lineHeight: 18 },
-                        ]}
-                    >
-                        {t("PERSONAL_PAIRING_DESCRIPTION_I18N.string")}
-                    </Text>
+                    {showLinkChanged ? (
+                        <View
+                            style={{
+                                borderLeftWidth: 2,
+                                borderLeftColor: skin.accent,
+                                paddingLeft: 10,
+                            }}
+                        >
+                            <Text
+                                testID="pairing-modal-reset-notice"
+                                accessibilityRole="alert"
+                                style={[
+                                    textStyle,
+                                    {
+                                        fontFamily: "JuraMedium",
+                                        lineHeight: 18,
+                                    },
+                                ]}
+                            >
+                                {t("PAIRING_PAGE_RESET_NOTICE_I18N.string")}
+                            </Text>
+                        </View>
+                    ) : (
+                        <Text
+                            style={[
+                                textStyle,
+                                { fontFamily: "JuraRegular", lineHeight: 18 },
+                            ]}
+                        >
+                            {t("PERSONAL_PAIRING_DESCRIPTION_I18N.string")}
+                        </Text>
+                    )}
                     <View style={{ gap: 12 }}>
                         <SharingFromRow
                             variant="modal"
@@ -217,7 +261,10 @@ export function PersonalPairingShareModal({
                         link={pairing.link}
                         size={qrSize}
                         testID="pairing-modal"
-                        onRevealed={pairing.markQRRevealed}
+                        onRevealed={() => {
+                            acknowledgeIfNeeded();
+                            pairing.markQRRevealed();
+                        }}
                     />
                     {personalCompartmentId == null ? (
                         <Text

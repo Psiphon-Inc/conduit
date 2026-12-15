@@ -25,6 +25,7 @@ import { INPROXY_LAST_FAILURE_QUERY_KEY } from "@/src/inproxy/proxyFailures";
 import { useInproxyRuntimeSettings } from "@/src/inproxy/runtimeSettingsReact";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
 import { getZeroedInproxyActivityStats } from "@/src/inproxy/utils";
+import { PersonalCompartmentIdSchema } from "@/src/pairing/compartmentId";
 
 it("discards a delayed identity load and superseded parameter writes before native dispatch", async () => {
     const platform = Platform.OS;
@@ -231,7 +232,7 @@ it("loads optional parameters without null while generating an absent identity f
         publicKey: new Uint8Array(32),
     });
     queryClient.setQueryData([QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID], null);
-    const fallbackId = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const publicKeyBase64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     const { nativeModule, dispatched, diagnostics } = recordingNativeDispatch();
     const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
     let renderer: ReturnType<typeof create> | undefined;
@@ -247,15 +248,18 @@ it("loads optional parameters without null while generating an absent identity f
         });
         for (
             let attempt = 0;
-            dispatched.at(-1)?.personalCompartmentId !== fallbackId &&
-            attempt < 10;
+            !dispatched.at(-1)?.personalCompartmentId && attempt < 10;
             attempt++
         ) {
             await act(async () => {
                 await new Promise((resolve) => setTimeout(resolve, 0));
             });
         }
-        expect(dispatched.at(-1)?.personalCompartmentId).toBe(fallbackId);
+        const fallbackId = dispatched.at(-1)?.personalCompartmentId;
+        expect(PersonalCompartmentIdSchema.safeParse(fallbackId).success).toBe(
+            true,
+        );
+        expect(fallbackId).not.toBe(publicKeyBase64);
         expect(
             dispatched.every((params) => params.personalCompartmentId !== null),
         ).toBe(true);

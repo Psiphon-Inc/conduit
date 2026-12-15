@@ -24,6 +24,8 @@ export function PersonalPairingPage() {
     const {
         personalCompartmentId,
         personalPairingWrapperBaseUrl,
+        personalPairingNeedsReshare,
+        acknowledgePersonalPairingReshareNotice,
         canResetPersonalPairingLink,
         personalPairingResetScope,
         resetPersonalPairingLink,
@@ -32,6 +34,8 @@ export function PersonalPairingPage() {
         <PersonalPairingScreen
             personalCompartmentId={personalCompartmentId}
             wrapperBaseUrl={personalPairingWrapperBaseUrl}
+            linkChanged={personalPairingNeedsReshare}
+            onAcknowledgeLinkChanged={acknowledgePersonalPairingReshareNotice}
             canReset={canResetPersonalPairingLink}
             resetScope={personalPairingResetScope}
             reset={resetPersonalPairingLink}

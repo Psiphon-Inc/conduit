@@ -32,6 +32,7 @@ import { PairingLanguageList } from "@/src/components/pairing/PairingLanguageLis
 import { PairingQR, pairingQRSize } from "@/src/components/pairing/PairingQR";
 import { usePairingResetConfirmation } from "@/src/components/pairing/PairingResetConfirm";
 import { SharingFromRow } from "@/src/components/pairing/SharingFromRow";
+import { useLinkChangedNotice } from "@/src/components/pairing/useLinkChangedNotice";
 import { usePairingShare } from "@/src/components/pairing/usePairingShare";
 import { Button } from "@/src/components/ui/Button";
 import { useToast } from "@/src/components/ui/Toast";
@@ -54,12 +55,16 @@ import { previewPairingLink } from "@/src/pairing/token";
 export function PersonalPairingScreen({
     personalCompartmentId,
     wrapperBaseUrl,
+    linkChanged = false,
+    onAcknowledgeLinkChanged,
     canReset,
     resetScope,
     reset,
 }: {
     readonly personalCompartmentId: string | null;
     readonly wrapperBaseUrl: string | null;
+    readonly linkChanged?: boolean;
+    readonly onAcknowledgeLinkChanged?: () => void;
     readonly canReset: boolean;
     readonly resetScope: PersonalPairingResetScope;
     readonly reset: (attempt: PersonalPairingResetAttempt) => Promise<void>;
@@ -70,6 +75,16 @@ export function PersonalPairingScreen({
     const pairing = usePairingShare({ personalCompartmentId, wrapperBaseUrl });
     const [languagesOpen, setLanguagesOpen] = React.useState(false);
     const [resetDone, setResetDone] = React.useState(false);
+    const {
+        showLinkChanged: migratedNotice,
+        acknowledge: acknowledgeIfNeeded,
+    } = useLinkChangedNotice({
+        linkChanged,
+        personalCompartmentId,
+        onAcknowledgeLinkChanged,
+        acknowledgeOnUnmount: true,
+    });
+    const showResetNotice = resetDone || migratedNotice;
     const resetButton = React.useRef<View>(null);
     const win = useWindowDimensions();
     // Page padding 16 and link group padding 12, each side, in the 600 clamp.
@@ -81,6 +96,7 @@ export function PersonalPairingScreen({
         reset,
         scope: resetScope,
         onSucceeded: () => {
+            acknowledgeIfNeeded();
             setResetDone(true);
             showToast(t("PAIRING_RESET_DONE_TOAST_I18N.string"));
         },
@@ -108,15 +124,17 @@ export function PersonalPairingScreen({
             <View style={{ gap: 20 }}>
                 <Text
                     testID={
-                        resetDone
+                        showResetNotice
                             ? "pairing-page-reset-notice"
                             : "pairing-page-intro"
                     }
-                    accessibilityLiveRegion={resetDone ? "polite" : undefined}
+                    accessibilityLiveRegion={
+                        showResetNotice ? "polite" : undefined
+                    }
                     style={bodyText}
                 >
                     {t(
-                        resetDone
+                        showResetNotice
                             ? "PAIRING_PAGE_RESET_NOTICE_I18N.string"
                             : "PAIRING_PAGE_INTRO_I18N.string",
                     )}
@@ -178,7 +196,10 @@ export function PersonalPairingScreen({
                                 "PAIRING_COPY_LINK_ACCESSIBILITY_I18N.string",
                             )}
                             disabled={!pairing.canShare}
-                            onPress={() => void pairing.copy()}
+                            onPress={() => {
+                                acknowledgeIfNeeded();
+                                void pairing.copy();
+                            }}
                         />
                     </View>
                     <View
@@ -192,7 +213,10 @@ export function PersonalPairingScreen({
                             link={pairing.link}
                             size={qrSize}
                             testID="pairing-page"
-                            onRevealed={pairing.markQRRevealed}
+                            onRevealed={() => {
+                                acknowledgeIfNeeded();
+                                pairing.markQRRevealed();
+                            }}
                         />
                     </View>
                 </AccountGroup>
@@ -235,7 +259,10 @@ export function PersonalPairingScreen({
                         testID="pairing-page-share"
                         label={t("SHARE_LINK_I18N.string")}
                         disabled={!pairing.canShare}
-                        onPress={() => void pairing.share()}
+                        onPress={() => {
+                            acknowledgeIfNeeded();
+                            void pairing.share();
+                        }}
                     />
                     {pairing.notice ? (
                         <Text

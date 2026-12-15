@@ -17,22 +17,34 @@
  *
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { base64nopad } from "@scure/base";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
 import {
+    deriveEd25519KeyPair,
+    generateEd25519KeyPair,
+    keyPairToBase64nopad,
+} from "@/src/common/cryptography";
+import {
     ASYNCSTORAGE_HAS_ONBOARDED_KEY,
     SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+    SECURESTORE_DEVICE_NONCE_KEY,
     SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+    SECURESTORE_MNEMONIC_KEY,
 } from "@/src/constants";
+import { formatConduitBip32Path, getProxyId } from "@/src/inproxy/utils";
 import {
     SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+    clearPersonalPairingReshareNotice,
     linkPersonalPairingIdentity,
     loadAndroidPersonalCompartmentId,
+    loadLegacyDerivedPersonalCompartmentId,
     loadPersonalPairingIdentity,
     markPersonalPairingLinkUsed,
     parsePersonalCompartmentId,
     reconcileAndroidPersonalCompartmentId,
+    subscribePersonalPairingIdentity,
 } from "@/src/personalCompartmentId";
 
 describe("personalCompartmentId", () => {
@@ -98,21 +110,51 @@ describe("personalCompartmentId", () => {
         }
     });
 
-    it("derives and stores a personal compartment id on fresh Android state", async () => {
+    it("generates and stores a random personal compartment id on fresh Android state", async () => {
         const personalCompartmentId = await loadAndroidPersonalCompartmentId();
 
         expect(personalCompartmentId).not.toBeNull();
         expect(parsePersonalCompartmentId(personalCompartmentId)).toBe(
             personalCompartmentId,
         );
-        expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+        expect(SecureStore.setItemAsync).not.toHaveBeenCalledWith(
             SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
-            expect.any(String),
+            expect.anything(),
         );
         expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             personalCompartmentId,
         );
+
+        // Reloading returns the persisted ID rather than generating another.
+        await expect(loadAndroidPersonalCompartmentId()).resolves.toBe(
+            personalCompartmentId,
+        );
+
+        // A second fresh initialization produces an independent random ID.
+        // @ts-expect-error - Mock method for testing, see jestSetup.js
+        SecureStore.__resetStore();
+        const secondId = await loadAndroidPersonalCompartmentId();
+        expect(secondId).not.toBeNull();
+        expect(secondId).not.toBe(personalCompartmentId);
+    });
+
+    it("does not derive the default compartment id from an existing inproxy keypair", async () => {
+        const keyPair = generateEd25519KeyPair();
+        if (keyPair instanceof Error) throw keyPair;
+        const encodedKeyPair = keyPairToBase64nopad(keyPair);
+        if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+        await SecureStore.setItemAsync(
+            SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            encodedKeyPair,
+        );
+
+        const personalCompartmentId = await loadAndroidPersonalCompartmentId();
+        expect(personalCompartmentId).not.toBeNull();
+        expect(personalCompartmentId).not.toBe(
+            base64nopad.encode(keyPair.publicKey),
+        );
+        expect(personalCompartmentId).not.toBe(getProxyId(keyPair));
     });
 
     describe("identity sync record", () => {
@@ -152,31 +194,29 @@ describe("personalCompartmentId", () => {
 
         beforeEach(() => AsyncStorage.clear());
 
-        it("an upgrade from before the stored ID (existing key pair, onboarded) counts the derived ID as used", async () => {
-            // A previous release ran with the key pair and never stored the ID.
-            const fresh = await loadAndroidPersonalCompartmentId();
-            const keyPair = await SecureStore.getItemAsync(
-                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
-            );
-            // @ts-expect-error - Mock method for testing, see jestSetup.js
-            SecureStore.__resetStore();
+        it("an upgrade without a stored ID (existing key pair, onboarded) generates an unused random ID", async () => {
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const encodedKeyPair = keyPairToBase64nopad(keyPair);
+            if (encodedKeyPair instanceof Error) throw encodedKeyPair;
             await SecureStore.setItemAsync(
                 SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
-                keyPair!,
+                encodedKeyPair,
             );
             await AsyncStorage.setItem(ASYNCSTORAGE_HAS_ONBOARDED_KEY, "true");
-            const derived = await loadAndroidPersonalCompartmentId();
-            expect(derived).toBe(fresh);
+            const generated = await loadAndroidPersonalCompartmentId();
+            expect(generated).not.toBeNull();
+            expect(generated).not.toBe(base64nopad.encode(keyPair.publicKey));
             await expect(loadPersonalPairingIdentity()).resolves.toEqual({
                 link: null,
-                usedId: derived,
+                usedId: null,
                 pendingResetId: null,
             });
         });
 
-        it("a fresh install's derived ID is not used", async () => {
-            const derived = await loadAndroidPersonalCompartmentId();
-            expect(derived).not.toBeNull();
+        it("a fresh install's generated ID is not used", async () => {
+            const generated = await loadAndroidPersonalCompartmentId();
+            expect(generated).not.toBeNull();
             await expect(loadPersonalPairingIdentity()).resolves.toEqual({
                 link: null,
                 usedId: null,
@@ -303,6 +343,385 @@ describe("personalCompartmentId", () => {
                 "{not json",
             );
             expect((await loadPersonalPairingIdentity()).usedId).toBe(OLD);
+        });
+
+        it("force-rotates a stored legacy Ed25519-derived ID and sets reshareNotice when used or pre-record", async () => {
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const encodedKeyPair = keyPairToBase64nopad(keyPair);
+            if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+            const legacyId = base64nopad.encode(keyPair.publicKey);
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                encodedKeyPair,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                legacyId,
+            );
+            expect(await loadLegacyDerivedPersonalCompartmentId()).toBe(
+                legacyId,
+            );
+
+            const events: boolean[] = [];
+            const unsubscribe = subscribePersonalPairingIdentity((identity) => {
+                events.push(Boolean(identity.reshareNotice));
+            });
+            try {
+                const rotated = await loadAndroidPersonalCompartmentId();
+                expect(rotated).not.toBeNull();
+                expect(rotated).not.toBe(legacyId);
+                expect(rotated).not.toBe(getProxyId(keyPair));
+                await expect(
+                    SecureStore.getItemAsync(
+                        SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                    ),
+                ).resolves.toBe(rotated);
+                // Stable on subsequent reads.
+                await expect(loadAndroidPersonalCompartmentId()).resolves.toBe(
+                    rotated,
+                );
+                // Pre-record upgrade treats the legacy ID as used -> sets reshareNotice.
+                await expect(loadPersonalPairingIdentity()).resolves.toEqual({
+                    link: null,
+                    usedId: legacyId,
+                    pendingResetId: null,
+                    reshareNotice: true,
+                });
+                expect(events.at(-1)).toBe(true);
+
+                // Running or adopting preserves reshareNotice until explicitly cleared.
+                await markPersonalPairingLinkUsed(rotated);
+                expect(
+                    (await loadPersonalPairingIdentity()).reshareNotice,
+                ).toBe(true);
+                await reconcileAndroidPersonalCompartmentId(NEW, () => true, {
+                    kind: "link",
+                    accountId: "acc_a",
+                });
+                expect(
+                    (await loadPersonalPairingIdentity()).reshareNotice,
+                ).toBe(true);
+
+                // Clearing removes reshareNotice from storage and notifies subscribers.
+                await clearPersonalPairingReshareNotice();
+                expect(await loadPersonalPairingIdentity()).toEqual({
+                    link: { accountId: "acc_a", linkedId: NEW },
+                    usedId: rotated,
+                    pendingResetId: null,
+                });
+                expect(await rawRecord()).toEqual({
+                    version: 1,
+                    link: { accountId: "acc_a", linkedId: NEW },
+                    usedId: rotated,
+                    pendingResetId: null,
+                });
+                expect(events.at(-1)).toBe(false);
+            } finally {
+                unsubscribe();
+            }
+        });
+
+        it("force-rotates a linked legacy ID with pendingResetId and reshareNotice", async () => {
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const encodedKeyPair = keyPairToBase64nopad(keyPair);
+            if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+            const legacyId = base64nopad.encode(keyPair.publicKey);
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                encodedKeyPair,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                legacyId,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+                JSON.stringify({
+                    version: 1,
+                    link: { accountId: "acc_a", linkedId: legacyId },
+                    usedId: null,
+                    pendingResetId: null,
+                }),
+            );
+            const rotated = await loadAndroidPersonalCompartmentId();
+            expect(rotated).not.toBeNull();
+            expect(rotated).not.toBe(legacyId);
+            await expect(loadPersonalPairingIdentity()).resolves.toEqual({
+                link: { accountId: "acc_a", linkedId: legacyId },
+                usedId: null,
+                pendingResetId: rotated,
+                reshareNotice: true,
+            });
+        });
+
+        it("force-rotates a provably unused, unlinked legacy ID without showing reshareNotice", async () => {
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const encodedKeyPair = keyPairToBase64nopad(keyPair);
+            if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+            const legacyId = base64nopad.encode(keyPair.publicKey);
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                encodedKeyPair,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                legacyId,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY,
+                JSON.stringify({
+                    version: 1,
+                    link: null,
+                    usedId: null,
+                    pendingResetId: null,
+                }),
+            );
+            const rotated = await loadAndroidPersonalCompartmentId();
+            expect(rotated).not.toBeNull();
+            expect(rotated).not.toBe(legacyId);
+            await expect(loadPersonalPairingIdentity()).resolves.toEqual({
+                link: null,
+                usedId: null,
+                pendingResetId: null,
+            });
+        });
+
+        it("fails closed when the keypair cannot be read or parsed during migration check", async () => {
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const legacyId = base64nopad.encode(keyPair.publicKey);
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                legacyId,
+            );
+            const read = jest
+                .mocked(SecureStore.getItemAsync)
+                .getMockImplementation();
+            if (!read) throw new Error("Pairing test storage unavailable");
+            const spy = jest
+                .spyOn(SecureStore, "getItemAsync")
+                .mockImplementation(async (key, options) => {
+                    if (key === SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY)
+                        throw new Error("Keystore locked");
+                    return read(key, options);
+                });
+            try {
+                await expect(
+                    loadAndroidPersonalCompartmentId(),
+                ).rejects.toThrow("Keystore locked");
+            } finally {
+                spy.mockImplementation(read);
+            }
+
+            // Corrupt keypair also fails closed rather than trusting the stored ID.
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                "not-a-keypair",
+            );
+            await expect(loadAndroidPersonalCompartmentId()).rejects.toThrow(
+                "Unable to verify stored personal compartment ID",
+            );
+            await expect(
+                loadLegacyDerivedPersonalCompartmentId(),
+            ).rejects.toThrow(
+                "Unable to verify legacy personal compartment ID",
+            );
+        });
+
+        it("reconstructs and rotates a legacy ID from stored mnemonic and device nonce when the keypair entry is absent", async () => {
+            const mnemonic =
+                "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+            const derived = deriveEd25519KeyPair(
+                mnemonic,
+                formatConduitBip32Path(7),
+            );
+            if (derived instanceof Error) throw derived;
+            const legacyId = base64nopad.encode(derived.publicKey);
+            await SecureStore.setItemAsync(SECURESTORE_MNEMONIC_KEY, mnemonic);
+            await SecureStore.setItemAsync(SECURESTORE_DEVICE_NONCE_KEY, "7");
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                legacyId,
+            );
+
+            expect(await loadLegacyDerivedPersonalCompartmentId()).toBe(
+                legacyId,
+            );
+            const rotated = await loadAndroidPersonalCompartmentId();
+            expect(rotated).not.toBeNull();
+            expect(rotated).not.toBe(legacyId);
+            expect((await loadPersonalPairingIdentity()).reshareNotice).toBe(
+                true,
+            );
+
+            // Normal path with keypair present does not read mnemonic from SecureStore.
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const encodedKeyPair = keyPairToBase64nopad(keyPair);
+            if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+            // @ts-expect-error - Mock method for testing, see jestSetup.js
+            SecureStore.__resetStore();
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                encodedKeyPair,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                NEW,
+            );
+            jest.mocked(SecureStore.getItemAsync).mockClear();
+            await expect(loadAndroidPersonalCompartmentId()).resolves.toBe(NEW);
+            expect(SecureStore.getItemAsync).not.toHaveBeenCalledWith(
+                SECURESTORE_MNEMONIC_KEY,
+            );
+
+            // Partial or malformed recovery material (mnemonic without nonce, nonce without mnemonic, non-integer nonce) fails closed.
+            for (const partial of [
+                { mnemonic, nonce: null },
+                { mnemonic: null, nonce: "7" },
+                { mnemonic, nonce: "not-a-number" },
+            ]) {
+                // @ts-expect-error - Mock method for testing, see jestSetup.js
+                SecureStore.__resetStore();
+                await SecureStore.setItemAsync(
+                    SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                    NEW,
+                );
+                if (partial.mnemonic !== null)
+                    await SecureStore.setItemAsync(
+                        SECURESTORE_MNEMONIC_KEY,
+                        partial.mnemonic,
+                    );
+                if (partial.nonce !== null)
+                    await SecureStore.setItemAsync(
+                        SECURESTORE_DEVICE_NONCE_KEY,
+                        partial.nonce,
+                    );
+                await expect(
+                    loadAndroidPersonalCompartmentId(),
+                ).rejects.toThrow(
+                    "Unable to verify stored personal compartment ID",
+                );
+                await expect(
+                    loadLegacyDerivedPersonalCompartmentId(),
+                ).rejects.toThrow(
+                    "Unable to verify legacy personal compartment ID",
+                );
+            }
+        });
+
+        it("does not silently lose migration notice on record or ID write failure, and tolerates throwing listeners", async () => {
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const encodedKeyPair = keyPairToBase64nopad(keyPair);
+            if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+            const legacyId = base64nopad.encode(keyPair.publicKey);
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                encodedKeyPair,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                legacyId,
+            );
+
+            const write = jest
+                .mocked(SecureStore.setItemAsync)
+                .getMockImplementation();
+            if (!write) throw new Error("Pairing test storage unavailable");
+            const notified: boolean[] = [];
+            const unsubOk = subscribePersonalPairingIdentity((identity) => {
+                notified.push(Boolean(identity.reshareNotice));
+            });
+            const unsubThrow = subscribePersonalPairingIdentity(() => {
+                throw new Error("subscriber failed");
+            });
+            try {
+                // 1) Record write fails -> load rejects and leaves legacy ID intact for retry.
+                const failRecord = jest
+                    .spyOn(SecureStore, "setItemAsync")
+                    .mockImplementation(async (key, value, options) => {
+                        if (key === SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY)
+                            throw new Error("Record write failed");
+                        return write(key, value, options);
+                    });
+                await expect(
+                    loadAndroidPersonalCompartmentId(),
+                ).rejects.toThrow("Record write failed");
+                failRecord.mockImplementation(write);
+                await expect(
+                    SecureStore.getItemAsync(
+                        SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                    ),
+                ).resolves.toBe(legacyId);
+
+                // 2) ID write fails after record write -> load rejects without notifying reshareNotice yet.
+                notified.length = 0;
+                const failId = jest
+                    .spyOn(SecureStore, "setItemAsync")
+                    .mockImplementation(async (key, value, options) => {
+                        if (
+                            key ===
+                            SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY
+                        )
+                            throw new Error("ID write failed");
+                        return write(key, value, options);
+                    });
+                await expect(
+                    loadAndroidPersonalCompartmentId(),
+                ).rejects.toThrow("ID write failed");
+                failId.mockImplementation(write);
+                expect(notified).not.toContain(true);
+
+                // 3) Retry succeeds even with a throwing subscriber, persisting both keys and notifying.
+                const rotated = await loadAndroidPersonalCompartmentId();
+                expect(rotated).not.toBeNull();
+                expect(rotated).not.toBe(legacyId);
+                expect(notified.at(-1)).toBe(true);
+                expect(await loadPersonalPairingIdentity()).toEqual({
+                    link: null,
+                    usedId: legacyId,
+                    pendingResetId: null,
+                    reshareNotice: true,
+                });
+            } finally {
+                unsubOk();
+                unsubThrow();
+            }
+        });
+
+        it("refuses to commit or link this device's legacy keypair-derived ID at the Android storage boundary", async () => {
+            const keyPair = generateEd25519KeyPair();
+            if (keyPair instanceof Error) throw keyPair;
+            const encodedKeyPair = keyPairToBase64nopad(keyPair);
+            if (encodedKeyPair instanceof Error) throw encodedKeyPair;
+            const legacyId = base64nopad.encode(keyPair.publicKey);
+            await SecureStore.setItemAsync(
+                SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+                encodedKeyPair,
+            );
+            await SecureStore.setItemAsync(
+                SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                NEW,
+            );
+
+            await expect(
+                reconcileAndroidPersonalCompartmentId(legacyId, () => true, {
+                    kind: "link",
+                    accountId: "acc_a",
+                }),
+            ).resolves.toBe("unavailable");
+            await expect(
+                linkPersonalPairingIdentity("acc_a", legacyId, () => true),
+            ).resolves.toBe("unavailable");
+            await expect(
+                SecureStore.getItemAsync(
+                    SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
+                ),
+            ).resolves.toBe(NEW);
         });
     });
 });

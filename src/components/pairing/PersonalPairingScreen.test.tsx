@@ -96,6 +96,8 @@ async function advance(ms: number) {
 
 interface Props {
     readonly personalCompartmentId: string | null;
+    readonly linkChanged?: boolean;
+    readonly onAcknowledgeLinkChanged?: () => void;
     readonly canReset: boolean;
     readonly resetScope?: PersonalPairingResetScope;
     readonly reset: (attempt: PersonalPairingResetAttempt) => Promise<void>;
@@ -393,6 +395,53 @@ test("Cancel closes without resetting; a stopped station has no restart note", a
     } finally {
         await h.dispose();
     }
+});
+
+test("PersonalPairingScreen shows the reset notice when linkChanged is set and acknowledges on copy or unmount only when ready", async () => {
+    const onAcknowledgePending = jest.fn();
+    const pending = await mount({
+        personalCompartmentId: null,
+        linkChanged: true,
+        onAcknowledgeLinkChanged: onAcknowledgePending,
+        canReset: false,
+        reset: async () => {},
+    });
+    expect(exists(pending.renderer, "pairing-page-reset-notice")).toBe(true);
+    await pending.dispose();
+    expect(onAcknowledgePending).not.toHaveBeenCalled();
+
+    const onAcknowledgeUnmount = jest.fn();
+    const readyUnmount = await mount({
+        personalCompartmentId: OLD,
+        linkChanged: true,
+        onAcknowledgeLinkChanged: onAcknowledgeUnmount,
+        canReset: true,
+        reset: async () => {},
+    });
+    await readyUnmount.dispose();
+    expect(onAcknowledgeUnmount).toHaveBeenCalledTimes(1);
+
+    const onAcknowledgeLinkChanged = jest.fn();
+    const h = await mount({
+        personalCompartmentId: OLD,
+        linkChanged: true,
+        onAcknowledgeLinkChanged,
+        canReset: true,
+        reset: async () => {},
+    });
+    try {
+        expect(exists(h.renderer, "pairing-page-reset-notice")).toBe(true);
+        expect(texts(h.renderer)).toContain(
+            en.PAIRING_PAGE_RESET_NOTICE_I18N.string,
+        );
+        await act(async () =>
+            pressable(h.renderer, "pairing-page-copy").props.onPress(),
+        );
+        expect(onAcknowledgeLinkChanged).toHaveBeenCalledTimes(1);
+    } finally {
+        await h.dispose();
+    }
+    expect(onAcknowledgeLinkChanged).toHaveBeenCalledTimes(1);
 });
 
 test.each([

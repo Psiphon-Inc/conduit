@@ -508,7 +508,9 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
     }
 
     private fun restorePersistedPairing() {
-        pairingConfiguration.restorePersisted(InproxyParameters.load(applicationContext)?.personalCompartmentId)
+        pairingConfiguration.restorePersisted(
+            InproxyParameters.load(applicationContext)?.effectivePersonalCompartmentId(),
+        )
     }
 
     private val psiphonTunnel: PsiphonTunnel = PsiphonTunnel.newPsiphonTunnel(this)
@@ -745,6 +747,15 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
         val params = InproxyParameters.load(applicationContext)
         if (params == null) {
             logWarn("No persisted inproxy parameters available")
+            return false
+        }
+        if (
+            !params.personalCompartmentId.isNullOrBlank() &&
+                params.effectivePersonalCompartmentId() == null &&
+                params.maxClients <= 0
+        ) {
+            logWarn("Deferring background restart until personal pairing identity migrates")
+            Utils.setServiceRunningFlag(applicationContext, false)
             return false
         }
         return startInproxy(params)
@@ -1779,11 +1790,12 @@ class InproxyForegroundService : Service(), PsiphonTunnel.HostService {
             psiphonConfig.put("InproxyProxySessionPrivateKey", params.privateKey)
             psiphonConfig.put("InproxyMaxCommonClients", params.maxClients)
             val personalCompartmentId = params.applyPersonalPairingConfig(psiphonConfig)
+            val effectiveMaxPersonalClients = if (personalCompartmentId == null) 0 else params.maxPersonalClients
             psiphonConfig.put("InproxyLimitUpstreamBytesPerSecond", params.limitUpstreamBytesPerSecond)
             psiphonConfig.put("InproxyLimitDownstreamBytesPerSecond", params.limitDownstreamBytesPerSecond)
 
             logInfo(
-                "Inproxy config EmitInproxyProxyActivity=true maxCommonClients=${params.maxClients} maxPersonalClients=${params.maxPersonalClients} upLimit=${params.limitUpstreamBytesPerSecond} downLimit=${params.limitDownstreamBytesPerSecond}",
+                "Inproxy config EmitInproxyProxyActivity=true maxCommonClients=${params.maxClients} maxPersonalClients=$effectiveMaxPersonalClients upLimit=${params.limitUpstreamBytesPerSecond} downLimit=${params.limitDownstreamBytesPerSecond}",
             )
 
             if (

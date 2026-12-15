@@ -290,3 +290,76 @@ test("useModal stays usable after a pairing modal closes", async () => {
         await h.dispose();
     }
 });
+
+test("PersonalPairingShareModal shows the link-changed notice and acknowledges once a link is ready", async () => {
+    let modal: ReturnType<typeof useModal> | undefined;
+    function Probe() {
+        modal = useModal();
+        return null;
+    }
+    const onAcknowledge = jest.fn();
+    const h = await mountWithProviders(<Probe />);
+    try {
+        // While ID is null (applying), closing must not clear the notice.
+        await act(async () =>
+            modal?.openModal(
+                <PersonalPairingShareModal
+                    personalCompartmentId={null}
+                    linkChanged
+                    onAcknowledgeLinkChanged={onAcknowledge}
+                />,
+            ),
+        );
+        expect(texts(h.renderer)).toContain(
+            translation.PAIRING_PAGE_RESET_NOTICE_I18N.string,
+        );
+        await act(async () =>
+            control(h.renderer, "pairing-modal-close")?.props.onPress(),
+        );
+        await act(async () => jest.advanceTimersByTime(500));
+        expect(onAcknowledge).not.toHaveBeenCalled();
+
+        // Once the replacement ID is ready, copying acknowledges the notice.
+        const syntheticId = `${"C".repeat(42)}A`;
+        await act(async () =>
+            modal?.openModal(
+                <PersonalPairingShareModal
+                    personalCompartmentId={syntheticId}
+                    linkChanged
+                    onAcknowledgeLinkChanged={onAcknowledge}
+                />,
+            ),
+        );
+        expect(texts(h.renderer)).toContain(
+            translation.PAIRING_PAGE_RESET_NOTICE_I18N.string,
+        );
+        await act(async () =>
+            control(h.renderer, "pairing-modal-copy")?.props.onPress(),
+        );
+        expect(onAcknowledge).toHaveBeenCalledTimes(1);
+        await act(async () =>
+            control(h.renderer, "pairing-modal-close")?.props.onPress(),
+        );
+        await act(async () => jest.advanceTimersByTime(500));
+        expect(onAcknowledge).toHaveBeenCalledTimes(1);
+
+        // Dismissing directly when a replacement ID is ready also acknowledges once.
+        const onDismissAcknowledge = jest.fn();
+        await act(async () =>
+            modal?.openModal(
+                <PersonalPairingShareModal
+                    personalCompartmentId={syntheticId}
+                    linkChanged
+                    onAcknowledgeLinkChanged={onDismissAcknowledge}
+                />,
+            ),
+        );
+        await act(async () =>
+            control(h.renderer, "pairing-modal-close")?.props.onPress(),
+        );
+        await act(async () => jest.advanceTimersByTime(500));
+        expect(onDismissAcknowledge).toHaveBeenCalledTimes(1);
+    } finally {
+        await h.dispose();
+    }
+});

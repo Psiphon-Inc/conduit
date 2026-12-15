@@ -116,6 +116,13 @@ jest.mock("expo-linking", () => ({
     createURL: jest.fn((path = "") => `conduit://${path.replace(/^\//, "")}`),
 }));
 
+jest.mock("expo-crypto", () => {
+    const { webcrypto } = require("node:crypto");
+    return {
+        getRandomValues: jest.fn((array) => webcrypto.getRandomValues(array)),
+    };
+});
+
 jest.mock("expo-network", () => ({
     useNetworkState: jest.fn(() => ({
         isConnected: true,

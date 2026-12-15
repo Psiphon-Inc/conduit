@@ -42,6 +42,7 @@ import {
     SECURESTORE_CONDUIT_NAME_KEY,
     SECURESTORE_DEVICE_NONCE_KEY,
     SECURESTORE_HOSTED_LAST_AUTH_PROVIDER_KEY,
+    SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
     SECURESTORE_MNEMONIC_KEY,
 } from "@/src/constants";
 import { useAndroidPersonalCompartmentId } from "@/src/hooks";
@@ -72,7 +73,9 @@ import { InproxyProvider, useInproxyContext } from "@/src/inproxy/context";
 import type { ConduitModuleAPI } from "@/src/inproxy/module";
 import type { PairingConfiguration } from "@/src/inproxy/pairingConfiguration";
 import type { InproxyEvent, InproxyParameters } from "@/src/inproxy/types";
+import { PersonalCompartmentIdSchema } from "@/src/pairing/compartmentId";
 import { PairingTokenPayloadV1Schema } from "@/src/pairing/token";
+import * as personalCompartmentIdModule from "@/src/personalCompartmentId";
 import { SECURESTORE_PERSONAL_PAIRING_IDENTITY_KEY } from "@/src/personalCompartmentId";
 
 /**
@@ -481,6 +484,11 @@ describe("hosted experience context", () => {
     });
 
     it("orchestrates auth, session, revenuecat, and conduits poll", async () => {
+        // Synthetic 64-byte station keypair (distinct from the stored compartment ID).
+        await SecureStore.setItemAsync(
+            SECURESTORE_INPROXY_KEYPAIR_BASE64_KEY,
+            base64nopad.encode(new Uint8Array(64).fill(1)),
+        );
         await SecureStore.setItemAsync(
             SECURESTORE_ANDROID_PERSONAL_COMPARTMENT_ID_KEY,
             "jgr+fj3yz6Wpn/vV7qlP4Sh+hBkThZCDEe6+OVJEm2g",
@@ -615,7 +623,7 @@ describe("hosted experience context", () => {
         "converges local native parameters after a delayed sync for %s",
         async (accountMode) => {
             // App startup initializes account keys before mounting InproxyProvider.
-            // Leave the compartment ID absent so the real local hook derives it.
+            // Leave the compartment ID absent so the real local hook generates a random one.
             await SecureStore.setItemAsync(
                 SECURESTORE_MNEMONIC_KEY,
                 "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
@@ -623,13 +631,14 @@ describe("hosted experience context", () => {
             await SecureStore.setItemAsync(SECURESTORE_DEVICE_NONCE_KEY, "1");
             const account = await createOrLoadAccount();
             if (account instanceof Error) throw account;
-            const localId = base64nopad.encode(account.inproxyKey.publicKey);
-            const hostedId =
-                accountMode === "first hosted account"
-                    ? localId
-                    : "N8nN1DTLcuNj3DG39uUyIqBP+xKujq6IAklKO1f1Ftk";
+            const publicKeyId = base64nopad.encode(
+                account.inproxyKey.publicKey,
+            );
+            const conflictHostedId = `${"N".repeat(42)}A`;
             let registeredId =
-                accountMode === "first hosted account" ? null : hostedId;
+                accountMode === "first hosted account"
+                    ? null
+                    : conflictHostedId;
             const syncResponse = createDeferred<string>();
             const session = makeSession({
                 accessToken: "access.login",
@@ -705,8 +714,17 @@ describe("hosted experience context", () => {
             });
             await waitFor(() => {
                 expect(hosted?.initialSessionResolved).toBe(true);
-                expect(dispatched.at(-1)?.personalCompartmentId).toBe(localId);
+                expect(dispatched.at(-1)?.personalCompartmentId).toBeDefined();
             });
+            const localId = dispatched.at(-1)!.personalCompartmentId!;
+            expect(PersonalCompartmentIdSchema.safeParse(localId).success).toBe(
+                true,
+            );
+            expect(localId).not.toBe(publicKeyId);
+            const hostedId =
+                accountMode === "first hosted account"
+                    ? localId
+                    : conflictHostedId;
             let signIn: Promise<unknown> | undefined;
             await act(async () => {
                 signIn = hosted?.signIn("google");
@@ -1018,18 +1036,13 @@ describe("hosted experience context", () => {
             accessTokenExpiresAtMs: 90_000,
             refreshTokenExpiresAtMs: 1_000_000,
         });
-        // No stored ID and no account keys: local identity cannot be derived yet.
-        const write = jest
-            .mocked(SecureStore.setItemAsync)
-            .getMockImplementation();
-        if (!write) throw new Error("Pairing test storage unavailable");
-        const store = jest
-            .spyOn(SecureStore, "setItemAsync")
-            .mockImplementation(async (key, value, options) => {
-                if (key === SECURESTORE_MNEMONIC_KEY)
-                    throw new Error("Pairing test keys unavailable");
-                return write(key, value, options);
-            });
+        // Local identity is initially absent; sync waits until it is published.
+        const loadSpy = jest
+            .spyOn(
+                personalCompartmentIdModule,
+                "loadAndroidPersonalCompartmentId",
+            )
+            .mockResolvedValue(null);
         const submittedIds: string[] = [];
         const retryDelays: number[] = [];
         let desiredId: string | null | undefined;
@@ -1071,7 +1084,8 @@ describe("hosted experience context", () => {
             await flushPromises();
             expect(submittedIds).toEqual([]);
             expect(retryDelays).toEqual([]);
-            // InproxyProvider's fallback publishes the derived ID once keys exist.
+            loadSpy.mockRestore();
+            // InproxyProvider's fallback publishes a local ID once available.
             const queryClient =
                 mountedQueryClients[mountedQueryClients.length - 1];
             await act(async () => {
@@ -1088,8 +1102,7 @@ describe("hosted experience context", () => {
                 ),
             ).resolves.toBe(localId);
         } finally {
-            // setItemAsync is the shared jestSetup mock; mockRestore would erase it.
-            store.mockImplementation(write);
+            loadSpy.mockRestore();
         }
     });
 

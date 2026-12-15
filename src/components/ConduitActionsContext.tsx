@@ -16,8 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
-import { randomBytes } from "@noble/hashes/utils.js";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import { Platform } from "react-native";
@@ -39,7 +38,10 @@ import {
 } from "@/src/components/ryve/ryveHandoff";
 import { useRyveClaimStatusOwner } from "@/src/components/ryve/useRyveClaimStatus";
 import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
-import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
+import {
+    QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+    QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE,
+} from "@/src/constants";
 import { readHostedRuntimeConfig } from "@/src/hosted/config";
 import { type ConduitView } from "@/src/hosted/contracts";
 import {
@@ -81,8 +83,12 @@ import {
     waitForNativePairingAcknowledgement,
 } from "@/src/pairing/reset";
 import {
+    clearPersonalPairingReshareNotice,
+    loadAndroidPersonalCompartmentId,
+    loadPersonalPairingIdentity,
     markPersonalPairingLinkUsed,
     reconcileAndroidPersonalCompartmentId,
+    subscribePersonalPairingIdentity,
 } from "@/src/personalCompartmentId";
 
 export interface ConduitActionsContextValue {
@@ -96,6 +102,13 @@ export interface ConduitActionsContextValue {
     personalCompartmentId: string | null;
     /** Hosted wrapper base URL for share links (null: `psiphon://` deep link). */
     personalPairingWrapperBaseUrl: string | null;
+    /**
+     * True on Android after an automatic migration rotated a previously used
+     * keypair-derived default ID, until the user sees or shares the new link.
+     */
+    personalPairingNeedsReshare: boolean;
+    /** Clears `personalPairingNeedsReshare` once the user sees or shares the new link. */
+    acknowledgePersonalPairingReshareNotice: () => void;
     /** True when there is an acknowledged link this platform can reset. */
     canResetPersonalPairingLink: boolean;
     /**
@@ -200,11 +213,57 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             state.stationPhase,
         ],
     );
+    const reshareNoticeQuery = useQuery({
+        queryKey: [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
+        queryFn: async () =>
+            Boolean((await loadPersonalPairingIdentity()).reshareNotice),
+        enabled: Platform.OS === "android",
+        staleTime: Infinity,
+        gcTime: Infinity,
+    });
+    React.useEffect(() => {
+        if (Platform.OS !== "android") return;
+        return subscribePersonalPairingIdentity((identity) => {
+            queryClient.setQueryData(
+                [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
+                Boolean(identity.reshareNotice),
+            );
+        });
+    }, [queryClient]);
+    const personalPairingNeedsReshare =
+        Platform.OS === "android" && Boolean(reshareNoticeQuery.data);
+    const acknowledgePersonalPairingReshareNotice = React.useCallback(() => {
+        if (Platform.OS !== "android") return;
+        queryClient.setQueryData(
+            [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
+            false,
+        );
+        void clearPersonalPairingReshareNotice();
+    }, [queryClient]);
+    const androidDesiredCompartmentIdQuery = useQuery({
+        queryKey: [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
+        queryFn: loadAndroidPersonalCompartmentId,
+        enabled: Platform.OS === "android" && personalPairingNeedsReshare,
+        staleTime: Infinity,
+        gcTime: Infinity,
+    });
     const usesHostedPersonalPairing =
         Platform.OS === "ios" || Platform.OS === "web";
+    const nativePersonalCompartmentId =
+        nativePairingConfiguration?.personalCompartmentId ?? null;
+    // After rotating a legacy keypair-derived ID, keep sharing and notice
+    // acknowledgement disabled until native readback confirms the replacement.
+    const isMigratedReadbackPending =
+        Platform.OS === "android" &&
+        personalPairingNeedsReshare &&
+        (androidDesiredCompartmentIdQuery.data == null ||
+            nativePersonalCompartmentId !==
+                androidDesiredCompartmentIdQuery.data);
     const personalCompartmentId = usesHostedPersonalPairing
         ? hostedPersonalPairing.hostedPersonalCompartmentId
-        : (nativePairingConfiguration?.personalCompartmentId ?? null);
+        : isMigratedReadbackPending
+          ? null
+          : nativePersonalCompartmentId;
     const isPersonalPairingShareReady = usesHostedPersonalPairing
         ? hostedPersonalPairing.ready
         : personalCompartmentId != null;
@@ -353,13 +412,15 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                             : { kind: "signed-out-reset" },
                     ),
                 publishDesired,
-                generate: () => generatePersonalCompartmentId(randomBytes),
+                generate: () => generatePersonalCompartmentId(),
                 afterHostedRoll: () => {
                     void hostedActions.pollConduitsOnce().catch(() => {});
                 },
             });
+            acknowledgePersonalPairingReshareNotice();
         },
         [
+            acknowledgePersonalPairingReshareNotice,
             hostedActions,
             hostedBaseUrl,
             publishDesired,
@@ -441,6 +502,8 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             openPersonalPairingModal,
             personalCompartmentId,
             personalPairingWrapperBaseUrl,
+            personalPairingNeedsReshare,
+            acknowledgePersonalPairingReshareNotice,
             canResetPersonalPairingLink,
             personalPairingResetScope,
             resetPersonalPairingLink,
@@ -455,6 +518,8 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             openPersonalPairingModal,
             personalCompartmentId,
             personalPairingWrapperBaseUrl,
+            personalPairingNeedsReshare,
+            acknowledgePersonalPairingReshareNotice,
             canResetPersonalPairingLink,
             personalPairingResetScope,
             resetPersonalPairingLink,
@@ -500,13 +565,19 @@ function LivePersonalPairingShareModal({
 }: {
     source: ModalSourceRect | null;
 }) {
-    const { personalCompartmentId, personalPairingWrapperBaseUrl } =
-        useConduitActions();
+    const {
+        personalCompartmentId,
+        personalPairingWrapperBaseUrl,
+        personalPairingNeedsReshare,
+        acknowledgePersonalPairingReshareNotice,
+    } = useConduitActions();
     return (
         <PersonalPairingShareModal
             source={source}
             personalCompartmentId={personalCompartmentId}
             wrapperBaseUrl={personalPairingWrapperBaseUrl}
+            linkChanged={personalPairingNeedsReshare}
+            onAcknowledgeLinkChanged={acknowledgePersonalPairingReshareNotice}
         />
     );
 }

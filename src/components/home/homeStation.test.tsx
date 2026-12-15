@@ -853,6 +853,35 @@ test("header switch and PP button keep their 36px visuals inside a 44px web targ
     await act(async () => renderer?.unmount());
 });
 
+test("PairingButton shows the notice dot only when hasNotice is true", async () => {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+        renderer = create(<PairingButton onPress={() => {}} />);
+    });
+    expect(
+        renderer?.root.findAll(
+            (node) =>
+                typeof node.type === "string" &&
+                node.props.testID === "home-pairing-button-notice",
+        ),
+    ).toHaveLength(0);
+    await act(async () => {
+        renderer?.update(<PairingButton onPress={() => {}} hasNotice />);
+    });
+    expect(
+        renderer?.root.findAll(
+            (node) =>
+                typeof node.type === "string" &&
+                node.props.testID === "home-pairing-button-notice",
+        ),
+    ).toHaveLength(1);
+    const btn = pressable(renderer!, "home-pairing-button");
+    expect(btn?.props.accessibilityLabel).toContain(
+        "Your old pairing link no longer works.",
+    );
+    await act(async () => renderer?.unmount());
+});
+
 test("one station card is open at a time and the first starts expanded", async () => {
     let hook: ReturnType<typeof useSingleOpenStationCard> | undefined;
     function Probe({ ids }: { ids: string[] }) {

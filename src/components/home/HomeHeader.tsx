@@ -81,22 +81,28 @@ export const PairingButton = React.forwardRef<
     {
         readonly onPress: () => void;
         readonly disabled?: boolean;
+        readonly hasNotice?: boolean;
     }
->(function PairingButton({ onPress, disabled = false }, ref) {
+>(function PairingButton(
+    { onPress, disabled = false, hasNotice = false },
+    ref,
+) {
     const { skin } = useAppAppearance();
     const { t } = useTranslation();
     const { hovered, focusStyle, ...interaction } = useControlInteraction(
         skin.accent,
     );
     const inset = HOME_HEADER_WEB_HIT_INSET;
+    const baseLabel = t("HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N.string");
+    const accessibilityLabel = hasNotice
+        ? `${baseLabel}. ${t("PAIRING_PAGE_RESET_NOTICE_I18N.string")}`
+        : baseLabel;
     return (
         <Pressable
             {...interaction}
             testID="home-pairing-button"
             accessibilityRole="button"
-            accessibilityLabel={t(
-                "HOME_PAIRING_BUTTON_ACCESSIBILITY_I18N.string",
-            )}
+            accessibilityLabel={accessibilityLabel}
             accessibilityState={{ disabled }}
             disabled={disabled}
             hitSlop={4}
@@ -134,6 +140,23 @@ export const PairingButton = React.forwardRef<
                     contentFit="contain"
                     accessible={false}
                 />
+                {hasNotice ? (
+                    <View
+                        testID="home-pairing-button-notice"
+                        accessible={false}
+                        style={{
+                            position: "absolute",
+                            top: 0,
+                            right: 0,
+                            width: 10,
+                            height: 10,
+                            borderRadius: 5,
+                            backgroundColor: skin.accent,
+                            borderWidth: 1.5,
+                            borderColor: skin.home.switchSurface,
+                        }}
+                    />
+                ) : null}
             </View>
         </Pressable>
     );

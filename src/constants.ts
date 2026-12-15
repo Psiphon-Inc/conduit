@@ -120,6 +120,8 @@ export const QUERYKEY_INPROXY_IPC_EVENTS = "inproxyIpcEvents";
 export const QUERYKEY_CONDUIT_NAME = "conduitName";
 export const QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID =
     "androidPersonalCompartmentId";
+export const QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE =
+    "personalPairingReshareNotice";
 export const QUERYKEY_NOTIFICATIONS_PERMISSIONS =
     "sync-notifications-permissions";
 export const QUERYKEY_HOSTED_STATION = "hostedStation";

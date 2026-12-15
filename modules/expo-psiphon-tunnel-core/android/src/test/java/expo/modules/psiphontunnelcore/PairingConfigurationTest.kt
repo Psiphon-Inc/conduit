@@ -6,18 +6,69 @@ import org.json.JSONObject
 
 class PairingConfigurationTest {
     @Test fun mapsBridgeIdentityToCoreConfigAndClearsInheritedIdentity() {
+        val keyBytes = ByteArray(64) { idx -> if (idx < 32) 4 else 5 }
+        val privateKey = java.util.Base64.getEncoder().withoutPadding().encodeToString(keyBytes)
+        val localId = java.util.Base64.getEncoder().withoutPadding().encodeToString(ByteArray(32) { 6 })
         val params = InproxyParameters.fromMap(mapOf(
             "maxClients" to 2.0, "maxPersonalClients" to 1.0,
-            "personalCompartmentId" to "local-A", "privateKey" to "test-key",
+            "personalCompartmentId" to localId, "privateKey" to privateKey,
             "limitUpstreamBytesPerSecond" to 1000.0,
             "limitDownstreamBytesPerSecond" to 1000.0,
         )) ?: error("Valid bridge parameters rejected")
         val config = JSONObject().put("InproxyProxyPersonalCompartmentID", "inherited-B")
-        assertEquals("local-A", params.applyPersonalPairingConfig(config))
-        assertEquals("local-A", config.getString("InproxyProxyPersonalCompartmentID"))
+        assertEquals(localId, params.applyPersonalPairingConfig(config))
+        assertEquals(localId, config.getString("InproxyProxyPersonalCompartmentID"))
         assertEquals(1, config.getInt("InproxyMaxPersonalClients"))
         assertNull(params.copy(personalCompartmentId = null, maxPersonalClients = 0).applyPersonalPairingConfig(config))
         assertFalse(config.has("InproxyProxyPersonalCompartmentID"))
+    }
+
+    @Test fun stripsLegacyKeyDerivedPersonalCompartmentIdFromCoreConfigAndReadback() {
+        // Synthetic 64-byte key: bytes 0..31 = 0x01, bytes 32..63 = 0x02.
+        val keyBytes = ByteArray(64) { idx -> if (idx < 32) 1 else 2 }
+        val pubBytes = keyBytes.copyOfRange(32, 64)
+        val privateKey = java.util.Base64.getEncoder().withoutPadding().encodeToString(keyBytes)
+        val legacyCompartmentId = java.util.Base64.getEncoder().withoutPadding().encodeToString(pubBytes)
+        val randomCompartmentId =
+            java.util.Base64.getEncoder().withoutPadding().encodeToString(ByteArray(32) { 3 })
+
+        val legacyParams = InproxyParameters.fromMap(mapOf(
+            "maxClients" to 2.0, "maxPersonalClients" to 2.0,
+            "personalCompartmentId" to legacyCompartmentId, "privateKey" to privateKey,
+            "limitUpstreamBytesPerSecond" to 1000.0,
+            "limitDownstreamBytesPerSecond" to 1000.0,
+        )) ?: error("Valid legacy parameters rejected")
+        assertNull(legacyParams.effectivePersonalCompartmentId())
+
+        val config = JSONObject().put("InproxyProxyPersonalCompartmentID", legacyCompartmentId)
+        assertNull(legacyParams.applyPersonalPairingConfig(config))
+        assertFalse(config.has("InproxyProxyPersonalCompartmentID"))
+        assertEquals(0, config.getInt("InproxyMaxPersonalClients"))
+
+        val randomParams = legacyParams.copy(personalCompartmentId = randomCompartmentId)
+        assertEquals(randomCompartmentId, randomParams.effectivePersonalCompartmentId())
+        assertEquals(randomCompartmentId, randomParams.applyPersonalPairingConfig(config))
+        assertEquals(randomCompartmentId, config.getString("InproxyProxyPersonalCompartmentID"))
+        assertEquals(2, config.getInt("InproxyMaxPersonalClients"))
+
+        // Undecodable / non-canonical keys or IDs fail closed (null + 0 personal slots).
+        val invalidCases = listOf(
+            legacyParams.copy(privateKey = "corrupt-key", personalCompartmentId = randomCompartmentId),
+            legacyParams.copy(privateKey = "$privateKey==", personalCompartmentId = randomCompartmentId),
+            legacyParams.copy(personalCompartmentId = "$randomCompartmentId="),
+            legacyParams.copy(personalCompartmentId = randomCompartmentId.substring(0, 42)),
+            // URL-safe base64 alphabet ('-' / '_') is rejected.
+            legacyParams.copy(personalCompartmentId = "A".repeat(41) + "-A"),
+            // Non-canonical trailing bits: 43rd char 'B' (index 1) has low bit set.
+            legacyParams.copy(personalCompartmentId = "A".repeat(42) + "B"),
+        )
+        for (invalid in invalidCases) {
+            assertNull(invalid.effectivePersonalCompartmentId())
+            val invalidConfig = JSONObject().put("InproxyProxyPersonalCompartmentID", randomCompartmentId)
+            assertNull(invalid.applyPersonalPairingConfig(invalidConfig))
+            assertFalse(invalidConfig.has("InproxyProxyPersonalCompartmentID"))
+            assertEquals(0, invalidConfig.getInt("InproxyMaxPersonalClients"))
+        }
     }
 
     @Test fun acknowledgesOnlySuccessfulCoreApplication() {
