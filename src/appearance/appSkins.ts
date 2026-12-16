@@ -190,6 +190,10 @@ export interface AppSkinTokens {
         readonly modalSurface: string;
         readonly scrim: string;
         readonly errorText: string;
+        /** High-visibility dot / accent bar for unread notices (e.g. re-share link). */
+        readonly noticeBadge: string;
+        /** Cutout ring separating `noticeBadge` from the glass header button. */
+        readonly noticeBadgeBorder: string;
         /**
          * Home sky (Figma `1406:20720`/`1406:20719`): bottom → top stops
          * at `skyLocations` (0 = bottom). Same sky live and off.
@@ -462,6 +466,8 @@ export const APP_SKINS: {
             modalSurface: "rgba(255,255,255,0.96)",
             scrim: "rgba(26,15,48,0.24)",
             errorText: "#6B0F0F",
+            noticeBadge: palette.red,
+            noticeBadgeBorder: "#FFFFFF",
             sky: LIGHT_SKY,
             skyLocations: LIGHT_SKY_LOCATIONS,
             orb: {
@@ -704,6 +710,8 @@ export const APP_SKINS: {
             modalSurface: "rgba(16,22,28,0.96)",
             scrim: "rgba(26,15,48,0.24)",
             errorText: "#FFC9C2",
+            noticeBadge: "#FF5A45",
+            noticeBadgeBorder: "#0B0F14",
             // Dark equivalent of the purple → peach sky in the cold-rim palette.
             sky: ["#2E2132", "#141826", "#0B0F14"],
             skyLocations: [0.08435, 0.47045, 0.78815],

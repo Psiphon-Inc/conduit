@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import React from "react";
@@ -39,6 +40,7 @@ import {
 import { useRyveClaimStatusOwner } from "@/src/components/ryve/useRyveClaimStatus";
 import { type RyveClaimMaterial } from "@/src/components/ryveClaim";
 import {
+    ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY,
     QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
     QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE,
 } from "@/src/constants";
@@ -103,11 +105,12 @@ export interface ConduitActionsContextValue {
     /** Hosted wrapper base URL for share links (null: `psiphon://` deep link). */
     personalPairingWrapperBaseUrl: string | null;
     /**
-     * True on Android after an automatic migration rotated a previously used
-     * keypair-derived default ID, until the user sees or shares the new link.
+     * True after an automatic legacy-ID migration or a manual pairing link
+     * reset, until the user copies/shares/reveals the new link or dismisses
+     * the Home pairing modal.
      */
     personalPairingNeedsReshare: boolean;
-    /** Clears `personalPairingNeedsReshare` once the user sees or shares the new link. */
+    /** Clears `personalPairingNeedsReshare` once the user shares the new link or dismisses the Home modal. */
     acknowledgePersonalPairingReshareNotice: () => void;
     /** True when there is an acknowledged link this platform can reset. */
     canResetPersonalPairingLink: boolean;
@@ -156,6 +159,42 @@ export interface ConduitActionsContextValue {
 
 /** No conduits yet: one array, so derived values keep their identity. */
 const EMPTY_CONDUITS: ConduitView[] = [];
+
+const HOSTED_RESHARE_NOTICE_QUERY_KEY = [
+    QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE,
+    "hosted",
+] as const;
+
+let hostedReshareStorageQueue: Promise<void> = Promise.resolve();
+
+function persistHostedReshareAccount(accountId: string | null): Promise<void> {
+    const write = hostedReshareStorageQueue.then(async () => {
+        if (accountId) {
+            await AsyncStorage.setItem(
+                ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY,
+                accountId,
+            );
+        } else {
+            await AsyncStorage.removeItem(
+                ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY,
+            );
+        }
+    });
+    hostedReshareStorageQueue = write.catch(() => {});
+    return write.catch(() => {});
+}
+
+function readHostedReshareAccount(): Promise<string | null> {
+    return hostedReshareStorageQueue.then(async () => {
+        try {
+            return await AsyncStorage.getItem(
+                ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY,
+            );
+        } catch {
+            return null;
+        }
+    });
+}
 
 const ConduitActionsContext =
     React.createContext<ConduitActionsContextValue | null>(null);
@@ -213,6 +252,11 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
             state.stationPhase,
         ],
     );
+    const usesHostedPersonalPairing =
+        Platform.OS === "ios" || Platform.OS === "web";
+    const hostedAccountId = hasHostedSession
+        ? (state.session?.accountId ?? null)
+        : null;
     const reshareNoticeQuery = useQuery({
         queryKey: [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
         queryFn: async () =>
@@ -224,22 +268,48 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
     React.useEffect(() => {
         if (Platform.OS !== "android") return;
         return subscribePersonalPairingIdentity((identity) => {
+            void queryClient.cancelQueries({
+                queryKey: [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
+            });
             queryClient.setQueryData(
                 [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
                 Boolean(identity.reshareNotice),
             );
         });
     }, [queryClient]);
+    const hostedReshareAccountQuery = useQuery({
+        queryKey: HOSTED_RESHARE_NOTICE_QUERY_KEY,
+        queryFn: readHostedReshareAccount,
+        enabled: usesHostedPersonalPairing,
+        staleTime: Infinity,
+        gcTime: Infinity,
+    });
     const personalPairingNeedsReshare =
-        Platform.OS === "android" && Boolean(reshareNoticeQuery.data);
+        Platform.OS === "android"
+            ? Boolean(reshareNoticeQuery.data)
+            : usesHostedPersonalPairing &&
+              hostedAccountId != null &&
+              hostedReshareAccountQuery.data === hostedAccountId;
     const acknowledgePersonalPairingReshareNotice = React.useCallback(() => {
-        if (Platform.OS !== "android") return;
-        queryClient.setQueryData(
-            [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
-            false,
-        );
-        void clearPersonalPairingReshareNotice();
-    }, [queryClient]);
+        if (Platform.OS === "android") {
+            void queryClient.cancelQueries({
+                queryKey: [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
+            });
+            queryClient.setQueryData(
+                [QUERYKEY_PERSONAL_PAIRING_RESHARE_NOTICE],
+                false,
+            );
+            void clearPersonalPairingReshareNotice();
+            return;
+        }
+        if (usesHostedPersonalPairing) {
+            void queryClient.cancelQueries({
+                queryKey: HOSTED_RESHARE_NOTICE_QUERY_KEY,
+            });
+            queryClient.setQueryData(HOSTED_RESHARE_NOTICE_QUERY_KEY, null);
+            void persistHostedReshareAccount(null);
+        }
+    }, [queryClient, usesHostedPersonalPairing]);
     const androidDesiredCompartmentIdQuery = useQuery({
         queryKey: [QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID],
         queryFn: loadAndroidPersonalCompartmentId,
@@ -247,12 +317,11 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         staleTime: Infinity,
         gcTime: Infinity,
     });
-    const usesHostedPersonalPairing =
-        Platform.OS === "ios" || Platform.OS === "web";
     const nativePersonalCompartmentId =
         nativePairingConfiguration?.personalCompartmentId ?? null;
-    // After rotating a legacy keypair-derived ID, keep sharing and notice
-    // acknowledgement disabled until native readback confirms the replacement.
+    // While a re-share notice is active (legacy rotation or manual reset), keep
+    // sharing and notice acknowledgement gated until native readback confirms
+    // the stored replacement ID.
     const isMigratedReadbackPending =
         Platform.OS === "android" &&
         personalPairingNeedsReshare &&
@@ -273,9 +342,6 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
         !isPersonalPairingShareReady;
     const personalPairingWrapperBaseUrl =
         state.session?.personalPairingWrapperBaseUrl ?? null;
-    const hostedAccountId = hasHostedSession
-        ? (state.session?.accountId ?? null)
-        : null;
     // Before the stored session resolves, Android looks signed out: a local
     // reset then would be reverted by the account sync that follows.
     const canResetPersonalPairingLink = usesHostedPersonalPairing
@@ -379,6 +445,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                     ? readHostedPairingSnapshot(queryClient, hostedBaseUrl)
                     : { accountId: null, acknowledgedId: null };
             if (usesHostedPersonalPairing) {
+                const accountId = readHosted().accountId;
                 await resetHostedPersonalPairing(attempt, {
                     read: readHosted,
                     rollHosted,
@@ -387,6 +454,16 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                         new Promise((resolve) => setTimeout(resolve, ms)),
                     now: Date.now,
                 });
+                if (accountId && readHosted().accountId === accountId) {
+                    await queryClient.cancelQueries({
+                        queryKey: HOSTED_RESHARE_NOTICE_QUERY_KEY,
+                    });
+                    queryClient.setQueryData(
+                        HOSTED_RESHARE_NOTICE_QUERY_KEY,
+                        accountId,
+                    );
+                    await persistHostedReshareAccount(accountId);
+                }
                 return;
             }
             if (
@@ -402,7 +479,8 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                         : latest.current.hostedAccountId,
                 rollHosted,
                 // A signed-in reset links the rolled ID; a signed-out one
-                // is remembered and pushed on the next sign-in.
+                // is remembered and pushed on the next sign-in. Both arm the
+                // re-share notice until the new link is shared or dismissed.
                 commitDesired: (id, isCurrent, accountId) =>
                     reconcileAndroidPersonalCompartmentId(
                         id,
@@ -410,6 +488,7 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                         accountId
                             ? { kind: "link", accountId }
                             : { kind: "signed-out-reset" },
+                        { reshareNotice: true },
                     ),
                 publishDesired,
                 generate: () => generatePersonalCompartmentId(),
@@ -417,10 +496,8 @@ export function ConduitActionsProvider({ children }: React.PropsWithChildren) {
                     void hostedActions.pollConduitsOnce().catch(() => {});
                 },
             });
-            acknowledgePersonalPairingReshareNotice();
         },
         [
-            acknowledgePersonalPairingReshareNotice,
             hostedActions,
             hostedBaseUrl,
             publishDesired,

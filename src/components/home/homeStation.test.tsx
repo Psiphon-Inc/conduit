@@ -15,6 +15,7 @@ import {
     create,
 } from "react-test-renderer";
 
+import { APP_SKINS } from "@/src/appearance/appSkins";
 import { EditableNumberSlider } from "@/src/components/EditableNumberSlider";
 import { ModalHost, ModalProvider } from "@/src/components/ModalStore";
 import {
@@ -868,13 +869,20 @@ test("PairingButton shows the notice dot only when hasNotice is true", async () 
     await act(async () => {
         renderer?.update(<PairingButton onPress={() => {}} hasNotice />);
     });
-    expect(
-        renderer?.root.findAll(
-            (node) =>
-                typeof node.type === "string" &&
-                node.props.testID === "home-pairing-button-notice",
-        ),
-    ).toHaveLength(1);
+    const notices = renderer?.root.findAll(
+        (node) =>
+            typeof node.type === "string" &&
+            node.props.testID === "home-pairing-button-notice",
+    );
+    expect(notices).toHaveLength(1);
+    expect(notices?.[0]?.props.style).toMatchObject({
+        width: 12,
+        height: 12,
+        borderRadius: 6,
+        borderWidth: 2,
+        backgroundColor: APP_SKINS.current.home.noticeBadge,
+        borderColor: APP_SKINS.current.home.noticeBadgeBorder,
+    });
     const btn = pressable(renderer!, "home-pairing-button");
     expect(btn?.props.accessibilityLabel).toContain(
         "Your old pairing link no longer works.",

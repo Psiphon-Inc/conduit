@@ -82,7 +82,6 @@ export function PersonalPairingScreen({
         linkChanged,
         personalCompartmentId,
         onAcknowledgeLinkChanged,
-        acknowledgeOnUnmount: true,
     });
     const showResetNotice = resetDone || migratedNotice;
     const resetButton = React.useRef<View>(null);
@@ -96,7 +95,6 @@ export function PersonalPairingScreen({
         reset,
         scope: resetScope,
         onSucceeded: () => {
-            acknowledgeIfNeeded();
             setResetDone(true);
             showToast(t("PAIRING_RESET_DONE_TOAST_I18N.string"));
         },
@@ -122,23 +120,27 @@ export function PersonalPairingScreen({
         >
             <PairingHeader title={t("PERSONAL_PAIRING_TITLE_I18N.string")} />
             <View style={{ gap: 20 }}>
-                <Text
-                    testID={
-                        showResetNotice
-                            ? "pairing-page-reset-notice"
-                            : "pairing-page-intro"
-                    }
-                    accessibilityLiveRegion={
-                        showResetNotice ? "polite" : undefined
-                    }
-                    style={bodyText}
-                >
-                    {t(
-                        showResetNotice
-                            ? "PAIRING_PAGE_RESET_NOTICE_I18N.string"
-                            : "PAIRING_PAGE_INTRO_I18N.string",
-                    )}
-                </Text>
+                {showResetNotice ? (
+                    <View
+                        style={{
+                            borderLeftWidth: 3,
+                            borderLeftColor: skin.home.noticeBadge,
+                            paddingLeft: 10,
+                        }}
+                    >
+                        <Text
+                            testID="pairing-page-reset-notice"
+                            accessibilityLiveRegion="polite"
+                            style={bodyText}
+                        >
+                            {t("PAIRING_PAGE_RESET_NOTICE_I18N.string")}
+                        </Text>
+                    </View>
+                ) : (
+                    <Text testID="pairing-page-intro" style={bodyText}>
+                        {t("PAIRING_PAGE_INTRO_I18N.string")}
+                    </Text>
+                )}
                 <AccountGroup
                     heading={t("PAIRING_YOUR_LINK_I18N.string")}
                     testID="pairing-page-link-group"

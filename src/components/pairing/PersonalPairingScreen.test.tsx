@@ -397,7 +397,7 @@ test("Cancel closes without resetting; a stopped station has no restart note", a
     }
 });
 
-test("PersonalPairingScreen shows the reset notice when linkChanged is set and acknowledges on copy or unmount only when ready", async () => {
+test("PersonalPairingScreen shows the reset notice when linkChanged is set, keeps it across unmount, and acknowledges on share actions once ready", async () => {
     const onAcknowledgePending = jest.fn();
     const pending = await mount({
         personalCompartmentId: null,
@@ -410,6 +410,7 @@ test("PersonalPairingScreen shows the reset notice when linkChanged is set and a
     await pending.dispose();
     expect(onAcknowledgePending).not.toHaveBeenCalled();
 
+    // Backing out without copying/sharing leaves the Home dot active.
     const onAcknowledgeUnmount = jest.fn();
     const readyUnmount = await mount({
         personalCompartmentId: OLD,
@@ -419,29 +420,54 @@ test("PersonalPairingScreen shows the reset notice when linkChanged is set and a
         reset: async () => {},
     });
     await readyUnmount.dispose();
-    expect(onAcknowledgeUnmount).toHaveBeenCalledTimes(1);
+    expect(onAcknowledgeUnmount).not.toHaveBeenCalled();
 
+    // Completing a manual reset keeps the notice armed until the new link is
+    // copied, shared, or its QR revealed, and re-arms if linkChanged turns on
+    // again on a second reset.
     const onAcknowledgeLinkChanged = jest.fn();
-    const h = await mount({
-        personalCompartmentId: OLD,
+    let currentProps = {
+        personalCompartmentId: OLD as string | null,
         linkChanged: true,
         onAcknowledgeLinkChanged,
         canReset: true,
         reset: async () => {},
-    });
+    };
+    const h = await mount(currentProps);
     try {
         expect(exists(h.renderer, "pairing-page-reset-notice")).toBe(true);
         expect(texts(h.renderer)).toContain(
             en.PAIRING_PAGE_RESET_NOTICE_I18N.string,
         );
         await act(async () =>
+            pressable(h.renderer, "pairing-page-reset").props.onPress(),
+        );
+        await advance(650);
+        await act(async () =>
+            pressable(h.renderer, "pairing-reset-confirm").props.onPress(),
+        );
+        await advance(700);
+        expect(onAcknowledgeLinkChanged).not.toHaveBeenCalled();
+
+        await act(async () =>
             pressable(h.renderer, "pairing-page-copy").props.onPress(),
         );
         expect(onAcknowledgeLinkChanged).toHaveBeenCalledTimes(1);
+
+        // Clearing then re-arming `linkChanged` (a subsequent reset) allows the
+        // next copy/share/QR action to acknowledge the new notice.
+        currentProps = { ...currentProps, linkChanged: false };
+        await h.update(currentProps);
+        currentProps = { ...currentProps, linkChanged: true };
+        await h.update(currentProps);
+        await act(async () =>
+            pressable(h.renderer, "pairing-page-copy").props.onPress(),
+        );
+        expect(onAcknowledgeLinkChanged).toHaveBeenCalledTimes(2);
     } finally {
         await h.dispose();
     }
-    expect(onAcknowledgeLinkChanged).toHaveBeenCalledTimes(1);
+    expect(onAcknowledgeLinkChanged).toHaveBeenCalledTimes(2);
 });
 
 test.each([

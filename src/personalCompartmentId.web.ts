@@ -22,7 +22,10 @@ export async function reconcileAndroidPersonalCompartmentId(
     _personalCompartmentId: PersonalCompartmentId,
     _isCurrent: () => boolean,
     _effect?: PersonalPairingIdentityEffect,
-    _options?: { readonly expectedLocalId?: PersonalCompartmentId },
+    _options?: {
+        readonly expectedLocalId?: PersonalCompartmentId;
+        readonly reshareNotice?: boolean;
+    },
 ): Promise<PersonalCompartmentReconciliationResult> {
     return "unavailable";
 }

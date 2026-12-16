@@ -723,5 +723,53 @@ describe("personalCompartmentId", () => {
                 ),
             ).resolves.toBe(NEW);
         });
+
+        it("supports setting, preserving, and clearing reshareNotice via reconcileAndroidPersonalCompartmentId", async () => {
+            const events: boolean[] = [];
+            const unsubscribe = subscribePersonalPairingIdentity((identity) => {
+                events.push(Boolean(identity.reshareNotice));
+            });
+            try {
+                await expect(
+                    reconcileAndroidPersonalCompartmentId(
+                        OLD,
+                        () => true,
+                        { kind: "signed-out-reset" },
+                        { reshareNotice: true },
+                    ),
+                ).resolves.toBe("committed");
+                expect(
+                    (await loadPersonalPairingIdentity()).reshareNotice,
+                ).toBe(true);
+                expect(events.at(-1)).toBe(true);
+
+                // Omitting reshareNotice preserves the existing flag.
+                await expect(
+                    reconcileAndroidPersonalCompartmentId(NEW, () => true, {
+                        kind: "link",
+                        accountId: "acc_a",
+                    }),
+                ).resolves.toBe("committed");
+                expect(
+                    (await loadPersonalPairingIdentity()).reshareNotice,
+                ).toBe(true);
+
+                // Explicit false clears the persisted flag and notifies listeners.
+                await expect(
+                    reconcileAndroidPersonalCompartmentId(
+                        NEW,
+                        () => true,
+                        { kind: "link", accountId: "acc_a" },
+                        { reshareNotice: false },
+                    ),
+                ).resolves.toBe("committed");
+                expect(
+                    (await loadPersonalPairingIdentity()).reshareNotice,
+                ).toBeUndefined();
+                expect(events.at(-1)).toBe(false);
+            } finally {
+                unsubscribe();
+            }
+        });
     });
 });

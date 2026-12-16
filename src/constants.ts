@@ -73,6 +73,9 @@ export const ASYNCSTORAGE_APP_SKIN_KEY = "appSkin";
 /** Device-wide cooldown shared by optional hosted promotions. */
 export const ASYNCSTORAGE_HOSTED_PROMOTION_DISMISSED_AT_KEY =
     "hostedPromotionDismissedAt";
+/** Hosted account ID whose personal pairing link was reset and not yet re-shared (iOS/web). */
+export const ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY =
+    "hostedPersonalPairingReshareAccountId";
 
 // SecureStore keys, centralized to prevent accidental collision
 export const SECURESTORE_MNEMONIC_KEY = "mnemonic";

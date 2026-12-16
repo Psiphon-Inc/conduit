@@ -146,14 +146,14 @@ export const PairingButton = React.forwardRef<
                         accessible={false}
                         style={{
                             position: "absolute",
-                            top: 0,
-                            right: 0,
-                            width: 10,
-                            height: 10,
-                            borderRadius: 5,
-                            backgroundColor: skin.accent,
-                            borderWidth: 1.5,
-                            borderColor: skin.home.switchSurface,
+                            top: -2,
+                            right: -2,
+                            width: 12,
+                            height: 12,
+                            borderRadius: 6,
+                            backgroundColor: skin.home.noticeBadge,
+                            borderWidth: 2,
+                            borderColor: skin.home.noticeBadgeBorder,
                         }}
                     />
                 ) : null}
