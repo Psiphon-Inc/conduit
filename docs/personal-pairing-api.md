@@ -195,10 +195,13 @@ no local identity and keep the hosted-only reset behaviour.
 - `pendingResetId`: set by a signed-out reset (or a legacy migration on a linked
   account) to its new ID; cleared when pushed (reserve/replace success links
   it), on any adopt, and superseded by any other local write.
-- `reshareNotice`: optional boolean, present (`true`) only after an automatic
-  migration rotated a legacy keypair-derived ID that had already been used,
-  shared, or linked; omitted once the user sees or shares the confirmed
-  replacement link.
+- `reshareNotice`: optional boolean, present (`true`) after a manual link reset
+  (`reconcileAndroidPersonalCompartmentId(..., { reshareNotice: true })`) or an
+  automatic migration that rotated a legacy keypair-derived ID which had already
+  been used, shared, or linked; omitted once the user copies, shares, or reveals
+  the QR for the confirmed replacement link (or dismisses the Home pairing
+  modal). Web/iOS persist the same post-reset flag scoped to the hosted account
+  ID under `ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY`.
 
 The existing `androidPersonalCompartmentId` key and its plain-string format are
 unchanged, so an older app version ignores the record and keeps working.
@@ -216,13 +219,15 @@ stored ID matches this device's legacy Ed25519 public key
 fresh 32-byte random ID (failing closed if SecureStore cannot read or parse the
 key material, or if writing the migration record fails): if that legacy ID had
 already been used, shared, or linked (including pre-record upgrades),
-`reshareNotice: true` is persisted on the identity record to show a dot
-indicator on Home's pairing button and the reset notice in the pairing modal
-and page until the user sees or shares the confirmed replacement link (sharing
-and notice acknowledgement stay gated until native readback matches the
-migrated desired ID; this reflects this device's confirmed link, while any
-linked Cloud station updates on the next successful sync); if it was linked to
-a hosted account, `pendingResetId` is set. Native Android (`InproxyParameters`)
+`reshareNotice: true` is persisted on the identity record to show a prominent
+dot indicator on Home's pairing button and the reset notice in the pairing modal
+and page until the user copies, shares, or reveals the QR for the confirmed
+replacement link, or dismisses the Home pairing modal (backing out of the
+Personal Pairing page without sharing leaves the Home dot active; sharing and
+notice acknowledgement stay gated until native readback matches the stored
+desired ID; this reflects this device's confirmed link, while any linked Cloud
+station updates on the next successful sync); if it was linked to a hosted
+account, `pendingResetId` is set. Native Android (`InproxyParameters`)
 also fails closed by stripping any legacy keypair-derived or undecodable ID
 from core config and persisted readback so post-APK-update background restarts
 never announce or share it before JS dispatches the replacement. The Android commit boundary

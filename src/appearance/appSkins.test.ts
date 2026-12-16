@@ -438,3 +438,23 @@ test.each(["current", "classic-dark"] as const)(
         ).toBeGreaterThanOrEqual(75);
     },
 );
+
+// Home notice dot (Personal Pairing re-share indicator): opaque vivid fill
+// with a high-contrast cutout border so it reads clearly against both glass
+// header buttons and the top of the Home sky.
+test.each(["current", "classic-dark"] as const)(
+    "%s Home notice badge contrasts strongly with its cutout border and accent",
+    (id) => {
+        const skin = APP_SKINS[id];
+        const badge = parseColor(skin.home.noticeBadge);
+        const border = parseColor(skin.home.noticeBadgeBorder);
+        expect(badge.alpha).toBe(1);
+        expect(border.alpha).toBe(1);
+        expect(contrastRatio(badge.rgb, border.rgb)).toBeGreaterThanOrEqual(
+            4.5,
+        );
+        expect(
+            deltaE(badge.rgb, parseColor(skin.accent).rgb),
+        ).toBeGreaterThanOrEqual(30);
+    },
+);

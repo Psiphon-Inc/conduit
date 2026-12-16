@@ -218,6 +218,8 @@ export function reconcileAndroidPersonalCompartmentId(
          * (or absent), so an adoption never reverts a concurrent reset.
          */
         readonly expectedLocalId?: PersonalCompartmentId;
+        /** Explicitly set or clear the persisted re-share notice alongside the commit. */
+        readonly reshareNotice?: boolean;
     } = {},
 ): Promise<PersonalCompartmentReconciliationResult> {
     return serializeIdentityOperation<PersonalCompartmentReconciliationResult>(
@@ -278,6 +280,10 @@ export function reconcileAndroidPersonalCompartmentId(
                                     personalCompartmentId
                               ? null
                               : identity.pendingResetId,
+                    reshareNotice:
+                        options.reshareNotice !== undefined
+                            ? options.reshareNotice
+                            : identity.reshareNotice,
                 }),
             );
             return "committed";

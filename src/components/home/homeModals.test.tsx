@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BackHandler, Platform, StyleSheet, Text } from "react-native";
 import { type ReactTestRenderer, act, create } from "react-test-renderer";
 
+import { APP_SKINS } from "@/src/appearance/appSkins";
 import {
     ModalHost,
     ModalProvider,
@@ -313,6 +314,17 @@ test("PersonalPairingShareModal shows the link-changed notice and acknowledges o
         expect(texts(h.renderer)).toContain(
             translation.PAIRING_PAGE_RESET_NOTICE_I18N.string,
         );
+        const noticeNode = h.renderer.root.findAll(
+            (node) =>
+                node.type === Text &&
+                node.props.testID === "pairing-modal-reset-notice",
+        )[0];
+        expect(
+            StyleSheet.flatten(noticeNode?.parent?.props.style),
+        ).toMatchObject({
+            borderLeftWidth: 3,
+            borderLeftColor: APP_SKINS.current.home.noticeBadge,
+        });
         await act(async () =>
             control(h.renderer, "pairing-modal-close")?.props.onPress(),
         );

@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Platform } from "react-native";
 import { ReactTestRenderer, act, create } from "react-test-renderer";
@@ -25,7 +26,10 @@ import {
     ConduitActionsProvider,
     useConduitActions,
 } from "@/src/components/ConduitActionsContext";
-import { QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID } from "@/src/constants";
+import {
+    ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY,
+    QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
+} from "@/src/constants";
 import { useHostedExperienceState } from "@/src/hosted/experience/hooks";
 import { hostedQueryKeys } from "@/src/hosted/queryKeys";
 import {
@@ -137,8 +141,12 @@ const mockedUseHostedExperienceState =
     >;
 
 describe("ConduitActionsProvider", () => {
-    afterEach(() => {
+    afterEach(async () => {
+        await AsyncStorage.clear();
         mockIdentityListeners.clear();
+        (reconcileAndroidPersonalCompartmentId as jest.Mock).mockResolvedValue(
+            "committed",
+        );
         loadAndroidPersonalCompartmentId.mockResolvedValue(null);
         loadPersonalPairingIdentity.mockResolvedValue({
             link: null,
@@ -620,6 +628,23 @@ describe("ConduitActionsProvider", () => {
                         ),
                     );
                 });
+            (
+                reconcileAndroidPersonalCompartmentId as jest.Mock
+            ).mockImplementationOnce(
+                async (
+                    _id: string,
+                    _isCurrent: () => boolean,
+                    _effect?: unknown,
+                    options?: { reshareNotice?: boolean },
+                ) => {
+                    if (options?.reshareNotice !== undefined) {
+                        for (const listener of mockIdentityListeners) {
+                            listener({ reshareNotice: options.reshareNotice });
+                        }
+                    }
+                    return "committed";
+                },
+            );
             const contextValue = renderProvider(queryClient);
             let settled = false;
             await act(async () => {
@@ -640,12 +665,16 @@ describe("ConduitActionsProvider", () => {
                 QUERYKEY_ANDROID_PERSONAL_COMPARTMENT_ID,
             ]);
             expect(desired).not.toBe(OLD);
-            // A signed-out reset is remembered to push on next sign-in.
+            // A signed-out reset is remembered to push on next sign-in and
+            // arms the re-share notice until the new link is shared.
             expect(reconcileAndroidPersonalCompartmentId).toHaveBeenCalledWith(
                 desired,
                 expect.any(Function),
                 { kind: "signed-out-reset" },
+                { reshareNotice: true },
             );
+            expect(clearPersonalPairingReshareNotice).not.toHaveBeenCalled();
+            expect(latestContext!.personalPairingNeedsReshare).toBe(true);
             expect(latestContext!.personalCompartmentId).toBe(desired);
             // No hosted session: nothing is rolled server-side.
             expect(
@@ -792,11 +821,19 @@ describe("ConduitActionsProvider", () => {
                 expect(fetchMock).toHaveBeenCalledTimes(1);
                 expect(
                     reconcileAndroidPersonalCompartmentId,
-                ).toHaveBeenCalledWith(NEW, expect.any(Function), {
-                    // A signed-in reset links the rolled ID.
-                    kind: "link",
-                    accountId: "acct_1",
-                });
+                ).toHaveBeenCalledWith(
+                    NEW,
+                    expect.any(Function),
+                    {
+                        // A signed-in reset links the rolled ID.
+                        kind: "link",
+                        accountId: "acct_1",
+                    },
+                    { reshareNotice: true },
+                );
+                expect(
+                    clearPersonalPairingReshareNotice,
+                ).not.toHaveBeenCalled();
                 expect(owner.reload).toHaveBeenCalledTimes(
                     expected === "reload" ? 1 : 0,
                 );
@@ -1031,6 +1068,117 @@ describe("ConduitActionsProvider", () => {
         });
         expect(latestContext?.personalCompartmentId).toBe(MIGRATED);
         expect(latestContext?.isPersonalPairingShareReady).toBe(true);
+    });
+
+    it("arms personalPairingNeedsReshare after a hosted reset, scopes it to the account, and clears it on acknowledgement", async () => {
+        Object.defineProperty(Platform, "OS", {
+            configurable: true,
+            value: "ios",
+        });
+        const BASE = "https://hosted.example.test";
+        const OLD = "A".repeat(43);
+        const NEW = `${"B".repeat(42)}A`;
+        mockEnv.baseUrl = BASE;
+        const session = { accountId: "acct_1", accessToken: "token" };
+        const snapshot = (id: string, status: string) => ({
+            entitlement: { status: "active" },
+            conduits: [
+                {
+                    conduit_id: "cond_1",
+                    proxy_id: "st_1",
+                    status,
+                    traffic_scope: "personal",
+                    personal_compartment_id: id,
+                },
+            ],
+        });
+        mockedUseHostedExperienceState.mockReturnValue({
+            authPhase: "authenticated",
+            session,
+            stationPhase: "active",
+            entitlementSnapshot: "active",
+            conduitsSnapshot: snapshot(OLD, "active"),
+        } as never);
+        const queryClient = createTestQueryClient();
+        const conduitsKey = hostedQueryKeys.conduits(BASE, "acct_1");
+        queryClient.setQueryData(hostedQueryKeys.session(BASE), session);
+        queryClient.setQueryData(conduitsKey, snapshot(OLD, "active"));
+        mockHostedActions.refreshSessionIfNeeded.mockResolvedValue(session);
+        jest.spyOn(globalThis, "fetch").mockImplementation(
+            async () =>
+                new Response(
+                    JSON.stringify({
+                        personal_compartment_id: NEW,
+                        poll_after_seconds: 5,
+                    }),
+                    { status: 200 },
+                ),
+        );
+        mockHostedActions.pollConduitsOnce.mockImplementation(async () => {
+            queryClient.setQueryData(conduitsKey, snapshot(NEW, "active"));
+        });
+        const contextValue = renderProvider(queryClient);
+        expect(contextValue.personalPairingNeedsReshare).toBe(false);
+
+        await act(async () => {
+            await contextValue.resetPersonalPairingLink(
+                createPersonalPairingResetAttempt((n) => new Uint8Array(n)),
+            );
+            await flushNotifications();
+        });
+        expect(latestContext?.personalPairingNeedsReshare).toBe(true);
+        await expect(
+            AsyncStorage.getItem(
+                ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY,
+            ),
+        ).resolves.toBe("acct_1");
+
+        // Another account does not inherit acct_1's re-share dot.
+        mockedUseHostedExperienceState.mockReturnValue({
+            authPhase: "authenticated",
+            session: { accountId: "acct_2", accessToken: "other" },
+            stationPhase: "active",
+            entitlementSnapshot: "active",
+            conduitsSnapshot: snapshot(NEW, "active"),
+        } as never);
+        const otherClient = createTestQueryClient();
+        renderProvider(otherClient);
+        await act(async () => {
+            await flushNotifications();
+        });
+        expect(latestContext?.personalPairingNeedsReshare).toBe(false);
+
+        // Remounting as acct_1 restores the persisted re-share dot until acknowledged.
+        mockedUseHostedExperienceState.mockReturnValue({
+            authPhase: "authenticated",
+            session,
+            stationPhase: "active",
+            entitlementSnapshot: "active",
+            conduitsSnapshot: snapshot(NEW, "active"),
+        } as never);
+        const restoredClient = createTestQueryClient();
+        renderProvider(restoredClient);
+        for (
+            let i = 0;
+            !latestContext?.personalPairingNeedsReshare && i < 10;
+            i++
+        ) {
+            await act(async () => {
+                await flushNotifications();
+            });
+        }
+        expect(latestContext?.personalPairingNeedsReshare).toBe(true);
+
+        await act(async () => {
+            latestContext?.acknowledgePersonalPairingReshareNotice();
+            await flushNotifications();
+        });
+        expect(latestContext?.personalPairingNeedsReshare).toBe(false);
+        await expect(
+            AsyncStorage.getItem(
+                ASYNCSTORAGE_HOSTED_PERSONAL_PAIRING_RESHARE_ACCOUNT_KEY,
+            ),
+        ).resolves.toBeNull();
     });
 });
 

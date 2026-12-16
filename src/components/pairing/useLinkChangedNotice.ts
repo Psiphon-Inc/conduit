@@ -19,31 +19,34 @@
 import React from "react";
 
 /**
- * Shared state for the post-migration "your old pairing link no longer works"
- * notice in the pairing modal and Personal Pairing page. Latches `linkChanged`
- * while open so clearing the persisted flag on Copy/Share/QR keeps the notice
- * readable until dismissal, and acknowledges at most once — only when a
- * replacement `personalCompartmentId` is actually ready to share.
+ * Shared state for the post-reset / post-migration "your old pairing link no
+ * longer works" notice in the pairing modal and Personal Pairing page. Latches
+ * `linkChanged` while open so clearing the persisted flag on Copy/Share/QR
+ * keeps the notice readable until dismissal, and acknowledges at most once per
+ * active notice — only when a replacement `personalCompartmentId` is actually
+ * ready to share.
  */
 export function useLinkChangedNotice({
     linkChanged,
     personalCompartmentId,
     onAcknowledgeLinkChanged,
-    acknowledgeOnUnmount = false,
 }: {
     readonly linkChanged: boolean;
     readonly personalCompartmentId: string | null;
     readonly onAcknowledgeLinkChanged?: () => void;
-    readonly acknowledgeOnUnmount?: boolean;
 }): {
     readonly showLinkChanged: boolean;
     readonly acknowledge: () => void;
 } {
-    const [showLinkChanged, setShowLinkChanged] = React.useState(linkChanged);
+    const [latched, setLatched] = React.useState(linkChanged);
     const acknowledgedRef = React.useRef(false);
     React.useEffect(() => {
-        if (linkChanged) setShowLinkChanged(true);
+        if (linkChanged) {
+            setLatched(true);
+            acknowledgedRef.current = false;
+        }
     }, [linkChanged]);
+    const showLinkChanged = latched || linkChanged;
     const latest = React.useRef({
         showLinkChanged,
         personalCompartmentId,
@@ -67,9 +70,5 @@ export function useLinkChangedNotice({
             current.onAcknowledgeLinkChanged?.();
         }
     }, []);
-    React.useEffect(() => {
-        if (!acknowledgeOnUnmount) return;
-        return () => acknowledge();
-    }, [acknowledge, acknowledgeOnUnmount]);
     return { showLinkChanged, acknowledge };
 }

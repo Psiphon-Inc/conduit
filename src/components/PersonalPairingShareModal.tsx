@@ -178,8 +178,8 @@ export function PersonalPairingShareModal({
                     {showLinkChanged ? (
                         <View
                             style={{
-                                borderLeftWidth: 2,
-                                borderLeftColor: skin.accent,
+                                borderLeftWidth: 3,
+                                borderLeftColor: skin.home.noticeBadge,
                                 paddingLeft: 10,
                             }}
                         >
