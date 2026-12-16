@@ -71,10 +71,32 @@ appId: ca.psiphon.conduit
                 env:
                     SHOT: 310-hosted-setup-signed-out
 
-# E2E email-code form filled (no secrets: test address + fixed test OTP).
+# E2E form filled: single-use Clerk ticket when provided, else email-code test mode.
+- evalScript: '${output.useTicketSignIn = (output.ticket && output.ticket != "") ? "1" : ""}'
 - runFlow:
       when:
-          true: ${output.tourStopped != "1"}
+          true: ${output.tourStopped != "1" && output.useTicketSignIn == "1"}
+      commands:
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-ticket-input"
+                direction: DOWN
+          - tapOn:
+                id: "e2e-ticket-input"
+          - inputText: ${output.ticket}
+          - hideKeyboard
+          - scrollUntilVisible:
+                element:
+                    id: "e2e-signin-submit"
+                direction: DOWN
+          - runFlow:
+                file: shot.yaml
+                env:
+                    SHOT: 320-hosted-signin-filled
+
+- runFlow:
+      when:
+          true: ${output.tourStopped != "1" && output.useTicketSignIn != "1"}
       commands:
           - scrollUntilVisible:
                 element:
@@ -116,6 +138,7 @@ appId: ca.psiphon.conduit
                 timeout: 30000
           - tapOn:
                 id: "e2e-signin-submit"
+          - evalScript: '${output.ticket = ""; output.useTicketSignIn = ""}'
           - runFlow: ../../subflows/wait-for-ready.yaml
           - extendedWaitUntil:
                 notVisible:

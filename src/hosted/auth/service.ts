@@ -118,6 +118,13 @@ export function createHostedAuthService(
                 userMessage: HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
             });
         },
+        async signInWithTicket(): Promise<HostedAuthSignInCompletion> {
+            throw new HostedAuthServiceError({
+                code: "unavailable",
+                message: "Ticket sign-in is not available",
+                userMessage: HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
+            });
+        },
         async signOut(): Promise<void> {},
     };
 }

@@ -705,6 +705,86 @@ describe("hosted clerk auth", () => {
             session: "sess_existing_email",
         });
     });
+
+    it("completes Clerk ticket sign-in and activates the created session", async () => {
+        mockSignInCreate.mockResolvedValueOnce({
+            status: "complete",
+            createdSessionId: "sess_ticket",
+        });
+        let service: HostedAuthService | null = null;
+
+        function Consumer() {
+            service = useHostedClerkAuthService();
+            return null;
+        }
+
+        await act(async () => {
+            renderClerkConsumer(<Consumer />);
+        });
+
+        function getService(): HostedAuthService {
+            if (!service) {
+                throw new Error("service unavailable");
+            }
+            return service;
+        }
+
+        await expect(
+            getService().signInWithTicket?.("  test-ticket-token  "),
+        ).resolves.toEqual(
+            expect.objectContaining({
+                provider: "google",
+                tokenType: "clerk_broker_jwt",
+                brokerToken: "clerk.jwt.token",
+                provenance: "interactive",
+            }),
+        );
+
+        expect(mockSignInCreate).toHaveBeenCalledWith({
+            strategy: "ticket",
+            ticket: "test-ticket-token",
+        });
+        expect(mockSignInSetActive).toHaveBeenCalledWith({
+            session: "sess_ticket",
+        });
+        expect(mockSignUpCreate).not.toHaveBeenCalled();
+    });
+
+    it("rejects empty or incomplete Clerk ticket sign-in attempts", async () => {
+        let service: HostedAuthService | null = null;
+
+        function Consumer() {
+            service = useHostedClerkAuthService();
+            return null;
+        }
+
+        await act(async () => {
+            renderClerkConsumer(<Consumer />);
+        });
+
+        function getService(): HostedAuthService {
+            if (!service) {
+                throw new Error("service unavailable");
+            }
+            return service;
+        }
+
+        await expect(getService().signInWithTicket?.("   ")).rejects.toThrow(
+            "Clerk sign-in ticket is empty",
+        );
+        expect(mockSignInCreate).not.toHaveBeenCalled();
+
+        mockSignInCreate.mockResolvedValueOnce({
+            status: "needs_first_factor",
+            createdSessionId: null,
+        });
+        await expect(
+            getService().signInWithTicket?.("incomplete-ticket"),
+        ).rejects.toThrow(
+            "Clerk ticket sign-in did not complete (status=needs_first_factor)",
+        );
+        expect(mockSignInSetActive).not.toHaveBeenCalled();
+    });
 });
 
 function makeOAuthSignInAttempt() {

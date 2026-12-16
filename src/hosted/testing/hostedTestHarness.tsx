@@ -515,6 +515,11 @@ export class ScriptedHostedAuthService implements HostedAuthService {
         return { ...this.brokerResult(), provenance: "interactive" };
     }
 
+    /** E2E ticket sign-in creates and activates a new session. */
+    async signInWithTicket(): Promise<HostedAuthSignInCompletion> {
+        return { ...this.brokerResult(), provenance: "interactive" };
+    }
+
     async restoreSignIn(): Promise<HostedAuthSignInResult | null> {
         return null;
     }

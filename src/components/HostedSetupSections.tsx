@@ -709,6 +709,7 @@ export function PrimaryActionBlock({
     onSignInGoogle,
     onSignInApple,
     onSignInEmailCode,
+    onSignInTicket,
     onPurchase,
     onRestorePurchases,
     onRecoverAccess,
@@ -726,6 +727,7 @@ export function PrimaryActionBlock({
     onSignInGoogle: () => void;
     onSignInApple: () => void;
     onSignInEmailCode: (email: string, code: string) => void;
+    onSignInTicket?: (ticket: string) => void;
     onPurchase: () => void;
     onRestorePurchases: () => void;
     onRecoverAccess: () => void;
@@ -735,6 +737,7 @@ export function PrimaryActionBlock({
     const { t } = useTranslation();
     const [e2eEmail, setE2eEmail] = React.useState("");
     const [e2eCode, setE2eCode] = React.useState("");
+    const [e2eTicket, setE2eTicket] = React.useState("");
     if (onboardingAction === "sign_in") {
         return (
             <View style={{ gap: 8 }}>
@@ -801,10 +804,32 @@ export function PrimaryActionBlock({
                             keyboardType="number-pad"
                             placeholder="424242"
                         />
+                        {onSignInTicket ? (
+                            <E2ETextField
+                                testID="e2e-ticket-input"
+                                value={e2eTicket}
+                                onChangeText={setE2eTicket}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                spellCheck={false}
+                                autoComplete="off"
+                                textContentType="none"
+                                secureTextEntry={true}
+                                placeholder="Clerk sign-in ticket"
+                            />
+                        ) : null}
                         <ActionButton
                             testID="e2e-signin-submit"
                             label="E2E sign in"
                             onPress={() => {
+                                const trimmedTicket = e2eTicket.trim();
+                                if (
+                                    trimmedTicket.length > 0 &&
+                                    onSignInTicket
+                                ) {
+                                    onSignInTicket(trimmedTicket);
+                                    return;
+                                }
                                 onSignInEmailCode(
                                     e2eEmail.trim(),
                                     e2eCode.trim(),
@@ -814,8 +839,12 @@ export function PrimaryActionBlock({
                                 actionPending ||
                                 !setupReady ||
                                 authReadiness.status !== "ready" ||
-                                e2eEmail.trim().length === 0 ||
-                                e2eCode.trim().length === 0
+                                (!(
+                                    e2eTicket.trim().length > 0 &&
+                                    Boolean(onSignInTicket)
+                                ) &&
+                                    (e2eEmail.trim().length === 0 ||
+                                        e2eCode.trim().length === 0))
                             }
                             variant="secondary"
                         />
@@ -983,7 +1012,7 @@ function HostedLegalLink({ label, url }: { label: string; url: string }) {
 const WEB_INPUT_WITHOUT_OUTLINE =
     Platform.OS === "web" ? webTextStyle({ outlineStyle: "none" }) : null;
 
-/** E2E-only email/code field; its wrapper draws the shared 2px accent focus ring. */
+/** E2E-only email/code/ticket field; its wrapper draws the shared 2px accent focus ring. */
 function E2ETextField({
     testID,
     ...props
@@ -993,6 +1022,10 @@ function E2ETextField({
     | "onChangeText"
     | "autoCapitalize"
     | "autoCorrect"
+    | "autoComplete"
+    | "spellCheck"
+    | "textContentType"
+    | "secureTextEntry"
     | "keyboardType"
     | "placeholder"
 > & { testID: string }) {

@@ -32,10 +32,13 @@ export interface HostedSetupSignIn {
     readonly signInWithProvider: (provider: OAuthProvider) => void;
     /** The E2E email-code sign-in (start, then complete). */
     readonly signInWithEmailCode: (email: string, code: string) => void;
+    /** The E2E Clerk ticket sign-in (single-use backend-minted token). */
+    readonly signInWithTicket: (ticket: string) => void;
     readonly providerSignInPending: boolean;
     readonly emailCodeSignInPending: boolean;
+    readonly ticketSignInPending: boolean;
     /**
-     * Abandons a web sign-in popup and disowns a pending email-code
+     * Abandons a web sign-in popup and disowns a pending E2E
      * sign-in when the screen is left or loses focus (close, Go to Home).
      */
     readonly abandonSignIn: () => void;
@@ -65,14 +68,17 @@ export function useHostedSetupSignIn({
     const latestOnSignedIn = React.useRef(onSignedIn);
     latestOnSignedIn.current = onSignedIn;
     const signInOwner = React.useRef<AbortController | null>(null);
-    // The pending email-code sign-in's owner: the code can't be recalled
-    // once sent, so abandoning it only disowns its completion here.
+    // The pending email-code or ticket sign-in's owner: once sent it cannot
+    // be recalled, so abandoning it only disowns its completion here.
     const emailCodeSignInOwner = React.useRef<AbortController | null>(null);
+    const ticketSignInOwner = React.useRef<AbortController | null>(null);
     const abandonSignIn = React.useCallback(() => {
         signInOwner.current?.abort();
         signInOwner.current = null;
         emailCodeSignInOwner.current?.abort();
         emailCodeSignInOwner.current = null;
+        ticketSignInOwner.current?.abort();
+        ticketSignInOwner.current = null;
     }, []);
     useFocusEffect(React.useCallback(() => abandonSignIn, [abandonSignIn]));
     const reportCancelled = (error: unknown) => {
@@ -133,12 +139,33 @@ export function useHostedSetupSignIn({
         onError: reportCancelled,
     });
 
+    const ticketMutation = useMutation({
+        mutationFn: async (ticket: string) => {
+            ticketSignInOwner.current?.abort();
+            const owner = new AbortController();
+            ticketSignInOwner.current = owner;
+            let signedIn: HostedCommittedSignIn;
+            try {
+                signedIn = await actions.signInWithTicket(ticket);
+            } finally {
+                if (ticketSignInOwner.current === owner) {
+                    ticketSignInOwner.current = null;
+                }
+            }
+            if (!owner.signal.aborted) latestOnSignedIn.current?.(signedIn);
+        },
+        onMutate: onStart,
+        onError: reportCancelled,
+    });
+
     return {
         signInWithProvider: (provider) => providerMutation.mutate(provider),
         signInWithEmailCode: (email, code) =>
             emailCodeMutation.mutate({ email, code }),
+        signInWithTicket: (ticket) => ticketMutation.mutate(ticket),
         providerSignInPending: providerMutation.isPending,
         emailCodeSignInPending: emailCodeMutation.isPending,
+        ticketSignInPending: ticketMutation.isPending,
         abandonSignIn,
     };
 }

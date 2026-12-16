@@ -459,6 +459,74 @@ export function useHostedClerkAuthService(): HostedAuthService {
                     throw hostedError;
                 }
             },
+            signInWithTicket: async (
+                ticket: string,
+            ): Promise<HostedAuthSignInCompletion> => {
+                try {
+                    const trimmed = ticket.trim();
+                    if (trimmed.length === 0) {
+                        throw new HostedAuthServiceError({
+                            code: "invalid_response",
+                            message: "Clerk sign-in ticket is empty",
+                            userMessage:
+                                "Sign-in did not complete. Please try again.",
+                        });
+                    }
+                    if (!signInLoaded || !signIn || !setSignInActive) {
+                        throw new HostedAuthServiceError({
+                            code: "unavailable",
+                            message: "Clerk sign-in is not loaded",
+                            userMessage:
+                                HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
+                        });
+                    }
+
+                    await signOutIfSessionExists(getToken, signOut);
+                    const result = await signIn.create({
+                        strategy: "ticket",
+                        ticket: trimmed,
+                    });
+                    if (
+                        result.status !== "complete" ||
+                        !result.createdSessionId
+                    ) {
+                        throw new HostedAuthServiceError({
+                            code: "invalid_response",
+                            message: `Clerk ticket sign-in did not complete (status=${result.status})`,
+                            userMessage:
+                                "Sign-in did not complete. Please try again.",
+                        });
+                    }
+
+                    await setSignInActive({
+                        session: result.createdSessionId,
+                    });
+
+                    const sessionToken =
+                        await getHostedClerkBrokerToken(getToken);
+                    if (!sessionToken) {
+                        throw new HostedAuthServiceError({
+                            code: "invalid_response",
+                            message:
+                                "Clerk did not provide an HCB broker token after ticket sign-in",
+                            userMessage:
+                                "Sign-in completed, but we could not verify your broker session.",
+                        });
+                    }
+
+                    return createHostedAuthSignInCompletion(
+                        "google",
+                        sessionToken,
+                        "interactive",
+                    );
+                } catch (error) {
+                    const hostedError = toHostedAuthServiceError(error);
+                    timedLog(
+                        `Hosted Clerk ticket sign-in failed: ${formatErrorForLog(error)} (normalized: ${hostedError.message})`,
+                    );
+                    throw hostedError;
+                }
+            },
             signOut: async (options?: HostedSignOutOptions): Promise<void> => {
                 if (!signOut) {
                     return;

@@ -22,7 +22,10 @@ appId: ca.psiphon.conduit
           true: ${output.tourSkipPurchase != "1"}
       commands:
           - evalScript: >-
-                ${output.email = (typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX)
+                ${output.ticket = (TOUR_SKIN == "current"
+                ? (typeof TEST_TICKET_CURRENT_ACTIVE == "undefined" ? "" : TEST_TICKET_CURRENT_ACTIVE)
+                : (typeof TEST_TICKET_CLASSIC_DARK_ACTIVE == "undefined" ? "" : TEST_TICKET_CLASSIC_DARK_ACTIVE));
+                output.email = (typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX)
                 + TOUR_SKIN.replace(/-/g, "") + "cloud" + Date.now()
                 + Math.floor(Math.random() * 1000000) + "+clerk_test@example.com"}
           - runFlow: section-start.yaml

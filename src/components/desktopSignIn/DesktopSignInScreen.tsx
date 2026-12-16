@@ -652,7 +652,8 @@ function DesktopSignInFlow({
                     authPhase: state.authPhase,
                     actionPending:
                         setupSignIn.providerSignInPending ||
-                        setupSignIn.emailCodeSignInPending,
+                        setupSignIn.emailCodeSignInPending ||
+                        setupSignIn.ticketSignInPending,
                     activatePlan: null,
                     activateOfferingsLoading: false,
                     activateOfferingsError: null,
@@ -661,6 +662,7 @@ function DesktopSignInFlow({
                     onSignInApple: () =>
                         setupSignIn.signInWithProvider("apple"),
                     onSignInEmailCode: setupSignIn.signInWithEmailCode,
+                    onSignInTicket: setupSignIn.signInWithTicket,
                     onPurchase: noop,
                     onRestorePurchases: noop,
                     onRecoverAccess: noop,

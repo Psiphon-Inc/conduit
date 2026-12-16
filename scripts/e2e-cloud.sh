@@ -34,15 +34,21 @@ MAESTRO_DIR="$PROJECT_DIR/maestro"
 
 cloud_api_key="${CONDUIT_MAESTRO_CLOUD_API_KEY:-${MAESTRO_CLOUD_API_KEY:-}}"
 cloud_project_id="${CONDUIT_MAESTRO_CLOUD_PROJECT_ID:-${MAESTRO_CLOUD_PROJECT_ID:-}}"
+clerk_secret_key="${CONDUIT_E2E_CLERK_SECRET_KEY:-${E2E_CLERK_SECRET_KEY:-}}"
+clerk_email_domain="${CONDUIT_E2E_CLERK_EMAIL_DOMAIN:-${E2E_CLERK_EMAIL_DOMAIN:-}}"
+clerk_api_base_url="${CONDUIT_E2E_CLERK_API_BASE_URL:-}"
 unset CONDUIT_MAESTRO_CLOUD_API_KEY MAESTRO_CLOUD_API_KEY \
-  CONDUIT_MAESTRO_CLOUD_PROJECT_ID MAESTRO_CLOUD_PROJECT_ID
-# Any other MAESTRO_* secret would reach the flows the same way.
-for maestro_var in $(compgen -e); do
-  case "$maestro_var" in
-    MAESTRO_*KEY*|MAESTRO_*TOKEN*|MAESTRO_*SECRET*|MAESTRO_*PASSWORD*) unset "$maestro_var" ;;
+  CONDUIT_MAESTRO_CLOUD_PROJECT_ID MAESTRO_CLOUD_PROJECT_ID \
+  CONDUIT_E2E_CLERK_SECRET_KEY E2E_CLERK_SECRET_KEY \
+  CONDUIT_E2E_CLERK_EMAIL_DOMAIN E2E_CLERK_EMAIL_DOMAIN \
+  CONDUIT_E2E_CLERK_API_BASE_URL
+# Any other MAESTRO_* or Clerk secret would reach the flows the same way.
+for env_var in $(compgen -e); do
+  case "$env_var" in
+    MAESTRO_*KEY*|MAESTRO_*TOKEN*|MAESTRO_*SECRET*|MAESTRO_*PASSWORD*|*CLERK_SECRET*) unset "$env_var" ;;
   esac
 done
-unset maestro_var
+unset env_var
 IOS_DEVICE_MODEL="${IOS_DEVICE_MODEL:-iPhone-16-Pro}"
 IOS_DEVICE_OS="${IOS_DEVICE_OS:-iOS-26-2}"
 
@@ -106,6 +112,14 @@ fi
 # Checked after the arguments, so `--help` works without credentials.
 [ -n "$cloud_project_id" ] || { echo "Missing Maestro Cloud project ID (set CONDUIT_MAESTRO_CLOUD_PROJECT_ID or MAESTRO_CLOUD_PROJECT_ID)" >&2; exit 1; }
 [ -n "$cloud_api_key" ] || { echo "Missing Maestro Cloud API key (set CONDUIT_MAESTRO_CLOUD_API_KEY or MAESTRO_CLOUD_API_KEY)" >&2; exit 1; }
+if [ -n "$clerk_secret_key" ] && [ -z "$clerk_email_domain" ]; then
+  echo "Missing E2E Clerk email domain (set CONDUIT_E2E_CLERK_EMAIL_DOMAIN or E2E_CLERK_EMAIL_DOMAIN)" >&2
+  exit 1
+fi
+if [ -z "$clerk_secret_key" ] && [ -n "$clerk_email_domain" ]; then
+  echo "Missing E2E Clerk secret key (set CONDUIT_E2E_CLERK_SECRET_KEY or E2E_CLERK_SECRET_KEY)" >&2
+  exit 1
+fi
 
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$1"; }
 
@@ -267,32 +281,155 @@ stage_maestro_workspace() {
   printf '%s\n' "$root"
 }
 
+TICKET_DIR=""
+TICKET_STATE_FILE=""
+TICKET_OUT_FILE=""
+
+cleanup_clerk_tickets() {
+  if [ -n "$clerk_secret_key" ] && [ -n "$TICKET_STATE_FILE" ] && [ -f "$TICKET_STATE_FILE" ]; then
+    CONDUIT_E2E_CLERK_SECRET_KEY="$clerk_secret_key" \
+      CONDUIT_E2E_CLERK_API_BASE_URL="$clerk_api_base_url" \
+      node "$PROJECT_DIR/scripts/e2e-clerk-tickets.mjs" cleanup \
+      --state-file "$TICKET_STATE_FILE" || true
+  fi
+  if [ -n "$TICKET_DIR" ] && [ -d "$TICKET_DIR" ]; then
+    rm -rf "$TICKET_DIR"
+  fi
+}
+
+read_ticket_slot() {
+  local slot="$1"
+  [ -n "$TICKET_OUT_FILE" ] && [ -f "$TICKET_OUT_FILE" ] || return 0
+  node -e '
+const fs = require("node:fs");
+const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const token = data && data.slots && data.slots[process.argv[2]];
+if (typeof token === "string" && token.length > 0) process.stdout.write(token);
+' "$TICKET_OUT_FILE" "$slot"
+}
+
+tour_ticket_slots_for_suite() {
+  local prefix="$1"
+  local flow name
+  for flow in ${TOUR_SECTION_FLOWS[@]+"${TOUR_SECTION_FLOWS[@]}"}; do
+    name="$(basename "$flow" .yaml)"
+    case "$name" in
+      current-6-cloud-account) printf '%s\n' "${prefix}_current_account" ;;
+      classic-dark-6-cloud-account) printf '%s\n' "${prefix}_classic_dark_account" ;;
+      current-7-cloud-active) printf '%s\n' "${prefix}_current_active" ;;
+      classic-dark-7-cloud-active) printf '%s\n' "${prefix}_classic_dark_active" ;;
+    esac
+  done
+}
+
+append_tour_ticket_args() {
+  local prefix="$1"
+  local slot env_name token
+  TOUR_TICKET_ENV_ARGS=()
+  [ -n "$TICKET_OUT_FILE" ] && [ -f "$TICKET_OUT_FILE" ] || return 0
+  for slot in $(tour_ticket_slots_for_suite "$prefix"); do
+    case "$slot" in
+      *_current_account) env_name="TEST_TICKET_CURRENT_ACCOUNT" ;;
+      *_classic_dark_account) env_name="TEST_TICKET_CLASSIC_DARK_ACCOUNT" ;;
+      *_current_active) env_name="TEST_TICKET_CURRENT_ACTIVE" ;;
+      *_classic_dark_active) env_name="TEST_TICKET_CLASSIC_DARK_ACTIVE" ;;
+      *) continue ;;
+    esac
+    token="$(read_ticket_slot "$slot")"
+    if [ -n "$token" ]; then
+      TOUR_TICKET_ENV_ARGS+=(-e "${env_name}=${token}")
+    fi
+  done
+}
+
+mint_clerk_tickets_if_configured() {
+  [ -n "$clerk_secret_key" ] || return 0
+
+  local slots=()
+  local slot
+  if [ "$DO_ANDROID" = true ]; then
+    if [ "$DO_ANDROID_REAL" = true ]; then
+      for slot in $(tour_ticket_slots_for_suite "android_real"); do
+        slots+=("$slot")
+      done
+    fi
+    if [ "$DO_ANDROID_MOCK" = true ]; then
+      for slot in $(tour_ticket_slots_for_suite "android_mock"); do
+        slots+=("$slot")
+      done
+    fi
+    if [ "$RUN_DESTRUCTIVE" = true ]; then
+      slots+=("android_purchase")
+    fi
+  fi
+  if [ "$DO_IOS" = true ] && [ "$RUN_DESTRUCTIVE" = true ]; then
+    slots+=("ios_purchase")
+  fi
+
+  [ "${#slots[@]}" -gt 0 ] || return 0
+
+  TICKET_DIR="$(mktemp -d "${TMPDIR:-/tmp}/conduit-e2e-tickets.XXXXXX")"
+  chmod 700 "$TICKET_DIR"
+  TICKET_STATE_FILE="$TICKET_DIR/state.json"
+  TICKET_OUT_FILE="$TICKET_DIR/tickets.json"
+  trap cleanup_clerk_tickets EXIT
+
+  local slots_csv
+  slots_csv="$(IFS=,; printf '%s' "${slots[*]}")"
+  local expires_in=$((cloud_wait_minutes * 60))
+  if [ "$expires_in" -gt 86400 ]; then
+    expires_in=86400
+  fi
+
+  log "Minting ${#slots[@]} single-use Clerk sign-in ticket(s) (TTL ${expires_in}s)"
+  CONDUIT_E2E_CLERK_SECRET_KEY="$clerk_secret_key" \
+    CONDUIT_E2E_CLERK_EMAIL_DOMAIN="$clerk_email_domain" \
+    CONDUIT_E2E_CLERK_API_BASE_URL="$clerk_api_base_url" \
+    node "$PROJECT_DIR/scripts/e2e-clerk-tickets.mjs" mint \
+    --slots "$slots_csv" \
+    --prefix "$(test_alias_prefix e2e)" \
+    --expires-in "$expires_in" \
+    --state-file "$TICKET_STATE_FILE" \
+    --out-file "$TICKET_OUT_FILE"
+}
+
 cloud_android_real() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace android-real "${ANDROID_REAL_FLOWS[@]}")"
+  append_tour_ticket_args "android_real"
   run_cloud_with_retry "android-real" \
     --project-id "$cloud_project_id" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidreal)" \
     ${TOUR_ENV_ARGS[@]+"${TOUR_ENV_ARGS[@]}"} \
+    ${TOUR_TICKET_ENV_ARGS[@]+"${TOUR_TICKET_ENV_ARGS[@]}"} \
     "$APK_REAL_OUT" "$flows_dir"
 }
 
 cloud_android_mock() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace android-mock "${ANDROID_MOCK_FLOWS[@]}")"
+  append_tour_ticket_args "android_mock"
   run_cloud_with_retry "android-mock" \
     --project-id "$cloud_project_id" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androidmock)" \
     ${TOUR_ENV_ARGS[@]+"${TOUR_ENV_ARGS[@]}"} \
+    ${TOUR_TICKET_ENV_ARGS[@]+"${TOUR_TICKET_ENV_ARGS[@]}"} \
     "$APK_MOCK_OUT" "$flows_dir"
 }
 
 cloud_android_destructive() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace android-destructive "$DESTRUCTIVE_FLOW")"
+  local ticket_args=()
+  local ticket
+  ticket="$(read_ticket_slot "android_purchase")"
+  if [ -n "$ticket" ]; then
+    ticket_args+=(-e "TEST_SIGN_IN_TICKET=$ticket")
+  fi
   run_cloud_with_retry "android-destructive" \
     --project-id "$cloud_project_id" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix androiddestructive)" \
+    ${ticket_args[@]+"${ticket_args[@]}"} \
     "$APK_REAL_OUT" "$flows_dir"
 }
 
@@ -310,13 +447,34 @@ cloud_ios() {
 cloud_ios_destructive() {
   local flows_dir
   flows_dir="$(stage_maestro_workspace ios-destructive "$DESTRUCTIVE_FLOW")"
+  local ticket_args=()
+  local ticket
+  ticket="$(read_ticket_slot "ios_purchase")"
+  if [ -n "$ticket" ]; then
+    ticket_args+=(-e "TEST_SIGN_IN_TICKET=$ticket")
+  fi
   run_cloud_with_retry "ios-destructive" \
     --project-id "$cloud_project_id" \
     --device-model "$IOS_DEVICE_MODEL" \
     --device-os "$IOS_DEVICE_OS" \
     -e "TEST_ALIAS_PREFIX=$(test_alias_prefix iosdestructive)" \
+    ${ticket_args[@]+"${ticket_args[@]}"} \
     "$IOS_ZIP_OUT" "$flows_dir"
 }
+
+if [ "$DO_ANDROID" = true ]; then
+  if [ "$DO_ANDROID_REAL" = true ] || [ "$RUN_DESTRUCTIVE" = true ]; then
+    [ -f "$APK_REAL_OUT" ] || { echo "Missing $APK_REAL_OUT" >&2; exit 1; }
+  fi
+  if [ "$DO_ANDROID_MOCK" = true ]; then
+    [ -f "$APK_MOCK_OUT" ] || { echo "Missing $APK_MOCK_OUT" >&2; exit 1; }
+  fi
+fi
+if [ "$DO_IOS" = true ]; then
+  [ -f "$IOS_ZIP_OUT" ] || { echo "Missing $IOS_ZIP_OUT" >&2; exit 1; }
+fi
+
+mint_clerk_tickets_if_configured
 
 JOB_NAMES=()
 JOB_PIDS=()
@@ -337,21 +495,17 @@ start_job() {
 
 if [ "$DO_ANDROID" = true ]; then
   if [ "$DO_ANDROID_REAL" = true ]; then
-    [ -f "$APK_REAL_OUT" ] || { echo "Missing $APK_REAL_OUT" >&2; exit 1; }
     start_job "android-real" cloud_android_real
   fi
   if [ "$DO_ANDROID_MOCK" = true ]; then
-    [ -f "$APK_MOCK_OUT" ] || { echo "Missing $APK_MOCK_OUT" >&2; exit 1; }
     start_job "android-mock" cloud_android_mock
   fi
   if [ "$RUN_DESTRUCTIVE" = true ]; then
-    [ -f "$APK_REAL_OUT" ] || { echo "Missing $APK_REAL_OUT" >&2; exit 1; }
     start_job "android-destructive" cloud_android_destructive
   fi
 fi
 
 if [ "$DO_IOS" = true ]; then
-  [ -f "$IOS_ZIP_OUT" ] || { echo "Missing $IOS_ZIP_OUT" >&2; exit 1; }
   start_job "ios" cloud_ios
   if [ "$RUN_DESTRUCTIVE" = true ]; then
     start_job "ios-destructive" cloud_ios_destructive

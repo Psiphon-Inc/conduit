@@ -619,6 +619,7 @@ function HostedSetupScreen() {
     const primaryActionPending =
         setupSignIn.providerSignInPending ||
         setupSignIn.emailCodeSignInPending ||
+        setupSignIn.ticketSignInPending ||
         purchaseMutation.isPending ||
         restorePurchasesMutation.isPending ||
         openBillingPortalMutation.isPending;
@@ -735,6 +736,7 @@ function HostedSetupScreen() {
         onSignInGoogle: () => setupSignIn.signInWithProvider("google"),
         onSignInApple: () => setupSignIn.signInWithProvider("apple"),
         onSignInEmailCode: setupSignIn.signInWithEmailCode,
+        onSignInTicket: setupSignIn.signInWithTicket,
         onPurchase: purchaseFirstPackage,
         onRestorePurchases: () => {
             restorePurchasesMutation.mutate();

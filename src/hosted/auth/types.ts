@@ -84,6 +84,8 @@ export interface HostedAuthService {
     ): Promise<HostedAuthSignInCompletion>;
     startEmailCodeSignIn?(email: string): Promise<void>;
     completeEmailCodeSignIn?(code: string): Promise<HostedAuthSignInCompletion>;
+    /** E2E-only: complete sign-in with a Clerk backend-minted single-use ticket. */
+    signInWithTicket?(ticket: string): Promise<HostedAuthSignInCompletion>;
     restoreSignIn(
         provider: OAuthProvider,
     ): Promise<HostedAuthSignInResult | null>;
