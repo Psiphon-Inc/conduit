@@ -183,15 +183,18 @@ environment: `CONDUIT_MAESTRO_CLOUD_PROJECT_ID` and
 and `MAESTRO_CLOUD_API_KEY`. The Maestro CLI copies every `MAESTRO_*`
 environment variable into the flows' env, and Maestro Cloud records that env
 with each run, so the script moves both into unexported shell variables,
-unsets the `MAESTRO_*` originals (and any other `MAESTRO_*` variable that
-looks like a key, token, secret or password) and passes them only as
-`--project-id` / `--api-key`. Flows therefore receive only the `-e` values
-the script passes (`TEST_ALIAS_PREFIX` and any tour switches), the `env:`
-defaults in `config.yaml` (and in each flow's own header), and what Maestro
-adds itself; never pass a secret with `-e` or put one in an `env:` block.
-The script switches xtrace off and never prints the key; `--help` works
-without credentials. `scripts/e2e-cloud.test.js` (part of `jest`) runs the
-script against a stub `maestro` and checks all of this.
+unsets the `MAESTRO_*` originals (and any other `MAESTRO_*` or Clerk secret
+variable) and passes them only as `--project-id` / `--api-key`.
+
+When `CONDUIT_E2E_CLERK_SECRET_KEY` (dev `sk_test_...`) and
+`CONDUIT_E2E_CLERK_EMAIL_DOMAIN` are also set, `scripts/e2e-cloud.sh` uses
+`scripts/e2e-clerk-tickets.mjs` to create one disposable verified Clerk user
+and single-use sign-in token per hosted flow, passes each single-use ticket
+only to the upload that consumes it (`TEST_SIGN_IN_TICKET` /
+`TEST_TICKET_*`), and revokes tokens + deletes any remaining users on exit.
+The Clerk secret key is never passed to `maestro` or printed to logs.
+`scripts/e2e-cloud.test.js` and `scripts/e2e-clerk-tickets.test.js` (part of
+`jest`) check all of this against local stubs.
 
 ## Tags
 
@@ -230,15 +233,22 @@ script against a stub `maestro` and checks all of this.
 - `airplane-mode` / `os-theme` — the flow changes a device setting (airplane
   mode / system dark theme) and restores it in `onFlowComplete`.
 
-## Auth (no secret needed)
+## Auth
 
-Sign-in uses Clerk **test mode** (on by default for dev instances): a unique
-`<prefix><ts>+clerk_test@example.com` test email (the unique part is the prefix
-**before** the `+clerk_test` subaddress) verified with the fixed OTP `424242`.
-No real email is sent and no secret is injected. The dev Clerk instance must have
-**Email verification code** enabled and a JWT template whose name matches
-`EXPO_PUBLIC_CLERK_HCB_JWT_TEMPLATE` (read in `src/hosted/auth/clerk.tsx`; see
-`.env.e2e.example`).
+By default (for local dev HCB without domain restrictions), sign-in uses Clerk
+**test mode**: a unique `<prefix><ts>+clerk_test@example.com` test email (the
+unique part is the prefix **before** the `+clerk_test` subaddress) verified
+with the fixed OTP `424242`. No real email is sent and no secret is injected.
+The dev Clerk instance must have **Email verification code** enabled and a JWT
+template whose name matches `EXPO_PUBLIC_CLERK_HCB_JWT_TEMPLATE` (read in
+`src/hosted/auth/clerk.tsx`; see `.env.e2e.example`).
+
+Against a dev HCB that restricts sign-in by verified email domain and rejects
+`+clerk_test`, pass `CONDUIT_E2E_CLERK_SECRET_KEY` (`sk_test_...`) and
+`CONDUIT_E2E_CLERK_EMAIL_DOMAIN` (e.g. `example.test`) to `scripts/e2e-cloud.sh`
+(or pass a minted ticket directly via `TEST_SIGN_IN_TICKET` / `TEST_TICKET_*`).
+The E2E sign-in form submits the ticket via Clerk's `strategy: "ticket"` flow
+(`e2e-ticket-input`, masked with `secureTextEntry`) instead of email-code.
 
 For manual debugging with a fixed test account, run the preserve flow with
 `TEST_EMAIL`; if that address already exists, the app falls back from email-code

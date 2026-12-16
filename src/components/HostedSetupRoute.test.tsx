@@ -117,6 +117,7 @@ const mockActions = {
     signIn: jest.fn(async () => {}),
     startEmailCodeSignIn: jest.fn(async () => {}),
     completeEmailCodeSignIn: jest.fn(async () => {}),
+    signInWithTicket: jest.fn(async () => {}),
     signOut: jest.fn(async () => {}),
     deleteAccount: jest.fn(async () => {}),
     pollConduitsOnce: jest.fn(async () => {}),

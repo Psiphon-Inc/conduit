@@ -226,6 +226,8 @@ export interface HostedExperienceActions {
     ): Promise<HostedCommittedSignIn>;
     startEmailCodeSignIn(email: string): Promise<void>;
     completeEmailCodeSignIn(code: string): Promise<HostedCommittedSignIn>;
+    /** E2E-only: complete sign-in with a Clerk backend-minted single-use ticket. */
+    signInWithTicket(ticket: string): Promise<HostedCommittedSignIn>;
     /**
      * Signs the current logical session out (`stayOnPage`: see
      * `HostedSignOutOptions`). A session committed while the auth SDK signs
@@ -722,6 +724,25 @@ function HostedExperienceProviderInner(
             setRevenuecatNotice(null);
         },
     });
+    const signInWithTicketMutation = useMutation({
+        mutationFn: async (ticket: string): Promise<HostedCommittedSignIn> => {
+            if (!authService.signInWithTicket) {
+                throw new HostedAuthServiceError({
+                    code: "unavailable",
+                    message: "Ticket sign-in is not available",
+                    userMessage: HOSTED_SIGN_IN_METHOD_UNAVAILABLE_MESSAGE,
+                });
+            }
+            const authResult = await authService.signInWithTicket(ticket);
+            const owner = await completeHostedAuth(authResult, {
+                persistAuthProviderHint: true,
+            });
+            return { owner, provenance: authResult.provenance };
+        },
+        onMutate: () => {
+            setRevenuecatNotice(null);
+        },
+    });
     const restoreSignInMutation = useMutation({
         mutationFn: async (provider: OAuthProvider) => {
             const authResult = await authService.restoreSignIn(provider);
@@ -1040,6 +1061,7 @@ function HostedExperienceProviderInner(
         signIn: signInMutation,
         startEmailCodeSignIn: startEmailCodeSignInMutation,
         completeEmailCodeSignIn: completeEmailCodeSignInMutation,
+        signInWithTicket: signInWithTicketMutation,
     });
 
     const experienceState = React.useMemo(
@@ -1050,6 +1072,7 @@ function HostedExperienceProviderInner(
                     signInMutation.isPending ||
                     startEmailCodeSignInMutation.isPending ||
                     completeEmailCodeSignInMutation.isPending ||
+                    signInWithTicketMutation.isPending ||
                     restoreSignInMutation.isPending,
                 authError,
                 revenuecatPhase,
@@ -1083,6 +1106,7 @@ function HostedExperienceProviderInner(
             signInMutation.isPending,
             startEmailCodeSignInMutation.isPending,
             completeEmailCodeSignInMutation.isPending,
+            signInWithTicketMutation.isPending,
             restoreSignInMutation.isPending,
         ],
     );
@@ -1199,6 +1223,10 @@ function HostedExperienceProviderInner(
             completeEmailCodeSignInMutation.mutateAsync(code),
         [completeEmailCodeSignInMutation],
     );
+    const signInWithTicket = React.useCallback(
+        async (ticket: string) => signInWithTicketMutation.mutateAsync(ticket),
+        [signInWithTicketMutation],
+    );
 
     const stopPersonalCompartmentSync = personalCompartmentSync.stop;
     /**
@@ -1219,6 +1247,7 @@ function HostedExperienceProviderInner(
             signInMutation.reset();
             startEmailCodeSignInMutation.reset();
             completeEmailCodeSignInMutation.reset();
+            signInWithTicketMutation.reset();
             restoreSignInMutation.reset();
             purchaseMutation.reset();
             restoreMutation.reset();
@@ -1281,6 +1310,7 @@ function HostedExperienceProviderInner(
             signInMutation,
             startEmailCodeSignInMutation,
             completeEmailCodeSignInMutation,
+            signInWithTicketMutation,
             updateAccountAliasMutation,
             authService,
             forgetAuthProvider,
@@ -1414,6 +1444,7 @@ function HostedExperienceProviderInner(
             signIn,
             startEmailCodeSignIn,
             completeEmailCodeSignIn,
+            signInWithTicket,
             signOut,
             deleteAccount,
             pollConduitsOnce,
@@ -1452,6 +1483,7 @@ function HostedExperienceProviderInner(
             restoreMutation,
             startEmailCodeSignIn,
             completeEmailCodeSignIn,
+            signInWithTicket,
             signIn,
             signOut,
             experienceState,
@@ -1523,6 +1555,7 @@ function resolveAuthError(input: {
     signIn: ErrorState;
     startEmailCodeSignIn: ErrorState;
     completeEmailCodeSignIn: ErrorState;
+    signInWithTicket: ErrorState;
 }): string | null {
     if (input.hasSession) {
         return null;
@@ -1535,6 +1568,9 @@ function resolveAuthError(input: {
     }
     if (input.completeEmailCodeSignIn.isError) {
         return toHostedAuthUserMessage(input.completeEmailCodeSignIn.error);
+    }
+    if (input.signInWithTicket.isError) {
+        return toHostedAuthUserMessage(input.signInWithTicket.error);
     }
     return null;
 }

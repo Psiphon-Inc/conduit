@@ -27,6 +27,7 @@ env:
     TEST_ALIAS_PREFIX: '${typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX}'
     TEST_EMAIL: '${typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL}'
     TEST_EMAIL_DARK: '${typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK}'
+    TEST_TICKET_CLASSIC_DARK_ACTIVE: '${typeof TEST_TICKET_CLASSIC_DARK_ACTIVE == "undefined" ? "" : TEST_TICKET_CLASSIC_DARK_ACTIVE}'
     PLAN: '${typeof PLAN == "undefined" ? "" : PLAN}'
 ---
 - runFlow: ../subflows/tour-init.yaml

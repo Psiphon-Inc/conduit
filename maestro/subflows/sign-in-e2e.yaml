@@ -1,56 +1,112 @@
-# Reusable subflow: sign in with Clerk email-code test mode.
+# Reusable subflow: sign in via E2E Clerk ticket (when output.ticket or
+# TEST_SIGN_IN_TICKET is set) or Clerk email-code test mode.
 # Uses TEST_EMAIL when provided; otherwise generates a unique +clerk_test
 # address per run unless the caller already set output.email. Clerk dev
 # instances accept OTP 424242 for these addresses.
 appId: ca.psiphon.conduit
 ---
-- evalScript: ${output.email = output.email || TEST_EMAIL || TEST_ALIAS_PREFIX + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+- evalScript: >-
+      ${output.ticket = output.ticket || (typeof TEST_SIGN_IN_TICKET == "undefined" ? "" : TEST_SIGN_IN_TICKET);
+      output.useTicketSignIn = output.ticket != "" ? "1" : ""}
 - runFlow:
       when:
-          platform: Android
+          true: ${output.useTicketSignIn == "1"}
       commands:
-          - tapOn:
-                id: "e2e-email-input"
+          - runFlow:
+                when:
+                    platform: Android
+                commands:
+                    - scrollUntilVisible:
+                          element:
+                              id: "e2e-ticket-input"
+                          direction: DOWN
+                    - tapOn:
+                          id: "e2e-ticket-input"
+                    - inputText: ${output.ticket}
+                    - hideKeyboard
+                    - scrollUntilVisible:
+                          element:
+                              id: "e2e-signin-submit"
+                          direction: DOWN
+                    - tapOn:
+                          id: "e2e-signin-submit"
+          - runFlow:
+                when:
+                    platform: iOS
+                commands:
+                    - scrollUntilVisible:
+                          element:
+                              text: "e2e-ticket-input"
+                          direction: DOWN
+                    - tapOn:
+                          text: "e2e-ticket-input"
+                    - inputText: ${output.ticket}
+                    - scrollUntilVisible:
+                          element:
+                              text: "E2E sign in"
+                          direction: DOWN
+                    - tapOn:
+                          text: "E2E sign in"
 - runFlow:
       when:
-          platform: iOS
+          true: ${output.useTicketSignIn != "1"}
       commands:
-          - tapOn:
-                text: "e2e-email-input"
-- inputText: ${output.email}
-- runFlow:
-      when:
-          platform: Android
-      commands:
-          - hideKeyboard
-- runFlow:
-      when:
-          platform: Android
-      commands:
-          - tapOn:
-                id: "e2e-code-input"
-- runFlow:
-      when:
-          platform: iOS
-      commands:
-          - tapOn:
-                text: "e2e-code-input"
-- inputText: "424242"
-- runFlow:
-      when:
-          platform: Android
-      commands:
-          - hideKeyboard
-- runFlow:
-      when:
-          platform: Android
-      commands:
-          - tapOn:
-                id: "e2e-signin-submit"
-- runFlow:
-      when:
-          platform: iOS
-      commands:
-          - tapOn:
-                text: "E2E sign in"
+          - evalScript: ${output.email = output.email || TEST_EMAIL || TEST_ALIAS_PREFIX + Math.floor(Date.now() / 1000) + "+clerk_test@example.com"}
+          - runFlow:
+                when:
+                    platform: Android
+                commands:
+                    - tapOn:
+                          id: "e2e-email-input"
+          - runFlow:
+                when:
+                    platform: iOS
+                commands:
+                    - tapOn:
+                          text: "e2e-email-input"
+          - inputText: ${output.email}
+          - runFlow:
+                when:
+                    platform: Android
+                commands:
+                    - hideKeyboard
+          - runFlow:
+                when:
+                    platform: Android
+                commands:
+                    - tapOn:
+                          id: "e2e-code-input"
+          - runFlow:
+                when:
+                    platform: iOS
+                commands:
+                    - tapOn:
+                          text: "e2e-code-input"
+          - inputText: "424242"
+          - runFlow:
+                when:
+                    platform: Android
+                commands:
+                    - hideKeyboard
+          - runFlow:
+                when:
+                    platform: Android
+                commands:
+                    - scrollUntilVisible:
+                          element:
+                              id: "e2e-signin-submit"
+                          direction: DOWN
+                    - tapOn:
+                          id: "e2e-signin-submit"
+          - runFlow:
+                when:
+                    platform: iOS
+                commands:
+                    - scrollUntilVisible:
+                          element:
+                              text: "E2E sign in"
+                          direction: DOWN
+                    - tapOn:
+                          text: "E2E sign in"
+- evalScript: '${output.ticket = ""; output.useTicketSignIn = ""}'
 - runFlow: wait-for-ready.yaml

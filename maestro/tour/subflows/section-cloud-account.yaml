@@ -14,9 +14,12 @@ appId: ca.psiphon.conduit
 ---
 - runFlow: skin-guard.yaml
 # A native app reset does not clear Maestro's output object: always replace
-# the address.
+# the address and ticket.
 - evalScript: >-
-      ${output.email = (TOUR_SKIN == "current"
+      ${output.ticket = (TOUR_SKIN == "current"
+      ? (typeof TEST_TICKET_CURRENT_ACCOUNT == "undefined" ? "" : TEST_TICKET_CURRENT_ACCOUNT)
+      : (typeof TEST_TICKET_CLASSIC_DARK_ACCOUNT == "undefined" ? "" : TEST_TICKET_CLASSIC_DARK_ACCOUNT));
+      output.email = (TOUR_SKIN == "current"
       ? (typeof TEST_EMAIL == "undefined" ? "" : TEST_EMAIL)
       : (typeof TEST_EMAIL_DARK == "undefined" ? "" : TEST_EMAIL_DARK))
       || (typeof TEST_ALIAS_PREFIX == "undefined" ? "qatour" : TEST_ALIAS_PREFIX)

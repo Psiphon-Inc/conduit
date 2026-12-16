@@ -29,4 +29,5 @@ flows:
 env:
     TEST_ALIAS_PREFIX: qa
     TEST_EMAIL: ""
+    TEST_SIGN_IN_TICKET: ""
     PLAN: ""

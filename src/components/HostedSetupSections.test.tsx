@@ -142,6 +142,81 @@ describe("Sign in (S3 step 2, Figma 1453:6029)", () => {
         ).toEqual([]);
         await act(async () => root.unmount());
     });
+
+    it("renders E2E ticket input when EXPO_PUBLIC_E2E is set and submits via onSignInTicket", async () => {
+        const previousE2E = process.env.EXPO_PUBLIC_E2E;
+        process.env.EXPO_PUBLIC_E2E = "true";
+        const onSignInEmailCode = jest.fn();
+        const onSignInTicket = jest.fn();
+        const i18n = await englishI18n();
+        let root!: ReturnType<typeof create>;
+        try {
+            await act(async () => {
+                root = create(
+                    <I18nextProvider i18n={i18n}>
+                        <HostedSetupSignInStep
+                            step={1}
+                            headline={
+                                translationEN
+                                    .HOSTED_ONBOARDING_SIGN_IN_NEW_HEADLINE_I18N
+                                    .string
+                            }
+                            body={
+                                translationEN
+                                    .HOSTED_ONBOARDING_SIGN_IN_NEW_DETAIL_I18N
+                                    .string
+                            }
+                            onClose={() => {}}
+                            setupIncomplete={false}
+                            statusMessages={[]}
+                            actions={{
+                                ...ACTIONS,
+                                onSignInEmailCode,
+                                onSignInTicket,
+                            }}
+                        />
+                    </I18nextProvider>,
+                );
+            });
+
+            const ticketInput = root.root.find(
+                (node) =>
+                    node.props.testID === "e2e-ticket-input" &&
+                    typeof node.props.accessibilityLabel === "string",
+            );
+            expect(ticketInput.props.secureTextEntry).toBe(true);
+            expect(ticketInput.props.accessibilityLabel).toBe(
+                "e2e-ticket-input",
+            );
+
+            const findSubmit = () =>
+                root.root.find(
+                    (node) =>
+                        node.props.testID === "e2e-signin-submit" &&
+                        typeof node.props.onPress === "function",
+                );
+            expect(findSubmit().props.disabled).toBe(true);
+
+            await act(async () => {
+                ticketInput.props.onChangeText("  synthetic-ticket-123  ");
+            });
+            expect(findSubmit().props.disabled).toBe(false);
+
+            await act(async () => {
+                findSubmit().props.onPress();
+            });
+            expect(onSignInTicket).toHaveBeenCalledWith("synthetic-ticket-123");
+            expect(onSignInEmailCode).not.toHaveBeenCalled();
+
+            await act(async () => root.unmount());
+        } finally {
+            if (previousE2E === undefined) {
+                delete process.env.EXPO_PUBLIC_E2E;
+            } else {
+                process.env.EXPO_PUBLIC_E2E = previousE2E;
+            }
+        }
+    });
 });
 
 it("keeps SDK loading/failure recoverable and enables sign-in only when ready", async () => {
