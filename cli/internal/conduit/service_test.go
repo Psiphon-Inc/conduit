@@ -93,3 +93,35 @@ func TestHandleNoticeInproxyProxyActivityWithoutRegionMaps(t *testing.T) {
 		t.Fatalf("unexpected totals: up=%d down=%d", stats.TotalBytesUp, stats.TotalBytesDown)
 	}
 }
+
+// tunnel-core applies InproxyLimit{Up,Down}streamBytesPerSecond to each client,
+// so the configured value must reach it undivided, whatever the client count.
+func TestCreatePsiphonConfigPassesPerClientBandwidth(t *testing.T) {
+	const limit = 625000 // 5 Mbps
+
+	for _, maxClients := range []int{1, 50, 1000} {
+		s := &Service{
+			config: &config.Config{
+				DataDir:                 t.TempDir(),
+				PsiphonConfigData:       []byte(`{"PropagationChannelId":"0000000000000000","SponsorId":"0000000000000000"}`),
+				MaxCommonClients:        maxClients,
+				BandwidthBytesPerSecond: limit,
+			},
+		}
+
+		psiphonConfig, err := s.createPsiphonConfig()
+		if err != nil {
+			t.Fatalf("max clients %d: createPsiphonConfig failed: %v", maxClients, err)
+		}
+
+		if psiphonConfig.InproxyMaxCommonClients != maxClients {
+			t.Fatalf("InproxyMaxCommonClients = %d, expected %d", psiphonConfig.InproxyMaxCommonClients, maxClients)
+		}
+		if psiphonConfig.InproxyLimitUpstreamBytesPerSecond != limit {
+			t.Fatalf("max clients %d: upstream limit = %d, expected %d", maxClients, psiphonConfig.InproxyLimitUpstreamBytesPerSecond, limit)
+		}
+		if psiphonConfig.InproxyLimitDownstreamBytesPerSecond != limit {
+			t.Fatalf("max clients %d: downstream limit = %d, expected %d", maxClients, psiphonConfig.InproxyLimitDownstreamBytesPerSecond, limit)
+		}
+	}
+}
