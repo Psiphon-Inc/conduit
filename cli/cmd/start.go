@@ -66,7 +66,7 @@ func init() {
 	startCmd.Flags().IntVar(&maxPersonalClients, "max-personal-clients", 0, "maximum number of personal proxy clients (0-1000)")
 	startCmd.Flags().StringVar(&compartmentID, "compartment-id", "", "personal compartment ID or share token")
 	startCmd.Flags().StringArrayVar(&setOverrides, "set", nil, "override allowed config values (key=value), repeatable")
-	startCmd.Flags().Float64VarP(&bandwidthMbps, "bandwidth", "b", config.DefaultBandwidthMbps, "total bandwidth limit in Mbps (-1 for unlimited)")
+	startCmd.Flags().Float64VarP(&bandwidthMbps, "bandwidth", "b", config.DefaultBandwidthMbps, "bandwidth limit per client in Mbps, in each direction (-1 for unlimited)")
 	startCmd.Flags().StringVar(&metricsAddr, "metrics-addr", "", "address for Prometheus metrics endpoint (e.g., :9090 or 127.0.0.1:9090)")
 	startCmd.Flags().StringVarP(&psiphonConfigPath, "psiphon-config", "c", "", "path to Psiphon network config file (JSON)")
 }

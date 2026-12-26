@@ -142,7 +142,7 @@ func (s *Service) Run(ctx context.Context) error {
 	if s.config.BandwidthBytesPerSecond > 0 {
 		bandwidthStr = fmt.Sprintf("%.0f Mbps", float64(s.config.BandwidthBytesPerSecond)*8/1000/1000)
 	}
-	logging.Printf("[OK] Starting Psiphon Conduit (Max Common Clients: %d, Max Personal Clients: %d, Bandwidth: %s)\n", s.config.MaxCommonClients, s.config.MaxPersonalClients, bandwidthStr)
+	logging.Printf("[OK] Starting Psiphon Conduit (Max Common Clients: %d, Max Personal Clients: %d, Bandwidth per client: %s)\n", s.config.MaxCommonClients, s.config.MaxPersonalClients, bandwidthStr)
 
 	// Open the data store
 	err = psiphon.OpenDataStore(&psiphon.Config{

@@ -131,7 +131,7 @@ func New(gaugeFuncs GaugeFuncs) *Metrics {
 			prometheus.GaugeOpts{
 				Namespace: namespace,
 				Name:      "bandwidth_limit_bytes_per_second",
-				Help:      "Configured bandwidth limit in bytes per second (0 = unlimited)",
+				Help:      "Configured per-client bandwidth limit in bytes per second, in each direction (0 = unlimited)",
 			},
 			registry,
 		),
